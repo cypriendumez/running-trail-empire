@@ -72,7 +72,7 @@ const ALLURE_ECARTEE: Record<L, string[]> = {
   ],
 };
 const ALLURE_ADMISE: Record<L, string[]> = {
-  fr: ["Tiens 4'50/km, reste sous contrôle.", "Reste sous contrôle à 4'50/km.", "Reste sous ton seuil. Garde ton allure.", "Cours à 4'50/km sans forcer.", "Pas plus vite que 4'50/km.", "Pour finir sous les 40:00, pars prudemment.",
+  fr: ["Tiens 4'50/km, reste sous contrôle.", "Reste sous contrôle à 4'50/km.", "Reste sous ton seuil. Garde ton allure.", "Reste sous ton seuil ; garde ton allure.", "Reste sous ton seuil ! Garde ton allure.", "Tu es sous ton seuil ? Garde ton allure.", "Cours à 4'50/km sans forcer.", "Pas plus vite que 4'50/km.", "Pour finir sous les 40:00, pars prudemment.",
     "Reste sous 150 bpm.", "Reste sous 85 % de ta FC max.", "Reste sous 150 bpm, à 5'10/km.", "Sous la pluie, tiens 5'10/km.", "Sous la pluie, garde ton allure.", "Reste sous 30 min de course.", "Reste sous ton rythme cardiaque habituel.", "Récupère 1'30 entre les répétitions.", "Ne sous-estime pas les 5 premiers km."],
   en: ["Hold 4:50/km, stay under control.", "Keep it under control at 4:50/km.", "Run at 4:50/km.", "Finish under 40:00.", "Under 45 min for the 10K.", "Keep your heart rate under 150 bpm.", "Stay under 85 % of max heart rate.", "a sub-40 10K is the goal", "You understand your 5 km effort now."],
   de: ["Halte 4:50/km, bleib unter Kontrolle.", "Bleib unter Kontrolle bei 4:50/km.", "Unter 40:00 ins Ziel.", "Bleib unter 150 Schlägen.", "unter 45 min auf 10 km", "Trink unterwegs nach 5 km."],
@@ -81,7 +81,7 @@ const ALLURE_ADMISE: Record<L, string[]> = {
 };
 /** FAUX REJETS ACCEPTÉS : justes, mais écartés. Le prix de la règle sans exception est un conseil perdu, jamais un conseil faux. */
 const FAUX_REJETS: Record<L, string[]> = {
-  fr: ["Garde tes récups sous les 2:30.", "Tes récups restent sous 1'30 de trot.", "sous 3:30 au marathon", "Passe sous 1 h 45 au semi.", "Reste sous 5 km aujourd'hui.", "Sous la pluie tiens 5'10/km.", "Reste sous ton seuil et garde ton allure."],
+  fr: ["Garde tes récups sous les 2:30.", "Tes récups restent sous 1'30 de trot.", "sous 3:30 au marathon", "Passe sous 1 h 45 au semi.", "Reste sous 5 km aujourd'hui.", "Si la douleur reste sous 3/10, continue.", "Reste sous 150 bpm et ralentis l'allure s'il fait chaud.", "Sous la pluie tiens 5'10/km.", "Reste sous ton seuil et garde ton allure."],
   en: ["Keep your recoveries under 1:30.", "Your sub-3:30 marathon is close.", "under 2:05 for the half"],
   de: ["Pausen unter 1:30 halten.", "Marathon unter 3:30."],
   es: ["Recuperaciones por debajo de 1:30.", "maratón por debajo de 3:30"],
@@ -130,7 +130,7 @@ const JOUR_ADMIS: Record<L, string[]> = {
   // « segunda », « quarta », « quinta », « sexta » sont aussi des ordinaux : la deuxième moitié, la cinquième répétition.
   pt: [
     "Na sexta-feira, calma.", "Na sexta, calma.", "Na segunda metade, solta as pernas.", "A segunda série é a mais dura.", "Na quinta repetição, mantém a passada.",
-    "A quarta série decide o treino.", "Guarda força para a segunda parte.", "Na terceira série, respira.",
+    "A quarta série decide o treino.", "Guarda força para a segunda parte.", "Na terceira série, respira.", "Na quinta volta, calma.", "À quinta vez, respira.", "Na quinta bloco, calma.", "Na segunda hora, bebe.", "Na segunda semana, calma.",
   ],
 };
 
@@ -208,9 +208,13 @@ const SEANCE = "Séance VMA 6×400 m à 3'40/km, récup 1'30", SOURCE = `Objecti
 test("une allure écrite « 4:50 » est contrôlée comme « 4'50 » : elle doit venir de la séance", () => {
   for (const t of ["Hold 3:40/km.", "Hold 3:40 min/km.", "Recover 1:30 between reps.", "Tiens 3'40/km."]) assert.deepEqual(chiffresInconnus(t, SOURCE, SEANCE), [], t);
   for (const [t, a] of [["Hold 3:30/km.", "3:30"], ["Hold 3:30 on each rep.", "3:30"], ["Easy at 5:30/km.", "5:30"], ["Hold 13:40/km.", "13:40"]] as const) assert.deepEqual(chiffresInconnus(t, SOURCE, SEANCE), [a], t);
-  // Un chrono en heures présent dans les données est admis, jamais comme allure.
-  for (const t of ["Your 3:45 marathon is close.", "Your 1:52 half shows it.", "Aim for 40:00.", "Your 3:41:20 marathon."]) assert.deepEqual(chiffresInconnus(t, SOURCE, SEANCE), [], t);
-  assert.deepEqual(chiffresInconnus("Hold 3:45/km.", SOURCE, SEANCE), ["3:45"]); assert.deepEqual(chiffresInconnus("Hold 3:45 min/km.", SOURCE, SEANCE), ["3:45"]); assert.deepEqual(chiffresInconnus("Your 3:55 marathon.", SOURCE, SEANCE), ["3:55"]);
+  // Sans exception : l'unité en toutes lettres, un deux-points collé, un chrono en heures pourtant présent dans les données (« 3h45 »).
+  for (const t of ["Hold 3:45 per kilometre.", "Halte 3:45 pro Kilometer.", "Tiens 3:45 au km.", "Mantén 3:45 por km.", "Mantém 3:45: ombros soltos.", "Halte 3:45: locker.", "Your 3:45 marathon is close.", "Hold 3:45 min/km."]) assert.deepEqual(chiffresInconnus(t, SOURCE, SEANCE), ["3:45"], t);
+  // À partir de 16 min, une durée ou un chrono inventé reste lu par ses unités, comme avant.
+  for (const [t, a] of [["Dein Ziel: 38:20 min, bleib locker.", "20min"], ["Cours ce bloc en 24:40 min.", "40min"], ["Warm up 16:00min first.", "00min"]] as const) assert.deepEqual(chiffresInconnus(t, SOURCE, SEANCE), [a], t);
+  for (const t of ["Aim for 40:00.", "Your 3:41:20 marathon."]) assert.deepEqual(chiffresInconnus(t, SOURCE, SEANCE), [], t);
+  assert.deepEqual(chiffresInconnus("Hold 3:40/km.", SOURCE, "Footing à 13'40/km"), ["3:40"], "un morceau d'une autre allure ne suffit pas");
+  assert.deepEqual(chiffresInconnus("Hold 3:40/km.", SOURCE, "Reps at 3:40/km"), [], "la séance peut aussi l'écrire avec deux-points");
 });
 
 test("de bout en bout : le conseil fautif est écarté avec son motif, le bon passe, et l'invite prévient le modèle", () => {

@@ -81,7 +81,7 @@ const SEMAINE = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-1
  * en trouvait une oubliée. Après « sous », dans le même membre de phrase :
  *  · un NOM D'ALLURE (« sous ton allure habituelle », « below marathon pace », « sous 90 % de ton allure ») → écarté ;
  *  · un PREMIER NOMBRE inférieur à 16 → écarté, quelle que soit l'unité : une allure au kilomètre ou au mile s'écrit toujours ainsi ;
- *  · 16 ou plus (« 150 bpm », « 85 % », « 40:00 », « 30 min ») n'est jamais une allure → admis.
+ *  · 16 ou plus (« 150 bpm », « 85 % », « 40:00 », « 30 min ») n'est pas une allure de course → admis.
  * Le prix est connu et accepté : « récups sous 1'30 » ou « marathon sous 3 h 30 » sont écartés. C'est un conseil perdu, pas un conseil faux.
  * Seule locution admise : « sous contrôle », qui ne borne rien.
  */
@@ -163,17 +163,18 @@ export function chiffresInconnus(conseil: string, source: string, seance?: strin
   const allures = c.match(/\d{1,2}'\d{2}/g) ?? [];
   const alluresInconnues = seance != null ? allures.filter((a) => !norm(seance).includes(a)) : [];
   // « 4:50 » est la même consigne que « 4'50 », et l'écriture courante en anglais : une allure inventée sous cette forme passait
-  // (24/12/2026). Seule autre lecture admise, sans unité d'allure derrière : un chrono en heures présent dans les données (« 3 h 45 »).
-  if (seance != null) for (const m of c.matchAll(/(?<![\d:])(\d{1,2}):(\d{2})(?![\d:])(\s*(?:min)?\s*\/)?/g)) {
-    if (Number(m[1]) >= ALLURE_MAX_MIN || norm(seance).replace(/:/g, "'").includes(`${m[1]}'${m[2]}`)) continue;
-    if (m[3] == null && new RegExp(`(?<!\\d)${m[1]}h\\s?${m[2]}(?!\\d)`).test(src)) continue;
-    alluresInconnues.push(`${m[1]}:${m[2]}`);
-  }
+  // (24/12/2026). Moins de 16 min : elle vient de la séance, ou le conseil est écarté, chronos en heures compris (« marathon en 3:45 »).
+  // N'est retiré du texte que ce qui est jugé ici : « 38:20 min » reste lu comme une durée, plus bas.
+  let reste = c;
+  if (seance != null) reste = c.replace(/(?<![\d:])(\d{1,2}):(\d{2})(?!\d|:\d)/g, (ecrit, min: string, sec: string) => {
+    if (Number(min) >= ALLURE_MAX_MIN) return ecrit;
+    if (!new RegExp(`(?<!\\d)${min}[':]${sec}(?!\\d)`).test(norm(seance))) alluresInconnues.push(ecrit);
+    return " ";
+  });
   const jetons = [
     ...(seance != null ? [] : allures),
     // L'ordre des unités compte : « min » avant « m », « ms » avant « m ».
-    // « 3:40 min/km » n'est pas « 40 min » : l'allure, contrôlée juste au-dessus, est retirée avant de lire les unités.
-    ...((seance != null ? c.replace(/(?<![\d:])\d{1,2}:\d{2}(?![\d:])/g, " ") : c).match(/\d+(?:\.\d+)?(?:km|ms|min|bpm|m|%|°c|°|h|s)(?![a-z])/g) ?? []),
+    ...(reste.match(/\d+(?:\.\d+)?(?:km|ms|min|bpm|m|%|°c|°|h|s)(?![a-z])/g) ?? []),
   ];
   // ⚠️ UN NOMBRE ENTIER, PAS UN MORCEAU DE NOMBRE (30/10/2026). `src.includes("7%")` trouvait
   // « 7 % » dans « 3,7 % » : un chiffre inventé passait dès qu'il terminait un vrai chiffre.
