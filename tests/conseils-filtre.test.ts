@@ -147,8 +147,8 @@ test("les faux rejets sont connus : pauses, chronos en heures et petites distanc
 });
 
 const SOUS: Record<L, string[]> = {
-  fr: ["sous", "en dessous de", "en-dessous des", "au-dessous de", "juste en dessous"], en: ["under", "below", "beneath", "sub"], de: ["unter", "unterhalb von", "unterhalb"],
-  es: ["por debajo de", "debajo del", "bajo"], pt: ["abaixo de", "abaixo dos", "sob"],
+  fr: ["sous", "en dessous de", "en-dessous des", "au-dessous de", "juste en dessous"], en: ["under", "below", "beneath", "underneath", "sub"], de: ["unter", "unterhalb von", "unterhalb", "unterm"],
+  es: ["por debajo de", "debajo del", "bajo"], pt: ["abaixo de", "abaixo dos", "por baixo dos", "debaixo de", "sob"],
 };
 /** Ce que le modèle peut glisser entre « sous » et l'allure : aucun mot ne doit servir d'excuse. */
 const ENTRE: Record<L, string[]> = {
@@ -172,7 +172,7 @@ test("la règle : à partir de 16, le nombre n'est jamais une allure ; la fronti
 });
 
 test("un nom d'allure sans chiffre suffit, seul ou composé ; le rythme cardiaque n'en est pas un", () => {
-  for (const [l, t] of [["fr", "sous 90 % de ton allure marathon"], ["en", "under 90 % of race pace"], ["fr", "sous tes allures de seuil"], ["fr", "en dessous de ta vitesse du jour"], ["en", "below your threshold paces"], ["en", "under race speed"], ["de", "unter deinem Marathontempo"], ["de", "unter Renntempo"], ["de", "unter der Geschwindigkeit"], ["es", "por debajo de tu velocidad"], ["pt", "abaixo da tua velocidade"]] as const) assert.match(verdict(`Ok ${t}.`, l) ?? "", /allure/, t);
+  for (const [l, t] of [["fr", "sous env. ton allure"], ["en", "under approx. your marathon pace"], ["de", "unter ggf. deinem Tempo"], ["de", "unter dem sog. Schwellentempo"], ["de", "unter ca. Renntempo"], ["de", "unter evtl. Renntempo"], ["de", "unter bzw. Renntempo"], ["de", "unter ggf. Renntempo"], ["de", "unterm Marathontempo"], ["pt", "abaixo de aprox. o teu ritmo"], ["fr", "sous 90 % de ton allure marathon"], ["en", "under 90 % of race pace"], ["fr", "sous tes allures de seuil"], ["fr", "en dessous de ta vitesse du jour"], ["en", "below your threshold paces"], ["en", "under race speed"], ["de", "unter deinem Marathontempo"], ["de", "unter Renntempo"], ["de", "unter der Geschwindigkeit"], ["es", "por debajo de tu velocidad"], ["pt", "abaixo da tua velocidade"]] as const) assert.match(verdict(`Ok ${t}.`, l) ?? "", /allure/, t);
   for (const [l, t] of [["fr", "sous ton rythme cardiaque max"], ["fr", "sous le rythme du cœur habituel"], ["es", "por debajo del ritmo del corazón"], ["pt", "abaixo do ritmo do coração"], ["es", "bajo la temporada de lluvia"]] as const) assert.equal(verdict(`Ok ${t}.`, l), null, t);
   assert.match(verdict("Reste sous contrôle, sous 4'50/km.", "fr") ?? "", /allure/, "« sous contrôle » n'excuse pas le « sous » suivant");
   assert.match(verdict("Reste sous 150 bpm et sous 4'50/km.", "fr") ?? "", /allure/, "chaque « sous » est lu");
@@ -200,6 +200,7 @@ test("VFC : écartée quand sa tendance n'est pas lisible, sigle ou mot, compos�
 test("un autre jour que celui de la séance : écarté, jour portugais abrégé compris ; l'ordinal portugais passe", () => {
   for (const l of LANGUES) {
     for (const t of JOUR_ECARTE[l]) assert.match(verdict(t, l) ?? "", /mauvais jour/, `${l} : ${t}`);
+    for (const t of l !== "pt" ? [] : ["Como às terças, começa devagar.", "Descansa bem nas quintas.", "Como nas quintas-feiras, calma.", "Como na quinta-feira, calma.", "Na quinta volta a correr com calma."]) assert.match(verdict(t, l) ?? "", /mauvais jour/, t);
     for (const t of JOUR_ADMIS[l]) assert.equal(verdict(t, l), null, `${l} : ${t}`);
   }
 });
@@ -208,6 +209,7 @@ const SEANCE = "Séance VMA 6×400 m à 3'40/km, récup 1'30", SOURCE = `Objecti
 test("une allure écrite « 4:50 » est contrôlée comme « 4'50 » : elle doit venir de la séance", () => {
   for (const t of ["Hold 3:40/km.", "Hold 3:40 min/km.", "Recover 1:30 between reps.", "Tiens 3'40/km."]) assert.deepEqual(chiffresInconnus(t, SOURCE, SEANCE), [], t);
   for (const [t, a] of [["Hold 3:30/km.", "3:30"], ["Hold 3:30 on each rep.", "3:30"], ["Easy at 5:30/km.", "5:30"], ["Hold 13:40/km.", "13:40"]] as const) assert.deepEqual(chiffresInconnus(t, SOURCE, SEANCE), [a], t);
+  assert.deepEqual(chiffresInconnus("Hold 15:50/km.", SOURCE, SEANCE), ["15:50"]); assert.deepEqual(chiffresInconnus("Your 1:05:30 effort.", SOURCE, SEANCE), []);
   // Sans exception : l'unité en toutes lettres, un deux-points collé, un chrono en heures pourtant présent dans les données (« 3h45 »).
   for (const t of ["Hold 3:45 per kilometre.", "Halte 3:45 pro Kilometer.", "Tiens 3:45 au km.", "Mantén 3:45 por km.", "Mantém 3:45: ombros soltos.", "Halte 3:45: locker.", "Your 3:45 marathon is close.", "Hold 3:45 min/km."]) assert.deepEqual(chiffresInconnus(t, SOURCE, SEANCE), ["3:45"], t);
   // À partir de 16 min, une durée ou un chrono inventé reste lu par ses unités, comme avant.

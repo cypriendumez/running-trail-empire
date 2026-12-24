@@ -85,9 +85,10 @@ const SEMAINE = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-1
  * Le prix est connu et accepté : « récups sous 1'30 » ou « marathon sous 3 h 30 » sont écartés. C'est un conseil perdu, pas un conseil faux.
  * Seule locution admise : « sous contrôle », qui ne borne rien.
  */
-const SOUS = /(?<!\p{L})(?:sous(?!-)|dessous|under|below|beneath|sub|unter|unterhalb|debajo|bajo|abaixo|sob)(?!\p{L}|\s+(?:contr[ôo]l|kontroll))/giu;
-// Un point suivi d'un chiffre n'est pas une fin de phrase : « unter ca. 4:50 ».
-const FIN_DE_MEMBRE = /[,;!?]|\.\s+(?!\d)/;
+const SOUS = /(?<!\p{L})(?:sous(?!-)|dessous|under|underneath|below|beneath|sub|unter|unterm|unterhalb|debajo|bajo|abaixo|debaixo|por\s+baixo|sob)(?!\p{L}|\s+(?:contr[ôo]l|kontroll))/giu;
+// Un point ne finit la phrase que devant une majuscule : « sous env. ton allure » continue. En allemand, tout nom en porte une,
+// d'où les abréviations nommées (« unter ca. Renntempo »).
+const FIN_DE_MEMBRE = /[,;!?]|(?<!(?<!\p{L})(?:ca|sog|ggf|evtl|bzw))\.\s+(?=\p{Lu})/u;
 const NOM_ALLURE = /(?:allure|rythme|vitesse|pace|speed|ritmo|velocidade?|geschwindigkeit|(?<!\p{L})\p{L}*tempo)(?!\p{L}{2})(?!\s+(?:card|d[eo]l? cora|du c[œo]))/iu;
 const ALLURE_MAX_MIN = 16;
 function sousUneAllure(texte: string): boolean {
@@ -102,11 +103,11 @@ const VFC_CITEE = /(?<!\p{L})(?:vfc|hrv|hfv|vrc|rmssd|sdnn)(?!\p{L})|variabili[t
 
 /**
  * Le texte nomme-t-il ce jour, pluriel compris (« Thursdays ») ? En portugais, « na quinta » vaut « na quinta-feira » : le jour abrégé
- * compte aussi, sauf devant un nom qu'il numérote (« na segunda metade », « a quinta repetição »).
+ * compte aussi, sauf devant un nom qu'il numérote (« na segunda metade », « a quinta repetição ») ; « na quinta volta a correr » reste un jour.
  */
 function nommeJour(texte: string, jour: string): boolean {
-  const abrege = jour.endsWith("-feira") ? `|${jour.slice(0, -6)}(?!\\s+(?:metade|parte|s[ée]rie|repeti|volta|vez|bloco|hora|semana))` : "";
-  return new RegExp(`(?<!\\p{L})(?:${jour}s?${abrege})(?!\\p{L})`, "iu").test(texte);
+  const nom = jour.endsWith("-feira") ? `${jour.slice(0, -6)}s?(?!\\s+(?:metade|parte|s[ée]rie|repeti|volta(?!\\s+a\\s+\\p{L})|vez|bloco|hora|semana))` : `${jour}s?`;
+  return new RegExp(`(?<!\\p{L})(?:${nom})(?!\\p{L})`, "iu").test(texte);
 }
 
 /** Pourquoi écarter un conseil qui contredit le calendrier ou le coach ; `null` s'il passe. */
