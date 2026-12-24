@@ -19,6 +19,7 @@ import { socleDesSeances } from "@/lib/dashboard/forme";
 import { serieVfc, COLONNES_VFC } from "@/lib/health/vfc";
 import { fcMaxConnue, picFcObserve, seuilMesure } from "@/lib/coach/fcCible";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
+import { lireLigneAptitude, sansChronoDe } from "@/lib/health/testVmaAEviter";
 import { lireDerniereBlessure } from "@/lib/dashboard/seancesVma";
 
 /** La ligne où le bilan rédigé est mémorisé (une par athlète, avec l'empreinte de ses faits). */
@@ -30,7 +31,7 @@ const COLS = "date,type,sport,distance_km,duration_seconds,avg_hr,max_hr,elevati
  * `null` si les séances sont illisibles : pas de bilan plutôt qu'un bilan vide.
  */
 export async function faitsDeLaSemaine(sb: SupabaseClient, userId: string, jour: string): Promise<FaitsBilan | null> {
-  const [seancesRes, sommeilRes, vfcRes, objRes, etatRes, baseRes, profilRes, blessureRes, prescritsRes] = await Promise.all([
+  const [seancesRes, sommeilRes, vfcRes, objRes, etatRes, baseRes, profilRes, blessureRes, prescritsRes, aptRes, antecedentsRes] = await Promise.all([
     // Six mois : la tendance d'efficacité se lit sur des blocs de quatre semaines.
     sb.from("workouts").select(COLS).eq("user_id", userId).gte("date", decaleJour(jour, -182)).lte("date", jour).order("date", { ascending: false }),
     sb.from("sleep_data").select("date,sleep_score").eq("user_id", userId).gte("date", decaleJour(jour, -27)).lte("date", jour),
@@ -45,6 +46,9 @@ export async function faitsDeLaSemaine(sb: SupabaseClient, userId: string, jour:
     // par jour (créneaux matin / soir), toutes gardées.
     sb.from("notifications").select("data").eq("user_id", userId).eq("type", "coach_session")
       .gte("data->>date", decaleJour(jour, -6)).lte("data->>date", jour).order("created_at", { ascending: true }),
+    // L'avis d'un médecin est-il attendu ? Alors ni temps visé ni prédiction, ici comme dans l'e-mail (24/12/2026).
+    lireLigneAptitude(sb, userId),
+    sb.from("profiles").select("health_conditions").eq("id", userId).maybeSingle(),
   ]);
   if (seancesRes.error) {
     await signalerLectures("bilan", userId, [["seances", seancesRes]]);
@@ -52,6 +56,7 @@ export async function faitsDeLaSemaine(sb: SupabaseClient, userId: string, jour:
   }
   // Le prévu illisible ne bloque pas le bilan (il le dit inconnu), mais la panne va au journal.
   if (prescritsRes.error) await signalerLectures("bilan", userId, [["prescrits", prescritsRes]]);
+  if (aptRes.error || antecedentsRes.error) await signalerLectures("bilan", userId, [["aptitude", { error: aptRes.error as never }], ["sante", antecedentsRes]]);
   const seances = (seancesRes.data ?? []) as unknown as (Parameters<typeof faitsDuBilan>[0]["seances"][number] & { max_hr?: number | null; type?: string | null; weather_temp_c?: number | null })[];
 
   type Course = { race?: string; raceDate?: string; distanceKm?: number };
@@ -91,6 +96,7 @@ export async function faitsDeLaSemaine(sb: SupabaseClient, userId: string, jour:
     sommeil: (sommeilRes.data ?? []) as { date: string; sleep_score?: number | null }[],
     vfc: serieVfc((vfcRes.data ?? []) as { date: string; rmssd?: number | null; sdnn?: number | null }[]).lignes as { date: string; hrv_ms?: number | null }[],
     fcMax,
+    sansChrono: sansChronoDe(aptRes, antecedentsRes) != null,
     objectif: objectif ? {
       nom: objectif.race, date: objectif.raceDate, distanceKm: objectif.distanceKm, viseSec: objectif.targetSeconds,
       predictionSec: vma > 0 ? predictRaceSec(vma, objectif.distanceKm, socleDesSeances(seances as Parameters<typeof socleDesSeances>[0], jour)) : null,

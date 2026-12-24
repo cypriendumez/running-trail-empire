@@ -12,6 +12,7 @@ import {
   chronoEnParties, corpsObjectif, dateCibleParDefaut, decalerJour, partiesEnSecondes, textesFormule, verifierDemarrage,
   type FormulePlan,
 } from "@/lib/plans/demarrer";
+import type { SansChrono } from "@/lib/health/testVmaAEviter";
 import type { PlansDict } from "./plansI18n";
 
 /**
@@ -55,10 +56,10 @@ const remplir = (gabarit: string, v: Record<string, string>) => gabarit.replace(
  * aujourd'hui + durée choisie ; chrono = estimation VMA affichée comme telle, ou vide.
  */
 export function DemarrerPlan({
-  cle, semaines, t, lang, aujourdhui, objectifActuel, chronoEstime, vma, ouvertAuDepart, formule,
+  cle, semaines, t, lang, aujourdhui, objectifActuel, chronoEstime, sansChrono = null, vma, ouvertAuDepart, formule,
 }: {
   cle: CleProgramme; semaines: number; t: PlansDict; lang: Lang; aujourdhui: string;
-  objectifActuel: ObjectifActuel; chronoEstime: number | null; vma: number | null; ouvertAuDepart: boolean;
+  objectifActuel: ObjectifActuel; chronoEstime: number | null; sansChrono?: SansChrono; vma: number | null; ouvertAuDepart: boolean;
   formule: FormulePlan | null;
 }) {
   const router = useRouter();
@@ -100,7 +101,8 @@ export function DemarrerPlan({
       if (!r.ok || !j?.ok) { setErreur(t.errEchec); setConfirmation(false); return; }
       const avertissements = [
         ...(Array.isArray(j.avertissementsAge) ? j.avertissementsAge.map((a) => String(a?.texte ?? "")) : []),
-        ...(Array.isArray(j.avertissementsRealisme) ? j.avertissementsRealisme.map(String) : []),
+        // Ces phrases citent le temps prédit : tues avec les autres chronos.
+        ...(!sansChrono && Array.isArray(j.avertissementsRealisme) ? j.avertissementsRealisme.map(String) : []),
       ].filter(Boolean);
       // L'objectif est écrit, mais le plan n'a pas suivi (`planReconstruit: false`) : on le dit
       // franchement au lieu d'annoncer un calendrier qui ne bougera pas avant la nuit.
@@ -204,7 +206,7 @@ export function DemarrerPlan({
             {partie("s", t.secondes, 59, "s")}
           </div>
           <span className={aideCls}>
-            {chronoEstime != null && vma != null
+            {sansChrono ? (sansChrono === "attente" ? t.chronoAttente : t.chronoIllisible) : chronoEstime != null && vma != null
               ? remplir(t.chronoEstime, { vma: vma.toLocaleString(lang, { maximumFractionDigits: 1 }) })
               : t.chronoAide}
           </span>

@@ -10,8 +10,12 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AttenteAvisJourJ } from "../src/components/jourJ/PackJourJVue";
 import { packJourJ, temps, penaliteChaleurCourse, type EntreeJourJ } from "../src/lib/coach/jourJ";
 import { JOURJ_T } from "../src/lib/coach/jourJI18n";
+import { URGENCE } from "../src/lib/health/aptitudeI18n";
 import { raceProjection, PART_PENALITE_CHALEUR } from "../src/lib/running/fitness";
 import { heatAdvice } from "../src/lib/weather/meteo";
 import { planNutritionCourse } from "../src/lib/coach/nutritionCourse";
@@ -189,6 +193,44 @@ test("la mise en garde « par la chaleur » ne s'affiche pas quand la prévision
   assert.match(vue, /\(!pack\.meteo\.prevue \|\| penaliteChaleurCourse\(pack\.meteo\.prevue\.tempC, pack\.meteo\.prevue\.humidite\) > 0\) && \(\s*<p[^>]*>\{t\.chaleur\}<\/p>/);
   // Et elle n'est affichée nulle part ailleurs sans condition.
   assert.equal((vue.match(/\{t\.chaleur\}/g) ?? []).length, 1);
+});
+
+console.log("\nL'AVIS D'UN MÉDECIN ATTENDU — ni chrono, ni allure (23/12/2026)");
+
+test("la page lit le questionnaire et le profil avec la règle du coach, et s'arrête avant tout calcul", () => {
+  // Une hypertension déclarée retire toute course du plan ; Jour J donnait encore un chrono visé et des allures.
+  const page = codeNu("src/app/dashboard/jour-j/page.tsx");
+  assert.match(page, /sb\.from\("notifications"\)\.select\("data"\)\.eq\("user_id", user\.id\)\.eq\("type", TYPE_APTITUDE\)\.order\("created_at", \{ ascending: false \}\)\.limit\(1\)/, "le dernier questionnaire n'est plus lu");
+  assert.match(page, /fcProfilRes, blessureRes, aptRes\] = await Promise\.all/, "la lecture du questionnaire n'est plus dans aptRes");
+  const garde = "if (avisAttenduAvecProfil(lireAptitude(((aptRes.data ?? []) as { data?: unknown }[])[0]?.data), p?.health_conditions)) return <AttenteAvisJourJ t={t} />;";
+  const panne = 'if (aptRes.error) return <div className="mx-auto max-w-2xl"><BandeauPanne lectures={["aptitude"]} lang={lang} seul /></div>;';
+  const [iPanne, iGarde] = [page.indexOf(panne), page.indexOf(garde)];
+  assert.ok(iPanne > 0, "questionnaire illisible : la page ne dit plus la panne");
+  assert.ok(iGarde > iPanne, "la page n'applique plus la règle du coach, ou avant d'avoir lu la panne");
+  assert.ok(page.indexOf('["aptitude", aptRes]') > 0 && page.indexOf('["aptitude", aptRes]') < iPanne, "la panne du questionnaire n'est plus journalisée avant le retour");
+  for (const apres of ["return <SansObjectifJourJ", "packJourJ({", "vmaAffichee({", "previsionsServeur("]) assert.ok(page.indexOf(apres) > iGarde, `« ${apres} » passe avant l'avis attendu`);
+  // Le verrou Premium reste devant : l'accès n'est pas ouvert par la santé.
+  const iVerrou = page.indexOf("return <VerrouJourJ");
+  assert.ok(iVerrou > 0 && iVerrou < iPanne, "le verrou Premium ne passe plus avant la santé");
+});
+
+test("l'écran d'attente, dans les cinq langues : aucun chrono, la consigne d'urgence, un lien vers Santé", () => {
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+    const html = renderToStaticMarkup(createElement(AttenteAvisJourJ, { t: JOURJ_T[l] }));
+    const nu = html.replace(/<[^>]*>/g, " ").replace(/&#x?[0-9a-f]+;/gi, " "); // « &#x27; » est une apostrophe, pas un chiffre
+    // Les seuls chiffres permis : les numéros de la consigne d'urgence.
+    assert.ok(nu.includes(URGENCE[l]), `${l} : la consigne d'urgence manque`);
+    const texte = nu.replace(URGENCE[l], "");
+    // La phrase ne parle que de CETTE page : la carte Objectif montre encore le chrono visé.
+    assert.ok(!JOURJ_T[l].attente.includes("Pacevo"), `${l} : la phrase promet pour toute l'application`);
+    assert.doesNotMatch(texte, /\d/, `${l} : un chiffre est affiché`);
+    assert.match(html, /href="\/dashboard\/health"/, `${l} : aucun chemin vers Santé`);
+    for (const cle of ["attenteTitre", "attente", "attenteCta"] as const) {
+      assert.ok(html.includes(renderToStaticMarkup(createElement("i", null, JOURJ_T[l][cle])).slice(3, -4)), `${l} : ${cle} n'est pas affiché`);
+      if (l !== "fr") assert.notEqual(JOURJ_T[l][cle], JOURJ_T.fr[cle], `${l} : ${cle} est resté en français`);
+    }
+    assert.ok(T[l]["dash.inc.aptitude"], `dash.inc.aptitude manque en ${l}`);
+  }
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { lireLigneAptitude, sansChronoDe } from "@/lib/health/testVmaAEviter";
 import { cookies } from "next/headers";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { createClient } from "@/lib/supabase/server";
@@ -44,7 +45,7 @@ export default async function PlansPage() {
   // serveur tourne hors de son fuseau (erreur #418 la nuit sinon).
   const jour = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
 
-  const [profRes, baseRes, woRes, fcMaxVma, seancesVmaRes, objRes] = await Promise.all([
+  const [profRes, baseRes, woRes, fcMaxVma, seancesVmaRes, objRes, aptRes, santeRes] = await Promise.all([
     supabase.from("profiles").select(`garmin_vo2max, pace_curve, preferred_language, ${COLONNES_ACCES}`).eq("id", user.id).maybeSingle(),
     supabase.from("performance_baselines").select("vma_kmh, tested_at").eq("user_id", user.id)
       .order("tested_at", { ascending: false }).limit(1).maybeSingle(),
@@ -58,10 +59,14 @@ export default async function PlansPage() {
     // L'objectif de course actuel : « Démarrer ce plan » le REMPLACE, l'écran doit le dire avant.
     supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective")
       .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    // L'avis d'un médecin est-il attendu ? Lu à part du profil, qui porte la porte d'accès (24/12/2026).
+    lireLigneAptitude(supabase, user.id),
+    supabase.from("profiles").select("health_conditions").eq("id", user.id).maybeSingle(),
   ]);
 
   // Une panne n'est pas « aucune donnée » (12/11/2026) : le niveau et le volume affichés retomberaient en silence.
-  const pannes = await signalerLectures("plans", user.id, [["seances", woRes], ["seances", seancesVmaRes], ["repere", baseRes], ["profil", profRes], ["objectif", objRes]]);
+  const pannes = await signalerLectures("plans", user.id, [["seances", woRes], ["seances", seancesVmaRes], ["repere", baseRes], ["profil", profRes], ["objectif", objRes], ["aptitude", { error: aptRes.error as never }], ["sante", santeRes]]);
+  const sansChrono = sansChronoDe(aptRes, santeRes);
   const wks = (woRes.data ?? []) as { date: string; sport?: string | null; distance_km?: number | null; duration_seconds?: number | null; avg_hr?: number | null; max_hr?: number | null }[];
   // LA VMA du coach et de chaque écran (`vmaAffichee`, 16/12/2026 : test qui périme, reprise, effort confirmé) —
   // les courses des 120 derniers jours (`lireSeancesVma`, 13/11/2026), FC max commune, chaleur.
@@ -89,6 +94,7 @@ export default async function PlansPage() {
   // chrono proposé, le coureur l'écrit lui-même. ⚠️ JAMAIS POUR LE TRAIL : l'estimation suppose
   // du plat, 30 km de côtes y seraient annoncés à l'allure d'un 30 km sur route.
   const chronosEstimes: Partial<Record<CleProgramme, number>> = {};
+  // Tant que l'avis d'un médecin est attendu, rien n'est proposé : la liste part vide à l'écran (24/12/2026).
   if (vma != null) {
     for (const cle of PLANS_A_DEMARRER) {
       const km = PROGRAMMES[cle].distanceKm;
@@ -111,7 +117,7 @@ export default async function PlansPage() {
     <>
       <BandeauPanne lectures={pannes} lang={await langueEcran((profRes.data as { preferred_language?: string } | null)?.preferred_language)} />
       <PlansView niveau={niveauDeVma(vma)} niveauConnu={vma != null} volumeKm={volume == null ? null : Math.round(volume)}
-        aujourdhui={jour} objectifActuel={objectifActuel} chronosEstimes={chronosEstimes} vma={vma} formule={formule} />
+        aujourdhui={jour} objectifActuel={objectifActuel} chronosEstimes={sansChrono ? {} : chronosEstimes} sansChrono={sansChrono} vma={vma} formule={formule} />
     </>
   );
 }

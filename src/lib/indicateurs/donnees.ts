@@ -20,7 +20,7 @@ import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { estUnePanne } from "@/lib/dashboard/lectures";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
-import { lecturesSante, testVmaAEviterDe, qualiteAEviterDe, effortDurExcluPour } from "@/lib/health/testVmaAEviter";
+import { lecturesSante, testVmaAEviterDe, qualiteAEviterDe, effortDurExcluPour, sansChronoDe } from "@/lib/health/testVmaAEviter";
 import { effortMaximalInterdit, intensiteInterdite, pilotageSensation } from "@/lib/health/effortMaximal";
 
 const decale = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -85,8 +85,11 @@ export async function chargerDonnees(sb: SupabaseClient, userId: string, lang: L
   // Le cadre de santé DU MOMENT (avis médical, douleur, marche-course, reprise, consignes du kiné, lecture en panne) : la
   // même décision que la carte VMA du tableau de bord. L'antécédent a ses propres drapeaux ci-dessus.
   const effortDurExclu = effortDurExcluPour(lectSante[0], lectSante[1], lectSante[3], consignes, aujourdhui, lectSante[2]);
+  // Les fiches se taisent sur les chronos tant que l'avis d'un médecin est attendu, ou si la santé est illisible (23/12/2026).
+  const sansChrono = sansChronoDe(lectSante[0], lectSante[2]);
   return {
     lang, aujourdhui, testVmaExclu, qualiteExclue, effortMaxInterdit, sensation, sansIntensite, effortDurExclu, profilIllisible: !!lectSante[2].error,
+    sansChrono,
     seances: ws,
     seancesChronos: seancesVma.error ? null : (seancesVma.data ?? []) as NonNullable<DonneesFiche["seancesChronos"]>,
     historique: (historique.data ?? []) as Workout[],

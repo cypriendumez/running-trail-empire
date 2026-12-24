@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { sansChronoDe } from "@/lib/health/testVmaAEviter";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { aujourdhui, fuseauOuDefaut, repereDuJourCoureur } from "@/lib/time/fuseau";
@@ -94,6 +95,7 @@ export default async function ProfilePage() {
   const lectSante = await lecturesSante(supabase, user!.id);
   const testVmaExclu = testVmaAEviterDe(...lectSante, { jour });
   const douleur = lectSante[3];
+  if (lectSante[0].error) await signalerLectures("profil", user!.id, [["aptitude", { error: lectSante[0].error as never }]]);
   // Demander un test : la course proche n'interdit que le jour du test, pas la demande (21/12/2026).
   const testDemandeExclu = testVmaAEviterDe(...lectSante, { course: false, jour });
   if (douleur.error) await signalerLectures("profil", user!.id, [["donnees", { error: douleur.error as never }]]);
@@ -148,7 +150,7 @@ export default async function ProfilePage() {
       shoes={shoes ?? []}
       goals={objectifs}
       stats={stats}
-      fitness={{ estimatedVma, vmaSource, testVmaExclu, testDemandeExclu, testDemande, testPerime, aRemesurer, douleurActive, remesure: modeRemesureDe(...lectSante, { jour }), fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
+      fitness={{ estimatedVma, vmaSource, testVmaExclu, testDemandeExclu, testDemande, testPerime, aRemesurer, douleurActive, remesure: modeRemesureDe(...lectSante, { jour }), sansChrono: sansChronoDe(lectSante[0], lectSante[2]), fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
       userId={user!.id}
       sansObjectif={reglagesRes.error ? "illisible" : choixSansObjectif(reglagesRes.data?.data)}
       catalogue={indexLeger()}

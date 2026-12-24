@@ -406,7 +406,7 @@ test("chaque écran de VMA signale ses pannes dans error_logs : séances, test d
     ["src/app/dashboard/layout.tsx", "entete", ["profil", "seances", "repere"]],
     ["src/app/dashboard/page.tsx", "dashboard", ["profil", "seances", "vma", "repere"]],
     ["src/lib/indicateurs/donnees.ts", "indicateurs", ["profil", "seances", "repere", "vma"]],
-    ["src/app/dashboard/jour-j/page.tsx", "jour-j", ["objectif", "seances", "repere", "fc-profil"]],
+    ["src/app/dashboard/jour-j/page.tsx", "jour-j", ["objectif", "seances", "repere", "fc-profil", "aptitude"]],
     ["src/app/dashboard/plans/page.tsx", "plans", ["seances", "repere", "profil"]],
     ["src/app/dashboard/profile/page.tsx", "profil", ["seances", "profil", "repere"]],
     ["src/app/dashboard/health/page.tsx", "sante", ["seances", "repere", "profil"]],
