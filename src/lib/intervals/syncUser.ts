@@ -8,7 +8,7 @@ import { lireListe } from "./echecSynchro";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildWorkoutRow, makeMatcher } from "./workoutRow";
 import { ligneSommeil, ligneVfc, type IcuWellness } from "./wellnessRow";
-import { roleOf } from "./sport";
+import { roleOf, sportOf } from "./sport";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { temperaturesAir, positionHabituelle, enInterieur } from "@/lib/weather/temperatureSeances";
 import { fusionnerMetriquesGarmin, aDesMetriques } from "./metriquesGarmin";
@@ -102,7 +102,7 @@ export async function syncIntervalsForUser(
   // statut 503 : `estErreurTransitoire` le classe passager, le passage suivant réessaie.
   let existing: unknown[] = [];
   if (dates.length) {
-    const lu = await admin.from("workouts").select("id, date, title, external_id").eq("user_id", userId).in("date", dates);
+    const lu = await admin.from("workouts").select("id, date, title, external_id, duration_seconds, sport, distance_km").eq("user_id", userId).in("date", dates);
     if (lu.error) return { synced: 0, error: `Séances en base illisibles : ${lu.error.code ?? "?"} ${lu.error.message}`, status: lu.status || 503 };
     existing = lu.data ?? [];
   }
@@ -111,7 +111,7 @@ export async function syncIntervalsForUser(
   // le même titre. On ne s'en sert donc QUE pour les lignes historiques encore sans
   // identifiant, et une ligne ne peut être revendiquée qu'UNE seule fois : la seconde
   // activité du jour crée sa propre ligne au lieu d'écraser la première.
-  const match = makeMatcher(existing as { id: string; date: string; title: string; external_id?: string | null }[]);
+  const match = makeMatcher(existing as Parameters<typeof makeMatcher>[0]);
 
   // Colonnes issues de migrations éventuellement non appliquées : PostgREST rejette
   // l'écriture ENTIÈRE si l'une d'elles manque (42703). On sonde une fois.
@@ -138,7 +138,7 @@ export async function syncIntervalsForUser(
     // champs inexistants.
     const payload = buildWorkoutRow(act, { userId, type: workoutType, hasNewCols, hasAppareil, tempAir: tempsAir.get(String(act.id)) ?? null });
 
-    const id = match({ id: act.id, date, title });
+    const id = match({ id: act.id, date, title, reperes: { durees: [act.moving_time, act.elapsed_time], sport: sportOf(act.type), km: act.distance ? act.distance / 1000 : null } });
     const { error: eEcriture } = id
       ? await admin.from("workouts").update(payload).eq("id", id)
       : await admin.from("workouts").insert(payload);
