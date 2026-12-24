@@ -4,6 +4,8 @@
  * Défaut : un coureur envoyait un défi depuis « Enregistrer », puis signalait une situation de santé. Le coach retirait ses
  * séances, l'appli refusait tout nouvel envoi, mais le défi du jour gardait son allure au poignet. On fait TOURNER le coach
  * en entier, avec une base en mémoire et un faux intervals.icu.
+ * Même défaut à la sensation (aucune cible sur la montre) ; et déclarer ce cas dans le Profil ne relançait pas le coach :
+ * le défi ET ses séances restaient au poignet jusqu'au passage suivant.
  *
  *   npx tsx tests/defi-montre-avis.test.ts
  */
@@ -22,10 +24,11 @@ async function test(nom: string, f: () => void | Promise<void>) {
 const codeNu = (p: string) => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 type Ligne = Record<string, unknown>;
+const U = "u-1";
 /** Base en mémoire qui ÉCRIT aussi : le coach de bout en bout, sans montre ni réseau. */
 function base(t: Record<string, Ligne[]>, panne?: string) {
   let n = 1;
-  return { auth: { admin: { getUserById: async () => ({ data: { user: { user_metadata: {} } }, error: null }) } }, from(nom: string) {
+  return { auth: { getUser: async () => ({ data: { user: { id: U } } }), admin: { getUserById: async () => ({ data: { user: { user_metadata: {} } }, error: null }) } }, from(nom: string) {
     t[nom] ??= []; const f: ((x: Ligne) => boolean)[] = [], tri: [string, boolean][] = []; let enPanne = false; let lim = Infinity, op = "select", charge: unknown = null; const q: Record<string, unknown> = {};
     const lire = (x: Ligne, c: string) => (c.startsWith("data->>") ? (x.data as Ligne | undefined)?.[c.slice(7)] : x[c]);
     for (const m of ["select", "not", "ilike", "or"]) q[m] = () => q;
@@ -51,9 +54,8 @@ function base(t: Record<string, Ligne[]>, panne?: string) {
   } } as never;
 }
 const JOUR = aujourdhui(FUSEAU_DEFAUT), J = (n: number) => decaleJour(JOUR, n);
-const U = "u-1";
 const base0 = (conditions: string[], gratuit: boolean): Record<string, Ligne[]> => ({
-  profiles: [{ id: U, preferred_language: "fr", full_name: "Camille", age: 32, gender: "male", weight_kg: 68, height_cm: 178, max_hr: 188, resting_hr: 50, days_per_week: 5,
+  profiles: [{ id: U, intervals_athlete_id: "i1", intervals_api_key: "oauth:jeton", preferred_language: "fr", full_name: "Camille", age: 32, gender: "male", weight_kg: 68, height_cm: 178, max_hr: 188, resting_hr: 50, days_per_week: 5,
     available_days: [0, 1, 2, 3, 4, 5, 6], health_conditions: conditions, injury_zones: [], health_declared: true, running_years: 8, created_at: `${gratuit ? "2020-01-01" : J(-3)}T08:00:00Z` }],
   performance_baselines: [{ user_id: U, vma_kmh: 15, tested_at: J(-20) }], notifications: [], sleep_data: [], hrv_data: [],
   workouts: Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, user_id: U, date: J(-2 - i * 2), type: "easy", sport: "run", distance_km: 8, duration_seconds: 2700, avg_hr: 135, max_hr: 150, tss: 45 })) });
@@ -65,6 +67,8 @@ let calendrier: Ev[] = [], refus: number | null = null, lectures: string[] = [];
 const depart = (): Ev[] => [
   { id: 1, external_id: idDefi(U, JOUR), jour: JOUR }, { id: 2, external_id: idDefi(U, J(3)), jour: J(3) }, { id: 3, external_id: idDefi(U, J(-1)), jour: J(-1) },
   { id: 4, external_id: idDefi("autre", JOUR), jour: JOUR }, { id: 5, jour: JOUR }, { id: 6, external_id: idDefi(U, J(13)), jour: J(13) },
+  { id: 7, external_id: idSeanceCoach(U, J(1)), jour: J(1) }, { id: 8, external_id: idSeanceCoach(U, JOUR, "soir"), jour: JOUR }, { id: 9, external_id: idSeanceCoach("autre", JOUR), jour: JOUR },
+  { id: 10, external_id: idSeanceCoach(U, J(6)), jour: J(6) },
 ];
 globalThis.fetch = (async (u: unknown, init?: { method?: string }) => {
   const url = String(u), m = init?.method ?? "GET";
@@ -84,10 +88,21 @@ const lancer = async (conditions: string[], a: Ligne | null, gratuit = false, mo
   return t;
 };
 const ATTENTE: [string, string[], Ligne][] = [["situation cochée au questionnaire", [], apt({ oui: ["poitrine"], avisMedecin: null })], ["antécédent cardiaque au profil", ["cardiaque"], apt({ oui: [], avisMedecin: null })]];
+const SENSATION: [string, string[], Ligne] = ["guidée à la sensation", ["grossesse"], apt({ oui: [], avisMedecin: null })];
+
+/** La route que le Profil appelle après son enregistrement, exécutée sur la même base. */
+const poser = (module: string, exports: object) => { const c = require.resolve(module); require.cache[c] = { id: c, filename: c, loaded: true, exports } as never; };
+const enregistrerProfil = async (t: Record<string, Ligne[]>, avant: unknown) => {
+  poser("../src/lib/supabase/server", { createClient: async () => base(t) }); poser("../src/lib/supabase/admin", { createAdminClient: () => base(t) });
+  const c = require.resolve("../src/app/api/health/aptitude/route"); delete require.cache[c];
+  const { POST } = require(c) as typeof import("../src/app/api/health/aptitude/route");
+  const r = await POST(new Request("https://exemple.test/api/health/aptitude", { method: "POST", body: JSON.stringify({ pathologie: true, avant }) }));
+  return { statut: r.status, ...(await r.json() as { replanifie?: boolean; change?: boolean; attente?: boolean }) };
+};
 
 void (async () => {
   console.log("\nLE DÉFI DÉJÀ SUR LA MONTRE");
-  for (const [nom, cond, a] of ATTENTE) for (const gratuit of [false, true]) {
+  for (const [nom, cond, a] of [...ATTENTE, SENSATION]) for (const gratuit of [false, true]) {
     await test(`${nom}${gratuit ? " (formule gratuite)" : ""} : ses défis d'aujourd'hui et à venir partent, rien d'autre`, async () => {
       await lancer(cond, a, gratuit);
       assert.deepEqual(reste(), [3, 4, 5], "attendu : le défi d'hier, celui d'un autre compte et la séance posée à la main");
@@ -98,17 +113,46 @@ void (async () => {
       await lancer([], a); assert.deepEqual(reste(), [1, 2, 3, 4, 5, 6], JSON.stringify(a?.data ?? null));
     }
   });
+  await test("antécédent sans rapport avec la montre : son défi reste", async () => {
+    await lancer(["asthme"], apt({ oui: [], avisMedecin: null })); assert.deepEqual(reste(), [1, 2, 3, 4, 5, 6]);
+  });
+  await test("Profil : passer à la sensation relance le coach aussitôt, le défi et ses séances quittent la montre", async () => {
+    const t = base0(["grossesse"], false); t.notifications.push(apt({ oui: [], avisMedecin: null })); calendrier = depart(); refus = null;
+    const r = await enregistrerProfil(t, []);
+    assert.equal(r.statut, 200); assert.equal(r.change, true); assert.equal(r.replanifie, true); assert.equal(r.attente, false, "aucun avis n'est attendu : l'écran dirait « pas de course »");
+    assert.deepEqual(reste(), [3, 4, 5]); assert.ok(!calendrier.some((e) => e.id === 7), "la séance du coach garde son allure au poignet");
+  });
+  await test("une activité déjà enregistrée aujourd'hui : les séances du coach partent quand même, aujourd'hui et à J+6 ; le calendrier du jour ne bouge pas", async () => {
+    for (const [nom, cond, a] of [...ATTENTE, SENSATION]) {
+      const t = base0(cond, false), posee = { id: "jour", user_id: U, type: "coach_session", title: "Footing", body: "", created_at: `${JOUR}T05:00:00Z`, data: { from: "coach-auto", date: JOUR, sessionType: "Endurance" } };
+      t.workouts.push({ id: "velo", user_id: U, date: JOUR, type: "easy", sport: "bike", distance_km: 20, duration_seconds: 3600, tss: 40 }); t.notifications.push(a, posee);
+      calendrier = depart(); refus = null; assert.ok((await passe(t)).processed);
+      assert.deepEqual(calendrier.filter((e) => e.id >= 7 && e.id <= 10).map((e) => e.id), [9], `${nom} : une séance du coach garde son allure au poignet`);
+      assert.ok(t.notifications.includes(posee), `${nom} : la journée entamée est réécrite`);
+    }
+  });
+  await test("coureur ordinaire, activité déjà enregistrée : sa séance du soir reste sur la montre", async () => {
+    const t = base0([], false); t.workouts.push({ id: "velo", user_id: U, date: JOUR, type: "easy", sport: "bike", distance_km: 20, duration_seconds: 3600, tss: 40 });
+    calendrier = depart(); refus = null; await passe(t); assert.deepEqual(calendrier.filter((e) => e.id === 8 || e.id === 10).map((e) => e.id), [8, 10]);
+  });
+  await test("Profil : le retirer relance aussi le plan ; enregistrer sans rien changer ne relance rien", async () => {
+    const sans = base0([], false); calendrier = depart(); assert.equal((await enregistrerProfil(sans, ["grossesse"])).replanifie, true);
+    for (const [cond, avant] of [[["grossesse"], ["grossesse"]], [["grossesse", "asthme"], ["grossesse"]], [[], []], [["asthme"], []]]) {
+      const t = base0(cond, false); calendrier = depart(); const r = await enregistrerProfil(t, avant);
+      assert.equal(r.change, false, JSON.stringify([cond, avant])); assert.equal(t.notifications.length, 0, "le plan est rebâti pour rien");
+    }
+  });
   await test("sans montre reliée : aucun appel", async () => { await lancer(...ATTENTE[0].slice(1) as [string[], Ligne], false, false); assert.deepEqual(lectures, []); });
   await test("retrait refusé : journalisé sans motif de santé, puis repris au passage suivant", async () => {
     const t = await lancer([], ATTENTE[0][2], true, true, 403);
     assert.deepEqual(reste(), [1, 2, 3, 4, 5, 6]);
     const j = (t.error_logs ?? []).filter((l) => /Défi non retiré/.test(String(l.message)));
-    assert.equal(j.length, 1, "le refus durable ne se voit nulle part"); assert.doesNotMatch(JSON.stringify(j), /médecin|avis|santé|aptitude|poitrine/i);
+    assert.equal(j.length, 1, "le refus durable ne se voit nulle part"); assert.equal((t.error_logs ?? []).filter((l) => /Séances du coach non retirées/.test(String(l.message))).length, 1, "séances restées au poignet : rien au journal"); assert.doesNotMatch(JSON.stringify(t.error_logs), /médecin|avis|santé|aptitude|poitrine/i);
     refus = null; await passe(t); assert.deepEqual(reste(), [3, 4, 5]);
   });
   await test("panne passagère : pas de ligne au journal, la passe suivante réessaie", async () => {
     const t = await lancer([], ATTENTE[0][2], true, true, 503);
-    assert.deepEqual((t.error_logs ?? []).filter((l) => /Défi non retiré/.test(String(l.message))), []);
+    assert.deepEqual((t.error_logs ?? []).filter((l) => /non retiré(es)? de la montre/.test(String(l.message))), []);
     assert.deepEqual(reste(), [1, 2, 3, 4, 5, 6]); refus = null; await passe(t); assert.deepEqual(reste(), [3, 4, 5]);
   });
   await test("le défi se crée avec le même identifiant que celui qu'on retire, jamais celui du coach", () => {

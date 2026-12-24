@@ -982,7 +982,7 @@ export async function retirerSeancesCoachDesJours(opts: PeriodeMontre): Promise<
 
 /**
  * RETIRE DE LA MONTRE LES DÉFIS DU COUREUR ENTRE DEUX DATES (24/12/2026). Le coach n'y touche jamais, sauf quand l'avis
- * d'un médecin est attendu : un défi envoyé avant la déclaration gardait sa cible au poignet, alors que l'appli n'en montre plus.
+ * d'un médecin est attendu ou que le plan se court à la sensation : un défi envoyé avant la déclaration gardait sa cible au poignet, alors que l'appli n'en montre plus.
  */
 export async function retirerDefisDesJours(opts: PeriodeMontre): Promise<Retrait> {
   return retirerDesJours(opts, idDefi(opts.userId, ""));

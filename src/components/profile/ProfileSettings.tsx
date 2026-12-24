@@ -28,7 +28,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthLabel } from "@/data/healthCatalog";
 import { TERRAINS, terrainLabel } from "@/data/terrainCatalog";
 import type { Lang } from "@/lib/i18n/translations";
-import { pathologieMaladieConnue, pathologiesLiees } from "@/lib/health/aptitude";
+import { antecedentsQuiRelancent, pathologieMaladieConnue } from "@/lib/health/aptitude";
 import { APTITUDE_UI } from "@/lib/health/aptitudeI18n";
 import { fonctionsVisibles } from "@/lib/shop/fonctionsFormule";
 import { PRIX_AFFICHES, euros, moisOfferts } from "@/lib/billing/prix";
@@ -764,7 +764,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   });
   // Ce qui est EN BASE pour ces trois champs : on n'écrit que ce qui a changé.
   const facultatifsEnBase = useRef({ target_weekly_km: form.target_weekly_km, max_hr: form.max_hr, resting_hr: form.resting_hr });
-  // Les pathologies telles qu'enregistrées : le questionnaire d'aptitude ne recalcule le plan que si elles changent.
+  // Les antécédents tels qu'enregistrés : le plan n'est recalculé que si ceux d'`antecedentsQuiRelancent` changent.
   const pathologiesEnBase = useRef<string[]>(form.health_conditions);
 
   const [newGoal, setNewGoal] = useState({ type: "race", label: "", target_value: "", target_date: "" });
@@ -907,11 +907,11 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
     }
 
     // LE QUESTIONNAIRE D'APTITUDE RELIT LE PROFIL, APRÈS son enregistrement (23/12/2026) : « Antécédent cardiaque » ou
-    // « Hypertension » y vaut une situation cochée, et le plan se recalcule si ces pathologies ont changé. Appelé à
+    // « Hypertension » y vaut une situation cochée, et le plan se recalcule si les antécédents d'`antecedentsQuiRelancent` ont changé. Appelé à
     // CHAQUE enregistrement, avec un libellé neutre : un échec journalisé ne dit rien de la santé de la personne.
     let messagePathologie = "";
     if (!eOpt) {
-      const e = await fetch("/api/health/aptitude", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pathologie: true, avant: pathologiesLiees(pathologiesEnBase.current) }) })
+      const e = await fetch("/api/health/aptitude", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pathologie: true, avant: antecedentsQuiRelancent(pathologiesEnBase.current) }) })
         .then(async (rep) => {
           if (!rep.ok) return { message: `HTTP ${rep.status}` };
           const j = (await rep.json().catch(() => null)) as { ok?: boolean; change?: boolean; attente?: boolean; replanifie?: boolean } | null;
