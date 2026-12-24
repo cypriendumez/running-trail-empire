@@ -6,12 +6,15 @@
 //  d'échauffement sont des consignes d'entraîneur, comme celles des séances du plan.
 // ─────────────────────────────────────────────────────────────────────────────
 import type { Lang } from "@/lib/i18n/translations";
+import { URGENCE } from "@/lib/health/aptitudeI18n";
 import type { TrancheTemperature } from "@/lib/coach/nutritionCourse";
 import type { Echauffement } from "@/lib/coach/jourJ";
 
 export type TextesJourJ = {
   titre: string; premium: string;
   verrou: string; verrouCta: string; sansObjectif: string; sansObjectifCta: string;
+  /** L'avis d'un médecin est attendu : ni chrono ni allure (23/12/2026). */
+  attenteTitre: string; attente: string; attenteUrgence: string; attenteCta: string;
   jRestants: (n: string) => string;
   chrono: string; vise: string; maintenant: string; auJourJ: string; allure: string; parKm: string;
   /** La projection repose sur la pente MESURÉE, ou sur l'hypothèse générique (pourcentage par semaine). */
@@ -40,6 +43,10 @@ export const JOURJ_T: Record<Lang, TextesJourJ> = {
     verrouCta: "Voir les formules",
     sansObjectif: "Fixe d'abord ton objectif — une course, un chrono ou un défi : le pack se construit dessus.",
     sansObjectifCta: "Fixer mon objectif",
+    attenteTitre: "Pas de chrono pour l'instant",
+    attente: "Ton profil ou ton questionnaire de santé signale une situation à faire voir à un médecin. En attendant son avis, ne cours pas : cette page ne te donne ni chrono ni allure. Si un médecin t'a déjà autorisé à courir, indique-le dans Santé et le chrono reviendra.",
+    attenteUrgence: URGENCE.fr,
+    attenteCta: "Ouvrir Santé",
     jRestants: (n) => `J\u2011${n}`,
     progressionMesuree: "La projection « au jour J » tient compte de ta progression mesurée ces derniers mois.",
     progressionSupposee: (p) => `La projection « au jour J » suppose une progression de +${p} % par semaine : la tienne n'a pas pu être mesurée (il faut des sorties faciles avec cardio et une FC max connue).`,
@@ -90,6 +97,10 @@ export const JOURJ_T: Record<Lang, TextesJourJ> = {
     verrouCta: "See the plans",
     sansObjectif: "Set your goal first — a race, a time or a challenge: the pack is built on it.",
     sansObjectifCta: "Set my goal",
+    attenteTitre: "No target time for now",
+    attente: "Your profile or your health questionnaire flags something a doctor should look at. Until they have given their opinion, don't run: this page gives you no time and no pace. If a doctor has already cleared you to run, say so in Health and your target time will come back.",
+    attenteUrgence: URGENCE.en,
+    attenteCta: "Open Health",
     jRestants: (n) => `${n} days to go`,
     progressionMesuree: "The “on race day” projection takes into account your progress measured over recent months.",
     progressionSupposee: (p) => `The “on race day” projection assumes +${p}% progress per week: yours could not be measured (it takes easy runs with heart rate and a known max HR).`,
@@ -140,6 +151,10 @@ export const JOURJ_T: Record<Lang, TextesJourJ> = {
     verrouCta: "Tarife ansehen",
     sansObjectif: "Lege zuerst dein Ziel fest — ein Rennen, eine Zeit oder eine Herausforderung: Das Paket baut darauf auf.",
     sansObjectifCta: "Ziel festlegen",
+    attenteTitre: "Vorerst keine Zielzeit",
+    attente: "Dein Profil oder dein Gesundheitsfragebogen nennt etwas, das ärztlich abgeklärt werden sollte. Lauf bis dahin nicht: Diese Seite gibt dir weder Zeit noch Tempo. Wenn dir das Laufen ärztlich schon erlaubt wurde, gib es unter Gesundheit an, dann ist die Zielzeit wieder da.",
+    attenteUrgence: URGENCE.de,
+    attenteCta: "Gesundheit öffnen",
     jRestants: (n) => `noch ${n} Tage`,
     progressionMesuree: "Die Prognose „am Renntag“ berücksichtigt deinen in den letzten Monaten gemessenen Fortschritt.",
     progressionSupposee: (p) => `Die Prognose „am Renntag“ nimmt +${p} % Fortschritt pro Woche an: deiner konnte nicht gemessen werden (dafür braucht es lockere Läufe mit Herzfrequenz und eine bekannte maximale HF).`,
@@ -190,6 +205,10 @@ export const JOURJ_T: Record<Lang, TextesJourJ> = {
     verrouCta: "Ver los planes",
     sansObjectif: "Fija primero tu objetivo — una carrera, una marca o un reto: el pack se construye sobre él.",
     sansObjectifCta: "Fijar mi objetivo",
+    attenteTitre: "Sin tiempo objetivo por ahora",
+    attente: "Tu perfil o tu cuestionario de salud señala algo que debe ver un médico. Hasta tener su opinión, no corras: esta página no te da ni tiempo ni ritmo. Si un médico ya te ha autorizado a correr, indícalo en Salud y el tiempo objetivo volverá.",
+    attenteUrgence: URGENCE.es,
+    attenteCta: "Abrir Salud",
     jRestants: (n) => `faltan ${n} días`,
     progressionMesuree: "La proyección «el día de la carrera» tiene en cuenta tu progresión medida en los últimos meses.",
     progressionSupposee: (p) => `La proyección «el día de la carrera» supone una progresión de +${p} % por semana: no se ha podido medir la tuya (hacen falta rodajes suaves con pulso y una FC máxima conocida).`,
@@ -240,6 +259,10 @@ export const JOURJ_T: Record<Lang, TextesJourJ> = {
     verrouCta: "Ver os planos",
     sansObjectif: "Define primeiro o teu objetivo — uma prova, uma marca ou um desafio: o pack constrói-se sobre ele.",
     sansObjectifCta: "Definir o meu objetivo",
+    attenteTitre: "Sem tempo-alvo por agora",
+    attente: "O teu perfil ou o teu questionário de saúde assinala algo que um médico deve ver. Até teres a opinião dele, não corras: esta página não te dá tempo nem ritmo. Se um médico já te autorizou a correr, indica-o em Saúde e o tempo-alvo volta.",
+    attenteUrgence: URGENCE.pt,
+    attenteCta: "Abrir Saúde",
     jRestants: (n) => `faltam ${n} dias`,
     progressionMesuree: "A projeção «no dia da prova» tem em conta a tua progressão medida nos últimos meses.",
     progressionSupposee: (p) => `A projeção «no dia da prova» supõe uma progressão de +${p} % por semana: não foi possível medir a tua (são precisas corridas fáceis com frequência cardíaca e uma FC máxima conhecida).`,

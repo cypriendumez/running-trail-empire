@@ -98,8 +98,10 @@ test("tableau de bord : la note suit la grille des temps prédits, une seule foi
   assert.ok(carte.includes("predictions.map("), "précondition : la carte liste les temps prédits");
   assert.equal(compte(c, "<NoteReperesSensation"), 1, "la note n'est pas posée exactement une fois");
   // Juste après la fermeture de la grille (`))}` puis `</div>`), sans condition devant, et avant la branche « sans VMA ».
-  assert.match(carte, /\)\)\}\s*<\/div>\s*(\{\}\s*)?<NoteReperesSensation conditions=\{\(profile as \{ health_conditions\?: unknown \} \| null\)\?\.health_conditions\} lang=\{lang\} className="mt-3" \/>\s*<\/>\s*\) : \(/,
+  // Depuis le 24/12/2026, grille ET note vivent dans la même branche : sans temps affiché (avis médical attendu), pas de note.
+  assert.match(carte, /\)\)\}\s*<\/div>\s*(\{\}\s*)?<NoteReperesSensation conditions=\{\(profile as \{ health_conditions\?: unknown \} \| null\)\?\.health_conditions\} lang=\{lang\} className="mt-3" \/>\s*<\/>\s*\)\}\s*<\/>\s*\) : \(/,
     "la note ne suit pas la grille des temps prédits, ou elle est sous condition");
+  assert.match(carte, /\{sansChrono \? <p [^\n]*<\/p> : \(\s*<>\s*<div className="mt-4 grid grid-cols-2 gap-2\.5">\s*\{predictions\.map\(/, "la grille et sa note ne sont plus dans la même branche");
   // Le profil arrive entier (`select("*")`) : la colonne est bien dans ce que reçoit la carte.
   assert.match(code("src/app/dashboard/page.tsx"), /from\("profiles"\)\.select\("\*"\)\.eq\("id", user!\.id\)\.single\(\)/);
   assert.match(code("src/lib/profile/safe.ts"), /intervals_api_key/);

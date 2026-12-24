@@ -10,6 +10,7 @@ import { APTITUDE_UI, NUMEROS_URGENCE } from "@/lib/health/aptitudeI18n";
 import type { Lang } from "@/lib/i18n/translations";
 import { NutritionCourse } from "@/components/health/NutritionCourse";
 import type { CourseNutri } from "@/lib/health/coursesNutrition";
+import type { SansChrono } from "@/lib/health/testVmaAEviter";
 import { WeightMode } from "@/components/health/WeightMode";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import type { SuiviZone, Tendance } from "@/lib/health/douleurs";
@@ -179,7 +180,7 @@ const TON_TENDANCE: Record<Tendance, string> = {
 // le partage de position en direct reste sur la Carte.
 type Tab = "kine" | "recup" | "nutrition" | "poids";
 
-export function HealthCenter({ suivi = [], douleurs = [], perimees = [], effets = null, consignes = null, charge = null, rappel = null, enPanne = false, coursesNutrition = [], poidsKg = null, recup = null, aptitude = "ok", aptitudeLie = false, aptitudeReponses = null }: {
+export function HealthCenter({ suivi = [], douleurs = [], perimees = [], effets = null, consignes = null, charge = null, rappel = null, enPanne = false, coursesNutrition = [], sansChrono = null, poidsKg = null, recup = null, aptitude = "ok", aptitudeLie = false, aptitudeReponses = null }: {
   /** Santé, lot 1 : une seule liste des douleurs actives (déclarées + cochées après une séance). */
   douleurs?: (DouleurUnifiee & { libelle?: Partial<Record<string, string>>; zone?: string })[];
   /** Déclarées il y a plus de PEREMPTION_JOURS jours : le coach ne les compte plus, l'écran le DIT. */
@@ -198,6 +199,8 @@ export function HealthCenter({ suivi = [], douleurs = [], perimees = [], effets 
   /** La consultation précédente, relue côté serveur (type `kine_chat`). */
   /** Les prochaines courses et leur durée prédite, pour la nutrition (lib/health/coursesNutrition). */
   coursesNutrition?: CourseNutri[];
+  /** Durées tues : l'avis d'un médecin est attendu, ou la santé est illisible. */
+  sansChrono?: SansChrono;
   poidsKg?: number | null;
   /** Santé › Récupération (lot 2) : bilan du matin et indicateurs, calculés côté serveur. */
   recup?: DonneesRecup | null;
@@ -814,7 +817,7 @@ export function HealthCenter({ suivi = [], douleurs = [], perimees = [], effets 
         {/* ── NUTRITION ── (lib/coach/nutritionCourse : les mêmes chiffres que le coach) */}
         {tab === "nutrition" && (
           <motion.div key="nutrition" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25, ease: "easeOut" }}>
-            <NutritionCourse courses={coursesNutrition} poidsKg={poidsKg} />
+            <NutritionCourse courses={coursesNutrition} sansChrono={sansChrono} poidsKg={poidsKg} />
           </motion.div>
         )}
 

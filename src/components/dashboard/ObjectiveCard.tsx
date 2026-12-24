@@ -57,9 +57,11 @@ function inferDistance(name: string, dbKm: number | null): number | null {
   return dbKm;                                                  // sinon : distance du catalogue
 }
 
-export function ObjectiveCard({ objective, derniereCourse = null, currentVma, aujourdhui }: { objective: Objective | null; derniereCourse?: { race: string; raceDate: string } | null; currentVma?: number | null;
+export function ObjectiveCard({ objective, derniereCourse = null, currentVma, aujourdhui, sansChrono = null }: { objective: Objective | null; derniereCourse?: { race: string; raceDate: string } | null; currentVma?: number | null;
   /** Jour civil de l'athlète, fourni par le serveur : « J-50 » doit être le même au rendu et à l'hydratation. */
-  aujourdhui?: string }) {
+  aujourdhui?: string;
+  /** Ni chrono ni allure (23/12/2026) : l'avis d'un médecin est attendu, ou la santé est illisible. L'objectif reste enregistré. */
+  sansChrono?: "attente" | "illisible" | null }) {
   const router = useRouter();
   const { t, lang } = useT();
   const fuseau = useFuseau();
@@ -122,6 +124,7 @@ export function ObjectiveCard({ objective, derniereCourse = null, currentVma, au
   // L'allure que ce chrono impose, recalculée à chaque frappe : c'est elle qui dit à un
   // coureur ce que vaut son objectif (16 min sur 5 km, c'est 3'12 au kilomètre).
   const allure = (() => {
+    if (sansChrono) return null;
     const km = Number(distance);
     if (!(targetSeconds > 0) || !(km > 0)) return null;
     const sec = Math.round(targetSeconds / km);
@@ -161,10 +164,11 @@ export function ObjectiveCard({ objective, derniereCourse = null, currentVma, au
         // pas trois jours plus tard dans le calendrier. Fusionnés avec l'âge dans la
         // même liste refermable ; et quand il n'y a rien à signaler, on le dit aussi.
         const age = Array.isArray(j.avertissementsAge) ? (j.avertissementsAge as Avertissement[]) : [];
-        const realisme = (Array.isArray(j.avertissementsRealisme) ? (j.avertissementsRealisme as string[]) : [])
+        const realisme = (!sansChrono && Array.isArray(j.avertissementsRealisme) ? (j.avertissementsRealisme as string[]) : [])
           .map((texte): Avertissement => ({ niveau: "progression", categorie: "", texte, sources: [] }));
         setAvertissements([...age, ...realisme]);
         setVerdictOk(typeof j.verdictOk === "boolean" ? j.verdictOk : null);
+        if (sansChrono) setVerdictOk(null);
         setEditing(false);
         router.refresh();
       }
@@ -207,10 +211,18 @@ export function ObjectiveCard({ objective, derniereCourse = null, currentVma, au
             </p>
           </div>
           {/* Le chrono, en chiffres de course : c'est lui qu'on vient relire. */}
+          {sansChrono ? (
+            <p className="min-w-0 flex-1 text-[13px] leading-snug text-zinc-600 sm:max-w-[15rem] sm:text-right">
+              {sansChrono === "attente"
+                ? <Link href="/dashboard/health" className="underline underline-offset-2">{t("obj.sansChronoAttente")}</Link>
+                : t("obj.sansChronoIllisible")}
+            </p>
+          ) : (
           <div className="text-right">
             <div className="font-sport text-[1.75rem] leading-none text-zinc-900">{objective.targetTime}</div>
             <div className="mt-1 text-[12px] tabular-nums text-zinc-500">{objective.targetPace}</div>
           </div>
+          )}
           <button onClick={() => setEditing(true)} className={btnClass("secondary", "sm")}>
             <Pencil className="h-3.5 w-3.5" /> {t("obj.edit")}
           </button>
