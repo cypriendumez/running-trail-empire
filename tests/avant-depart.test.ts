@@ -79,33 +79,34 @@ conclure(async () => {
     assert.ok(vus > 0, "aucune séance dure la veille d'un départ : le test ne prouve rien");
   });
 
-  await test("rentré dans les sept jours : une course au retour, toujours facile, au volume de ces jours-là", async () => {
-    let vus = 0, plus = 0, longues = 0;
-    for (const regle of [2, 3, 4, 5, 6]) for (let j = 0; j < 7; j++) {
-      const { p, c } = await matin(absence(j + 1, j + 5), { regle, j }), apres = p.filter((d) => d.date === J(j + 6)), nom = `${regle} sorties, ${J(j)} : ${p.map((d) => d.type).join(", ")}`;
-      const seul = buildWeekPlan(c.avantDepart!.apres, new Date(`${J(j)}T12:00:00Z`));
-      if (courses(seul).some((d) => d.date === J(j + 6))) { vus++; assert.ok(courses(apres).length, nom); }
-      assert.ok(!dures(apres).length, nom);
-      const km = kmPoses(apres, c.easyPace, 10) ?? 0, vise = c.avantDepart!.apres.volume.targetKm; plus = Math.max(plus, km / vise);
-      // Rentré le dimanche, son jour habituel, il fait sa sortie longue ; un autre jour, elle n'est pas reportée.
-      const longue = apres.some((d) => d.type === "Sortie longue"); assert.equal(longue, wd(j + 6) === 0 && courses(seul).some((d) => d.date === J(j + 6)), nom);
-      if (longue) longues++; else assert.ok(km <= Math.ceil(vise / 2), `${nom} : ${km} km au retour, ${vise} visés sur deux jours`);
+  await test("rentré dans les sept jours : un simple footing facile, dès qu'il aurait couru ce jour-là", async () => {
+    // Trois lectures ont trouvé au retour, tour à tour : rien, une VMA après une course, une sortie longue à allure marathon, du renforcement seul.
+    let footings = 0, dimanches = 0; const objectif = (dans: number, km: number): L => ({ user_id: "u", type: "race_objective", created_at: `${J(-10)}T05:00:00Z`, data: { race: "Course", raceDate: J(dans), distanceKm: km, targetSeconds: km * 250, targetTime: "", targetPace: "4'10/km" } });
+    const LUNDI_VENDREDI = [0, 8, 9, 0, 9, 0, 0], GROS = [26, 10, 12, 0, 12, 0, 12], debutant: L = { level: "debutant", running_years: 0 };
+    const cas: { nom: string; regle: number; semaine?: number[]; jours?: number[]; profil?: L; notifs?: (j: number) => L[]; hier?: true }[] = [
+      ...[2, 3, 4, 5, 6].map((regle) => ({ nom: "ordinaire", regle })),
+      { nom: "gros volume, marathon à J+30", regle: 5, semaine: GROS, notifs: (j) => [objectif(j + 30, 42.2)] }, { nom: "gros volume", regle: 5, semaine: GROS },
+      ...[3, 5].flatMap((regle) => [{ nom: "lundi à vendredi, marathon à J+20", regle, semaine: LUNDI_VENDREDI, jours: [1, 2, 3, 4, 5], notifs: (j: number) => [objectif(j + 20, 42.2)] },
+        { nom: "lundi à vendredi, débutant", regle, semaine: LUNDI_VENDREDI, jours: [1, 2, 3, 4, 5], profil: debutant },
+        { nom: "séance dure hier", regle, hier: true as const }, { nom: "course hier", regle, hier: true as const, notifs: (j: number) => [objectif(j - 1, 10)] },
+        ...[0, 1, 2].map((k) => ({ nom: `course à J+${k}`, regle, notifs: (j: number) => [objectif(j + k, 10)] }))]),
+    ];
+    for (const c0 of cas) for (let j = 0; j < 7; j++) {
+      horloge(Vraie.parse(`${J(j)}T06:00:00Z`)); const jour = new Date(`${J(j)}T12:00:00Z`), l = habitude(c0.semaine ?? CINQ, c0.hier ? j - 1 : j); if (c0.hier) l.push(sortie(j - 1, 10, true, "hier"));
+      const lu = async (n: L[]) => (await contexte(l, c0.regle, { j, jours: c0.jours, profil: c0.profil, notifications: [...(c0.notifs?.(j) ?? []), ...n] }))!;
+      const c = await lu(absence(j + 1, j + 5)), sans = buildWeekPlan(await lu([]), jour), p = buildWeekPlan(c, jour), retour = p.filter((d) => d.date === J(j + 6)), nom = `${c0.nom}, ${c0.regle} sorties, ${J(j)} : ${p.map((d) => d.title).join(", ")}`;
+      assert.ok(retour.length && retour.every((d) => ["Endurance", "Marche/course", "Renfo", "Repos"].includes(d.type)), nom); assert.ok(retour.filter((d) => COURSE.test(d.type)).length <= 1, nom);
+      // Ni bloc à allure course, ni finish accéléré, ni lignes droites : l'étiquette et le titre le disent, pas le type.
+      assert.ok(retour.every((d) => !(d.tags ?? []).some((t) => /Spécifique|Progressif|Qualité/.test(String(t)))) && retour.every((d) => d.type !== "Endurance" || d.title === "Footing en endurance"), nom);
+      if (courses(sans).some((d) => d.date === J(j + 6))) assert.ok(courses(retour).length, `${nom} : sans partir, il courait ce jour-là`);
+      const km = kmPoses(retour, c.easyPace, 10) ?? 0, moyenne = c.volume.targetKm / c0.regle;
+      if (retour.some((d) => d.type === "Endurance")) { footings++; if (wd(j + 6) === 0) dimanches++; assert.ok(km >= 4 && km <= Math.max(6, Math.ceil(moyenne)), `${nom} : ${km} km au retour, ${moyenne} km par sortie`); }
     }
-    // Course hier, course aujourd'hui, course pendant l'absence, séance dure hier : le retour reste facile (3e lecture, 23/12/2026).
-    for (const regle of [3, 5]) for (let j = 0; j < 7; j++) for (const quand of [-1, 1, 2]) for (const nue of [false, true]) {
-      if (nue && quand > 0) continue;
-      const objectif: L[] = nue ? [] : [{ user_id: "u", type: "race_objective", created_at: `${J(-10)}T05:00:00Z`, data: { race: "10 km", raceDate: J(j + quand), distanceKm: 10, targetSeconds: 2400, targetTime: "40:00", targetPace: "4'00/km" } }];
-      const courue = quand < 0 ? [sortie(j - 1, 10, true, "dure")] : [];
-      horloge(Vraie.parse(`${J(j)}T06:00:00Z`));
-      const l: L[] = []; for (let d = j - 84; d < j + Math.min(quand, 0); d++) if (CINQ[wd(d)]) l.push(sortie(d, CINQ[wd(d)]));
-      const p = buildWeekPlan((await contexte([...l, ...courue], regle, { j, notifications: [...objectif, ...absence(j + 1, j + 5)] }))!, new Date(`${J(j)}T12:00:00Z`));
-      assert.ok(!dures(p).some((d) => d.date > J(j)), `${regle} sorties, ${J(j)}, ${nue ? "séance dure" : "course"} à J${quand} : ${p.map((d) => d.type).join(", ")}`);
-    }
-    for (const j of [0, 1, 2]) {
-      const course: L[] = [{ user_id: "u", type: "race_objective", created_at: `${J(-1)}T05:00:00Z`, data: { race: "10 km", raceDate: J(j), distanceKm: 10, targetSeconds: 2400, targetTime: "40:00", targetPace: "4'00/km" } }];
-      const { p } = await matin([...course, ...absence(j + 1, j + 5)], { j }); assert.ok(p.some((d) => d.type === "Course" && d.date === J(j)), "précondition"); assert.ok(!dures(p).some((d) => d.date > J(j)), p.map((d) => d.type).join(", "));
-    }
-    assert.ok(vus > 15 && plus > 0 && longues > 0, `précondition : ${vus} retours avec une course, ${longues} sorties longues, ${plus}`);
+    // Une petite semaine de reprise donne des lignes droites à son seul footing (`lignesPermises`) : pas à celui du retour.
+    const { c: petite } = await matin(absence(1, 5)), dep = petite.avantDepart!;
+    const lignes = buildWeekPlan({ ...petite, avantDepart: { ...dep, apres: { ...dep.apres, weekPlan: { ...dep.apres.weekPlan, lignesPermises: true } } } }, new Date(`${J(0)}T12:00:00Z`)).filter((d) => d.date === J(6) && d.type === "Endurance");
+    assert.deepEqual(lignes.map((d) => d.title), ["Footing en endurance"]);
+    assert.ok(footings > 100 && dimanches > 10, `précondition : ${footings} footings au retour, dont ${dimanches} un dimanche`);
   });
 
   await test("le contexte publié est celui des séances posées : budget, motifs, volume, texte pour l'IA", async () => {
