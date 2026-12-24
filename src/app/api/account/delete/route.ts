@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estJetonOAuth, jetonDe } from "@/lib/intervals/auth";
 import { revoquer } from "@/lib/intervals/oauth";
+import { supprimerUtilisateur } from "@/lib/polar/oauth";
+import { lireLiaison } from "@/lib/polar/synchro";
 import { stripe, stripeConfigured } from "@/lib/stripe/client";
 import { SEAU_PJ } from "@/lib/messages/piecesJointes";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
@@ -75,6 +77,19 @@ export async function POST() {
   };
   const { data: montre, error: eMontre } = await admin.from("profiles").select("intervals_api_key").eq("id", user.id).maybeSingle();
   if (eMontre) return echec("lecture du profil", `${eMontre.code ?? "?"} ${eMontre.message}`);
+  // La liaison Polar aussi est lue AVANT l'effacement (sa ligne part avec le profil) : le coureur doit
+  // être supprimé chez Polar, sinon l'accès de Pacevo y survivrait au compte (contrat AccessLink, §3.3).
+  const polar = await lireLiaison(admin, user.id);
+  if (polar.etat === "illisible") return echec("lecture de la liaison Polar", polar.cause);
+  // ⚠️ POLAR D'ABORD, AVANT TOUT EFFACEMENT. Retirer l'accès exige le jeton, et le jeton part avec le
+  // profil : tenté après, un Polar injoignable laissait un accès que plus personne ne pouvait retirer.
+  // Polar injoignable : on s'arrête sans rien effacer, le coureur réessaie. 403 (Polar refuse sans dire
+  // que l'accès a disparu) : on continue, le jeton sera effacé, et c'est écrit pour finir à la main.
+  if (polar.etat === "reliee") {
+    const r = await supprimerUtilisateur({ jeton: polar.liaison.jeton, polarUserId: polar.liaison.polar_user_id });
+    if (r.etat !== "fait" && r.status !== 403) return echec("retrait de l'accès Polar", `HTTP ${r.status}`);
+    if (r.etat !== "fait") await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Utilisateur Polar ${polar.liaison.polar_user_id} : Polar répond 403 au retrait, à la suppression du compte ; désinscription à vérifier dans l'outil AccessLink` });
+  }
 
   // 1. Les fichiers : avatar public et pièces jointes, rangés sous `<compte>/`, retirés par
   //    lots jusqu'au dernier (`list` n'en rend que 1 000 à la fois).

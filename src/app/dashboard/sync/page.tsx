@@ -9,6 +9,7 @@ import { marqueConnue, type MarqueId } from "@/app/onboarding/marquesMontre";
 import { CLE_MARQUE_A_RELIER } from "@/lib/intervals/premierImport";
 import { DonneesDemandees } from "@/components/intervals/DonneesDemandees";
 import { PAGE_CONNEXIONS } from "@/lib/watch/liaison";
+import { CartePolar } from "@/components/polar/CartePolar";
 import { EVENEMENT_SYNCHRO, demanderPremierImport } from "@/lib/intervals/premierImport";
 import { SY, SY_NODES, SY_ETAT, fillY } from "./syncI18n";
 import { actionPour, codeDeReponse, type CodeEchecSynchro } from "@/lib/intervals/echecSynchro";
@@ -407,6 +408,9 @@ export default function SyncPage() {
         {/* Le dernier geste passe AVANT tout le reste, et à la place de « Fais une sortie, elle arrivera
             toute seule » : faux tant que la montre n'est pas reliée (vu à l'écran le 22/12/2026). */}
         {carteMontre && <CarteRelierMontre lang={lang} marque={marqueARelier} onMarque={choisirMarque} />}
+
+        {/* Polar en direct, sans intervals.icu (24/12/2026) : ne s'affiche que si le serveur dit la liaison disponible. */}
+        <CartePolar lang={lang} />
 
         {/* ── Où en est la connexion, pour un débutant (16/12/2026) ──
             « Connecté » ne disait pas si ça marchait : on montre QUAND la dernière séance est

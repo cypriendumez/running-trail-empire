@@ -51,7 +51,7 @@ export async function POST() {
   // intervals.icu, dont le débit est limité. Et PostgREST rend 1 000 lignes au plus : au-delà,
   // des traces faites passaient pour à faire ; elles sont lues par pages, dans un ordre total.
   const { data: workouts, error: eSeances } = await sb.from("workouts").select("id, external_id, date")
-    .eq("user_id", user.id).not("external_id", "is", null)
+    .eq("user_id", user.id).not("external_id", "is", null).not("external_id", "like", "polar:%")
     .order("date", { ascending: false }).limit(1000);
   if (eSeances) return NextResponse.json({ error: "Séances momentanément illisibles, réessaie dans un instant." }, { status: 503 });
   const done: { workout_id: string }[] = [];

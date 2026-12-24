@@ -129,17 +129,52 @@ export function buildWorkoutRow(
  * être revendiquée qu'UNE fois : la seconde sortie du jour crée la sienne au lieu
  * d'écraser la première.
  */
-export function makeMatcher(existing: { id: string; date: string; title: string; external_id?: string | null }[]) {
+/** L'identifiant d'origine d'une séance lue en direct chez Polar (`lib/polar/exercices`). */
+export const PREFIXE_POLAR = "polar:";
+
+/**
+ * Deux durées décrivent-elles la MÊME sortie ? Les sources ne comptent pas pareil (pauses, arrêt
+ * tardif du chrono) : 15 % d'écart, ou trois minutes pour les séances courtes.
+ */
+export function memeDuree(a: number | null | undefined, b: number | null | undefined): boolean {
+  if (!a || !b || a <= 0 || b <= 0) return false;
+  return Math.abs(a - b) <= Math.max(180, 0.15 * Math.max(a, b));
+}
+
+/**
+ * ⚠️ UN COUREUR RELIÉ À POLAR EN DIRECT QUI BRANCHE ENSUITE INTERVALS.ICU (24/12/2026) : l'import
+ * ramène les mêmes sorties sous un autre identifiant. Sans appariement, chacune était insérée une
+ * seconde fois (volume doublé, plan faussé). Les lignes `polar:` du jour sont donc mises de côté :
+ * l'activité d'intervals.icu de même jour et de même durée REPREND la ligne (elle y écrit son
+ * identifiant), une seule fois par ligne.
+ */
+export function reservePolar(existing: { id: string; date: string; external_id?: string | null; duration_seconds?: number | null }[]) {
+  const parJour = new Map<string, { id: string; duree: number | null }[]>();
+  for (const w of existing) {
+    if (!w.external_id?.startsWith(PREFIXE_POLAR)) continue;
+    parJour.set(w.date, [...(parJour.get(w.date) ?? []), { id: w.id, duree: w.duration_seconds ?? null }]);
+  }
+  return (date: string, durees: (number | null | undefined)[]): string | undefined => {
+    const pool = parJour.get(date);
+    if (!pool?.length) return undefined;
+    const i = pool.findIndex((l) => durees.some((d) => memeDuree(l.duree, d)));
+    return i >= 0 ? pool.splice(i, 1)[0].id : undefined;
+  };
+}
+
+export function makeMatcher(existing: { id: string; date: string; title: string; external_id?: string | null; duration_seconds?: number | null }[]) {
   const byExt = new Map<string, string>();
   const unclaimed = new Map<string, string[]>();
+  const polar = reservePolar(existing);
   for (const w of existing) {
     if (w.external_id) { byExt.set(w.external_id, w.id); continue; }
     const k = `${w.date}__${w.title}`;
     unclaimed.set(k, [...(unclaimed.get(k) ?? []), w.id]);
   }
-  return (act: { id?: string; date: string; title: string }): string | undefined => {
+  return (act: { id?: string; date: string; title: string; durees?: (number | null | undefined)[] }): string | undefined => {
     if (act.id && byExt.has(String(act.id))) return byExt.get(String(act.id));
     const pool = unclaimed.get(`${act.date}__${act.title}`);
-    return pool?.length ? pool.shift() : undefined;
+    if (pool?.length) return pool.shift();
+    return polar(act.date, act.durees ?? []);
   };
 }

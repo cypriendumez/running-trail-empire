@@ -5,7 +5,7 @@ import { fetchIntervals, pauseRestante, PAUSE_PAR_DEFAUT_S, estCoupureReseau } f
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { buildWorkoutRow } from "@/lib/intervals/workoutRow";
+import { buildWorkoutRow, reservePolar } from "@/lib/intervals/workoutRow";
 import { ligneSommeil, ligneVfc, type IcuWellness } from "@/lib/intervals/wellnessRow";
 import { roleOf } from "@/lib/intervals/sport";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
@@ -101,7 +101,7 @@ export async function GET(req: Request) {
     });
     return echec("serveur", "La synchronisation n'a pas abouti.", 500);
   }
-  const existingWorkoutsResult = await supabase.from("workouts").select("id, date, title, external_id")
+  const existingWorkoutsResult = await supabase.from("workouts").select("id, date, title, external_id, duration_seconds")
     .eq("user_id", user.id).gte("date", oldest).lte("date", newest);
 
   // 429 (reçu, ou rendu par `fetchIntervals` pendant une pause) : on transmet le délai au
@@ -174,6 +174,9 @@ export async function GET(req: Request) {
       if (w.external_id) byExt.set(w.external_id, w.id);
       existingMap.set(`${w.date}__${w.title}`, w.id);
     }
+    // Une séance déjà lue en direct chez Polar est REPRISE par l'activité d'intervals.icu de même
+    // jour et de même durée, au lieu d'être comptée deux fois (`reservePolar`).
+    const polarDirect = reservePolar(existingRows as { id: string; date: string; external_id?: string | null; duration_seconds?: number | null }[]);
 
     // Migration 054 (montre) peut-être pas encore passée : sans la colonne, on ne l'écrit pas.
     const hasAppareil = !(await supabase.from("workouts").select("appareil").limit(1)).error;
@@ -196,7 +199,7 @@ export async function GET(req: Request) {
       // Construction PARTAGÉE et testée : voir lib/intervals/workoutRow.
       const payload = buildWorkoutRow(act, { userId: user.id, type: workoutType, hasAppareil, tempAir: tempsAir.get(String(act.id)) ?? null });
 
-      const existingId = byExt.get(String(act.id)) ?? existingMap.get(`${date}__${title}`);
+      const existingId = byExt.get(String(act.id)) ?? existingMap.get(`${date}__${title}`) ?? polarDirect(date, [act.moving_time, act.elapsed_time]);
       if (existingId) toUpdate.push({ id: existingId, payload });
       else toInsert.push(payload);
     }
