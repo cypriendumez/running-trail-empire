@@ -398,8 +398,15 @@ export async function autoCoachForUser(
   const jourCoureur = ctx.jour0 ?? aujourdhui(FUSEAU_DEFAUT);
   // AVIS D'UN MÉDECIN ATTENDU : LE DÉFI DÉJÀ ENVOYÉ QUITTE LA MONTRE (24/12/2026). Les séances du coach partent plus bas ; un
   // défi d'« Enregistrer » gardait son allure au poignet. Toutes formules ; un raté est repris au passage suivant.
-  const idsDefi = avisMedicalAttendu ? identifiantsDePaire(opts.athleteId, opts.apiKey) : null;
+  // Même règle À LA SENSATION : `/api/watch/push` n'envoie plus aucune cible, l'ancienne ne reste pas.
+  const idsDefi = avisMedicalAttendu || ctx.pilotageSensation ? identifiantsDePaire(opts.athleteId, opts.apiKey) : null;
   if (idsDefi) {
+    // LES SÉANCES DU COACH AUSSI, sur la même période : la boucle de la montre, plus bas, saute aujourd'hui dès qu'une activité y
+    // est enregistrée, et s'arrête à cinq jours quand un plan publié dans /admin en envoie davantage. Calendrier non réécrit ici.
+    const s = await retirerSeancesCoachDesJours({ athleteId: idsDefi.athleteId, apiKey: idsDefi.apiKey, userId, oldest: jourCoureur, newest: decaleJour(jourCoureur, JOURS_RETRAIT_MONTRE) });
+    if (!s.ok && !echecMontrePassager(s)) {
+      await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séances du coach non retirées de la montre : ${String(s.error ?? "?").slice(0, 160)}` });
+    }
     const r = await retirerDefisDesJours({ athleteId: idsDefi.athleteId, apiKey: idsDefi.apiKey, userId, oldest: jourCoureur, newest: decaleJour(jourCoureur, JOURS_RETRAIT_MONTRE) });
     if (!r.ok && !echecMontrePassager(r)) {
       await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Défi non retiré de la montre : ${String(r.error ?? "?").slice(0, 160)}` });
