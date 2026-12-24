@@ -107,14 +107,15 @@ void (async () => {
       const temoin = ecran(null);
       assert.match(temoin, /17\.5/, `${l} : précondition, l'onglet Performance est rendu`);
       assert.match(temoin, CHRONO, `${l} : précondition, un coureur ordinaire lit ses prédictions`);
+      assert.ok(temoin.includes("4'20"), `${l} : précondition, la carte du test de lactate (qui affiche deux allures) est là`);
       for (const e of ETATS) {
-        // « ex. 4'20 » : l'exemple du champ du test de lactate, pas une allure du coureur.
-        const p = ecran(e).replace(/\([^()]*4'20\)/g, "");
+        const p = ecran(e);
         assert.ok(!CHRONO.test(p), `${l}, ${e} : un chrono ou une allure reste : ${p.slice(Math.max(0, p.search(CHRONO) - 80), p.search(CHRONO) + 40)}`);
         assert.ok(p.includes("17.5") && p.includes(raison(l, e)), `${l}, ${e} : la VMA ou la raison manque`);
       }
     }
     } finally { React.useState = vrai; }
+    assert.match(code("src/components/profile/ProfileSettings.tsx"), /if \(j\.change === true\) setSansChrono\(j\.attente === true \? "attente" : null\);/, "une pathologie cochée ne masque plus les allures avant un rechargement");
   });
 
   await test("Enregistrer : aucune allure, zone, séance du plan ni envoi à la montre ; la raison est dite", () => {
@@ -218,7 +219,7 @@ void (async () => {
       assert.ok(temoin.recuperation, "précondition : une récupération en cours");
       assert.equal(f.recuperation, null, "« footings seulement » laisse entendre qu'il peut courir");
       assert.match(inviteBilan(lignesDuBilan(temoin), "fr"), /UNE priorité pour la semaine qui vient/);
-      assert.doesNotMatch(inviteBilan(l, "fr"), /UNE priorité|pour son objectif/, "l'invite réclame une priorité que la consigne interdit");
+      assert.doesNotMatch(inviteBilan(l, "fr"), /UNE priorité|pour son objectif|privilégier/, "l'invite réclame une priorité que la consigne interdit");
       assert.match(l, /CONSIGNE : ne parle ni de temps visé, ni d'allure/);
       assert.doesNotMatch(l, /santé|médecin|cardiaque :|antécédent|médical/i, "la raison de santé part chez Gemini");
       assert.notEqual(empreinteBilan(l, "fr"), empreinteBilan(lignesDuBilan(temoin), "fr"), "un ancien bilan qui cite un chrono serait resservi");

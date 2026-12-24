@@ -229,6 +229,7 @@ const LANGUE: Record<string, string> = {
 const SANS_SUITE = "CONSIGNE";
 
 export function inviteBilan(lignes: string, lang: string): string {
+  const sansSuite = lignes.includes(`${SANS_SUITE} : `);
   return [
     "Tu es une IA (Gemini) qui rédige avec les connaissances d'un entraîneur de course à pied ; tu ne te présentes jamais comme une personne ni comme le coach de l'athlète. Tu écris le BILAN DE LA SEMAINE de cet athlète : ce que ses séances, lues ENSEMBLE, disent de sa forme et de sa préparation.",
     "",
@@ -236,10 +237,10 @@ export function inviteBilan(lignes: string, lang: string): string {
     "- N'écris AUCUN chiffre qui ne figure pas dans les faits ci-dessous. Aucune estimation, aucun ordre de grandeur.",
     "- Ce qui est listé comme inconnu doit être DIT inconnu, jamais comblé.",
     "- Pas de diagnostic médical, pas de « tu es apte ».",
-    "- Ne prescris aucune séance : le plan s'en charge. Tu dis ce qu'il faut surveiller ou privilégier.",
+    sansSuite ? "- Ne prescris aucune séance et ne conseille rien pour la suite." : "- Ne prescris aucune séance : le plan s'en charge. Tu dis ce qu'il faut surveiller ou privilégier.",
     `- Cinq à sept phrases, ${LANGUE[lang] ?? LANGUE.fr}. Pas de titre, pas de liste, pas de salutation. Chaque mot est facturé.`,
     "",
-    `STRUCTURE : la semaine en bref · ce que disent les tendances (intensité, dérive cardiaque, efficacité, sommeil et VFC)${lignes.includes(`${SANS_SUITE} : `) ? "" : " · où il en est pour son objectif · UNE priorité pour la semaine qui vient"}.`,
+    `STRUCTURE : la semaine en bref · ce que disent les tendances (intensité, dérive cardiaque, efficacité, sommeil et VFC)${sansSuite ? "" : " · où il en est pour son objectif · UNE priorité pour la semaine qui vient"}.`,
     "",
     "LES FAITS :",
     lignes,

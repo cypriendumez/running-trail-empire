@@ -917,6 +917,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
           const j = (await rep.json().catch(() => null)) as { ok?: boolean; change?: boolean; attente?: boolean; replanifie?: boolean } | null;
           if (!j?.ok) return { message: "ko" };
           pathologiesEnBase.current = form.health_conditions;
+          if (j.change === true) setSansChrono(j.attente === true ? "attente" : null);
           const ta = APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"];
           // « Pas de course » ne se dit que si le plan a été recalculé ; sinon, il le sera (comme dans Santé).
           if (j.change === true && j.attente === true && pathologieMaladieConnue(form.health_conditions)) messagePathologie = j.replanifie === true ? ta.okPathologie : `${ta.okPathologie} ${ta.recalcul}`;
@@ -1109,7 +1110,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   const vo2 = garminVo2 || effVma > 0 || maxHr > 0 ? vo2maxEstimate({ vma: effVma || null, maxHr: maxHr || null, restHr, garmin: garminVo2 }) : null;
   const vo2max = vo2?.value ?? null;
   // Ni chrono ni allure tant que l'avis d'un médecin est attendu (24/12/2026) ; la VMA, une mesure, reste.
-  const sansChrono = fitness?.sansChrono ?? null;
+  // Un état, pas la seule valeur du serveur : une pathologie cochée ici masque les allures dès l'enregistrement.
+  const [sansChrono, setSansChrono] = useState<SansChrono>(fitness?.sansChrono ?? null);
   const predictions = effVma > 0 && !sansChrono ? racePredictions(effVma) : [];
 
   // Autocomplétion chaussures : filtre la marque puis les modèles de cette marque selon la saisie.
@@ -2117,7 +2119,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             )}
 
             {/* Test de lactate : les seuils MESURÉS passent devant les allures estimées. */}
-            <TestLactateCard />
+            {!sansChrono && <TestLactateCard />}
           </motion.div>
         )}
 
