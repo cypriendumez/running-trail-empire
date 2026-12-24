@@ -100,7 +100,7 @@ async function marcheCourseDe(admin: Admin, userId: string): Promise<ProgrammeMa
 
 /** Ce que l'état du coach dit d'UN plan (affiché au calendrier, au tableau de bord et dans Santé) : faux dès que le test l'a remplacé. */
 const DU_PLAN_EFFACE = ["readiness", "reasons", "advice", "qBudget", "qualityFloored", "plannedQuality", "nextWeekQuality", "prochaineQualite", "qualiteManquee",
-  "targetKm", "longRunKm", "recuperation", "marcheCourse", "douleurEffets", "consignes", "cross", "lastSession", "nuitRecalee"] as const;
+  "targetKm", "semaineCoupee", "longRunKm", "recuperation", "marcheCourse", "douleurEffets", "consignes", "cross", "lastSession", "nuitRecalee"] as const;
 
 /** Une séance prévue dure. Un « Test » ne compte pas : il s'affiche chaque jour, et un footing couru à sa place n'est pas une séance dure. */
 const prevueDure = (l: { data?: unknown }) => { const t = String((l.data as { sessionType?: string } | null)?.sessionType ?? ""); return t !== "Test" && DURES.has(t); };
@@ -870,6 +870,8 @@ export async function autoCoachForUser(
       })
     : marquesDe(prevState?.data);
 
+  // La même lecture que les textes du plan, depuis aujourd'hui : comptée depuis le lendemain d'un jour gelé, un départ à J+7 coupait une semaine entière.
+  const semaineCoupee = !!ctx.coupeeParDepart;
   const stateData = {
     at: new Date().toISOString(), days: rows.length, pushed,
     // Les alertes déjà envoyées : la même ne repart pas (lib/coach/alertesCoach).
@@ -960,8 +962,11 @@ export async function autoCoachForUser(
     // sous une phrase qui disait « pas de séance de qualité » (23/12/2026). Séance du jour illisible : les jours à venir seuls.
     plannedQuality: qualitesPosees(poseesLues ?? aVenirPosees),
     nextWeekQuality: ctx.macroPlan[1]?.quality ?? [],
+    // Un départ coupe la semaine : une cible à 0 veut dire « rien à courir », pas « cible inconnue » (l'accueil se repliait sur 50 km).
+    semaineCoupee,
     // Avec une douleur ou sous la borne de `sautSortie`, la cible affichée est ce que le plan pose, jamais plus.
     targetKm: cibleAffichee(week, { targetKm: ctx.volume.targetKm, douleur: !!ctx.effetsDouleur, retireParSautKm: ctx.volume.retireParSautKm, sortieMaxKm: ctx.volume.sortieMaxKm,
+      avantDepart: semaineCoupee,
       allureFacile: ctx.allureCalcul ?? ctx.easyPace ?? ctx.allureVecue ?? null, kmDure: coutQualiteKm(ctx.allureCalcul ?? ctx.easyPace, ctx.warmCool.warm, ctx.warmCool.cool) }),
     // Celle que le plan a posée : loin d'aujourd'hui, le sommeil et la VFC ne la raccourcissent pas.
     // Et sa distance se lit sur la séance posée : le plan peut l'arrêter plus court que le contexte (garde du footing).

@@ -96,6 +96,8 @@ export type TextesMotifs = {
   sansObjectifFootings: string;
   /** Absence déclarée (`lib/coach/absences`) qui commence dans les sept jours ; dates déjà mises en forme, `au` nul : un seul jour. */
   absenceProche: (du: string, au: string | null) => string;
+  /** Une longue absence : les séances d'avant ne bougent pas (`departAVenir`). */
+  absenceDepart: (du: string, au: string) => string;
   /** Course le jour même du retour. `jours` : jours sans courir ce jour-là, `null` si l'absence est courte. */
   absenceCourse: (au: string, course: string, jours: string | null) => string;
   /** Absence en cours (`au` et `retour` fournis) ou tout juste finie (`null`). `jours` : jours sans courir au retour,
@@ -144,6 +146,7 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     sansObjectifFootings: "tu n'as pas d'objectif et tu as choisi « footings seulement » (à changer dans ton profil)",
     marcheCourse: (e, t) => `programme marche-course, étape ${e}/${t} : ni séance de qualité ni test VMA tant que tu ne cours pas 30 minutes d'affilée — la course s'allonge à chaque étape`,
     absenceProche: (du, au) => `absence ${au ? `du ${du} au ${au} : aucune séance ces jours-là` : `le ${du} : aucune séance ce jour-là`}, ta semaine est construite sur les autres jours`,
+    absenceDepart: (du, au) => `absence du ${du} au ${au} : aucune séance ces jours-là, et rien ne change avant ton départ`,
     absenceCourse: (au, c, j) => `absence jusqu'au ${au} : ta course du ${c} tombe le jour de ton retour${j ? `, après ${j} jours sans courir` : ""}`,
     absenceRetour: (au, r, j, v, g) => {
       const garde = g === "facile" ? "sans séance dure tant que tu n'as pas refait une sortie facile" : g === "moitie" ? "sans séance dure avant la seconde moitié de la reprise" : "sans séance dure pendant les deux premières semaines";
@@ -189,6 +192,7 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     sansObjectifFootings: "you have no goal and you chose “easy runs only” (you can change it in your profile)",
     marcheCourse: (e, t) => `walk/run programme, stage ${e}/${t}: no hard sessions and no VO2max test until you can run 30 minutes non-stop — the running gets longer at every stage`,
     absenceProche: (du, au) => `away ${au ? `from ${du} to ${au}: no session on those days` : `on ${du}: no session that day`}, your week is built around the other days`,
+    absenceDepart: (du, au) => `away from ${du} to ${au}: no session on those days, and nothing changes before you leave`,
     absenceCourse: (au, c, j) => `away until ${au}: your race on ${c} falls on the day you return${j ? `, after ${j} days without running` : ""}`,
     absenceRetour: (au, r, j, v, g) => {
       const garde = g === "facile" ? "with no hard session until you have done one easy run again" : g === "moitie" ? "with no hard session before the second half of the comeback" : "with no hard session during the first two weeks";
@@ -234,6 +238,7 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     sansObjectifFootings: "du hast kein Ziel und „nur lockere Läufe“ gewählt (in deinem Profil änderbar)",
     marcheCourse: (e, t) => `Geh-Lauf-Programm, Stufe ${e}/${t}: keine intensiven Einheiten und kein VMA-Test, bis du 30 Minuten am Stück laufen kannst — das Laufen wird mit jeder Stufe länger`,
     absenceProche: (du, au) => `Abwesenheit ${au ? `vom ${du} bis ${au}: keine Einheit an diesen Tagen` : `am ${du}: keine Einheit an diesem Tag`}, deine Woche ist auf den anderen Tagen aufgebaut`,
+    absenceDepart: (du, au) => `Abwesenheit vom ${du} bis ${au}: keine Einheit an diesen Tagen, und vor deiner Abreise ändert sich nichts`,
     absenceCourse: (au, c, j) => `Abwesenheit bis ${au}: dein Wettkampf am ${c} fällt auf den Tag deiner Rückkehr${j ? `, nach ${j} Tagen ohne Laufen` : ""}`,
     absenceRetour: (au, r, j, v, g) => {
       const garde = g === "facile" ? "ohne harte Einheit, bevor du wieder einen lockeren Lauf gemacht hast" : g === "moitie" ? "ohne harte Einheit vor der zweiten Hälfte des Wiedereinstiegs" : "ohne harte Einheit in den ersten zwei Wochen";
@@ -279,6 +284,7 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     sansObjectifFootings: "no tienes objetivo y elegiste «solo rodajes suaves» (puedes cambiarlo en tu perfil)",
     marcheCourse: (e, t) => `programa de caminar y correr, etapa ${e}/${t}: ni sesiones de calidad ni test de VMA hasta que corras 30 minutos seguidos; la carrera se alarga en cada etapa`,
     absenceProche: (du, au) => `ausencia ${au ? `del ${du} al ${au}: ninguna sesión esos días` : `el ${du}: ninguna sesión ese día`}, tu semana se construye con los demás días`,
+    absenceDepart: (du, au) => `ausencia del ${du} al ${au}: ninguna sesión esos días, y nada cambia antes de tu salida`,
     absenceCourse: (au, c, j) => `ausencia hasta el ${au}: tu carrera del ${c} cae el día de tu vuelta${j ? `, tras ${j} días sin correr` : ""}`,
     absenceRetour: (au, r, j, v, g) => {
       const garde = g === "facile" ? "sin sesión dura hasta que hayas hecho de nuevo una salida suave" : g === "moitie" ? "sin sesión dura antes de la segunda mitad de la vuelta" : "sin sesión dura durante las dos primeras semanas";
@@ -324,6 +330,7 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     sansObjectifFootings: "não tens objetivo e escolheste «só corridas fáceis» (podes mudar no teu perfil)",
     marcheCourse: (e, t) => `programa de caminhada e corrida, etapa ${e}/${t}: nem sessões de qualidade nem teste de VMA até conseguires correr 30 minutos seguidos; a corrida aumenta a cada etapa`,
     absenceProche: (du, au) => `ausência ${au ? `de ${du} a ${au}: nenhuma sessão nesses dias` : `a ${du}: nenhuma sessão nesse dia`}, a tua semana é construída com os outros dias`,
+    absenceDepart: (du, au) => `ausência de ${du} a ${au}: nenhuma sessão nesses dias, e nada muda antes da tua partida`,
     absenceCourse: (au, c, j) => `ausência até ${au}: a tua corrida de ${c} calha no dia do teu regresso${j ? `, após ${j} dias sem correr` : ""}`,
     absenceRetour: (au, r, j, v, g) => {
       const garde = g === "facile" ? "sem sessão dura até teres feito de novo uma corrida leve" : g === "moitie" ? "sem sessão dura antes da segunda metade do regresso" : "sem sessão dura durante as duas primeiras semanas";

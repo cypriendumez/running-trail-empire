@@ -470,7 +470,7 @@ test("les kilomètres prescrits ne se LISENT PAS dans la prose", () => {
     "les kilomètres sont de nouveau extraits du texte des séances");
   assert.match(src, /const prescrits = \(longIdx >= 0 \? longRunKm : 0\)/,
     "le total ne s'appuie plus sur les distances réellement posées");
-  assert.match(src, /raceIdx >= 0 \|\| (?:ctx\.joursBloques\?\.length \|\| )?!\(prescrits > 0\) \? null/,
+  assert.match(src, /raceIdx >= 0 \|\| (?:ctx\.joursBloques\?\.length \|\| )?(?:ctx\.coupeeParDepart \|\| )?!\(prescrits > 0\) \? null/,
     "une semaine de course, ou un total nul, doivent faire TAIRE le constat");
 });
 
