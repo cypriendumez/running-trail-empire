@@ -179,7 +179,7 @@ test("VMA d'avant une coupure : la source reste, « refais un effort à fond » 
   for (const l of LANGS) {
     const tableau = (x: Record<string, unknown>) => vu(rendre(l, h(BentoDashboard as never, {
       profile: { id: "u", full_name: "X", preferred_language: l, created_at: AUJ }, hrv: [], workouts: [], plan: null, prWorkouts: [], chargeHistory: [],
-      objective: null, courbeObjectif: null, currentVma: 17.5, sourceVma: source, jourAujourdhui: AUJ, planCoach: null, ...x,
+      objective: null, courbeObjectif: null, currentVma: 17.5, sourceVma: source, jourAujourdhui: AUJ, planCoach: null, remesureVma: "effort-test", ...x,
     } as never)));
     const consigne = T[l]["dash.vma.confirmer"], debut = T[l]["dash.vma.src.avantReprise"].split("{d}")[0];
     assert.ok(tableau({}).includes(consigne), `${l} : précondition, un coureur ordinaire garde la consigne`);

@@ -6754,9 +6754,20 @@ test("le rail de droite ne peut plus laisser de trou blanc", () => {
   const aside = src.slice(src.indexOf("<aside"), src.indexOf("<aside") + 260);
   // 27/11/2026 : la PAGE défile désormais (« tirer pour actualiser », tests/tirer-actualiser) ;
   // l'entête collant (4 rem) couvre le haut de la fenêtre, le rail se colle donc dessous.
-  for (const cls of ["lg:sticky", "lg:top-[5.5rem]", "lg:max-h-[calc(100vh-7rem)]", "lg:overflow-y-auto"]) {
+  // 23/12/2026 : le rail ne se met à droite qu'à partir de `xl` (1280 px) — à 1024 px il écrasait les cartes à 123 px.
+  for (const cls of ["xl:sticky", "xl:top-[5.5rem]", "xl:max-h-[calc(100vh-7rem)]", "xl:overflow-y-auto"]) {
     assert.ok(aside.includes(cls), `le rail a perdu ${cls} : le trou blanc de droite revient`);
   }
+  // Le rail n'est collant QUE là où il est à droite : la grille à deux colonnes et lui partagent le même seuil.
+  assert.match(src, /<div className="xl:grid xl:grid-cols-\[minmax\(0,1fr\)_320px\] xl:items-start xl:gap-6">/, "la grille à deux colonnes n'est plus au seuil xl");
+  // Les trois cartes du haut (23/12/2026) : côte à côte à partir de `lg`, et leur contenu passe à la ligne au lieu de déborder.
+  assert.equal((src.match(/col-span-12 lg:col-span-4 bento-card/g) ?? []).length, 3, "une des trois cartes du haut n'est plus au seuil lg (152 px à 768 px de large)");
+  assert.match(src, /<div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-4">/, "l'anneau et les barres du score de forme ne passent plus à la ligne");
+  assert.match(src, /<div className="min-w-\[7rem\] flex-1 space-y-2\.5">/, "les barres du score de forme peuvent de nouveau s'écraser");
+  assert.match(src, /grid-cols-\[repeat\(auto-fit,minmax\(5\.75rem,1fr\)\)\]/, "« point fort / à travailler » se chevauchent sur une carte étroite");
+  assert.match(src, /grid-cols-\[repeat\(auto-fit,minmax\(7\.25rem,1fr\)\)\]/, "FC de repos et sommeil sont coupés sur une carte étroite");
+  assert.match(src, /hyphens-auto [^"]*\[overflow-wrap:anywhere\]">\{nomDistance\(p\.cle, lang\)\}/, "« Halbmarathon » déborde de sa tuile");
+  assert.ok(!/\blg:(grid-cols-\[minmax\(0,1fr\)_320px\]|sticky)/.test(src), "le rail repasse à droite dès 1024 px : les cartes en tiers retombent à 123 px");
   // `overscroll-contain` bloquerait la molette dans le rail une fois son bas atteint.
   assert.ok(!aside.includes("overscroll-contain"), "le défilement ne se propage plus du rail à la page");
 });

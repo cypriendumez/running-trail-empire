@@ -11,6 +11,7 @@ import type { Lang } from "@/lib/i18n/translations";
 import { compteARebours } from "@/lib/i18n/compteARebours";
 import type { HRVData, Workout } from "@/types";
 import { TEXTES } from "./textes";
+import { JOURJ_T } from "@/lib/coach/jourJI18n";
 import type { CleIndicateur, Composante, Fiche, Point, Ton } from "./types";
 import { computeDiscipline, etatPhysiologique, statsVfc, isQualityWorkout } from "@/lib/dashboard/discipline";
 import { NOM_METRIQUE, ZONE_NORMALE_VFC, type MetriqueVfc } from "@/lib/health/vfc";
@@ -25,7 +26,6 @@ import { vdotDeVma, preparationLongue, facteurSocle } from "@/lib/running/vdot";
 import { robustWeeklyKm } from "@/lib/running/volume";
 import { isRun } from "@/lib/intervals/sport";
 import { cleanActivityName } from "@/lib/utils/activityName";
-import { JOURJ_T } from "@/lib/coach/jourJI18n";
 import { T as DICO, fill } from "@/lib/i18n/translations";
 import type { SourceVma } from "@/lib/dashboard/vmaAffichee";
 
@@ -56,6 +56,17 @@ export type DonneesFiche = {
   qualiteExclue?: boolean;
   /** Pas de chrono sur la fiche Objectif (23/12/2026) : l'avis d'un médecin est attendu, ou la santé est illisible. */
   sansChrono?: "attente" | "illisible" | null;
+  /** Antécédent qui interdit l'effort maximal (`lib/health/effortMaximal`), ou profil illisible : aucune séance de VMA conseillée. */
+  effortMaxInterdit?: boolean;
+  /** Coureur guidé à la sensation (`pilotageSensation`) : ni allure ni cible cardiaque dans son plan. */
+  sensation?: boolean;
+  /** Antécédent qui interdit TOUTE intensité (`intensiteInterdite`), ou profil illisible : pas de très longue sortie conseillée non plus. */
+  sansIntensite?: boolean;
+  /** Le cadre de santé DU MOMENT écarte tout effort dur (`effortDurExcluPour` : avis médical attendu, douleur active,
+   *  marche-course, reprise après un arrêt, consignes du kiné, lecture en panne) : ni séance dure, ni « fais mieux », ni longue sortie conseillées. */
+  effortDurExclu?: boolean;
+  /** Les antécédents n'ont pas pu être lus : même prudence, mais aucune fiche n'affirme un antécédent (23/12/2026). */
+  profilIllisible?: boolean;
   objectif: { race: string; distanceKm: number; raceDate: string; targetSeconds: number; targetTime: string } | null;
   plan: { start_date?: string | null; created_at?: string | null; race_date?: string | null } | null;
   fcRepos: number | null;
@@ -80,6 +91,15 @@ export const ecartTemps = (sec: number) => {
 };
 const tonScore = (n: number): Ton => (n >= 80 ? "excellent" : n >= 60 ? "bon" : n >= 40 ? "moyen" : "alerte");
 const dansPlage = (v: number, de: number, a: number) => v >= de && v <= a;
+/** Aucun effort dur à conseiller : l'antécédent (ou le profil illisible), ou le cadre de santé du moment. */
+const horsEffortDur = (d: DonneesFiche) => !!d.effortMaxInterdit || !!d.effortDurExclu || !!d.sansChrono;
+/** Aucune séance de qualité à SUGGÉRER : la règle des fiches VFC et Charge (`qualiteAEviterDe`), ou le cadre de santé. */
+const sansQualite = (d: DonneesFiche) => !!d.qualiteExclue || horsEffortDur(d);
+/** Aucune sortie à ALLONGER : à la sensation, sans intensité permise, ou cadre de santé du moment. L'effort maximal interdit
+ *  SEUL ne l'écarte pas (le coach y garde la sortie longue : « ni VMA ni test, une séance au seuil bas au plus »). */
+const sansLongue = (d: DonneesFiche) => !!d.sensation || !!d.sansIntensite || !!d.effortDurExclu;
+/** Les conseils, sans doublon (plusieurs conseils écartés deviennent le même « suis ton plan »). */
+const uniques = (l: string[]) => l.filter((c, i) => l.indexOf(c) === i);
 
 /** Le volume que reçoit la carte de l'accueil : les mêmes séances (dix semaines) et le même volume démontré. */
 const volumeLuDe = (d: DonneesFiche): VolumeLu => ({ seances: volumePourLaCarte(d.historique, d.aujourdhui), demontreKm: volumeDemontre(d.historique, d.aujourdhui) });
@@ -140,10 +160,14 @@ function forme(d: DonneesFiche): Fiche {
   if (sansChrono) conseils.push(sansChrono);
   else if (plat) conseils.push(t.conseilEquilibre);
   else for (const c of aTravailler) {
-    if (c.cle === "endurance") conseils.push(jours != null && jours >= 0 && jours <= 21 ? t.conseilEnduranceAffutage : t.conseilEndurance(nb(L, x.refLongueKm)));
-    if (c.cle === "vitesse") conseils.push(t.conseilVitesse);
+    // Ni « allonge ta sortie longue » à qui elle n'est pas à allonger, ni « garde un peu d'allure spécifique » ou « une
+    // séance de qualité par semaine » à qui la qualité n'est pas à suggérer (23/12/2026) : son plan, tel qu'il est.
+    if (c.cle === "endurance") conseils.push(jours != null && jours >= 0 && jours <= 21
+      ? (sansQualite(d) ? T.charge.conseilSuisPlan : t.conseilEnduranceAffutage)
+      : (sansLongue(d) ? T.charge.conseilSuisPlan : t.conseilEndurance(nb(L, x.refLongueKm))));
+    if (c.cle === "vitesse") conseils.push(sansQualite(d) ? T.charge.conseilSuisPlan : t.conseilVitesse);
     if (c.cle === "recuperation") conseils.push(t.conseilRecuperation);
-    if (c.cle === "regularite") conseils.push(t.conseilRegularite);
+    if (c.cle === "regularite") conseils.push(d.effortDurExclu ? T.charge.conseilSuisPlan : t.conseilRegularite);
   }
   if (!conseils.length) conseils.push(t.conseilEquilibre);
   const lues = volumeLuDe(d).seances;
@@ -168,7 +192,7 @@ function forme(d: DonneesFiche): Fiche {
       t.cRegularite(disc.details.tenues, disc.details.jugees, String(f.regularity ?? "—")),
     ],
     reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["excellent", "bon", "moyen", "alerte"], f.total >= 80 ? 0 : f.total >= 60 ? 1 : f.total >= 40 ? 2 : 3) },
-    conseils,
+    conseils: uniques(conseils),
     liens: [{ libelle: T.commun.voirPlan, href: "/dashboard/calendrier" }, { libelle: T.commun.voirCours, href: "/dashboard/cours" }],
   };
 }
@@ -187,7 +211,7 @@ function vfc(d: DonneesFiche): Fiche {
   const statut = { ancienne: { libelle: t.ancienne, ton: "neutre" as Ton }, auDessus: { libelle: t.auDessus, ton: "excellent" as Ton }, normale: { libelle: t.normale, ton: "bon" as Ton }, sous: { libelle: t.sous, ton: "alerte" as Ton } }[etat];
   const v = nb(L, s.dernier), b = nb(L, s.base), e = nb(L, Math.abs(ecart));
   const verdict = etat === "ancienne" ? t.verdictAncienne(v, s.jours ?? 0)
-    : etat === "auDessus" ? (d.qualiteExclue ? t.verdictAuDessusSansQualite(v, e, b) : t.verdictAuDessus(v, e, b)) : etat === "normale" ? t.verdictNormale(v, e, b) : t.verdictSous(v, e, b);
+    : etat === "auDessus" ? (sansQualite(d) ? t.verdictAuDessusSansQualite(v, e, b) : t.verdictAuDessus(v, e, b)) : etat === "normale" ? t.verdictNormale(v, e, b) : t.verdictSous(v, e, b);
   // Le graphe : jusqu'à 60 mesures, et la moyenne glissante de 7 mesures.
   const mesures = d.vfc.slice(0, 60).filter((h) => h.hrv_ms != null).reverse();
   const points: Point[] = mesures.map((h) => ({ date: dateMini(L, h.date), valeur: Number(h.hrv_ms) }));
@@ -221,7 +245,7 @@ function vfc(d: DonneesFiche): Fiche {
     reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes(b, nb(L, seuil)), ["excellent", "bon", "alerte"], etat === "auDessus" ? 0 : etat === "normale" ? 1 : etat === "sous" ? 2 : -1) },
     conseils: [
       // Plan sans qualité ou cadre de santé : « suis ton plan », jamais « bon jour pour la qualité ».
-      etat === "ancienne" ? t.conseilAncienne : etat === "auDessus" ? (d.qualiteExclue ? t.conseilNormale : t.conseilAuDessus) : etat === "normale" ? t.conseilNormale : t.conseilSous,
+      etat === "ancienne" ? t.conseilAncienne : etat === "auDessus" ? (sansQualite(d) ? t.conseilNormale : t.conseilAuDessus) : etat === "normale" ? t.conseilNormale : t.conseilSous,
       // Apple Watch en réglages par défaut : le réglage qui donne une VFC de nuit.
       ...(d.metriqueVfc === "sdnn" ? [t.conseilSdnn] : []),
       t.conseilGeneral,
@@ -243,9 +267,8 @@ function vitesse(d: DonneesFiche): Fiche {
   const libelleSource = src?.type === "seances" && src.date ? t.srcSeances(dateCourte(L, src.date), nb(L, src.km ?? 0, 1))
     : src?.type === "test" && src.date ? t.srcTest(dateCourte(L, src.date))
     : src?.type === "estimee" ? t.srcEstimee
-    // Avis d'un médecin attendu : la source sans « à confirmer par un effort à fond ».
-    : src?.type === "avantReprise" && src.date && d.sansChrono ? fill(DICO[L]["dash.vma.src.avantReprise"], { d: dateCourte(L, src.date), km: nb(L, src.km ?? 0, 1) })
-    : src?.type === "avantReprise" && src.date ? t.srcAvantReprise(dateCourte(L, src.date), nb(L, src.km ?? 0, 1))
+    // « À confirmer par un effort à fond » ne se dit qu'à qui le test peut être conseillé (23/12/2026).
+    : src?.type === "avantReprise" && src.date ? (d.testVmaExclu || horsEffortDur(d) ? t.srcAvantRepriseSansEffort : t.srcAvantReprise)(dateCourte(L, src.date), nb(L, src.km ?? 0, 1))
     : src?.type === "courbe" ? t.srcCourbe : src?.type === "vo2max" ? t.srcVo2 : t.srcAucune;
   const vdot = vdotDeVma(vma) ?? 0;
   // En milieu de phrase, la source perd sa majuscule — sauf un sigle (« MAS-Test »).
@@ -295,8 +318,12 @@ function vitesse(d: DonneesFiche): Fiche {
     // Pourquoi le chiffre ne bouge pas, et comment le faire évoluer (Cyprien, 15/12/2026 : « c'est normal
     // que les prédictions ne bougent plus ? ») : meilleur effort des 120 jours → jusqu'à quand ; test → le refaire.
     conseils: [
-      ...(src?.type === "seances" && src.jusquAu ? [((src.efforts ?? 1) >= 2 ? t.conseilFige2 : t.conseilFige)(dateCourte(L, src.jusquAu))] : src?.type === "test" && src.date && !d.testVmaExclu ? [t.conseilRetest] : []),
-      ...(src?.type !== "test" && src?.type !== "estimee" && !d.testVmaExclu ? [t.conseilTest] : []), t.conseilProgres, ...(pret < 100 ? [t.conseilLong] : [])],
+      ...(src?.type === "seances" && src.jusquAu ? [((src.efforts ?? 1) >= 2 ? (horsEffortDur(d) ? t.conseilFige2SansEffort : t.conseilFige2) : (horsEffortDur(d) ? t.conseilFigeSansEffort : t.conseilFige))(dateCourte(L, src.jusquAu))] : src?.type === "test" && src.date && !d.testVmaExclu && !horsEffortDur(d) ? [t.conseilRetest] : []),
+      ...(src?.type !== "test" && src?.type !== "estimee" && !d.testVmaExclu && !horsEffortDur(d) ? [t.conseilTest] : []),
+      // Ni séance de VMA ni « fais mieux » à qui l'effort maximal est interdit, attend l'avis d'un médecin, a une douleur
+      // active, marche-court ou reprend ; ni sorties de 30 km à qui se guide à la sensation, n'a droit à aucune intensité
+      // ou vit l'un de ces cadres (23/12/2026). Sur le CADRE DE SANTÉ, pas sur `testVmaExclu`, qu'une course proche allume.
+      ...(sansQualite(d) ? [] : [t.conseilProgres]), ...(pret < 100 && !sansLongue(d) ? [t.conseilLong] : [])],
     liens: [{ libelle: T.commun.voirPlan, href: "/dashboard/calendrier" }, { libelle: T.commun.voirCours, href: "/dashboard/cours" }],
   };
 }
@@ -322,7 +349,8 @@ function discipline(d: DonneesFiche): Fiche {
   const recentes = d.seances.filter((w) => maintenant - new Date(w.date).getTime() <= 14 * 86400000);
   const conseils: string[] = [];
   for (const c of [...mesurees].sort((a, b) => a.val - b.val).filter((c) => c.val < 80)) {
-    if (c.cle === "precision") conseils.push(x.seances && x.faciles / x.seances < 0.8 ? t.conseilPrecisionDur : t.conseilPrecisionFacile);
+    // « Ajoute du seuil ou de la VMA » ne se dit pas à qui la séance de qualité n'est pas à suggérer (23/12/2026).
+    if (c.cle === "precision") conseils.push(x.seances && x.faciles / x.seances < 0.8 ? t.conseilPrecisionDur : sansQualite(d) ? T.charge.conseilSuisPlan : t.conseilPrecisionFacile);
     if (c.cle === "assiduite") conseils.push(t.conseilAssiduite);
     if (c.cle === "recuperation") conseils.push(t.conseilRecup);
   }
@@ -359,7 +387,11 @@ function objectif(d: DonneesFiche): Fiche {
   if (d.sansChrono === "illisible") return { ...base, vide: fill(DICO[L]["dash.incomplet.seul"], { quoi: DICO[L]["dash.inc.sante"] }) };
   const vma = d.vma.vma;
   const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos, volumeLuDe(d));
-  const p = vma > 0 ? raceProjection(vma, o.distanceKm, o.targetSeconds, jours / 7, null, socle) : null;
+  // ⚠️ À EFFORT CONTRÔLÉ (antécédent qui interdit l'effort maximal, ou profil illisible) : la MÊME règle que le pack
+  // Jour J (`effortControle`, lib/coach/jourJ) — ni projection, ni chrono visé, ni allure. La fiche annonçait un verdict,
+  // un chrono prédit et « accélère au dernier quart » à qui la page Jour J écrit « pas de chrono à viser » (23/12/2026).
+  const controle = !!d.effortMaxInterdit;
+  const p = !controle && vma > 0 ? raceProjection(vma, o.distanceKm, o.targetSeconds, jours / 7, null, socle) : null;
   const statut = p ? { acquis: { libelle: t.acquis, ton: "excellent" as Ton }, atteignable: { libelle: t.atteignable, ton: "bon" as Ton }, ambitieux: { libelle: t.ambitieux, ton: "moyen" as Ton }, irrealiste: { libelle: t.irrealiste, ton: "alerte" as Ton } }[p.verdict] : undefined;
   const phase = jours <= 21 ? t.phaseAffutage : jours <= 56 ? t.phaseSpecifique : t.phaseFoncier;
   // Début de préparation : même règle que la carte (plan, sinon 16 semaines avant la course).
@@ -367,7 +399,7 @@ function objectif(d: DonneesFiche): Fiche {
     : d.plan?.created_at ? String(d.plan.created_at).slice(0, 10) : decale(o.raceDate, -112);
   const total = joursEntre(debut, o.raceDate), faits = joursEntre(debut, d.aujourdhui);
   const progression = total > 0 ? Math.max(0, Math.min(100, Math.round((faits / total) * 100))) : 0;
-  const composantes: Composante[] = [
+  const composantes: Composante[] = controle ? [] : [
     { libelle: t.vise, valeur: o.targetTime, ton: "neutre", detail: t.dVise(fmtPaceSec(o.targetSeconds / o.distanceKm)) },
   ];
   if (p) {
@@ -381,16 +413,21 @@ function objectif(d: DonneesFiche): Fiche {
     );
   }
   composantes.push({ libelle: t.preparation, valeur: String(progression), unite: "%", part: progression, ton: "neutre", detail: `${phase} · ${t.dPreparation(dateCourte(L, debut))}` });
-  const conseils = [jours <= 21 ? t.conseilAffutage : jours <= 56 ? t.conseilSpecifique : t.conseilFoncier];
-  if (p && (p.verdict === "ambitieux" || p.verdict === "irrealiste")) conseils.push(t.conseilAmbitieux);
+  // « Rappels à allure course », « séance à l'allure visée », « une séance de qualité par semaine » : jamais à qui la
+  // séance de qualité n'est pas à suggérer. À effort contrôlé, la consigne du Jour J passe en premier, mot pour mot.
+  const conseils = [...(controle && !d.profilIllisible ? [JOURJ_T[L].controle] : []),
+    sansQualite(d) ? T.charge.conseilSuisPlan : jours <= 21 ? t.conseilAffutage : jours <= 56 ? t.conseilSpecifique : t.conseilFoncier];
+  // « Pars sur l'allure prédite et accélère au dernier quart » : pas pendant un cadre de santé qui écarte l'effort dur.
+  if (p && (p.verdict === "ambitieux" || p.verdict === "irrealiste") && !horsEffortDur(d)) conseils.push(t.conseilAmbitieux);
   if (jours <= 42) conseils.push(t.conseilNutrition);
   return {
     ...base,
     valeur: compteARebours(jours, L),
     statut,
-    verdict: t.verdict(o.race, dateLongue(L, o.raceDate), jours, o.targetTime, p ? fmtTime(p.nowSec) : "—"),
+    ...(controle ? { mesure: t.mesureControle, ...(d.profilIllisible ? {} : { pourquoi: t.pourquoiControle }) } : {}),
+    verdict: controle ? t.verdictControle(o.race, dateLongue(L, o.raceDate), jours) : t.verdict(o.race, dateLongue(L, o.raceDate), jours, o.targetTime, p ? fmtTime(p.nowSec) : "—"),
     composantes,
-    calcul: [t.cPrediction, t.cProjection, t.cVerdict],
+    calcul: controle ? [] : [t.cPrediction, t.cProjection, t.cVerdict],
     conseils,
     liens: [{ libelle: T.commun.voirPlan, href: "/dashboard/calendrier" }, { libelle: T.commun.voirNutrition, href: "/dashboard/health?onglet=nutrition" }, { libelle: T.commun.voirPps, href: "/dashboard/pps" }],
   };
@@ -423,8 +460,8 @@ function charge(d: DonneesFiche): Fiche {
   // « Le coach peut retirer une séance » se décide sur SES chiffres : la fraîcheur affichée, partie de zéro, passe
   // sous −25 pendant six semaines chez un nouvel inscrit régulier à qui il ne retire rien.
   const coachAllege = ratio.eleve || ratio.tsb < TSB_ALLEGE;
-  if (coachAllege && (ratio.fiable || niveau === "haute")) conseils.push(d.qualiteExclue ? t.conseilHauteSansQualite : t.conseilHaute);
-  else if (d.qualiteExclue || coachAllege || niveau === "haute") conseils.push(t.conseilSuisPlan);
+  if (coachAllege && (ratio.fiable || niveau === "haute")) conseils.push(sansQualite(d) ? t.conseilHauteSansQualite : t.conseilHaute);
+  else if (sansQualite(d) || coachAllege || niveau === "haute") conseils.push(t.conseilSuisPlan);
   else if (tsb >= 0) conseils.push(t.conseilFrais);
   // À trois semaines d'une course, une fraîcheur basse n'est plus « normale en préparation » : on allège.
   else if (!affutage) conseils.push(t.conseilConstruction);
@@ -481,7 +518,8 @@ function acwr(d: DonneesFiche): Fiche {
     graphe: { titre: t.graphe, unite: "TSS", barres: true, lignes: [{ libelle: "TSS", couleur: "#059669", points: q.slice().reverse().map((v, i) => ({ date: dateMini(L, decale(d.aujourdhui, -(27 - i))), valeur: Math.round(v) })) }] },
     calcul: [t.cRatio(nb(L, Math.round(sept)), nb(L, Math.round(moyenne)), nb(L, r.acwr, 2)), t.cTss],
     reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["moyen", "excellent", "moyen", "moyen"], r.peuLisible ? -1 : z) },
-    conseils: [r.peuLisible ? t.conseilPeuLisible : [t.conseilSous, t.conseilOptimal, t.conseilVigilance, t.conseilRisque][z]],
+    // « Reprends progressivement » et « si tu augmentes » : jamais à qui rien n'est à augmenter ; les mises en garde restent.
+    conseils: [r.peuLisible ? t.conseilPeuLisible : z <= 1 && sansLongue(d) ? T.charge.conseilSuisPlan : [t.conseilSous, t.conseilOptimal, t.conseilVigilance, t.conseilRisque][z]],
   };
 }
 
@@ -502,7 +540,7 @@ function volume(d: DonneesFiche): Fiche {
   const demontre = volumeDemontre(courses, d.aujourdhui);
   const tendance = computeWeeklyTrend(courses, 12, d.aujourdhui);
   const diff = ref ? km - ref.km : null;
-  const conseils = [t.conseilRampe, ...(ref && km > ref.km * 1.2 ? [t.conseilHausse] : [])];
+  const conseils = [sansLongue(d) ? T.charge.conseilSuisPlan : t.conseilRampe, ...(ref && km > ref.km * 1.2 ? [t.conseilHausse] : [])];
   return {
     ...base,
     valeur: nb(L, km, 1), unite: "km",
@@ -535,22 +573,27 @@ function zones(d: DonneesFiche): Fiche {
   const part = (s: number) => (s / z.total) * 100;
   const facile = Math.round(part(z.secs[0] + z.secs[1]));
   const etat = facile < 75 ? 0 : facile <= 90 ? 1 : 2;
-  const statut = [{ libelle: t.tropDur, ton: "alerte" as Ton }, { libelle: t.polarise, ton: "excellent" as Ton }, { libelle: t.tropFacile, ton: "moyen" as Ton }][etat];
+  // « Pas assez d'intensité » n'est ni un état ni un repère pour qui le cadre de santé écarte l'effort dur : son plan est
+  // tout en endurance, exprès. Le pourcentage reste affiché, sans jugement ; le conseil devient « suis ton plan » (23/12/2026).
+  // Même « bien réparti, garde-la » (15 % d'intensité) ne se dit pas à qui n'en a droit à aucune ; « trop d'intensité » reste
+  // dit à tous. Ni cible de 80 %, ni « pas assez de stimulation », ni dose de seuil et de VMA dans ses textes.
+  const cadre = horsEffortDur(d), sansJugement = etat >= 1 && cadre;
+  const statut = sansJugement ? undefined : [{ libelle: t.tropDur, ton: "alerte" as Ton }, { libelle: t.polarise, ton: "excellent" as Ton }, { libelle: t.tropFacile, ton: "moyen" as Ton }][etat];
   const min = (s: number) => `${nb(L, Math.round(s / 60))} min`;
   return {
     ...base,
     valeur: String(facile), unite: "%", statut,
-    verdict: t.verdict(String(facile)),
+    verdict: cadre ? t.verdictSansCible(String(facile)) : t.verdict(String(facile)),
     base: t.cMesure(z.seances, z.ecartees),
     composantes: [
-      { libelle: t.facile, valeur: String(facile), unite: "%", part: facile, ton: etat === 1 ? "excellent" : "moyen", detail: t.dFacile },
-      { libelle: t.modere, valeur: nb(L, part(z.secs[2])), unite: "%", part: part(z.secs[2]), ton: "neutre", detail: t.dModere },
-      { libelle: t.dur, valeur: nb(L, part(z.secs[3] + z.secs[4])), unite: "%", part: part(z.secs[3] + z.secs[4]), ton: "neutre", detail: t.dDur },
+      { libelle: t.facile, valeur: String(facile), unite: "%", part: facile, ton: sansJugement ? "neutre" : etat === 1 ? "excellent" : "moyen", detail: t.dFacile },
+      { libelle: t.modere, valeur: nb(L, part(z.secs[2])), unite: "%", part: part(z.secs[2]), ton: "neutre", detail: cadre ? t.dModereNeutre : t.dModere },
+      { libelle: t.dur, valeur: nb(L, part(z.secs[3] + z.secs[4])), unite: "%", part: part(z.secs[3] + z.secs[4]), ton: "neutre", detail: sansQualite(d) ? t.dDurNeutre : t.dDur },
     ],
     tableaux: [{ titre: t.tZones, colonnes: [t.cZone, t.cTemps, t.cPart], lignes: z.secs.map((s, i) => ({ cellules: [t.noms[i], min(s), `${nb(L, part(s))} %`], actif: i <= 1 })) }],
-    calcul: [t.cMesure(z.seances, z.ecartees), t.cRegle],
-    reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["alerte", "excellent", "moyen"], etat) },
-    conseils: [[t.conseilDur, t.conseilBien, t.conseilFacile][etat]],
+    calcul: [t.cMesure(z.seances, z.ecartees), ...(cadre ? [] : [t.cRegle])],
+    reperes: cadre ? undefined : { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["alerte", "excellent", "moyen"], etat) },
+    conseils: [etat >= 1 && sansQualite(d) ? T.charge.conseilSuisPlan : [t.conseilDur, t.conseilBien, t.conseilFacile][etat]],
     liens: [{ libelle: T.commun.voirCours, href: "/dashboard/cours" }],
   };
 }

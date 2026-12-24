@@ -85,7 +85,7 @@ test("autoCoach ne prescrit pas le test quand une course est proche, au jour du 
   assert.match(coach, /if \(testVmaDu && [^{]*&& !courseProche\) \{\s*return prescrireTestVma\(/);
 });
 test("autoCoach écrit « courseProche » dans son état, que les écrans relisent", () => {
-  assert.match(coach, /const stateData = \{[\s\S]*?\n\s*courseProche,\n/);
+  assert.match(coach, /const stateData = \{[\s\S]*?\n\s*courseProche: courseProche \|\| \(courseAuTest && !testASaisir\),\n/);
 });
 test("le contexte du coach lit la prochaine course par la source unique, au jour du coureur", () => {
   const ctx = codeNu("src/lib/ai/coachContext.ts");
@@ -163,10 +163,12 @@ test("la fenêtre du test : le jour du coureur ET le lendemain (J-11 compte, J-1
   assert.equal(testVmaAttendLaCourse(course("2026-12-28"), JOUR), false, "précondition : J-11 seul, hors fenêtre");
   assert.equal(testVmaAttendLaCourseAutour(course("2026-12-28"), JOUR), true, "J-11 : le test se poserait demain, à J-10");
   assert.equal(testVmaAttendLaCourseAutour(course("2026-12-29"), JOUR), false, "J-12");
+  assert.equal(testVmaAttendLaCourseAutour(course("2026-12-29"), JOUR, "2026-12-19"), true, "J-12, séance dure aujourd'hui : le test se poserait après-demain, à J-10");
+  assert.equal(testVmaAttendLaCourseAutour(course("2026-12-30"), JOUR, "2026-12-19"), false, "J-13, séance dure aujourd'hui");
   assert.equal(testVmaAttendLaCourseAutour(course("2026-12-17"), JOUR), true, "jour de course");
 });
 test("le coach et le motif lisent la MÊME fonction (plus de « refais un test » à J-11 contre « après ta course »)", () => {
-  assert.match(coach, /testVmaAttendLaCourseAutour\(ctx, jourCoureur\)/);
+  assert.match(coach, /testVmaAttendLaCourseAutour\(ctx, jourCoureur, place\?\.jourTest\)/);
   assert.doesNotMatch(coach, /testVmaAttendLaCourse\(/, "autoCoach a sa propre fenêtre");
   const c = codeNu("src/lib/ai/coachContext.ts");
   assert.match(c, /const courseProcheTest = testVmaAttendLaCourseAutour\(/);

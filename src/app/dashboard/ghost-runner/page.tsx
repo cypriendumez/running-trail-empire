@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { PIC_FC_JOURS, referencesAthlete } from "@/lib/coach/fcCible";
 import { avecSaison, fcDesFootings, lireFootingsFc, lireSaison } from "@/lib/coach/ciblesFcServeur";
@@ -6,7 +7,7 @@ import { GhostRunner } from "@/components/ghost-runner/GhostRunner";
 import { stripProfileSecrets } from "@/lib/profile/safe";
 import { oneSessionPerSlot } from "@/lib/coach/sessions";
 import { getEffectiveVma } from "@/lib/ai/coachContext";
-import { aujourdhui, FUSEAU_DEFAUT, repereDuJourCoureur } from "@/lib/time/fuseau";
+import { aujourdhui, FUSEAU_DEFAUT, fuseauOuDefaut, repereDuJourCoureur } from "@/lib/time/fuseau";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
@@ -176,7 +177,9 @@ export default async function GhostRunnerPage() {
   const testDejaFait = !!(baselineRes.data as { tested_at?: string | null } | null)?.tested_at;
   let proposerTestVma = false;
   if (!vmaConnue && montreReliee && !testDejaFait) {
-    proposerTestVma = !(await testVmaAEviter(supabase, user!.id).catch((e) => {
+    // Le jour du COUREUR (cookie du navigateur) : une consigne du kiné vaut jusqu'au soir de son dernier jour, chez lui.
+    const jourCoureur = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
+    proposerTestVma = !(await testVmaAEviter(supabase, user!.id, jourCoureur).catch((e) => {
       console.error("[ghost-runner] règle du test VMA illisible :", e instanceof Error ? e.message : String(e));
       return true; // dans le doute, on ne pousse pas un effort maximal
     }));
