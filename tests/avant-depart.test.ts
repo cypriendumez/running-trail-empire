@@ -102,6 +102,29 @@ conclure(async () => {
       const km = kmPoses(retour, c.easyPace, 10) ?? 0, moyenne = c.volume.targetKm / c0.regle;
       if (retour.some((d) => d.type === "Endurance")) { footings++; if (wd(j + 6) === 0) dimanches++; assert.ok(km >= 4 && km <= Math.max(6, Math.ceil(moyenne)), `${nom} : ${km} km au retour, ${moyenne} km par sortie`); }
     }
+    // LE KINÉ LIMITE À UNE SORTIE : le retour hors des jours fixés n'avait plus que du renforcement. REPRISE D'UN LONG ARRÊT (`espacer`, sans
+    // jours fixés) : la sortie longue y revenait. Marche-course, course le jour du retour ou pendant l'absence : elles restent posées.
+    // Peu de sorties réglées, de gros jours en semaine : une sortie moyenne valait sa sortie longue ou plus (17 km au retour).
+    let bornes = 0;
+    for (const regle of [1, 2]) for (let j = 0; j < 7; j++) {
+      const { c, p } = await matin(absence(j + 1, j + 5), { regle, semaine: [0, 0, 8, 8, 15, 10, 0], jours: [0, 2, 4], j }), foot = p.filter((d) => d.date === J(j + 6) && d.type === "Endurance"); if (!foot.length) continue;
+      const v = c.avantDepart!.avant; if (v.volume.targetKm / v.availability.daysPerWeek > v.volume.longRunKm) bornes++;
+      assert.ok(kmPoses(foot, c.easyPace, 10)! <= Math.max(6, Math.round(v.volume.longRunKm * 0.85)), `${J(j)} : ${foot[0].tags}, sortie longue ${v.volume.longRunKm}`);
+    }
+    assert.ok(bornes > 0, "précondition : la borne ne joue jamais");
+    let kine = 0, reprises = 0, marches = 0;
+    for (const regle of [3, 5]) for (let j = 0; j < 7; j++) {
+      horloge(Vraie.parse(`${J(j)}T06:00:00Z`)); const jour = new Date(`${J(j)}T12:00:00Z`), dix = [10, 9, 18, 19, 11, 4, 19], quand = J(j + 6), nom = `${regle} sorties, ${J(j)}`;
+      const lu = async (l: L[], n: L[], profil?: L) => buildWeekPlan((await contexte(l, regle, { j, profil, notifications: n }))!, jour), absent = absence(j + 1, j + 5);
+      const consigne: L = { user_id: "u", type: "consignes_kine", created_at: `${J(j - 2)}T05:00:00Z`, data: { dureeMaxMin: null, sansIntensite: false, seancesMaxSemaine: 1, jusquAu: J(j + 30), majA: J(j - 2) } };
+      const court = (p: PlanDay[]) => p.filter((d) => d.date === quand && COURSE.test(d.type)).map((d) => d.type);
+      if (court(await lu(habitude(CINQ, j), [consigne])).length) { kine++; assert.equal(court(await lu(habitude(CINQ, j), [consigne, ...absent])).length, 1, `kiné, ${nom}`); }
+      const long: L[] = []; for (let d = j - 120; d < j; d++) if (d <= j - 44 ? dix[wd(d)] : d >= j - 12) long.push(sortie(d, dix[wd(d)]));
+      const r = court(await lu(long, absent)); if (r.length) { reprises++; assert.deepEqual(r, ["Endurance"], `reprise, ${nom}`); }
+      const mc = { peut_courir_30min: false }; if (court(await lu([], [], mc)).includes("Marche/course")) { marches++; assert.deepEqual(court(await lu([], absent, mc)), ["Marche/course"], `marche-course, ${nom}`); }
+      for (const [k, a] of [[6, absent], [3, absence(j + 2, j + 7)]] as [number, L[]][]) assert.ok((await lu(habitude(CINQ, j), [objectif(j + k, 10), ...a])).some((d) => d.type === "Course" && d.date === J(j + k)), `course à J+${k}, ${nom}`);
+    }
+    assert.ok(kine > 3 && reprises > 3 && marches > 3, `précondition : ${kine} kiné, ${reprises} reprises, ${marches} marches-courses`);
     // Une petite semaine de reprise donne des lignes droites à son seul footing (`lignesPermises`) : pas à celui du retour.
     const { c: petite } = await matin(absence(1, 5)), dep = petite.avantDepart!;
     const lignes = buildWeekPlan({ ...petite, avantDepart: { ...dep, apres: { ...dep.apres, weekPlan: { ...dep.apres.weekPlan, lignesPermises: true } } } }, new Date(`${J(0)}T12:00:00Z`)).filter((d) => d.date === J(6) && d.type === "Endurance");
@@ -128,8 +151,8 @@ conclure(async () => {
     const { c } = await matin([...course, ...absence(3, 10)]), sans = (await matin(course)).c;
     assert.ok(sans.macroPlan.length > 2 && sans.macroPlan[1].volumeKm > c.macroPlan[1].volumeKm, "précondition : la semaine d'absence doit être réduite");
     assert.ok(c.text.startsWith(sans.text), "le texte pour l'IA ne décrit plus la semaine posée"); assert.match(c.text, new RegExp(`DÉPART LE ${J(3)}`)); assert.match(c.text, new RegExp(`du ${J(3)} au ${J(10)}`));
-    const seules = /seules les séances d'avant le départ seront courues/; assert.match(c.text, seules);
-    const rentre = (await matin(absence(1, 5))).c.text; assert.doesNotMatch(rentre, seules, "une course est posée au retour"); assert.match(rentre, new RegExp(`Il rentre le ${J(6)}`));
+    const seules = /seules les séances d'avant le départ seront courues \(et une course inscrite, qui reste posée\)/; assert.match(c.text, seules);
+    const rentre = (await matin(absence(1, 5))).c.text; assert.doesNotMatch(rentre, seules, "une course est posée au retour"); assert.match(rentre, new RegExp(`Il rentre le ${J(6)}.*\\(sauf une course inscrite ou sa veille, qui restent posées\\)`));
     // Départ après les sept jours du plan : la semaine se court en entier, et le texte le dit.
     for (const k of [6, 7, 8, 13]) {
       const { c: loin, p } = await matin(absence(k, k + 7)); assert.ok(loin.avantDepart, `J+${k}`);
