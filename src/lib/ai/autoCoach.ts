@@ -100,7 +100,7 @@ async function marcheCourseDe(admin: Admin, userId: string): Promise<ProgrammeMa
 
 /** Ce que l'état du coach dit d'UN plan (affiché au calendrier, au tableau de bord et dans Santé) : faux dès que le test l'a remplacé. */
 const DU_PLAN_EFFACE = ["readiness", "reasons", "advice", "qBudget", "qualityFloored", "plannedQuality", "nextWeekQuality", "prochaineQualite", "qualiteManquee",
-  "targetKm", "longRunKm", "recuperation", "marcheCourse", "douleurEffets", "consignes", "cross", "lastSession", "nuitRecalee"] as const;
+  "targetKm", "semaineCoupee", "longRunKm", "recuperation", "marcheCourse", "douleurEffets", "consignes", "cross", "lastSession", "nuitRecalee"] as const;
 
 /** Une séance prévue dure. Un « Test » ne compte pas : il s'affiche chaque jour, et un footing couru à sa place n'est pas une séance dure. */
 const prevueDure = (l: { data?: unknown }) => { const t = String((l.data as { sessionType?: string } | null)?.sessionType ?? ""); return t !== "Test" && DURES.has(t); };
@@ -861,7 +861,8 @@ export async function autoCoachForUser(
       })
     : marquesDe(prevState?.data);
 
-  const semaineCoupee = !!ctx.avantDepart && ctx.avantDepart.du <= decaleJour(from, 6);
+  // La même lecture que les textes du plan, depuis aujourd'hui : comptée depuis le lendemain d'un jour gelé, un départ à J+7 coupait une semaine entière.
+  const semaineCoupee = !!ctx.coupeeParDepart;
   const stateData = {
     at: new Date().toISOString(), days: rows.length, pushed,
     // Les alertes déjà envoyées : la même ne repart pas (lib/coach/alertesCoach).

@@ -737,9 +737,15 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     });
   }
   // ── LE RETOUR D'UN DÉPART (`retourKm`, voir `buildWeekPlanBrut`) : la course inscrite et son protocole sont posés ; les jours libres
-  // qui restent portent le footing, rien d'autre. Ni sortie longue, ni séance dure, ni deuxième sortie, ni renforcement.
+  // qui restent portent le footing, rien d'autre, sauf juste après une course. Ni sortie longue, ni séance dure, ni deuxième sortie, ni renforcement.
   const { retourKm } = ctx;
   if (retourKm != null) {
+    // LE LENDEMAIN D'UNE COURSE EST UN REPOS, LE SURLENDEMAIN UNE RÉCUPÉRATION, course C comprise (visa @HeadCoach, 24/12/2026) : son
+    // protocole ne porte que la veille, et le retour posait 11 km au lendemain d'une petite course que le plan du matin mettait au repos.
+    for (let i = 1; i <= 6; i++) if (isFree(i) && slot[i - 1]?.type === "Course") put(i, { type: "Repos", title: (l) => PLAN_T[l].reposCourseTitre,
+      detail: (l) => PLAN_T[l].reposCourseDetail, why: (l) => PLAN_T[l].reposCourseWhy, tags: tags("Repos") });
+    for (let i = 2; i <= 6; i++) if (isFree(i) && slot[i - 2]?.type === "Course") put(i, { type: "Récup", title: (l) => PLAN_T[l].recupCourseTitre,
+      detail: (l) => PLAN_T[l].recupCourseDetail, why: (l) => PLAN_T[l].recupCourseWhy, tags: tags("Récup", "Z1") });
     for (let i = 0; i <= 6; i++) if (isFree(i)) { const { e, k, corps } = decoupe(retourKm, i); put(i, {
       type: "Endurance", title: (l) => PLAN_T[l].enduranceTitre,
       detail: (l) => PLAN_T[l].enduranceDetail(e, kmAndTime(corps, paceFor(i), l), paceFor(i) ? ` (~${paceFor(i)}/km)` : "", k, gapNote(l), false, cycleNote(l)),

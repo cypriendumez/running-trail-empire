@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { test, conclure, rejoue, J, wd, contexte, horloge, sortie, COURSE, DURE, Vraie, type L } from "./aides/rejeu-coach";
 import { buildWeekPlan, type PlanDay } from "../src/lib/ai/autoPlan";
 import { departAVenir, DEPART_MIN_JOURS } from "../src/lib/coach/joursBloques";
+import { PLAN_T } from "../src/lib/ai/planI18n";
 import { cibleAffichee, kmPoses } from "../src/lib/coach/consignesPlan";
 
 const TOUS = [0, 1, 2, 3, 4, 5, 6];
@@ -159,7 +160,8 @@ conclure(async () => {
     }
     // QUI DOUBLE SES JOURS : une seule sortie au retour (18 km le soir et 5 le matin, 24/12/2026). UNE PETITE COURSE inscrite (C) avant ou
     // pendant l'absence prenait le footing du retour ; elle reste posée, lui aussi.
-    let doubles = 0, petites = 0;
+    // Le lendemain de cette course est un repos, le surlendemain une récupération : jamais le footing.
+    let doubles = 0, petites = 0; const apresCourse: Record<number, string> = { 1: PLAN_T.fr.reposCourseTitre, 2: PLAN_T.fr.recupCourseTitre };
     const courseC = (dans: number, km: number): L => ({ id: `c${dans}`, user_id: "u", type: "planned_race", created_at: `${J(-10)}T05:00:00Z`, data: { name: "Petite course", date: J(dans), distanceKm: km, priorite: "C" } });
     for (const regle of [3, 5]) for (let j = 0; j < 7; j++) {
       const o = { regle, semaine: [26, 15, 18, 12, 18, 10, 20], j, profil: { double_sessions: true } }, nom = `${regle} sorties, ${J(j)}`;
@@ -168,7 +170,7 @@ conclure(async () => {
       for (const k of [0, 1, 2, 3, 4, 5]) for (const km of [5, 21.1]) {
         const c = courseC(j + k, km), sans = (await matin([c], { regle, j })).p, avec = (await matin([c, ...absence(j + 1, j + 5)], { regle, j })).p, du = (p: PlanDay[], n: number) => p.filter((d) => d.date === J(j + n));
         assert.equal(du(avec, k).some((d) => d.type === "Course"), du(sans, k).some((d) => d.type === "Course"), `course C à J+${k}, ${nom}`);
-        if (du(sans, k).some((d) => d.type === "Course") && courses(du(sans, 6)).length) { petites++; assert.deepEqual(du(avec, 6).map((d) => d.title), ["Footing en endurance"], `course C de ${km} km à J+${k}, ${nom}`); }
+        if (du(sans, k).some((d) => d.type === "Course") && courses(du(sans, 6)).length) { petites++; assert.deepEqual(du(avec, 6).map((d) => d.title), [apresCourse[6 - k] ?? "Footing en endurance"], `course C de ${km} km à J+${k}, ${nom}`); }
       }
     }
     assert.ok(doubles > 5 && petites > 20, `précondition : ${doubles} semaines doublées, ${petites} petites courses`);
@@ -248,6 +250,9 @@ conclure(async () => {
     assert.match(bento, /const refVolume: number \| null = semaineCoupee && !cibleVolumeKm \? null : /);
     assert.match(source("src/app/dashboard/page.tsx"), /semaineCoupee=\{\(etatCoach as \{ semaineCoupee\?: unknown \} \| null\)\?\.semaineCoupee === true\}/);
     const auto = readFileSync("src/lib/ai/autoCoach.ts", "utf8").replace(/(^|[^:])\/\/.*$/gm, "$1");
-    assert.match(auto, /const semaineCoupee = !!ctx\.avantDepart && ctx\.avantDepart\.du <= decaleJour\(from, 6\);/); assert.match(auto, /avantDepart: semaineCoupee,/); assert.match(auto, /^    semaineCoupee,$/m);
+    assert.match(auto, /const semaineCoupee = !!ctx\.coupeeParDepart;/); assert.match(auto, /DU_PLAN_EFFACE = \[[^\]]*"semaineCoupee"/);
+    // La semaine n'est coupée que si le départ tombe dans les sept jours du plan, comptés depuis aujourd'hui.
+    for (const k of [1, 6, 7, 8]) assert.equal(!!(await matin(absence(k, k + 7))).c.coupeeParDepart, k <= 6, `départ à J+${k}`);
+    assert.match(auto, /avantDepart: semaineCoupee,/); assert.match(auto, /^    semaineCoupee,$/m);
   });
 });
