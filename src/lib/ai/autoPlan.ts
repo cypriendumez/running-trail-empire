@@ -177,9 +177,11 @@ function buildWeekPlanBrut(ctx: AthleteContext, today: Date): PlanDay[] {
   const depart = ctx.avantDepart;
   if (depart) {
     const avant = buildWeekPlanBrut(depart.avant, today).filter((d) => d.date < depart.du);
-    const dure = avant.some((d) => QUALITES.has(d.type) || d.type === "Course"), { apres } = depart, { days, longue } = apres.availability;
+    const { apres } = depart, { days, longue } = apres.availability;
     // Parti demain pour cinq jours, il rentre dans les sept jours. Le retour se bâtit sur SES jours : posées aussi avant le départ, ses
-    // séances y étaient jetées et il ne restait aucune course au retour. Après une séance dure ou une course avant le départ, il est facile.
+    // séances y étaient jetées et il ne restait aucune course au retour.
+    // Il est TOUJOURS sans séance dure, quelle que soit la veille : posé avant même le départ, il ne sait pas ce qui aura été couru d'ici là
+    // (course d'hier, course pendant l'absence), et le plan du lendemain démentait la séance dure annoncée.
     const debut = new Date(today); debut.setHours(0, 0, 0, 0);
     const rentre = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(debut, i)).filter((d) => iso(d) >= depart.du).map((d) => d.getDay());
     const libres = days.filter((d) => rentre.includes(d));
@@ -188,7 +190,7 @@ function buildWeekPlanBrut(ctx: AthleteContext, today: Date): PlanDay[] {
         // Sa sortie longue tombait un jour d'avant le départ : elle est perdue, pas reportée au jour du retour.
         longue: longue != null && rentre.includes(longue) ? longue : null },
       volume: { ...apres.volume, targetKm: Math.round(apres.volume.targetKm * (days.length ? libres.length / days.length : 0)) },
-      weekPlan: { ...apres.weekPlan, ...(dure ? { qBudget: 0 } : {}) } }, today).filter((d) => d.date >= depart.du);
+      weekPlan: { ...apres.weekPlan, qBudget: 0 } }, today).filter((d) => d.date >= depart.du);
     return [...avant, ...retour];
   }
   // LES CONSIGNES DU KINÉSITHÉRAPEUTE : un contrôle unique sur le plan FINI, quel que soit le

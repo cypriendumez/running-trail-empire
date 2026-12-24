@@ -4194,9 +4194,12 @@ ${catalog}`;
   const absenceDuDepart = absences.find((a) => a.du <= decaleJour(todayStr, 6) && a.au >= depart.du && a.du <= depart.au);
   const motif = absenceDuDepart ? [tr((l) => MOTIF_T[l].absenceDepart(jourDit(absenceDuDepart.du, l), jourDit(absenceDuDepart.au, l)))] : [];
   const suite = macroPlanDuPlan.slice(1), kmSuite = suite.map((m) => `~${m.volumeKm} km`).join(", ");
+  // Un départ se lit treize jours à l'avance : au-delà des sept jours du plan, la semaine se court en entier.
+  const portee = depart.du > decaleJour(todayStr, 6) ? "Le départ vient après les sept jours du plan : la semaine décrite plus haut se court en entier."
+    : `Jusqu'à la veille du départ, la semaine est celle décrite plus haut : le volume cible est celui de la semaine entière, qui ne sera pas courue en entier. ${depart.au < decaleJour(todayStr, 6) ? `Il rentre le ${decaleJour(depart.au, 1)} : les séances posées à partir de ce jour-là sont celles du retour, sans séance dure et sur un volume réduit.` : "Dans les sept jours du plan, seules les séances d'avant le départ seront courues."}`;
   return {
     ...semaine,
-    text: `${semaine.text}\n\n# DÉPART LE ${depart.du}${bloquesPourIA}\n- Jusqu'à la veille du départ, la semaine est celle décrite plus haut : le volume cible est celui de la semaine entière, qui ne sera pas courue en entier. ${depart.au < decaleJour(todayStr, 6) ? `Il rentre le ${decaleJour(depart.au, 1)} : les séances posées à partir de ce jour-là sont celles du retour, sur un volume réduit.` : "Dans les sept jours du plan, seules les séances d'avant le départ seront courues."}${suite.length ? ` Semaines suivantes, absence comprise (ces chiffres remplacent la feuille de route) : ${kmSuite}.` : ""}`,
+    text: `${semaine.text}\n\n# DÉPART LE ${depart.du}${bloquesPourIA}\n- ${portee}${suite.length ? ` Semaines suivantes, absence comprise (ces chiffres remplacent la feuille de route) : ${kmSuite}.` : ""}`,
     macroPlan: [...semaine.macroPlan.slice(0, 1), ...suite],
     readiness: { ...semaine.readiness, reasons: [...semaine.readiness.reasons, ...motif.map((m) => m.fr)], reasonsAll: [...semaine.readiness.reasonsAll, ...motif] },
     availability: { ...semaine.availability, days: joursDuPlan },
