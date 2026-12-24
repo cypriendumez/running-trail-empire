@@ -212,7 +212,7 @@ conclure(async () => {
     assert.ok(sans.macroPlan.length > 2 && sans.macroPlan[1].volumeKm > c.macroPlan[1].volumeKm, "précondition : la semaine d'absence doit être réduite");
     assert.ok(c.text.startsWith(sans.text), "le texte pour l'IA ne décrit plus la semaine posée"); assert.match(c.text, new RegExp(`DÉPART LE ${J(3)}`)); assert.match(c.text, new RegExp(`du ${J(3)} au ${J(10)}`));
     const seules = /seules les séances d'avant le départ seront courues \(et une course inscrite, qui reste posée\)/; assert.match(c.text, seules);
-    const rentre = (await matin(absence(1, 5))).c.text; assert.doesNotMatch(rentre, seules, "une course est posée au retour"); assert.match(rentre, new RegExp(`Il rentre le ${J(6)}.*\\(sauf une course inscrite ou sa veille, qui restent posées\\)`));
+    const rentre = (await matin(absence(1, 5))).c.text; assert.doesNotMatch(rentre, seules, "une course est posée au retour"); assert.match(rentre, new RegExp(`Il rentre le ${J(6)}.*\\(sauf une course inscrite ou sa veille, qui restent posées ; le lendemain d'une course est un repos, le surlendemain une récupération\\)`));
     // Départ après les sept jours du plan : la semaine se court en entier, et le texte le dit.
     for (const k of [6, 7, 8, 13]) {
       const { c: loin, p } = await matin(absence(k, k + 7)); assert.ok(loin.avantDepart, `J+${k}`);
