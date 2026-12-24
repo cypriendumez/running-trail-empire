@@ -17,7 +17,7 @@ import { TYPE_APTITUDE, lireAptitude, avisAttenduAvecProfil } from "@/lib/health
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { lireDouleurActive } from "@/lib/health/douleurActive";
 import { effortDurExcluDe, modeRemesure, type ModeRemesure } from "@/lib/coach/remesureVma";
-import { TYPE_CONSIGNES, consignesEnVigueur, consignesSansEffortDur, type ConsignesKine } from "@/lib/health/consignesKine";
+import { TYPE_CONSIGNES, consignesEnVigueur, consignesSansEffortDur, testPermisApresKine, type ConsignesKine } from "@/lib/health/consignesKine";
 import { ecartJours } from "@/lib/coach/recuperation";
 import { arretHorsEchelle, repriseApresArret } from "@/lib/coach/repriseArret";
 import { decaleJour } from "@/lib/streak/compute";
@@ -71,11 +71,12 @@ function kineSansEffortDur(consignes: Lecture | undefined, jour: string): boolea
  * `aptitude`, liste), l'état du coach (`notifications`, type `auto_coach_state`, une ligne) et le
  * profil (`health_conditions`). Sans profil passé, les antécédents ne sont pas lus ; sans `consignes`, celles du kiné non plus.
  * `course: false` : pour DEMANDER un test (« Programmer un test VMA », 21/12/2026), la course proche ne compte pas.
+ * De même les jours qui suivent la fin de consignes du kiné (`apresKine`, qui suit `course` sauf demande contraire).
  * Elle n'interdit que le JOUR du test, et le coach la relit jour par jour en le posant (`placerTestVma`). Le Profil
  * cachait le bouton pendant les 3 jours d'après une course : le coureur cliquait, rien ne se passait.
  */
 export function testVmaAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?: Lecture, douleur?: LectureDouleur, consignes?: Lecture,
-  { course = true, jour = aujourdhui(FUSEAU_DEFAUT) }: { course?: boolean; jour?: string } = {}): boolean {
+  { course = true, apresKine = course, jour = aujourdhui(FUSEAU_DEFAUT) }: { course?: boolean; apresKine?: boolean; jour?: string } = {}): boolean {
   if (avisMedicalEnAttenteDe(aptitude, profil ?? {}) || etatCoach.error) return true;
   // ⚠️ JAMAIS UN TEST À FOND SUR UNE DOULEUR ACTIVE (relecture du 16/12/2026), posé ICI une seule fois pour
   // tous les écrans : la lecture des douleurs (`lireDouleurActive`, en panne = douleur), ou l'état du coach.
@@ -91,7 +92,9 @@ export function testVmaAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?:
     || (etat as { testApresAbsence?: unknown } | undefined)?.testApresAbsence === true
     || (course && (etat as { courseProche?: unknown } | undefined)?.courseProche === true)
     // Le nombre de sorties du kiné est atteint (`testVmaAttendUneSortieLibre`) : comme la course, seul le JOUR est en cause.
-    || (course && sortiesKineAtteintesDe(etat, consignes, jour));
+    || (course && sortiesKineAtteintesDe(etat, consignes, jour))
+    // Ses consignes « sans intensité » ou à durée bornée viennent de finir : quelques jours avant un effort maximal (24/12/2026).
+    || (apresKine && testPermisApresKine(((consignes?.data ?? []) as { data?: unknown }[])[0]?.data, jour) != null);
 }
 
 /**
@@ -154,7 +157,7 @@ export function testVmaAttendLaDouleur(ctx: { douleursActives?: readonly string[
 /**
  * LE TEST VMA ATTEND-IL LA FIN DES CONSIGNES DU KINÉ ? (23/12/2026) — les consignes en vigueur du contexte du coach. Sans VMA
  * mesurée, un coureur « sans intensité » ou limité à 30 minutes recevait « 6 min À FOND » le jour même, montre comprise :
- * le verrou du test ne les lisait pas. Il reçoit désormais son plan ; le test revient au lendemain du dernier jour.
+ * le verrou du test ne les lisait pas. Il reçoit désormais son plan ; le test revient quelques jours après la fin (`testPermisApresKine`).
  */
 export function testVmaAttendLeKine(ctx: { consignes?: Pick<ConsignesKine, "sansIntensite" | "dureeMaxMin"> | null } | null | undefined): boolean {
   return consignesSansEffortDur(ctx?.consignes);
@@ -235,12 +238,13 @@ export function testVmaAttendLaCourse(
  * quand une séance est déjà enregistrée aujourd'hui). UNE seule fonction pour le verrou du coach (autoCoach), son
  * état (bandeau, Profil, tuile) et le motif du plan (coachContext) : à J-11, le plan disait « refais un test »
  * pendant que le Profil disait « après ta course » (double relecture du 17/12/2026).
+ * `jourTest` : le jour où il se poserait vraiment, quand le coach le sait (`placeDuTest`, 24/12/2026) : il peut être après demain.
  */
-export function testVmaAttendLaCourseAutour(ctx: Parameters<typeof testVmaAttendLaCourse>[0], aujourdhui: string): boolean {
+export function testVmaAttendLaCourseAutour(ctx: Parameters<typeof testVmaAttendLaCourse>[0], aujourdhui: string, jourTest?: string | null): boolean {
   const d = new Date(`${String(aujourdhui).slice(0, 10)}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
   const demain = Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : aujourdhui;
-  return testVmaAttendLaCourse(ctx, aujourdhui) || testVmaAttendLaCourse(ctx, demain);
+  return testVmaAttendLaCourse(ctx, aujourdhui) || testVmaAttendLaCourse(ctx, demain) || (jourTest != null && testVmaAttendLaCourse(ctx, jourTest));
 }
 
 /**
@@ -253,7 +257,9 @@ export function testVmaAttendLaCourseAutour(ctx: Parameters<typeof testVmaAttend
  * (`phraseDuJour`). Dans le doute, on ne pousse pas l'intensité.
  */
 export function qualiteAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?: Lecture, douleur?: LectureDouleur, consignes?: Lecture, options: { jour?: string } = {}): boolean {
-  if (testVmaAEviterDe(aptitude, etatCoach, profil, douleur, consignes, options)) return true;
+  // ⚠️ PAS LES JOURS QUI SUIVENT LA FIN DES CONSIGNES DU KINÉ (@HeadCoach, 24/12/2026) : ils ne retiennent que le test. Le plan a
+  // repris ses séances dures ; les compter ici ferait dire le contraire aux fiches.
+  if (testVmaAEviterDe(aptitude, etatCoach, profil, douleur, consignes, { ...options, apresKine: false })) return true;
   return (etatCoach.data as { data?: { qBudget?: unknown } } | null)?.data?.qBudget === 0;
 }
 

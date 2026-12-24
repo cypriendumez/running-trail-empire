@@ -109,7 +109,7 @@ test("tableau de bord : la note suit la grille des temps prédits, une seule foi
 test("tableau de bord : « refais un effort à fond » ne se dit qu'à qui un effort peut être proposé", () => {
   const c = code("src/components/dashboard/BentoDashboard.tsx");
   assert.equal(compte(c, 't("dash.vma.confirmer")'), 1, "la phrase est appelée ailleurs, sans la règle");
-  assert.match(c, /sourceVma\.type === "avantReprise" \? \(remesureVma === "effort" \|\| remesureVma === "effort-test" \? t\("dash\.vma\.confirmer"\) : REMESURE_T\[lang\]\[remesureVma\]\)/);
+  assert.match(c, /sourceVma\.type === "avantReprise" \? \(remesureVma === "effort-test" \? t\("dash\.vma\.confirmer"\) : REMESURE_T\[lang\]\[remesureVma\]\)/);
   // La décision vient de la règle partagée, qui range l'effort maximal interdit sous « accord du médecin ».
   assert.match(code("src/lib/health/testVmaAEviter.ts"), /medecin: avisMedicalEnAttenteDe\(aptitude, profil \?\? \{\}\) \|\| effortMaximalInterdit\(/);
   assert.match(code("src/app/dashboard/page.tsx"), /remesureVma=\{remesureVma\}/);
