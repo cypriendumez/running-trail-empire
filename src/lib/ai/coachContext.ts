@@ -4193,7 +4193,7 @@ ${catalog}`;
   // séance dure. La même lecture sans ces jours bloqués donne la semaine à suivre jusqu'à la veille ; rien ne s'ajoute, rien ne se perd.
   // ⚠️ C'EST ELLE QUI EST PUBLIÉE : budget de séances dures, volume, motifs, texte pour l'IA. Publiés depuis la semaine raccourcie,
   // ils contredisaient le plan (« footings seulement cette semaine » au-dessus d'un seuil). `ctx` ne sert plus qu'au retour.
-  const depart = ignore ? null : departAVenir(joursBloques, todayStr, availDays);
+  const depart = ignore ? null : departAVenir(joursBloques, todayStr, availDays, absences.flatMap(joursDeLAbsence));
   if (!depart) return ctx;
   const semaine = await buildAthleteContext(sb, userId, { ...lecture, meteo: { forecast, altitude: { elevationM, lossPct: altLoss }, heatAcclim }, sansDepart: depart });
   const absenceDuDepart = absences.find((a) => a.du <= decaleJour(todayStr, 6) && a.au >= depart.du && a.du <= depart.au);

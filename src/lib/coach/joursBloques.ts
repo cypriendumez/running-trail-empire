@@ -62,16 +62,20 @@ export const DEPART_MIN_JOURS = 5;
 /**
  * LE PROCHAIN DÉPART dans les deux semaines : la première suite d'au moins `DEPART_MIN_JOURS` jours bloqués qui commence après
  * aujourd'hui. Les jours où il ne court jamais ne la coupent pas et ne comptent pas. `null` sans départ, ou s'il est déjà parti.
+ * `declares` : les jours d'une absence déclarée. Le départ est alors le SIEN : un jour bloqué à part, collé devant (le 25, puis un voyage
+ * dès le 26), reste un jour bloqué dont la séance passe à un autre jour. Pris dans le départ, sa séance était perdue.
  */
-export function departAVenir(bloques: readonly string[], aujourdhui: string, joursDispo: readonly number[]): { du: string; au: string } | null {
+export function departAVenir(bloques: readonly string[], aujourdhui: string, joursDispo: readonly number[], declares: readonly string[] = []): { du: string; au: string } | null {
+  const absents = new Set(declares.map((d) => ecart(d, aujourdhui)));
   const rangs = new Set(bloques.map((d) => ecart(d, aujourdhui)));
   const jamais = (n: number) => !joursDispo.includes(new Date(Date.parse(`${aujourdhui}T12:00:00Z`) + n * 86_400_000).getUTCDay());
   const jour = (n: number) => new Date(Date.parse(`${aujourdhui}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
   for (let n = 0; n <= 13; n++) {
     if (!rangs.has(n)) continue;
-    let nb = 0, fin = n, k = n;
-    for (; rangs.has(k) || (joursDispo.length > 0 && jamais(k) && k < n + JOURS_BLOCABLES); k++) if (rangs.has(k)) { nb++; fin = k; }
-    if (n > 0 && nb >= DEPART_MIN_JOURS) return { du: jour(n), au: jour(fin) };
+    const suite: number[] = [];
+    for (let k = n; rangs.has(k) || (joursDispo.length > 0 && jamais(k) && k < n + JOURS_BLOCABLES); k++) if (rangs.has(k)) suite.push(k);
+    const debut = suite.find((k) => absents.has(k)) ?? n, fin = suite[suite.length - 1];
+    if (debut > 0 && debut <= 13 && suite.filter((k) => k >= debut).length >= DEPART_MIN_JOURS) return { du: jour(debut), au: jour(fin) };
     n = fin;
   }
   return null;

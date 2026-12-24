@@ -34,6 +34,11 @@ conclure(async () => {
     // J+0 est un mardi : samedi et dimanche tombent à J+4 et J+5.
     assert.deepEqual([wd(4), wd(5)], [6, 0]); assert.deepEqual(d([1, 2, 3, 6, 7], [1, 2, 3, 4, 5]), { du: J(1), au: J(7) }); assert.equal(d([1, 2, 3, 6, 7]), null, "libre le week-end : deux coupures");
     assert.equal(d([1, 2, 3, 6], [1, 2, 3, 4, 5]), null, "le week-end sans course ne compte pas");
+    // Le 25 bloqué à part, puis une absence dès le 26 : le départ est celui de l'absence. Aujourd'hui bloqué, absence demain : idem.
+    const declare = (n: number[], abs: number[]) => departAVenir(n.map(J), J(0), TOUS, abs.map(J));
+    assert.deepEqual(declare(suite(2, 7), suite(3, 6)), { du: J(3), au: J(8) }); assert.deepEqual(declare(suite(0, 7), suite(1, 6)), { du: J(1), au: J(6) });
+    assert.equal(declare(suite(2, 5), suite(3, 4)), null, "quatre jours d'absence : la règle de la semaine reste"); assert.equal(declare(suite(0, 9), suite(0, 6)), null, "déjà parti");
+    assert.deepEqual(declare(suite(3, 6), suite(3, 4)), { du: J(3), au: J(8) }, "les jours bloqués après l'absence la prolongent"); assert.equal(declare(suite(12, 8), suite(14, 6)), null, "trop loin");
   });
 
   await test("suivi matin après matin, le coureur fait avant le départ exactement ce qu'il aurait fait sans partir", async () => {
@@ -63,6 +68,15 @@ conclure(async () => {
       const p = (await matin([...bloques(k), ...absence(6, 13)])).p; assert.ok(p.filter((d) => d.date === J(k)).every((d) => d.type === "Repos"), `J+${k} bloqué : ${p.map((d) => d.type).join(", ")}`);
     }
     assert.ok(seances > 0, "aucune séance sur ces jours : le test ne prouve rien");
+    // Un jour bloqué à part, COLLÉ à l'absence : sa séance passe à un autre jour, comme sans partir. Elle disparaissait, sortie longue comprise.
+    let deplacees = 0;
+    for (const [regle, jours] of [[3, TOUS], [4, TOUS], [5, TOUS], [5, [1, 2, 3, 4, 5]]] as const) for (let j = 0; j < 7; j++) for (const k of [1, 2, 3, 4]) {
+      // Du lundi au vendredi, un vendredi bloqué touche encore une absence qui commence le lundi.
+      const saut = jours.length === 5 && wd(j + k) === 5 ? 3 : 1, o = { regle, j, jours: [...jours] }, seul = (await matin(bloques(j + k), o)).p, tout = await matin([...bloques(j + k), ...absence(j + k + saut, j + k + saut + 7)], o);
+      assert.equal(tout.c.avantDepart?.du, J(j + k + saut)); assert.deepEqual(jusqua(tout.p, j + k + saut), jusqua(seul, j + k + saut), `${regle} sorties, ${J(j)}, J+${k} bloqué puis absence`);
+      if (JSON.stringify(jusqua(seul, j + k)) !== JSON.stringify(jusqua((await matin([], o)).p, j + k))) deplacees++;
+    }
+    assert.ok(deplacees > 10, `précondition : ${deplacees} semaines où la séance du jour bloqué est avancée`);
     // La lecture sans départ n'en cherche pas un autre à son tour.
     assert.equal((await matin([...absence(3, 8), ...absence(11, 18)])).c.avantDepart!.avant.avantDepart, undefined);
   });
@@ -99,8 +113,8 @@ conclure(async () => {
       // Ni bloc à allure course, ni finish accéléré, ni lignes droites : l'étiquette et le titre le disent, pas le type.
       assert.ok(retour.every((d) => !(d.tags ?? []).some((t) => /Spécifique|Progressif|Qualité/.test(String(t)))) && retour.every((d) => d.type !== "Endurance" || d.title === "Footing en endurance"), nom);
       if (courses(sans).some((d) => d.date === J(j + 6))) assert.ok(courses(retour).length, `${nom} : sans partir, il courait ce jour-là`);
-      const km = kmPoses(retour, c.easyPace, 10) ?? 0, moyenne = c.volume.targetKm / c0.regle;
-      if (retour.some((d) => d.type === "Endurance")) { footings++; if (wd(j + 6) === 0) dimanches++; assert.ok(km >= 4 && km <= Math.max(6, Math.ceil(moyenne)), `${nom} : ${km} km au retour, ${moyenne} km par sortie`); }
+      let part = 0; const km = kmPoses(retour, c.easyPace, 10) ?? 0, moyenne = c.volume.targetKm / c0.regle;
+      if (retour.some((d) => d.type === "Endurance")) { footings++; if (wd(j + 6) === 0) dimanches++; assert.ok(km >= 4 && km <= Math.max(6, Math.ceil(moyenne)), `${nom} : ${km} km au retour, ${moyenne} km par sortie`); const v = c.avantDepart!.apres; part = v.volume.targetKm / v.availability.days.length; assert.ok(km <= Math.max(6, Math.round(part)), `${nom} : ${km} km au retour, ${part} km pour ce jour`); }
     }
     // LE KINÉ LIMITE À UNE SORTIE : le retour hors des jours fixés n'avait plus que du renforcement. REPRISE D'UN LONG ARRÊT (`espacer`, sans
     // jours fixés) : la sortie longue y revenait. Marche-course, course le jour du retour ou pendant l'absence : elles restent posées.
@@ -125,6 +139,17 @@ conclure(async () => {
       for (const [k, a] of [[6, absent], [3, absence(j + 2, j + 7)]] as [number, L[]][]) assert.ok((await lu(habitude(CINQ, j), [objectif(j + k, 10), ...a])).some((d) => d.type === "Course" && d.date === J(j + k)), `course à J+${k}, ${nom}`);
     }
     assert.ok(kine > 3 && reprises > 3 && marches > 3, `précondition : ${kine} kiné, ${reprises} reprises, ${marches} marches-courses`);
+    // La veille et l'avant-veille d'une course gardent leur protocole au retour. Et la limite du kiné se compte sur les deux moitiés du plan.
+    let veilles = 0;
+    for (let j = 0; j < 7; j++) {
+      for (const k of [7, 8]) {
+        const o = [objectif(j + k, 10)], titre = async (n: L[]) => (await matin(n, { j })).p.filter((d) => d.date === J(j + 6) && COURSE.test(d.type)).map((d) => d.title);
+        const sans = await titre(o); if (sans.length) { veilles++; assert.deepEqual(await titre([...o, ...absence(j + 1, j + 5)]), sans, `course à J+${k}, ${J(j)}`); }
+      }
+      horloge(Vraie.parse(`${J(j)}T06:00:00Z`)); const consigne: L = { user_id: "u", type: "consignes_kine", created_at: `${J(j - 2)}T05:00:00Z`, data: { dureeMaxMin: null, sansIntensite: false, seancesMaxSemaine: 1, jusquAu: J(j + 30), majA: J(j - 2) } };
+      for (const regle of [3, 5]) { const p = buildWeekPlan((await contexte(habitude(CINQ, j - 8), regle, { j, notifications: [consigne, ...absence(j + 1, j + 5)] }))!, new Date(`${J(j)}T12:00:00Z`)); assert.ok(courses(p).length <= 1, `kiné, une sortie : ${p.map((d) => d.type).join(", ")}`); }
+    }
+    assert.ok(veilles > 5, `précondition : ${veilles} veilles de course`);
     // Une petite semaine de reprise donne des lignes droites à son seul footing (`lignesPermises`) : pas à celui du retour.
     const { c: petite } = await matin(absence(1, 5)), dep = petite.avantDepart!;
     const lignes = buildWeekPlan({ ...petite, avantDepart: { ...dep, apres: { ...dep.apres, weekPlan: { ...dep.apres.weekPlan, lignesPermises: true } } } }, new Date(`${J(0)}T12:00:00Z`)).filter((d) => d.date === J(6) && d.type === "Endurance");

@@ -179,19 +179,20 @@ function buildWeekPlanBrut(ctx: AthleteContext, today: Date): PlanDay[] {
     const avant = buildWeekPlanBrut(depart.avant, today).filter((d) => d.date < depart.du);
     // Parti demain pour cinq jours, il rentre dans les sept jours. LE RETOUR EST UN SIMPLE FOOTING FACILE (24/12/2026) : posé avant même
     // le départ, il ne sait pas ce qui aura été couru d'ici là, et le plan du lendemain démentait la séance dure ou la sortie longue
-    // annoncée. Ses kilomètres : une sortie moyenne de sa semaine, nettement sous sa sortie longue, jamais plus que la part de ce jour dans la semaine d'absence, et
-    // au moins le plus petit footing (une part trop petite ne laissait que du renforcement un jour où il court).
+    // annoncée. Ses kilomètres : la part de ce jour dans la semaine d'absence, nettement sous sa sortie longue, et au moins le plus
+    // petit footing (une part trop petite ne laissait que du renforcement un jour où il court).
     const { apres } = depart, { days } = apres.availability, normale = depart.avant;
     const debut = new Date(today); debut.setHours(0, 0, 0, 0);
     const rentre = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(debut, i)).filter((d) => iso(d) >= depart.du).map((d) => d.getDay());
     const libres = days.filter((d) => rentre.includes(d));
-    const km = Math.min(apres.volume.targetKm * libres.length / Math.max(1, days.length), normale.volume.targetKm / Math.max(1, normale.availability.daysPerWeek), normale.volume.longRunKm > 0 ? normale.volume.longRunKm * PART_FOOTING_DE_LA_LONGUE : Infinity);
+    const km = Math.min(apres.volume.targetKm * libres.length / Math.max(1, days.length), normale.volume.longRunKm > 0 ? normale.volume.longRunKm * PART_FOOTING_DE_LA_LONGUE : Infinity);
     const retour = buildWeekPlanBrut({ ...apres, coupeeParDepart: true,
       // `courir` : ses jours fixés écartaient le retour (une sortie par semaine chez le kiné) ; et sans lui, `longue: null` n'empêche rien.
       availability: { ...apres.availability, days: libres, daysPerWeek: 1, courir: libres, longue: null },
       volume: { ...apres.volume, targetKm: libres.length ? Math.max(footingMinKm(apres.allureCalcul ?? apres.easyPace), Math.round(km)) : 0 },
       weekPlan: { ...apres.weekPlan, qBudget: 0, footingsChoisis: true } }, today).filter((d) => d.date >= depart.du);
-    return [...avant, ...retour];
+    // La limite de sorties du kiné compte sur sept jours : elle se contrôle sur le plan assemblé, pas sur chaque moitié.
+    return avecCourseCEcartee(ctx, consignesSurPlan(ctx, [...avant, ...retour], today), today);
   }
   // LES CONSIGNES DU KINÉSITHÉRAPEUTE : un contrôle unique sur le plan FINI, quel que soit le
   // chemin qui a produit chaque séance (lib/coach/consignesPlan).
