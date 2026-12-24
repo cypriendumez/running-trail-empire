@@ -164,7 +164,8 @@ export function faitsDuBilan(e: EntreeBilan): FaitsBilan {
     vfc: { semaine: arrondi(vfcSemaine), avant: arrondi(vfcAvant) },
     objectif,
     ...(e.sansChrono ? { sansChrono: true } : {}),
-    recuperation: e.recuperation && e.recuperation.reprise > e.aujourdhui ? e.recuperation : null,
+    // « Footings seulement » laisserait entendre qu'il peut courir : tu lui aussi en attendant l'avis d'un médecin.
+    recuperation: !e.sansChrono && e.recuperation && e.recuperation.reprise > e.aujourdhui ? e.recuperation : null,
     course,
     prevu,
     inconnus,
@@ -214,7 +215,7 @@ export function lignesDuBilan(f: FaitsBilan): string {
   }
   if (f.recuperation) l.push(`Récupération après ${f.recuperation.course} en cours : footings seulement, pas d'intensité avant le ${jourLisible(f.recuperation.reprise)}.`);
   // La raison (santé) n'est pas dite au modèle ; la ligne change aussi l'empreinte : un ancien bilan qui cite un chrono n'est pas resservi.
-  if (f.sansChrono) l.push("CONSIGNE : ne parle ni de temps visé, ni d'allure, ni d'intensité à venir ; comme priorité, invite seulement à ouvrir la page Santé.");
+  if (f.sansChrono) l.push(`${SANS_SUITE} : ne parle ni de temps visé, ni d'allure, ni d'entraînement à venir, et ne donne aucune priorité pour la semaine qui vient : arrête-toi à la semaine écoulée.`);
   if (f.inconnus.length) l.push(`CE QU'ON NE SAIT PAS : ${f.inconnus.join(" ; ")}.`);
   return l.join("\n");
 }
@@ -223,6 +224,9 @@ const LANGUE: Record<string, string> = {
   fr: "en français, en tutoyant", en: "in English, addressing the athlete as “you”",
   de: "auf Deutsch, mit Du-Anrede", es: "en español, tuteando", pt: "em português, tratando o atleta por tu",
 };
+
+/** L'en-tête de la consigne « rien sur la suite » : la structure demandée au modèle s'y accorde, sinon elle réclame une priorité. */
+const SANS_SUITE = "CONSIGNE";
 
 export function inviteBilan(lignes: string, lang: string): string {
   return [
@@ -235,7 +239,7 @@ export function inviteBilan(lignes: string, lang: string): string {
     "- Ne prescris aucune séance : le plan s'en charge. Tu dis ce qu'il faut surveiller ou privilégier.",
     `- Cinq à sept phrases, ${LANGUE[lang] ?? LANGUE.fr}. Pas de titre, pas de liste, pas de salutation. Chaque mot est facturé.`,
     "",
-    "STRUCTURE : la semaine en bref · ce que disent les tendances (intensité, dérive cardiaque, efficacité, sommeil et VFC) · où il en est pour son objectif · UNE priorité pour la semaine qui vient.",
+    `STRUCTURE : la semaine en bref · ce que disent les tendances (intensité, dérive cardiaque, efficacité, sommeil et VFC)${lignes.includes(`${SANS_SUITE} : `) ? "" : " · où il en est pour son objectif · UNE priorité pour la semaine qui vient"}.`,
     "",
     "LES FAITS :",
     lignes,

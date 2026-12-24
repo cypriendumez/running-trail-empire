@@ -95,6 +95,7 @@ export default async function ProfilePage() {
   const lectSante = await lecturesSante(supabase, user!.id);
   const testVmaExclu = testVmaAEviterDe(...lectSante, { jour });
   const douleur = lectSante[3];
+  if (lectSante[0].error) await signalerLectures("profil", user!.id, [["aptitude", { error: lectSante[0].error as never }]]);
   // Demander un test : la course proche n'interdit que le jour du test, pas la demande (21/12/2026).
   const testDemandeExclu = testVmaAEviterDe(...lectSante, { course: false, jour });
   if (douleur.error) await signalerLectures("profil", user!.id, [["donnees", { error: douleur.error as never }]]);

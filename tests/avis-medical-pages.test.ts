@@ -25,7 +25,7 @@ import { T, type Lang } from "../src/lib/i18n/translations";
 import { coursesPourNutrition, sansDurees } from "../src/lib/health/coursesNutrition";
 import { sansChronoDe } from "../src/lib/health/testVmaAEviter";
 import { faitsDeLaSemaine } from "../src/lib/ai/bilanDonnees";
-import { empreinteBilan, lignesDuBilan } from "../src/lib/ai/bilanSemaine";
+import { empreinteBilan, inviteBilan, lignesDuBilan } from "../src/lib/ai/bilanSemaine";
 import { lignesBilanEmail } from "../src/lib/notify/planSemaine";
 
 // Aucun accès à la base : une panne simulée ne doit pas s'écrire dans le vrai journal.
@@ -124,6 +124,7 @@ void (async () => {
       } as never));
       const temoin = ecran({});
       assert.match(temoin, /\d:\d\d ?\/km/, `${l} : précondition, un coureur ordinaire lit des allures`);
+      assert.ok(temoin.includes("3×2"), `${l} : précondition, la séance du plan est proposée`);
       for (const e of ETATS) {
         const p = ecran({ sansChrono: e });
         assert.doesNotMatch(p, /[1-9]:\d\d|\d'\d\d|\d ?bpm|\d–\d/, `${l}, ${e} : une allure, un temps prédit ou une zone reste`);
@@ -153,6 +154,7 @@ void (async () => {
     assert.match(sante, /<HealthCenter [\s\S]*? sansChrono=\{sansChrono\}/);
     assert.match(code("src/components/health/HealthCenter.tsx"), /<NutritionCourse courses=\{coursesNutrition\} sansChrono=\{sansChrono\}/);
     assert.match(code("src/app/dashboard/profile/page.tsx"), /fitness=\{\{[^\n]* sansChrono: sansChronoDe\(lectSante\[0\], lectSante\[2\]\),/);
+    assert.match(code("src/app/dashboard/profile/page.tsx"), /if \(lectSante\[0\]\.error\) await signalerLectures\("profil"/, "un questionnaire illisible n'est plus journalisé");
     assert.match(plans, /const sansChrono = sansChronoDe\(aptRes, santeRes\);/);
     assert.match(plans, /chronosEstimes=\{sansChrono \? \{\} : chronosEstimes\}/);
     assert.match(plans, /<PlansView [\s\S]*? sansChrono=\{sansChrono\}/);
@@ -202,6 +204,7 @@ void (async () => {
       try {
         return (await faitsDeLaSemaine(base((t, ty) => t === "workouts" ? ok(seances) : t === "profiles" ? ok({ health_conditions: conditions, max_hr: 190 })
           : ty === "aptitude" ? aptitude : ty === "race_objective" ? ok({ data: { race: "Course-R", raceDate: "2027-03-14", distanceKm: 42.195, targetSeconds: 11100 } })
+          : ty === "auto_coach_state" ? ok({ data: { recuperation: { course: "Course-P", reprise: "2026-12-30" } } })
           : t === "performance_baselines" ? ok({ vma_kmh: 17.5, tested_at: "2026-12-01" }) : undefined) as never, "u", AUJ))!;
       } finally { console.error = e; }
     };
@@ -212,8 +215,12 @@ void (async () => {
       const f = await faits(c, a), l = lignesDuBilan(f);
       assert.deepEqual([f.objectif!.nom, f.objectif!.viseSec, f.objectif!.predictionSec], ["Course-R", null, null]);
       assert.doesNotMatch(l, /visé en|Prédiction|VMA inconnue|3h05/);
+      assert.ok(temoin.recuperation, "précondition : une récupération en cours");
+      assert.equal(f.recuperation, null, "« footings seulement » laisse entendre qu'il peut courir");
+      assert.match(inviteBilan(lignesDuBilan(temoin), "fr"), /UNE priorité pour la semaine qui vient/);
+      assert.doesNotMatch(inviteBilan(l, "fr"), /UNE priorité|pour son objectif/, "l'invite réclame une priorité que la consigne interdit");
       assert.match(l, /CONSIGNE : ne parle ni de temps visé, ni d'allure/);
-      assert.doesNotMatch(l, /médecin|cardiaque :|antécédent/i, "la raison de santé part chez Gemini");
+      assert.doesNotMatch(l, /santé|médecin|cardiaque :|antécédent|médical/i, "la raison de santé part chez Gemini");
       assert.notEqual(empreinteBilan(l, "fr"), empreinteBilan(lignesDuBilan(temoin), "fr"), "un ancien bilan qui cite un chrono serait resservi");
       for (const lang of LANGS) {
         const objectif = (x: typeof f) => lignesBilanEmail(x, lang).find((y) => y.includes("Course-R"))!;
