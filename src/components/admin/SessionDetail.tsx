@@ -141,7 +141,7 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
   const [publishing, setPublishing] = useState(false);
   const [repushing, setRepushing] = useState(false);
   // Résultat de la publication AUTOMATIQUE du calendrier (affiché en bandeau).
-  const [autoPub, setAutoPub] = useState<{ state: "done" | "skipped"; count: number } | null>(null);
+  const [autoPub, setAutoPub] = useState<{ state: "done" | "skipped" | "refus"; count: number; raison?: string } | null>(null);
   // Une seule analyse automatique par séance ouverte (sinon re-render = re-appel IA).
   const autoRan = useRef<string | null>(null);
 
@@ -243,6 +243,8 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
       const j = await r.json();
       if (auto) {
         if (j.ok) setAutoPub({ state: j.skipped ? "skipped" : "done", count: j.count ?? sessions.length });
+        // Un refus muet laissait croire à une publication en cours : le bandeau dit pourquoi rien n'est parti.
+        else setAutoPub({ state: "refus", count: 0, raison: j.error });
         return; // publication auto : aucun toast, le bandeau suffit
       }
       if (j.ok) toast.success(`Plan de ${j.count} jours publié 📅${j.watchSent ? ` · ${j.watchSent} séances sur sa montre ⌚ (synchro via Garmin Connect)` : ""}`, { duration: 6000 });
@@ -344,9 +346,11 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
           <>
             {/* Coach IA automatique : état de l'analyse + de la publication du calendrier */}
             {!clientMode && (analyzing || autoPub) && (
-              <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border px-4 py-3 text-sm ${analyzing ? "border-violet-100 bg-violet-50/60 text-violet-700" : "border-emerald-100 bg-emerald-50/60 text-emerald-800"}`}>
+              <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border px-4 py-3 text-sm ${analyzing ? "border-violet-100 bg-violet-50/60 text-violet-700" : autoPub?.state === "refus" ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-100 bg-emerald-50/60 text-emerald-800"}`}>
                 {analyzing ? (
                   <><Loader2 className="h-4 w-4 animate-spin" /><span className="font-semibold">Le coach IA analyse la séance et prépare la suite…</span><span className="text-violet-500">aucune action requise</span></>
+                ) : autoPub?.state === "refus" ? (
+                  <span className="font-semibold">{autoPub.raison || "Publication automatique impossible"}</span>
                 ) : autoPub?.state === "done" ? (
                   <><CheckCircle2 className="h-4 w-4" /><span className="font-semibold">{autoPub.count} séances publiées automatiquement dans son calendrier 📅</span><span className="text-emerald-600">montre non sollicitée — utilise « Publier + envoyer sur la montre » pour ça</span></>
                 ) : (
