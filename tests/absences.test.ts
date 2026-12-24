@@ -118,7 +118,8 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
       for (const d of p) if (d.date >= J(k) && d.date <= J(k + 7)) {
         assert.equal(d.type, "Repos", `${nom} : ${d.date}`); assert.equal(d.detail, "Repos : tu es absent ce jour-là."); assert.equal(d.i18n!.en!.detail, "Rest: you are away that day."); assert.doesNotMatch(JSON.stringify(d), /\bski/i); assert.doesNotMatch(d.why, /bloqué/);
       }
-      if (k > 0 && k < 7) { avant++; assert.ok(sorties(p).length > 0, `${nom} : plus rien avant le départ`); assert.ok(c.readiness.reasons.some((r) => /^absence du/.test(r)), nom); }
+      if (k > 0 && k < 7) { avant++; // Avant le départ, la semaine est EXACTEMENT celle qu'il aurait sans partir (23/12/2026) : deux jours de repos restent deux jours de repos.
+        const avantLui = (q: PlanDay[]) => q.filter((d) => d.date < J(k)).map((d) => [d.date, d.type, d.title, d.detail, d.tags]); assert.deepEqual(avantLui(p), avantLui(plan(await contexte(obj, profil)))); if (k > 2) assert.ok(sorties(p).length > 0, `${nom} : plus rien avant le départ`); assert.ok(c.readiness.reasons.some((r) => /^absence du/.test(r)), nom); }
       if (k <= 0) assert.ok(muet(c), `${nom} : accuse la montre\n${c.readiness.reasons.join("\n")}`);
       if (k <= 0 && k > -9) assert.ok(c.readiness.reasons.some((r) => /absence/.test(r)), `${nom} : l'absence n'est pas dite`);
       if (k <= -2) {   // le retour tombe dans les sept jours : que des footings, à volume réduit
@@ -329,7 +330,7 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
     const wd = (n: number) => new Date(`${J(n)}T12:00:00Z`).getUTCDay(), sansAuj = { available_days: [0, 1, 2, 3, 4, 5, 6].filter((d) => d !== wd(0)) };
     for (const [nom, lignes, der, rang, profil] of [["deux absences et un jour indisponible", [...absence(-4, -1), ...absence(1, 1)], -5, 2, sansAuj], ["couru hier, cinq jours dès demain", absence(1, 5), -1, 6, sansAuj],
       ["la même, jours bloqués un par un", bloque(1, 2, 3, 4, 5), -1, 6, sansAuj], ["repos puis quatre jours", absence(1, 4), -3, 5, sansAuj], ["absent aujourd'hui, puis une seconde absence", [...absence(-1, 0), ...absence(2, 5)], -2, 6, {}]] as [string, Ligne[], number, number, Record<string, unknown>][]) {
-      const c = await contexte([objectif(40), ...lignes], profil, der - 1, [s(der)]), p = plan(c); assert.equal(c.weekPlan.qualiteAvant, rang, nom);
+      const c = await contexte([objectif(40), ...lignes], profil, der - 1, [s(der)]), p = plan(c); assert.equal((c.avantDepart?.apres ?? c).weekPlan.qualiteAvant, rang, nom);
       assert.ok(!p.some((d) => d.date >= J(rang) && (d.type === "Sortie longue" || dures([d]).length)), `${nom} : ${p.map((d) => `${d.date} ${d.type}`)}`);
     }
     const rien = (bloques: number[], courus: number[], dispo: number[] | null) => assert.equal(retourAMenager({ aujourdhui: JOUR, bloques: bloques.map(J), absents: bloques.map(J), courus: courus.map(J), dispo }), undefined, `${bloques}`);

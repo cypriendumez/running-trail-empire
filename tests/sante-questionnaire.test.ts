@@ -244,7 +244,7 @@ async function main() {
     assert.match(route, /if \(eProfil\) \{[\s\S]{0,260}status: 500/, "une lecture en panne du profil vaut « aucune pathologie »");
     assert.match(route, /if \(!v\.ok\) return [^\n]*\n\s*aptitude = v\.aptitude;/, "la route n'enregistre plus ce que la personne a coché");
     assert.match(route, /aptitude = aptitudeApresAvis\(avant, conditions, jour\);/, "l'avis du médecin ne note plus ce qu'il couvre");
-    assert.match(route, /if \(pathologiesLiees\(corps\.avant\)\.join\(\) === pathologiesLiees\(conditions\)\.join\(\)\) \{\s*return NextResponse\.json\(\{ ok: true, replanifie: false,/, "le Profil relance le plan à chaque enregistrement, ou jamais");
+    assert.match(route, /if \(antecedentsQuiRelancent\(corps\.avant\)\.join\(\) === antecedentsQuiRelancent\(conditions\)\.join\(\)\) \{\s*return NextResponse\.json\(\{ ok: true, replanifie: false,/, "le Profil relance le plan à chaque enregistrement, ou jamais");
     // Le Profil ne fait que relancer le plan : rien n'est écrit sur la foi de ce que le navigateur envoie (`avant`).
     assert.match(route, /\}\s*aptitude = avant;\s*ecrire = false;\s*\} else if \(corps\.avisMedecin === true\)/, "la route écrit de nouveau quand le Profil la prévient");
     assert.match(route, /if \(ecrire && aptitude\) \{/, "la route écrit sans condition");
@@ -252,7 +252,7 @@ async function main() {
     assert.match(route, /Replanification en échec après le questionnaire d'aptitude : \$\{causeStable\(e\)\}/, "le message brut d'une exception part au journal");
     assert.match(route, /attente: avisAttenduAvecProfil\(aptitude, conditions\), lie, change: corps\.pathologie === true \}\);/, "la route répond l'attente sans le profil");
     const profilUi = codeNu("src/components/profile/ProfileSettings.tsx");
-    assert.match(profilUi, /if \(!eOpt\) \{\s*const e = await fetch\("\/api\/health\/aptitude", \{[^\n]{0,90}body: JSON\.stringify\(\{ pathologie: true, avant: pathologiesLiees\(pathologiesEnBase\.current\) \}\) \}\)/,
+    assert.match(profilUi, /if \(!eOpt\) \{\s*const e = await fetch\("\/api\/health\/aptitude", \{[^\n]{0,90}body: JSON\.stringify\(\{ pathologie: true, avant: antecedentsQuiRelancent\(pathologiesEnBase\.current\) \}\) \}\)/,
       "le Profil n'appelle la route que pour les coureurs qui déclarent ces pathologies (son échec au journal dirait leur santé), ou plus du tout");
     assert.match(profilUi, /if \(!rep\.ok\) return \{ message: `HTTP \$\{rep\.status\}` \};[\s\S]{0,260}if \(!j\?\.ok\) return \{ message: "ko" \};[\s\S]{0,900}noter\(e, "questionnaire d'aptitude"\);/,
       "un appel en échec passe pour un enregistrement réussi");

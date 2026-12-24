@@ -9,6 +9,7 @@ import { ciblesFcPour } from "@/lib/coach/ciblesFcServeur";
 import { getEffectiveVma } from "@/lib/ai/coachContext";
 import { oneSessionPerSlot } from "@/lib/coach/sessions";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
+import { refusEnvoiSuspendu } from "@/lib/admin/envoiSuspendu";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 
@@ -26,6 +27,9 @@ export async function POST(req: Request) {
   if (!user_id) return NextResponse.json({ error: "user_id requis" }, { status: 400 });
 
   const admin = createAdminClient();
+  // Course suspendue en attendant un avis : rien n'est effacé, publié ni envoyé (lib/admin/envoiSuspendu).
+  const refus = await refusEnvoiSuspendu(admin, user_id, "/api/admin/repush-watch");
+  if (refus) return refus;
   const today = aujourdhui(FUSEAU_DEFAUT);
 
   // Identifiants montre + durées d'échauffement / retour au calme du client.
