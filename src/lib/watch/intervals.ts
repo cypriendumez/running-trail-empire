@@ -806,6 +806,8 @@ export type Creneau = "matin" | "soir";
 export function idSeanceCoach(userId: string, date: string, creneau?: Creneau | null): string {
   return creneau ? `rte-coach-${userId}-${date}-${creneau}` : `rte-coach-${userId}-${date}`;
 }
+/** L'IDENTIFIANT D'UN DÉFI envoyé depuis « Enregistrer » (`/api/watch/push`), distinct de celui d'une séance du coach. */
+export const idDefi = (userId: string, date: string): string => `rte-objective-${userId}-${date}`;
 const TOUS_CRENEAUX = [null, "matin", "soir"] as const;
 
 // Crée (en remplaçant l'éventuelle séance coach déjà présente) une séance dans le
@@ -974,11 +976,23 @@ export async function supprimerIntervalsWorkout(opts: {
  * Une seule lecture pour toute la période ; seules les séances dont l'`external_id` est celui du coach
  * POUR CE COUREUR (`idSeanceCoach`) partent : jamais une séance qu'il a posée lui-même.
  */
-export async function retirerSeancesCoachDesJours(opts: {
-  athleteId: string; apiKey: string; userId: string; oldest: string; newest: string;
-}): Promise<{ ok: boolean; supprimees: number; error?: string; status?: number | null; coupure?: boolean }> {
-  const { athleteId, apiKey, userId, oldest, newest } = opts;
-  const prefixe = `rte-coach-${userId}-`;
+export async function retirerSeancesCoachDesJours(opts: PeriodeMontre): Promise<Retrait> {
+  return retirerDesJours(opts, idSeanceCoach(opts.userId, ""));
+}
+
+/**
+ * RETIRE DE LA MONTRE LES DÉFIS DU COUREUR ENTRE DEUX DATES (24/12/2026). Le coach n'y touche jamais, sauf quand l'avis
+ * d'un médecin est attendu : un défi envoyé avant la déclaration gardait sa cible au poignet, alors que l'appli n'en montre plus.
+ */
+export async function retirerDefisDesJours(opts: PeriodeMontre): Promise<Retrait> {
+  return retirerDesJours(opts, idDefi(opts.userId, ""));
+}
+
+type PeriodeMontre = { athleteId: string; apiKey: string; userId: string; oldest: string; newest: string };
+type Retrait = { ok: boolean; supprimees: number; error?: string; status?: number | null; coupure?: boolean };
+
+async function retirerDesJours(opts: PeriodeMontre, prefixe: string): Promise<Retrait> {
+  const { athleteId, apiKey, oldest, newest } = opts;
   try {
     const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/events?oldest=${oldest}&newest=${newest}`, { headers: authHeader(apiKey) });
     if (!res.ok) return { ok: false, supprimees: 0, error: `HTTP ${res.status}`, status: res.status };

@@ -20,7 +20,7 @@ import { effetPose, estDurePosee, estQualitePrescrite, qualitesPosees } from "@/
 import { recalageDeLaNuit } from "@/lib/coach/planDuMatin";
 import { alertesDuCoach, heureDe, marquesDe } from "@/lib/coach/alertesCoach";
 import { avecPointDeLaSemaine, TYPE_COURBE_OBJECTIF } from "@/lib/coach/courbeObjectif";
-import { pushIntervalsWorkout, supprimerIntervalsWorkout, retirerSeancesCoachDesJours, buildWorkoutDescription, motifSansMontre, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
+import { pushIntervalsWorkout, supprimerIntervalsWorkout, retirerSeancesCoachDesJours, retirerDefisDesJours, buildWorkoutDescription, motifSansMontre, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
 import { avecFcMaxMontre } from "@/lib/coach/fcCible";
 import { profilPeut, lectureDuCoach, rappelPremiumPour, COLONNES_ACCES } from "@/lib/billing/access";
 import { actualiserRappelPremium, type IssueRappel } from "@/lib/ai/rappelPremiumServeur";
@@ -396,6 +396,15 @@ export async function autoCoachForUser(
   // Ni dans les jours qui suivent la fin de ces consignes (`testVmaDesLe`, 24/12/2026) : la première séance dure n'est pas un test.
   // ⚠️ NI PENDANT UNE ABSENCE OU À SON RETOUR (22/12/2026) : voir `testVmaAttendLAbsence`.
   const jourCoureur = ctx.jour0 ?? aujourdhui(FUSEAU_DEFAUT);
+  // AVIS D'UN MÉDECIN ATTENDU : LE DÉFI DÉJÀ ENVOYÉ QUITTE LA MONTRE (24/12/2026). Les séances du coach partent plus bas ; un
+  // défi d'« Enregistrer » gardait son allure au poignet. Toutes formules ; un raté est repris au passage suivant.
+  const idsDefi = avisMedicalAttendu ? identifiantsDePaire(opts.athleteId, opts.apiKey) : null;
+  if (idsDefi) {
+    const r = await retirerDefisDesJours({ athleteId: idsDefi.athleteId, apiKey: idsDefi.apiKey, userId, oldest: jourCoureur, newest: decaleJour(jourCoureur, JOURS_RETRAIT_MONTRE) });
+    if (!r.ok && !echecMontrePassager(r)) {
+      await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Défi non retiré de la montre : ${String(r.error ?? "?").slice(0, 160)}` });
+    }
+  }
   const courseProche = testVmaAttendLaCourseAutour(ctx, jourCoureur);
   // Séance dure hier ou aujourd'hui, jours bloqués : le test peut se poser plus loin que demain. Ce jour-là aussi se vérifie : trop
   // près d'une course, ou au-delà des sept jours connus du plan (absence), il attend, et le coureur reçoit son plan (24/12/2026).
