@@ -9,7 +9,7 @@ import { Logo } from "@/components/brand/Logo";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { OB } from "./onboardingI18n";
-import { FOCUS, SEGMENT, TUILE, CHAMP } from "./habillage";
+import { FOCUS, SEGMENT, TUILE, TUILE_PHRASE, CHAMP } from "./habillage";
 import { EtapeMontre } from "./EtapeMontre";
 import type { MarqueId } from "./marquesMontre";
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthLabel } from "@/data/healthCatalog";
@@ -73,6 +73,18 @@ function Question({ id, titre, aide, marque, children }: {
   );
 }
 
+/**
+ * La case dessinée devant une phrase à cocher. Décorative (`aria-hidden`) : l'état est porté par l'`input` voisin.
+ * La coche double la couleur (un daltonien doit voir la différence), et le contour de la case vide se voit sur blanc.
+ */
+function CaseDessinee({ coche }: { coche: boolean }) {
+  return (
+    <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${coche ? "border-emerald-600 bg-emerald-600 text-white" : "border-zinc-500 bg-white"}`}>
+      {coche && <Check className="h-3.5 w-3.5" />}
+    </span>
+  );
+}
+
 /** Choix UNIQUE : de vrais boutons radio (flèches du clavier, lecteur d'écran). */
 function Choix<V extends string | number>({ id, options, valeur, onChange, variante, grille, aide }: {
   id: string; options: readonly { v: V; l: string }[]; valeur: V | null | "";
@@ -103,11 +115,13 @@ function Choix<V extends string | number>({ id, options, valeur, onChange, varia
 }
 
 /** Choix MULTIPLE : de vraies cases à cocher, la coche double la couleur. */
-function Cases({ id, options, valeurs, onToggle, disposition, aide, erreur }: {
+function Cases({ id, options, valeurs, onToggle, disposition, aide, erreur, phrases }: {
   id: string; options: readonly { v: string; l: string; sr?: string }[]; valeurs: readonly string[];
   onToggle: (v: string) => void; disposition: string; aide?: boolean;
   /** Identifiant de la phrase qui explique un refus, quand elle est affichée. */
   erreur?: string;
+  /** Les options sont des phrases entières : alignées à gauche, une case visible devant le texte. */
+  phrases?: boolean;
 }) {
   return (
     <div role="group" aria-labelledby={`${id}-t`} aria-describedby={[aide ? `${id}-a` : "", erreur ?? ""].filter(Boolean).join(" ") || undefined} className={disposition}>
@@ -117,8 +131,8 @@ function Cases({ id, options, valeurs, onToggle, disposition, aide, erreur }: {
         return (
           <label key={o.v} htmlFor={oid} className="relative cursor-pointer">
             <input id={oid} type="checkbox" checked={coche} onChange={() => onToggle(o.v)} className="peer sr-only" />
-            <span className={TUILE}>
-              {coche && <Check aria-hidden="true" className="h-4 w-4 shrink-0" />}
+            <span className={phrases ? TUILE_PHRASE : TUILE}>
+              {phrases ? <CaseDessinee coche={coche} /> : coche && <Check aria-hidden="true" className="h-4 w-4 shrink-0" />}
               <span aria-hidden={o.sr ? true : undefined}>{o.l}</span>
               {o.sr && <span className="sr-only">{o.sr}</span>}
             </span>
@@ -359,7 +373,8 @@ export default function OnboardingPage() {
         [profile.main_terrains.length === 0, `${cid}-terrains`, tr("cTerrains")],
         [!profile.elevation_pref, `${cid}-denivele`, tr("cCotes")],
       ] : s === "health" ? [
-        [!healthAnswered, `${cid}-sante`, tr("healthTitle")],
+        // « Santé & antécédents » ne correspondait à aucun intitulé de l'écran (24/12/2026).
+        [!healthAnswered, `${cid}-sante`, tr("cSante")],
         [!aptRepondu, `${cid}-aptitude`, APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].titre],
       ] : [];
     // Une valeur refusée s'explique par une PHRASE entière ; une réponse absente, par son intitulé dans la liste.
@@ -395,7 +410,10 @@ export default function OnboardingPage() {
       setTente(step);
       const cible = document.getElementById(m[0].id);
       const doux = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      cible?.scrollIntoView({ behavior: doux ? "smooth" : "auto", block: "center" });
+      // Un bloc haut (les deux listes de santé) centré sur son MILIEU laissait son intitulé, son aide et la case
+      // qui reçoit le focus au-dessus de l'écran : il se cale sur son début (24/12/2026).
+      const haut = !!cible && cible.getBoundingClientRect().height > window.innerHeight * 0.6;
+      cible?.scrollIntoView({ behavior: doux ? "smooth" : "auto", block: haut ? "start" : "center" });
       (cible?.querySelector("input") ?? cible)?.focus?.({ preventScroll: true });
       return;
     }
@@ -702,8 +720,10 @@ export default function OnboardingPage() {
             <div id={`${cid}-sante`} className="scroll-mt-32">
               {([["health_conditions", "condTitle", HEALTH_CONDITIONS, "pathologies"], ["injury_zones", "injTitle", INJURY_ZONES, "blessures"]] as const).map(([key, titreKey, catalogue, suffixe]) => (
                 <Question key={key} id={`${cid}-${suffixe}`} titre={tr(titreKey)}
+                  // « Rien à signaler » est sous les DEUX listes, loin du premier intitulé : la personne en bonne santé le cherchait.
+                  aide={key === "health_conditions" ? tr("condHint", { rien: tr("healthNoneLong") }) : undefined}
                   marque={manque(`${cid}-sante`) ? { texte: tr("missingShort"), ton: "alerte" } : undefined}>
-                  <Cases id={`${cid}-${suffixe}`} disposition="flex flex-wrap gap-2"
+                  <Cases id={`${cid}-${suffixe}`} disposition="flex flex-wrap gap-2" aide={key === "health_conditions"}
                     valeurs={profile[key]} onToggle={(v) => toggleHealth(key, v)}
                     options={catalogue.map(item => ({ v: item.slug, l: healthLabel(item, lang) }))} />
                 </Question>
@@ -715,8 +735,8 @@ export default function OnboardingPage() {
                   <input id={`${cid}-rien`} type="checkbox" checked={healthNone}
                     onChange={() => { setHealthNone(v => !v); setProfile(p => ({ ...p, health_conditions: [], injury_zones: [] })); }}
                     className="peer sr-only" />
-                  <span className={`${TUILE} w-full`}>
-                    {healthNone && <Check aria-hidden="true" className="h-4 w-4 shrink-0" />}
+                  <span className={`${TUILE_PHRASE} w-full`}>
+                    <CaseDessinee coche={healthNone} />
                     {tr("healthNoneLong")}
                   </span>
                 </label>
@@ -728,7 +748,7 @@ export default function OnboardingPage() {
                 aide={APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].aide} marque={marqueManque(`${cid}-aptitude`)}>
                 <Cases id={`${cid}-apt`} disposition="flex flex-col gap-2" valeurs={aptOui}
                   onToggle={(v) => setAptCases((e) => clicAptitude(e, v as QuestionAptitude))}
-                  options={QUESTIONS_APTITUDE.map((q) => ({ v: q, l: APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].questions[q] }))} />
+                  options={QUESTIONS_APTITUDE.map((q) => ({ v: q, l: APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].questions[q] }))} phrases />
                 {/* Conteneur toujours présent : la phrase est annoncée quand elle apparaît, loin sous la pathologie cochée. */}
                 <div role="status">
                   {aptLie && <p className="mt-3 text-[13px] font-medium leading-relaxed text-zinc-800">{APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].lie}</p>}
@@ -739,18 +759,21 @@ export default function OnboardingPage() {
                 <label htmlFor={`${cid}-apt-aucune`} className="relative block cursor-pointer">
                   <input id={`${cid}-apt-aucune`} type="checkbox" checked={aptAucune}
                     onChange={() => setAptCases((e) => clicAptitude(e, "aucune"))} className="peer sr-only" />
-                  <span className={`${TUILE} w-full`}>
-                    {aptAucune && <Check aria-hidden="true" className="h-4 w-4 shrink-0" />}
+                  <span className={`${TUILE_PHRASE} w-full`}>
+                    <CaseDessinee coche={aptAucune} />
                     {APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].aucune}
                   </span>
                 </label>
               </div>
             </div>
             <div className="px-5 py-6 sm:px-7">
-              <label htmlFor={`${cid}-notes`} className="text-[15px] font-semibold text-zinc-900">{tr("notesTitle")}</label>
+              <div className="flex items-baseline justify-between gap-3">
+                <label htmlFor={`${cid}-notes`} className="text-[15px] font-semibold text-zinc-900">{tr("notesTitle")}</label>
+                <span id={`${cid}-notes-facultatif`} className="shrink-0 text-xs font-medium text-zinc-500">{tr("facultatif")}</span>
+              </div>
               <textarea id={`${cid}-notes`} value={profile.health_notes}
                 onChange={e => setProfile(p => ({ ...p, health_notes: e.target.value }))}
-                placeholder={tr("notesPh")} rows={3} maxLength={500} aria-describedby={`${cid}-notes-aide`}
+                placeholder={tr("notesPh")} rows={3} maxLength={500} aria-describedby={`${cid}-notes-facultatif ${cid}-notes-aide`}
                 className="mt-3 w-full resize-none rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 sm:text-[15px]" />
               <p id={`${cid}-notes-aide`} className="mt-2 text-[13px] leading-relaxed text-zinc-500">{tr("notesAide")}</p>
             </div>

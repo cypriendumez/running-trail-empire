@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { COLONNES_REPRISE, BORNES_MESURE, brouillon, defautJours, joursSuffisants, mesureValide, nombreSaisi, refusEncoreVrais, reprendre, SEANCES_MIN, type Reponses } from "../src/lib/onboarding/reprise";
 import { OB } from "../src/app/onboarding/onboardingI18n";
+import { TUILE, TUILE_PHRASE } from "../src/app/onboarding/habillage";
 import { AUTH } from "../src/components/auth/authI18n";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -704,6 +705,43 @@ test("étape 2 : des questions, une barre du bas qui se lit, des choix qui ne se
   assert.match(ob, /<Choix id=\{`\$\{cid\}-denivele`\} variante="tuiles" grille="grid-cols-2" aide/, "les réponses sur les côtes repassent sur quatre colonnes et se coupent en deux lignes");
   // Une tuile sur deux lignes était seule plus haute que ses voisines.
   assert.match(code("src/app/onboarding/habillage.ts"), /export const TUILE = `flex h-full min-h-11 items-center/, "les tuiles d'une même rangée n'ont plus la même hauteur");
+});
+
+test("étape 3 : la barre du bas résume les deux listes, « Rien à signaler » est annoncé, les situations se lisent comme des phrases", () => {
+  const ob = code("src/app/onboarding/page.tsx");
+  // « Il reste à renseigner : Santé & antécédents » : aucun intitulé de l'écran ne portait ce nom (vu le 24/12/2026).
+  assert.match(ob, /\[!healthAnswered, `\$\{cid\}-sante`, tr\("cSante"\)\],\s*\[!aptRepondu, `\$\{cid\}-aptitude`, APTITUDE_UI\[[^\]]*\]\.titre\],/, "la barre du bas ne nomme plus les deux réponses attendues par ce que l'écran affiche");
+  assert.doesNotMatch(ob, /tr\("healthTitle"\)/, "« Santé & antécédents » est revenu dans la barre du bas");
+  // « Rien à signaler » est sous les DEUX listes : la première le dit, et sa phrase est lue avec le groupe de cases.
+  assert.match(ob, /aide=\{key === "health_conditions" \? tr\("condHint", \{ rien: tr\("healthNoneLong"\) \}\) : undefined\}/, "la première liste ne dit plus où est « Rien à signaler »");
+  assert.match(ob, /<Cases id=\{`\$\{cid\}-\$\{suffixe\}`\} disposition="flex flex-wrap gap-2" aide=\{key === "health_conditions"\}/, "l'aide de la première liste n'est plus reliée à ses cases");
+  for (const lg of ["fr", "en", "de", "es", "pt"] as const) {
+    const t = OB[lg];
+    assert.ok(t.cSante && t.cSante.length <= 30 && !/[?¿.&]/.test(t.cSante), `${lg} : cSante manque, ou n'est pas un nom court`);
+    assert.ok(t.condHint?.includes("{rien}") && t.healthNoneLong, `${lg} : l'aide ne cite plus la case « Rien à signaler »`);
+    assert.ok(t.facultatif && t.facultatif.length <= 12, `${lg} : la mention « Facultatif » manque`);
+  }
+  assert.ok(OB.fr.condHint.includes("«\u00a0{rien}\u00a0»"), "fr : un guillemet peut partir seul à la ligne");
+  // Les sept situations sont des PHRASES : alignées à gauche, une case devant. Centrées sur trois lignes, elles ne se lisaient pas.
+  assert.ok(TUILE.includes("justify-center") && TUILE.includes("text-center"), "la tuile ordinaire n'est plus centrée");
+  assert.ok(/\bjustify-start\b/.test(TUILE_PHRASE) && /\btext-left\b/.test(TUILE_PHRASE) && /\bgap-3\b/.test(TUILE_PHRASE), "la tuile de phrase n'est pas alignée à gauche");
+  assert.ok(!/justify-center|text-center|gap-1\.5/.test(TUILE_PHRASE), "la tuile de phrase garde deux classes de la même propriété");
+  assert.equal(TUILE_PHRASE.split(" ").length, TUILE.split(" ").length, "la tuile de phrase ne reprend plus tout l'habillage de la tuile (coché, survol, contour au clavier)");
+  assert.match(ob, /\.questions\[q\] \}\)\)\} phrases \/>/, "les sept situations ne sont plus rendues comme des phrases");
+  assert.match(ob, /<span className=\{phrases \? TUILE_PHRASE : TUILE\}>\s*\{phrases \? <CaseDessinee coche=\{coche\} \/> : coche && <Check /, "une phrase à cocher n'a plus sa case visible devant le texte");
+  // La case dessinée : décorative, cochée par une COCHE (pas par la couleur seule), et visible vide sur blanc (`zinc-300` y faisait 1,5:1).
+  assert.match(ob, /function CaseDessinee\(\{ coche \}: \{ coche: boolean \}\) \{\s*return \(\s*<span aria-hidden="true" className=\{`flex h-5 w-5 shrink-0[^`]*\$\{coche \? "border-emerald-600 bg-emerald-600 text-white" : "border-zinc-500 bg-white"\}`\}>\s*\{coche && <Check className="h-3\.5 w-3\.5" \/>\}\s*<\/span>/, "la case dessinée n'est plus décorative, ne porte plus de coche, ou ne se voit plus quand elle est vide");
+  // « Aucune de ces situations » et « Rien à signaler » sont les deux réponses « rien » de l'étape : même dessin, et l'aide dit de les « cocher ».
+  assert.match(ob, /<span className=\{`\$\{TUILE_PHRASE\} w-full`\}>\s*<CaseDessinee coche=\{aptAucune\} \/>/, "« Aucune de ces situations » n'a plus le dessin des situations qu'elle clôt");
+  assert.match(ob, /<span className=\{`\$\{TUILE_PHRASE\} w-full`\}>\s*<CaseDessinee coche=\{healthNone\} \/>\s*\{tr\("healthNoneLong"\)\}/, "« Rien à signaler » n'a pas de case alors que l'aide dit de la cocher");
+  // Après « Continuer » à vide, le bloc de santé (deux listes) est plus haut que l'écran : il se cale sur son début, pas sur son milieu.
+  assert.match(ob, /const haut = !!cible && cible\.getBoundingClientRect\(\)\.height > window\.innerHeight \* 0\.6;\s*cible\?\.scrollIntoView\(\{ behavior: doux \? "smooth" : "auto", block: haut \? "start" : "center" \}\);/, "après un refus, un bloc haut est de nouveau centré sur son milieu : son intitulé et son aide sortent de l'écran");
+  // L'aide dit où est la case sans laisser croire qu'il y en a une sous chaque liste.
+  assert.ok(/juste après la liste des blessures/.test(OB.fr.condHint) && !/deux listes|both lists|beiden Listen|dos listas|duas listas/.test(LG.map((l) => OB[l].condHint).join(" ")), "l'aide laisse croire que « Rien à signaler » est sous chacune des deux listes");
+  assert.ok(/^Kreuze an/.test(OB.de.condHint) && /^Assinala/.test(OB.pt.condHint) && /Se nada se aplicar/.test(OB.pt.condHint), "de ou pt : l'aide n'emploie plus le verbe du reste de l'écran");
+  // La note libre est la seule réponse facultative de l'étape : elle le dit.
+  assert.match(ob, /<label htmlFor=\{`\$\{cid\}-notes`\}[^>]*>\{tr\("notesTitle"\)\}<\/label>\s*<span id=\{`\$\{cid\}-notes-facultatif`\}[^>]*>\{tr\("facultatif"\)\}<\/span>/, "la note libre ne dit plus qu'elle est facultative");
+  assert.match(ob, /aria-describedby=\{`\$\{cid\}-notes-facultatif \$\{cid\}-notes-aide`\}/, "« Facultatif » n'est pas lu avec le champ de la note");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
