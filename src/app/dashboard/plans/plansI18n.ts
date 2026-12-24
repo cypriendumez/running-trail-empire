@@ -28,7 +28,7 @@ export type PlansDict = {
   /** Démarrer un plan = fixer l'objectif de course du coach (lib/plans/demarrer). */
   demarrer: string; demarrerCePlan: string; brancherTitre: string; brancherTexte: string; repere: string;
   champDate: string; dateProposee: string; champNom: string; nomPh: string; nomAide: string; nomDefaut: string;
-  champChrono: string; chronoEstime: string; chronoAide: string; heures: string; minutes: string; secondes: string;
+  champChrono: string; chronoEstime: string; chronoAide: string; chronoAttente: string; chronoIllisible: string; heures: string; minutes: string; secondes: string;
   objectifActuel: string; objectifIllisible: string; confirmer: string; confirmerIllisible: string; ouiRemplacer: string; annuler: string;
   enCours: string; errDate: string; errChrono: string; errEchec: string;
   succesTitre: string; succesTexte: string; succesSansPlan: string; errAccordSante: string; voirCalendrier: string;
@@ -63,7 +63,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     champNom: "Nom de la course (facultatif)", nomPh: "Ex. : 10 km de Lyon",
     nomAide: "Laisse vide si ce n'est pas une course officielle : ce sera un défi personnel.", nomDefaut: "Objectif {km} km",
     champChrono: "Chrono visé", chronoEstime: "Estimé d'après ta VMA ({vma} km/h). Ajuste-le si besoin.",
-    chronoAide: "Le coach en tire ton allure de course.", heures: "heures", minutes: "minutes", secondes: "secondes",
+    chronoAide: "Le coach en tire ton allure de course.", chronoAttente: "Aucun chrono proposé tant que l'avis d'un médecin est attendu.", chronoIllisible: "Aucun chrono proposé : tes informations de santé n'ont pas pu être lues.", heures: "heures", minutes: "minutes", secondes: "secondes",
     objectifActuel: "Tu as déjà un objectif : {race}, le {date}. Démarrer ce plan le remplacera.",
     objectifIllisible: "Ton objectif actuel n'a pas pu être lu. S'il existe, démarrer ce plan le remplacera.",
     confirmer: "Remplacer « {race} » par ce plan ?", confirmerIllisible: "Remplacer ton objectif actuel par ce plan ?",
@@ -119,7 +119,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     champNom: "Race name (optional)", nomPh: "e.g. Lyon 10K",
     nomAide: "Leave empty if it is not an official race: it will be a personal challenge.", nomDefaut: "{km} km goal",
     champChrono: "Target time", chronoEstime: "Estimated from your vVO2max ({vma} km/h). Adjust it if needed.",
-    chronoAide: "The coach derives your race pace from it.", heures: "hours", minutes: "minutes", secondes: "seconds",
+    chronoAide: "The coach derives your race pace from it.", chronoAttente: "No time suggested until a doctor has given their opinion.", chronoIllisible: "No time suggested: your health information could not be read.", heures: "hours", minutes: "minutes", secondes: "seconds",
     objectifActuel: "You already have a goal: {race}, on {date}. Starting this plan will replace it.",
     objectifIllisible: "Your current goal could not be read. If it exists, starting this plan will replace it.",
     confirmer: "Replace “{race}” with this plan?", confirmerIllisible: "Replace your current goal with this plan?",
@@ -175,7 +175,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     champNom: "Name des Wettkampfs (optional)", nomPh: "z. B. 10 km von Lyon",
     nomAide: "Leer lassen, wenn es kein offizieller Wettkampf ist: Dann wird es eine persönliche Challenge.", nomDefaut: "Ziel {km} km",
     champChrono: "Zielzeit", chronoEstime: "Geschätzt aus deiner vVO2max ({vma} km/h). Bei Bedarf anpassen.",
-    chronoAide: "Daraus leitet der Coach dein Wettkampftempo ab.", heures: "Stunden", minutes: "Minuten", secondes: "Sekunden",
+    chronoAide: "Daraus leitet der Coach dein Wettkampftempo ab.", chronoAttente: "Kein Zeitvorschlag, bis die ärztliche Meinung vorliegt.", chronoIllisible: "Kein Zeitvorschlag: Deine Gesundheitsangaben konnten nicht gelesen werden.", heures: "Stunden", minutes: "Minuten", secondes: "Sekunden",
     objectifActuel: "Du hast schon ein Ziel: {race}, am {date}. Dieser Plan ersetzt es.",
     objectifIllisible: "Dein aktuelles Ziel konnte nicht gelesen werden. Falls es existiert, ersetzt dieser Plan es.",
     confirmer: "„{race}“ durch diesen Plan ersetzen?", confirmerIllisible: "Dein aktuelles Ziel durch diesen Plan ersetzen?",
@@ -231,7 +231,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     champNom: "Nombre de la carrera (opcional)", nomPh: "Ej.: 10 km de Lyon",
     nomAide: "Déjalo vacío si no es una carrera oficial: será un reto personal.", nomDefaut: "Objetivo {km} km",
     champChrono: "Tiempo objetivo", chronoEstime: "Estimado a partir de tu VAM ({vma} km/h). Ajústalo si hace falta.",
-    chronoAide: "El entrenador saca de él tu ritmo de carrera.", heures: "horas", minutes: "minutos", secondes: "segundos",
+    chronoAide: "El entrenador saca de él tu ritmo de carrera.", chronoAttente: "Sin tiempo propuesto hasta tener la opinión de un médico.", chronoIllisible: "Sin tiempo propuesto: no se han podido leer tus datos de salud.", heures: "horas", minutes: "minutos", secondes: "segundos",
     objectifActuel: "Ya tienes un objetivo: {race}, el {date}. Empezar este plan lo sustituirá.",
     objectifIllisible: "No se pudo leer tu objetivo actual. Si existe, empezar este plan lo sustituirá.",
     confirmer: "¿Sustituir «{race}» por este plan?", confirmerIllisible: "¿Sustituir tu objetivo actual por este plan?",
@@ -287,7 +287,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     champNom: "Nome da prova (opcional)", nomPh: "Ex.: 10 km de Lyon",
     nomAide: "Deixa vazio se não for uma prova oficial: será um desafio pessoal.", nomDefaut: "Objetivo {km} km",
     champChrono: "Tempo-alvo", chronoEstime: "Estimado a partir da tua VAM ({vma} km/h). Ajusta se for preciso.",
-    chronoAide: "O treinador tira daí o teu ritmo de prova.", heures: "horas", minutes: "minutos", secondes: "segundos",
+    chronoAide: "O treinador tira daí o teu ritmo de prova.", chronoAttente: "Nenhum tempo proposto até teres a opinião de um médico.", chronoIllisible: "Nenhum tempo proposto: não foi possível ler as tuas informações de saúde.", heures: "horas", minutes: "minutos", secondes: "segundos",
     objectifActuel: "Já tens um objetivo: {race}, a {date}. Começar este plano vai substituí-lo.",
     objectifIllisible: "Não foi possível ler o teu objetivo atual. Se existir, começar este plano vai substituí-lo.",
     confirmer: "Substituir «{race}» por este plano?", confirmerIllisible: "Substituir o teu objetivo atual por este plano?",

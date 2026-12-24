@@ -15,6 +15,7 @@
  * ne décide RIEN : il lit `planNutritionCourse` et `derouleCourse`, puis répond aux trois
  * questions qu'on se pose vraiment — combien par heure, quoi mettre dans le sac, quand.
  */
+import type { SansChrono } from "@/lib/health/testVmaAEviter";
 import { useId, useMemo, useState } from "react";
 import { Check, Droplets, Flame, Clock, Utensils, Info } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
@@ -123,8 +124,8 @@ export function duree(min: number): string {
   return r ? `${h} h ${String(r).padStart(2, "0")}` : `${h} h`;
 }
 
-export function NutritionCourse({ courses = [], poidsKg = null }: { courses?: CourseNutri[]; poidsKg?: number | null }) {
-  const { lang } = useT();
+export function NutritionCourse({ courses = [], poidsKg = null, sansChrono = null }: { courses?: CourseNutri[]; poidsKg?: number | null; sansChrono?: SansChrono }) {
+  const { lang, t: tDico } = useT();
   const t = (k: string, p?: Record<string, string | number>) => {
     let s = TX[lang]?.[k] ?? TX.fr[k] ?? k;
     for (const [c, v] of Object.entries(p ?? {})) s = s.split(`{${c}}`).join(String(v));
@@ -174,7 +175,7 @@ export function NutritionCourse({ courses = [], poidsKg = null }: { courses?: Co
                 <span className="flex flex-col items-start leading-tight">
                   <span className="max-w-[14rem] truncate">{c.nom}</span>
                   <span className={`text-[11px] ${choix === i ? "text-zinc-300" : "text-zinc-400"}`}>
-                    {formatDateCivile(c.date, lang, { day: "numeric", month: "short" })} · {c.dureeSec != null ? `≈ ${duree(c.dureeSec / 60)} ${c.origine === "cible" ? t("visee") : t("predite")}` : t("sansDuree")}
+                    {formatDateCivile(c.date, lang, { day: "numeric", month: "short" })}{sansChrono ? "" : " · "}{sansChrono ? null : c.dureeSec != null ? `≈ ${duree(c.dureeSec / 60)} ${c.origine === "cible" ? t("visee") : t("predite")}` : t("sansDuree")}
                   </span>
                 </span>
               </button>
@@ -183,6 +184,7 @@ export function NutritionCourse({ courses = [], poidsKg = null }: { courses?: Co
               <Clock className="h-4 w-4 opacity-70" />{t("autre")}
             </button>
           </div>
+          {sansChrono && courses.length > 0 && <p className="mt-2 text-[13px] leading-snug text-zinc-600">{tDico(sansChrono === "attente" ? "obj.sansChronoAttente" : "obj.sansChronoIllisible")}.</p>}
           {(choix === -1 || course?.dureeSec == null) && (
             <label htmlFor={`${id}-d`} className="mt-3 flex items-center gap-3">
               <span className="text-sm text-zinc-500">{t("duree")}</span>

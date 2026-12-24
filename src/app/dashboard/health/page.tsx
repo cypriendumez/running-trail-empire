@@ -1,10 +1,11 @@
 export const dynamic = "force-dynamic";
+import { sansChronoDe, type SansChrono } from "@/lib/health/testVmaAEviter";
 import { createClient } from "@/lib/supabase/server";
 import { HealthCenter } from "@/components/health/HealthCenter";
 import { suiviParZone, actives, etatDe, type Signalement, type Douleur } from "@/lib/health/douleurs";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { estUnePanne } from "@/lib/dashboard/lectures";
-import { coursesPourNutrition, type CourseNutri } from "@/lib/health/coursesNutrition";
+import { coursesPourNutrition, sansDurees, type CourseNutri } from "@/lib/health/coursesNutrition";
 import { douleursDeSeance, type DouleurSeance } from "@/lib/health/douleursSeance";
 import { PEREMPTION_JOURS } from "@/lib/health/douleurs";
 import { traduireDouleur } from "@/lib/coach/painZonesI18n";
@@ -57,6 +58,8 @@ export default async function HealthPage() {
   let recup: DonneesRecup | null = null;
   // Santé, lot 3 : le questionnaire d'aptitude (absent pour un inscrit d'avant, ou en attente d'avis).
   // Lecture en panne : rien n'est affiché (le coach, lui, refuse son contexte et le dit).
+  // Avis d'un médecin attendu, ou santé illisible : aucune durée prédite ni visée dans la nutrition (24/12/2026).
+  let sansChrono: SansChrono = null;
   let aptitude: "absent" | "attente" | "ok" | "panne" | "renouveler" = "ok";
   // Pathologie du profil qui impose une situation du questionnaire (affichage seulement : la route l'impose de son côté).
   let aptitudeLie = false;
@@ -221,6 +224,8 @@ export default async function HealthPage() {
     if (bilanPanne) console.error("[santé] lecture illisible : bilan du matin", bilanRes.error?.message);
     const { data: lignesApt, error: eApt } = await supabase.from("notifications").select("data")
       .eq("user_id", user.id).eq("type", TYPE_APTITUDE).order("created_at", { ascending: false }).limit(1);
+    sansChrono = sansChronoDe({ data: lignesApt, error: eApt }, profilRes);
+    if (sansChrono) coursesNutrition = sansDurees(coursesNutrition);
     if (eApt) {
       console.error("[santé] questionnaire d'aptitude illisible :", eApt.message);
       aptitude = "panne";
@@ -242,7 +247,7 @@ export default async function HealthPage() {
     <>
       <BandeauPanne lectures={pannesVma} lang={langPage ?? await langueEcran(null)} />
       <HealthCenter suivi={suivi} douleurs={douleurs} perimees={perimees} effets={effets} consignes={consignes} charge={charge} rappel={rappel}
-        enPanne={enPanne} coursesNutrition={coursesNutrition} poidsKg={poidsKg} recup={recup} aptitude={aptitude} aptitudeLie={aptitudeLie} aptitudeReponses={aptitudeReponses} />
+        enPanne={enPanne} coursesNutrition={coursesNutrition} sansChrono={sansChrono} poidsKg={poidsKg} recup={recup} aptitude={aptitude} aptitudeLie={aptitudeLie} aptitudeReponses={aptitudeReponses} />
     </>
   );
 }

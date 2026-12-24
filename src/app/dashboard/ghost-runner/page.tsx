@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { lireLigneAptitude, sansChronoDe } from "@/lib/health/testVmaAEviter";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { PIC_FC_JOURS, referencesAthlete } from "@/lib/coach/fcCible";
@@ -29,7 +30,7 @@ export default async function GhostRunnerPage() {
   const { data: { user } } = await supabase.auth.getUser();
 
   const todayStr = aujourdhui(FUSEAU_DEFAUT);
-  const [profileRes, baselineRes, coachRes, effectiveVma, contactRes, traceRes, parcoursRes] = await Promise.all([
+  const [profileRes, baselineRes, coachRes, effectiveVma, contactRes, traceRes, parcoursRes, aptRes] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user!.id).single(),
     supabase
       .from("performance_baselines")
@@ -65,6 +66,8 @@ export default async function GhostRunnerPage() {
       .select("polyline, workout_id")
       .eq("user_id", user!.id).eq("has_gps", true).not("polyline", "is", null)
       .order("fetched_at", { ascending: false }).limit(MAX_PARCOURS),
+    // L'avis d'un médecin est-il attendu ? Le coach ne donne alors ni allure ni zone : cet écran non plus (24/12/2026).
+    lireLigneAptitude(supabase, user!.id),
   ]);
   // La date de chaque sortie (« 30 derniers jours »), lue à part : une jointure qui
   // échouerait ferait perdre TOUTES les traces ; ici, sans dates, elles restent dans « Toutes ».
@@ -135,6 +138,7 @@ export default async function GhostRunnerPage() {
   // aussi. La porte commune (`signalerLectures`) écarte « aucun test » (PGRST116) et journalise une fois par jour.
   const pannes = await signalerLectures("ghost-runner", user!.id, [["pic", { error: ePic }], ["footings", { error: eRecentes }], ["seances", { error: eSocle }],
     ["profil", profileRes], ["repere", baselineRes], ["parcours", { error: parcoursRes.error ?? datesRes.error }]]);
+  if (aptRes.error) pannes.push(...await signalerLectures("ghost-runner", user!.id, [["aptitude", { error: aptRes.error as never }]]));
   const fcMaxObservee = (fcRows?.[0] as { max_hr?: number } | undefined)?.max_hr ?? null;
 
   // FC de ses FOOTINGS réels : la cible d'endurance suit l'athlète quand il court plus
@@ -150,6 +154,7 @@ export default async function GhostRunnerPage() {
   // affichait pourtant une cible cardiaque et l'envoyait (23/12/2026). L'écran part alors sans rien à tenir.
   // Profil illisible : on ne sait pas. L'écran ne montre alors aucune cible (la route, elle, répond 503).
   const sensation = profileRes.error ? "inconnu" as const : pilotageSensation((profileRes.data as { health_conditions?: unknown } | null)?.health_conditions);
+  const sansChrono = sansChronoDe(aptRes, profileRes);
   const cibleFiable = !(ePic || eRecentes || !saison.pics || profileRes.error || (baselineRes.error && baselineRes.error.code !== "PGRST116"));
 
   /**
@@ -192,7 +197,7 @@ export default async function GhostRunnerPage() {
       <GhostRunner contact={contact} centreInitial={centreInitial} profile={stripProfileSecrets(profileRes.data)} effectiveVma={effectiveVma}
         refsFc={refsFc} refsSaison={refsSaison} cibleFiable={cibleFiable} fcFootings={eRecentes ? null : fcFootings}
         socle={eSocle ? null : socleDesSeances((seancesSocle ?? []) as Parameters<typeof socleDesSeances>[0], todayStr)} coachSessions={coachSessions} mesParcours={mesParcours}
-        proposerTestVma={proposerTestVma} sensation={sensation} />
+        proposerTestVma={proposerTestVma} sensation={sensation} sansChrono={sansChrono} />
     </div>
   );
 }

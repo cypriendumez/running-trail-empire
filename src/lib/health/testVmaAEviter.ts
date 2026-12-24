@@ -57,6 +57,20 @@ export function santeIllisibleDe(aptitude: Lecture, profil: Lecture): boolean {
   return !avisAttenduAvecProfil(lireAptitude(((aptitude.data ?? []) as { data?: unknown }[])[0]?.data), undefined);
 }
 
+/** Pourquoi un écran tait chronos et allures : l'avis d'un médecin est attendu, ou la santé est illisible. `null` : rien à taire. */
+export type SansChrono = "attente" | "illisible" | null;
+
+/** La raison, sur des lectures déjà faites (24/12/2026) : UNE règle pour chaque écran qui donne un chrono ou une allure. */
+export function sansChronoDe(aptitude: Lecture, profil: Lecture): SansChrono {
+  if (!avisMedicalEnAttenteDe(aptitude, profil)) return null;
+  return santeIllisibleDe(aptitude, profil) ? "illisible" : "attente";
+}
+
+/** La lecture d'aptitude dont `sansChronoDe` a besoin : la dernière ligne du questionnaire. */
+export async function lireLigneAptitude(sb: Lecteur, userId: string): Promise<Lecture> {
+  return await sb.from("notifications").select("data").eq("user_id", userId).eq("type", TYPE_APTITUDE).order("created_at", { ascending: false }).limit(1) as Lecture;
+}
+
 /**
  * LES CONSIGNES DU KINÉ, sur leur lecture brute (`lireConsignesKine`), écartent-elles tout effort dur CE JOUR-LÀ ? En panne :
  * oui, on ne sait pas. Expirées, ou limitées au nombre de sorties : non. `jour` : le jour du coureur.
