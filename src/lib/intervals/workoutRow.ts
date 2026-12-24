@@ -148,21 +148,40 @@ export function memeDuree(a: number | null | undefined, b: number | null | undef
  * l'activité d'intervals.icu de même jour et de même durée REPREND la ligne (elle y écrit son
  * identifiant), une seule fois par ligne.
  */
-export function reservePolar(existing: { id: string; date: string; external_id?: string | null; duration_seconds?: number | null }[]) {
-  const parJour = new Map<string, { id: string; duree: number | null }[]>();
+export type Reperes = { durees: (number | null | undefined)[]; sport?: string | null; km?: number | null };
+export type LigneReperes = { duration_seconds?: number | null; sport?: string | null; distance_km?: number | string | null };
+
+/**
+ * ⚠️ LA DURÉE SEULE NE SUFFIT PAS (relecture du 24/12/2026) : une marche de 40 min le matin et un
+ * footing de 40 min le soir étaient pris pour la même sortie, et l'un des deux disparaissait. Il faut
+ * donc le MÊME SPORT (les deux connus), une durée proche et, quand les deux en ont une, une distance
+ * proche (15 %). Rend l'écart de durée en secondes, ou `null` si ce n'est pas la même sortie.
+ */
+export function ecartMemeSortie(ligne: LigneReperes, r: Reperes): number | null {
+  if (!ligne.sport || !r.sport || ligne.sport !== r.sport) return null;
+  const kmL = Number(ligne.distance_km), kmR = Number(r.km);
+  if (kmL > 0 && kmR > 0 && Math.abs(kmL - kmR) > 0.15 * Math.max(kmL, kmR)) return null;
+  const ecarts = r.durees.filter((d) => memeDuree(ligne.duration_seconds, d)).map((d) => Math.abs((ligne.duration_seconds as number) - (d as number)));
+  return ecarts.length ? Math.min(...ecarts) : null;
+}
+
+export function reservePolar(existing: ({ id: string; date: string; external_id?: string | null } & LigneReperes)[]) {
+  const parJour = new Map<string, ({ id: string } & LigneReperes)[]>();
   for (const w of existing) {
     if (!w.external_id?.startsWith(PREFIXE_POLAR)) continue;
-    parJour.set(w.date, [...(parJour.get(w.date) ?? []), { id: w.id, duree: w.duration_seconds ?? null }]);
+    parJour.set(w.date, [...(parJour.get(w.date) ?? []), w]);
   }
-  return (date: string, durees: (number | null | undefined)[]): string | undefined => {
+  return (date: string, r: Reperes): string | undefined => {
     const pool = parJour.get(date);
     if (!pool?.length) return undefined;
-    const i = pool.findIndex((l) => durees.some((d) => memeDuree(l.duree, d)));
-    return i >= 0 ? pool.splice(i, 1)[0].id : undefined;
+    // La plus PROCHE, pas la première dans la tolérance : deux sorties du jour ne se croisent pas.
+    let meilleur = -1, ecartMin = Infinity;
+    pool.forEach((l, i) => { const e = ecartMemeSortie(l, r); if (e != null && e < ecartMin) { ecartMin = e; meilleur = i; } });
+    return meilleur >= 0 ? pool.splice(meilleur, 1)[0].id : undefined;
   };
 }
 
-export function makeMatcher(existing: { id: string; date: string; title: string; external_id?: string | null; duration_seconds?: number | null }[]) {
+export function makeMatcher(existing: ({ id: string; date: string; title: string; external_id?: string | null } & LigneReperes)[]) {
   const byExt = new Map<string, string>();
   const unclaimed = new Map<string, string[]>();
   const polar = reservePolar(existing);
@@ -171,10 +190,10 @@ export function makeMatcher(existing: { id: string; date: string; title: string;
     const k = `${w.date}__${w.title}`;
     unclaimed.set(k, [...(unclaimed.get(k) ?? []), w.id]);
   }
-  return (act: { id?: string; date: string; title: string; durees?: (number | null | undefined)[] }): string | undefined => {
+  return (act: { id?: string; date: string; title: string; reperes?: Reperes }): string | undefined => {
     if (act.id && byExt.has(String(act.id))) return byExt.get(String(act.id));
     const pool = unclaimed.get(`${act.date}__${act.title}`);
     if (pool?.length) return pool.shift();
-    return polar(act.date, act.durees ?? []);
+    return act.reperes ? polar(act.date, act.reperes) : undefined;
   };
 }

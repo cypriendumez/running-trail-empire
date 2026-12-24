@@ -169,7 +169,11 @@ async function main() {
   });
   test("rien n'est inventé : la charge de Polar n'entre pas dans tss, ni dénivelé ni cadence", () => {
     const l = ligneSeance(exemple, "u-1") as Record<string, unknown>;
-    for (const cle of ["tss", "elevation_gain_m", "elevation_loss_m", "avg_cadence_spm", "training_effect"]) assert.ok(!(cle in l), cle);
+    for (const cle of ["tss", "avg_cadence_spm", "training_effect"]) assert.ok(!(cle in l), cle);
+    // Le dénivelé vaut 0 PAR DÉFAUT en base : il s'écrit `null` (inconnu), sinon un trail était rangé « 0 m ».
+    assert.equal(l.elevation_gain_m, null); assert.ok("elevation_gain_m" in l);
+    assert.equal(l.elevation_loss_m, null); assert.ok("elevation_loss_m" in l);
+    assert.match(readFileSync(join(ROOT, "supabase/migrations/001_initial_schema.sql"), "utf8"), /elevation_gain_m\s+smallint default 0/);
   });
   test("sans identifiant, sans jour ou sans durée : pas de ligne (jamais une seconde inventée)", () => {
     assert.equal(ligneSeance({ ...exemple, id: undefined }, "u"), null);
@@ -196,7 +200,7 @@ async function main() {
 
   console.log("\nSynchronisation");
   /** Une base de poche : juste ce que `synchroniserPolar` appelle, et un journal de ce qui est écrit. */
-  function base(opts: { existantes?: { id: string; external_id: string | null; date?: string; duration_seconds?: number }[]; erreurLecture?: boolean; erreurInsertion?: string } = {}) {
+  function base(opts: { existantes?: { id: string; external_id: string | null; date?: string; duration_seconds?: number; sport?: string; distance_km?: number | null }[]; erreurLecture?: boolean; erreurInsertion?: string } = {}) {
     const ecrits: { table: string; op: string; valeurs: Record<string, unknown> }[] = [];
     const admin = {
       from(table: string) {
@@ -279,34 +283,62 @@ async function main() {
     const duree = ligne.duration_seconds as number;
     // Reprise par intervals.icu (autre identifiant), ou enregistrée au téléphone (sans identifiant).
     for (const external_id of ["i123456", null]) {
-      const b = base({ existantes: [{ id: "w9", external_id, date: String(ligne.date), duration_seconds: Math.round(duree * 0.95) }] });
+      const b = base({ existantes: [{ id: "w9", external_id, date: String(ligne.date), duration_seconds: Math.round(duree * 0.95), sport: String(ligne.sport), distance_km: ligne.distance_km as number }] });
       const r = await synchroniserPolar(b.admin, liaison, { espaceMs: 0, maintenant: T0, f: espion(() => reponse(200, [exemple])).f });
       assert.equal(r.fresh, 0); assert.equal(r.dejaLa, 1); assert.equal(r.ecartees, 0);
       assert.equal(b.ecrits.filter((x) => x.table === "workouts").length, 0);
     }
     // Une AUTRE sortie du même jour (durée très différente) n'empêche pas l'insertion.
-    const b2 = base({ existantes: [{ id: "w9", external_id: "i1", date: String(ligne.date), duration_seconds: duree * 3 }] });
-    const r2 = await synchroniserPolar(b2.admin, liaison, { espaceMs: 0, maintenant: T0, f: espion(() => reponse(200, [exemple])).f });
-    assert.equal(r2.fresh, 1); assert.equal(r2.dejaLa, 0);
+    // Une AUTRE séance du même jour n'empêche pas l'insertion : durée sans rapport, autre SPORT de même
+    // durée (marche du matin, footing du soir), ou même sport mais distance sans rapport.
+    for (const autre of [
+      { duration_seconds: duree * 3, sport: String(ligne.sport), distance_km: null },
+      { duration_seconds: duree, sport: "walk", distance_km: null },
+      { duration_seconds: duree, sport: String(ligne.sport), distance_km: (ligne.distance_km as number) * 2 },
+    ]) {
+      const b2 = base({ existantes: [{ id: "w9", external_id: "i1", date: String(ligne.date), ...autre }] });
+      const r2 = await synchroniserPolar(b2.admin, liaison, { espaceMs: 0, maintenant: T0, f: espion(() => reponse(200, [exemple])).f });
+      assert.equal(r2.fresh, 1, JSON.stringify(autre)); assert.equal(r2.dejaLa, 0);
+    }
   });
   test("un coureur Polar qui relie ensuite intervals.icu : l'activité REPREND la ligne Polar, une seule fois", () => {
-    const existantes = [{ id: "p1", date: "2026-12-20", title: "Course à pied", external_id: "polar:AAA", duration_seconds: 3600 }];
+    const existantes = [
+      { id: "p1", date: "2026-12-20", title: "Course à pied", external_id: "polar:AAA", duration_seconds: 3600, sport: "run", distance_km: 10 },
+      { id: "p2", date: "2026-12-20", title: "Vélo", external_id: "polar:BBB", duration_seconds: 3600, sport: "ride", distance_km: 25 },
+    ];
+    const course = (durees: number[], km = 10) => ({ durees, sport: "run", km });
     const apparie = makeMatcher(existantes);
-    // Même jour, durée proche (pauses comptées autrement) : la ligne Polar est reprise.
-    assert.equal(apparie({ id: "i777", date: "2026-12-20", title: "Lambersart Course à pied", durees: [3480, 3650] }), "p1");
-    // Une seconde sortie du même jour ne revendique pas la même ligne : elle crée la sienne.
-    assert.equal(apparie({ id: "i778", date: "2026-12-20", title: "Lambersart Course à pied", durees: [3500] }), undefined);
-    // Autre jour, ou durée sans rapport : pas d'appariement.
-    assert.equal(makeMatcher(existantes)({ id: "i1", date: "2026-12-21", title: "x", durees: [3600] }), undefined);
-    assert.equal(makeMatcher(existantes)({ id: "i1", date: "2026-12-20", title: "x", durees: [900] }), undefined);
+    // Même jour, même sport, durée proche (pauses comptées autrement) : la ligne Polar est reprise.
+    assert.equal(apparie({ id: "i777", date: "2026-12-20", title: "Lambersart Course à pied", reperes: course([3480, 3650]) }), "p1");
+    // Une seconde course du même jour ne revendique pas la même ligne : elle crée la sienne.
+    assert.equal(apparie({ id: "i778", date: "2026-12-20", title: "Lambersart Course à pied", reperes: course([3500]) }), undefined);
+    // Le vélo de même durée reprend la ligne du vélo, jamais celle de la course.
+    assert.equal(makeMatcher(existantes)({ id: "i9", date: "2026-12-20", title: "x", reperes: { durees: [3600], sport: "ride", km: 25 } }), "p2");
+    // Autre jour, durée sans rapport, autre sport (natation), distance sans rapport : pas d'appariement.
+    assert.equal(makeMatcher(existantes)({ id: "i1", date: "2026-12-21", title: "x", reperes: course([3600]) }), undefined);
+    assert.equal(makeMatcher(existantes)({ id: "i1", date: "2026-12-20", title: "x", reperes: course([900]) }), undefined);
+    assert.equal(makeMatcher(existantes)({ id: "i1", date: "2026-12-20", title: "x", reperes: { durees: [3600], sport: "swim", km: null } }), undefined);
+    assert.equal(makeMatcher(existantes)({ id: "i1", date: "2026-12-20", title: "x", reperes: course([3600], 20) }), undefined);
+    // Deux courses Polar le même jour : la plus PROCHE en durée est reprise, pas la première.
+    const deux = [
+      { id: "a", date: "2026-12-20", title: "Course à pied", external_id: "polar:A", duration_seconds: 3300, sport: "run", distance_km: null },
+      { id: "b", date: "2026-12-20", title: "Course à pied", external_id: "polar:B", duration_seconds: 3590, sport: "run", distance_km: null },
+    ];
+    assert.equal(makeMatcher(deux)({ id: "i5", date: "2026-12-20", title: "x", reperes: { durees: [3600], sport: "run", km: null } }), "b");
+    // Une ligne Polar ne s'apparie jamais par son TITRE, même identique.
+    assert.equal(makeMatcher(existantes)({ id: "i6", date: "2026-12-20", title: "Course à pied" }), undefined);
     assert.equal(memeDuree(3600, 3600 * 1.14), true); assert.equal(memeDuree(3600, 3600 * 1.3), false);
     assert.equal(memeDuree(600, 760), true); assert.equal(memeDuree(null, 600), false);
     // Les deux chemins de synchro d'intervals.icu passent par là, et lisent la durée de l'existant.
-    assert.match(codeSeul("src/lib/intervals/syncUser.ts"), /select\("id, date, title, external_id, duration_seconds"\)/);
-    assert.match(codeSeul("src/lib/intervals/syncUser.ts"), /match\(\{ id: act\.id, date, title, durees: \[act\.moving_time, act\.elapsed_time\] \}\)/);
+    assert.match(codeSeul("src/lib/intervals/syncUser.ts"), /select\("id, date, title, external_id, duration_seconds, sport, distance_km"\)/);
+    assert.match(codeSeul("src/lib/intervals/syncUser.ts"), /match\(\{ id: act\.id, date, title, reperes: \{ durees: \[act\.moving_time, act\.elapsed_time\], sport: sportOf\(act\.type\)/);
     const route = codeSeul("src/app/api/intervals/sync/route.ts");
-    assert.match(route, /select\("id, date, title, external_id, duration_seconds"\)/);
-    assert.match(route, /\?\? polarDirect\(date, \[act\.moving_time, act\.elapsed_time\]\)/);
+    assert.match(route, /select\("id, date, title, external_id, duration_seconds, sport, distance_km"\)/);
+    assert.match(route, /\?\? polarDirect\(date, \{ durees: \[act\.moving_time, act\.elapsed_time\], sport: sportOf\(act\.type\)/);
+    // Dans la route du navigateur aussi, une ligne Polar ne s'apparie pas par son titre.
+    assert.match(route, /if \(!w\.external_id\?\.startsWith\(PREFIXE_POLAR\)\) existingMap\.set\(/);
+    // Une séance Polar n'est pas « une séance reçue d'intervals.icu » (premier import, dernière séance).
+    assert.equal((codeSeul("src/app/api/intervals/status/route.ts").match(/\.not\("external_id", "like", "polar:%"\)/g) ?? []).length, 2);
   });
   test("une séance Polar n'est jamais demandée à intervals.icu pour sa trace", () => {
     assert.match(codeSeul("src/lib/intervals/tracks.ts"), /\.not\("external_id", "like", "polar:%"\)/);
@@ -360,7 +392,7 @@ async function main() {
   test("la suppression de compte retire l'accès chez Polar AVANT tout effacement, et s'arrête si Polar ne répond pas", () => {
     const c = codeSeul("src/app/api/account/delete/route.ts");
     const iLecture = c.indexOf("lireLiaison(admin, user.id)"), iPolar = c.indexOf("supprimerUtilisateur({ jeton: polar.liaison.jeton");
-    const iArret = c.indexOf('if (r.etat !== "fait" && r.status !== 403) return echec('), iFichiers = c.indexOf("admin.storage.from(seau)");
+    const iArret = c.indexOf('if (r.etat !== "fait" && passager) return echec('), iFichiers = c.indexOf("admin.storage.from(seau)");
     assert.ok(iLecture > 0 && iLecture < iPolar && iPolar < iArret && iArret < iFichiers);
   });
   test("aucune lecture ni liaison Polar sans l'accord santé en vigueur", () => {

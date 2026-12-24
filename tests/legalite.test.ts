@@ -175,7 +175,8 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     // Puis 16/12/2026 : la dernière position gardée sur l'appareil pour ouvrir la Carte plus vite
     // (arrondie ≈ 1 km, 30 jours, jamais envoyée, effacée à la déconnexion), dans les cinq langues.
     // Puis 22/12/2026 : la mesure d'audience ne concerne plus que le site, pas l'appli mobile (§11).
-    assert.match(lire("src/app/confidentialite/page.tsx"), /date="22\/12\/2026"/);
+    // Puis 24/12/2026 : Polar nommé (liaison directe : ce qui est lu, conservé, révoqué).
+    assert.match(lire("src/app/confidentialite/page.tsx"), /date="24\/12\/2026"/);
     {
       const leg = lire("src/app/legalI18n.ts");
       for (const re of [/Dernière position sur ton appareil[^"]*30 jours[^"]*jamais envoyée[^"]*déconnexion/,

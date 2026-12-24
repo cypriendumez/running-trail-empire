@@ -140,6 +140,7 @@ export async function enregistrerUtilisateur(p: { jeton: string; memberId: strin
       return { ok: false, code: "indisponible", status: 503 };
     }
     if (v.status === 200) return { ok: true };
+    if (v.status === 403) return { ok: false, code: "consentement", status: 403 };
     return { ok: false, code: occupe(v.status) ? "indisponible" : "refuse", status: v.status === 204 ? 409 : v.status };
   }
   return { ok: false, code: occupe(res.status) ? "indisponible" : "refuse", status: res.status };

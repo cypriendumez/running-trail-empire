@@ -83,12 +83,14 @@ export async function POST() {
   if (polar.etat === "illisible") return echec("lecture de la liaison Polar", polar.cause);
   // ⚠️ POLAR D'ABORD, AVANT TOUT EFFACEMENT. Retirer l'accès exige le jeton, et le jeton part avec le
   // profil : tenté après, un Polar injoignable laissait un accès que plus personne ne pouvait retirer.
-  // Polar injoignable : on s'arrête sans rien effacer, le coureur réessaie. 403 (Polar refuse sans dire
-  // que l'accès a disparu) : on continue, le jeton sera effacé, et c'est écrit pour finir à la main.
+  // Polar occupé ou injoignable (5xx, 429, 408, réseau) : on s'arrête sans rien effacer, le coureur
+  // réessaie. Tout autre refus (403, 400, 410…) ne changera pas en réessayant : il ne doit PAS bloquer
+  // le droit à l'effacement. On continue, le jeton sera effacé, et c'est écrit pour finir à la main.
   if (polar.etat === "reliee") {
     const r = await supprimerUtilisateur({ jeton: polar.liaison.jeton, polarUserId: polar.liaison.polar_user_id });
-    if (r.etat !== "fait" && r.status !== 403) return echec("retrait de l'accès Polar", `HTTP ${r.status}`);
-    if (r.etat !== "fait") await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Utilisateur Polar ${polar.liaison.polar_user_id} : Polar répond 403 au retrait, à la suppression du compte ; désinscription à vérifier dans l'outil AccessLink` });
+    const passager = r.status >= 500 || r.status === 429 || r.status === 408;
+    if (r.etat !== "fait" && passager) return echec("retrait de l'accès Polar", `HTTP ${r.status}`);
+    if (r.etat !== "fait") await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Utilisateur Polar ${polar.liaison.polar_user_id} : Polar répond ${r.status} au retrait, à la suppression du compte ; désinscription à vérifier dans l'outil AccessLink` });
   }
 
   // 1. Les fichiers : avatar public et pièces jointes, rangés sous `<compte>/`, retirés par

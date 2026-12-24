@@ -95,6 +95,10 @@ export function ligneSeance(ex: ExercicePolar, userId: string): Record<string, u
     max_hr: fcMax != null ? Math.round(fcMax) : null,
     // L'allure n'a de sens que pour la course, et seulement avec une vraie distance.
     avg_pace_min_km: sport === "run" && km ? Math.min(999, Math.round((duree / 60 / km) * 100) / 100) : null,
+    // ⚠️ Polar ne donne pas le dénivelé dans cette lecture, et la colonne vaut 0 PAR DÉFAUT en base :
+    // omise, un trail de 800 m de D+ était rangé « 0 m », affiché comme une mesure. `null` = inconnu.
+    elevation_gain_m: null,
+    elevation_loss_m: null,
     ...(appareil ? { appareil } : {}),
     source: "polar",
   };
