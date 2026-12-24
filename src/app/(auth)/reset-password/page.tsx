@@ -78,7 +78,7 @@ export default function ResetPasswordPage() {
   return (
     <AuthShell>
         <div className="text-center mb-10">
-          <div className="inline-flex items-center gap-2.5 mb-6">
+          <div className="mb-6 inline-flex items-center gap-2.5 lg:hidden">
             <Logo size={40} />
             <Wordmark className="text-xl" />
           </div>

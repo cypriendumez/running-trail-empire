@@ -781,8 +781,11 @@ test("Pacevo est réservé aux majeurs : la règle, l'inscription et les textes 
     assert.ok(!/age: parseInt\(/.test(src), `${f} écrit de nouveau l'âge par parseInt`);
   }
   const ob = codeNu("src/app/onboarding/page.tsx");
-  assert.match(ob, /\[!!profile\.age && !estMajeur\(profile\.age\), `\$\{cid\}-age`, tr\("ageMin"\)\]/, "l'inscription accepte de nouveau un âge de moins de 18 ans");
-  assert.match(ob, /min=\{AGE_MINIMUM\}/, "le champ de l'âge descend de nouveau sous 18 ans");
+  // Deux causes, deux phrases (23/12/2026), dont l'UNION reste « tout âge saisi qui n'est pas majeur » :
+  // illisible ou hors du vraisemblable (« 1978 », « 150 ») d'un côté, moins de 18 ans de l'autre.
+  assert.match(ob, /const ageLu = ageEntier\(profile\.age\);\s*const ageIllisible = !!profile\.age && \(ageLu == null \|\| ageLu >= 120\);/, "un âge illisible n'est plus arrêté à part");
+  assert.match(ob, /\[ageIllisible, `\$\{cid\}-age`, tr\("ageIllisible"\)\]/, "un âge illisible passe « Continuer »");
+  assert.match(ob, /\[!!profile\.age && !ageIllisible && !estMajeur\(profile\.age\), `\$\{cid\}-age`, tr\("ageMin"\)\]/, "l'inscription accepte de nouveau un âge de moins de 18 ans");
   assert.equal(readFileSync("src/app/onboarding/onboardingI18n.ts", "utf8").split("ageMin: \"").length - 1, 5, "le message des 18 ans manque dans une langue");
   const legal = readFileSync("src/app/legalI18n.ts", "utf8");
   assert.ok(!/15 ans|aged 15|ab 15 Jahren|unter 15|15 años|15 anos/.test(legal), "les textes légaux acceptent de nouveau les 15-17 ans");

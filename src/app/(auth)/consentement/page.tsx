@@ -68,7 +68,7 @@ export default function ConsentementPage() {
   return (
     <AuthShell>
       <div className="text-center mb-8">
-        <div className="inline-flex items-center gap-2.5 mb-6">
+        <div className="inline-flex items-center gap-2.5 mb-6 lg:hidden">
           <Logo size={40} />
           <Wordmark className="text-xl" />
         </div>

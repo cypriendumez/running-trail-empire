@@ -74,12 +74,12 @@ export const CHIFFRES_LANDING = [
 ] as const;
 
 /**
- * Les chiffres FIXES du panneau de marque des pages de connexion. Le troisième, les courses à
- * venir, est compté en base par `nombreCoursesAVenir` (`lib/races/catalogue`) : il bouge chaque jour.
+ * Le chiffre FIXE du panneau de marque des pages de compte. L'autre, les courses à venir, est
+ * compté en base par `nombreCoursesAVenir` (`lib/races/catalogue`) : il bouge chaque jour.
+ * « 7 j de plan glissant » en est sorti le 23/12/2026 : il décrit une fonction, il ne compte rien.
  */
 export const CHIFFRES_AUTH = [
   CHIFFRES.parcours,
-  CHIFFRES.plan,
 ] as const;
 
 /**

@@ -126,7 +126,7 @@ test("les chiffres publiés sont ceux de la source", () => {
   assert.ok(annonce > 0 && annonce <= Object.keys(catalogue).length);
 
   assert.equal(CHIFFRES_LANDING.length, 4);
-  assert.equal(CHIFFRES_AUTH.length, 2); // le 3e, les courses à venir, est compté en base
+  assert.equal(CHIFFRES_AUTH.length, 1); // l'autre, les courses à venir, est compté en base ; « 7 j » retiré le 23/12/2026
   for (const v of [...CHIFFRES_LANDING, ...CHIFFRES_AUTH]) {
     assert.ok(Object.values(CHIFFRES).includes(v as never), `« ${v} » ne vient pas de CHIFFRES`);
     void 0;
@@ -1675,12 +1675,14 @@ test("chaque chiffre des pages de connexion porte le libellé de ce qu'il compte
   // « replanification » sur les pages de connexion et d'inscription, dans les 5 langues :
   // la valeur avait été remplacée le 02/09/2026, le libellé était resté. On confronte
   // donc chaque libellé d'auth à celui de l'accueil pour la MÊME valeur.
-  assert.equal(CHIFFRES_AUTH[0], CHIFFRES.parcours);
-  assert.equal(CHIFFRES_AUTH[1], CHIFFRES.plan);
+  // Depuis le 23/12/2026, le panneau ne garde qu'UN chiffre fixe, les parcours (« 7 j de plan
+  // glissant » décrivait une fonction) : un seul libellé par langue, celui de l'accueil.
+  assert.deepEqual([...CHIFFRES_AUTH], [CHIFFRES.parcours]);
   for (const lg of Object.keys(LANDING) as (keyof typeof LANDING)[]) {
-    const [, plan] = AUTH[lg].shell.stats;
-    assert.equal(plan.toLowerCase(), LANDING[lg].stats.plan.toLowerCase(),
-      `${lg} : « ${CHIFFRES.plan} » s'affiche sous « ${plan} » à la connexion`);
+    assert.equal(AUTH[lg].shell.stats.length, CHIFFRES_AUTH.length, `${lg} : autant de libellés que de chiffres`);
+    const [parcours] = AUTH[lg].shell.stats;
+    assert.equal(parcours.toLowerCase(), LANDING[lg].stats.routes.toLowerCase(),
+      `${lg} : « ${CHIFFRES.parcours} » s'affiche sous « ${parcours} » à la connexion`);
   }
 });
 

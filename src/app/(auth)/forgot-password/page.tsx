@@ -67,7 +67,7 @@ export default function ForgotPasswordPage() {
   return (
     <AuthShell>
         <div className="text-center mb-10">
-          <Link href="/" className="inline-flex items-center gap-2.5 mb-6">
+          <Link href="/" className="mb-6 inline-flex items-center gap-2.5 lg:hidden">
             <Logo size={40} />
             <Wordmark className="text-xl" />
           </Link>

@@ -1499,6 +1499,10 @@ async function main() {
     };
     /** Adresses CALCULÉES en nouvel onglet, relues le 17/12/2026 : toutes externes, sauf mention. */
     const DYNAMIQUES_RELUS: Record<string, string[]> = {
+      // 23/12/2026 : « Ouvrir ma boîte Gmail/Outlook… » après l'inscription. Adresses CONSTANTES de
+      // `src/lib/auth/messagerie.ts`, toutes externes (jamais pacevo.fr : `tests/inscription-reprise`
+      // le vérifie) ; le bouton porte `data-hors-appli`, il n'existe pas dans l'appli.
+      "src/app/(auth)/signup/page.tsx": ["boite.url"],
       "src/app/blog/[slug]/VueArticle.tsx": ["s.url"], // sources scientifiques de l'article
       "src/app/courses/[slug]/page.tsx": ["sasdepart", "topchrono", "tickrace.lien", "chronometrage", "nextrun", "insc.url", "classement.url", "parcours", "e.url"], // partenaires, organisateurs
       "src/app/dashboard/pps/page.tsx": ["PPS_URL"], // pps.athle.fr
