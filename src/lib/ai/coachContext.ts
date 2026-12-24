@@ -427,6 +427,8 @@ export type AthleteContext = {
   avantDepart?: { du: string; avant: AthleteContext; apres: AthleteContext };
   /** Cette semaine s'arrêtera à la veille d'un départ : ni « ta semaine vise 53 km », ni « ajoute un jour ». */
   coupeeParDepart?: true;
+  /** Le mini-plan du retour d'un départ (`buildWeekPlanBrut`) : la distance du seul footing qu'il pose. Usage interne du moteur. */
+  retourKm?: number;
   /** Absences déclarées (lib/coach/absences) qui touchent les sept jours : le repos de ces jours les nomme. */
   absences?: Absence[];
   /** Le test VMA attend le retour d'une absence (`testVmaAttendLAbsence`) : lu sur TOUTES les dates bloquées. */

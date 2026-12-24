@@ -37,7 +37,10 @@ conclure(async () => {
     // Le 25 bloqué à part, puis une absence dès le 26 : le départ est celui de l'absence. Aujourd'hui bloqué, absence demain : idem.
     const declare = (n: number[], abs: number[]) => departAVenir(n.map(J), J(0), TOUS, abs.map(J));
     assert.deepEqual(declare(suite(2, 7), suite(3, 6)), { du: J(3), au: J(8) }); assert.deepEqual(declare(suite(0, 7), suite(1, 6)), { du: J(1), au: J(6) });
-    assert.equal(declare(suite(2, 5), suite(3, 4)), null, "quatre jours d'absence : la règle de la semaine reste"); assert.equal(declare(suite(0, 9), suite(0, 6)), null, "déjà parti");
+    assert.deepEqual(declare(suite(2, 5), suite(3, 4)), { du: J(2), au: J(6) }, "un jour bloqué et quatre d'absence : cinq d'affilée, un départ");
+    // Cinq jours bloqués un par un forment déjà un départ, quelle que soit l'absence collée derrière.
+    assert.deepEqual(declare(suite(2, 11), suite(7, 6)), { du: J(2), au: J(12) }); assert.deepEqual(declare(suite(2, 8), suite(8, 2)), { du: J(2), au: J(9) }); assert.deepEqual(declare(suite(2, 9), suite(6, 5)), { du: J(6), au: J(10) }, "quatre jours devant : ils gardent leur règle");
+    assert.equal(declare(suite(0, 9), suite(0, 6)), null, "déjà parti");
     assert.deepEqual(declare(suite(3, 6), suite(3, 4)), { du: J(3), au: J(8) }, "les jours bloqués après l'absence la prolongent"); assert.equal(declare(suite(12, 8), suite(14, 6)), null, "trop loin");
   });
 
@@ -77,6 +80,11 @@ conclure(async () => {
       if (JSON.stringify(jusqua(seul, j + k)) !== JSON.stringify(jusqua((await matin([], o)).p, j + k))) deplacees++;
     }
     assert.ok(deplacees > 10, `précondition : ${deplacees} semaines où la séance du jour bloqué est avancée`);
+    // Des jours bloqués un par un, puis une absence collée : cinq d'affilée, donc un départ dès le premier.
+    for (const [k, n, m] of [[2, 5, 6], [2, 6, 2], [2, 4, 4], [2, 1, 4]]) for (const regle of [3, 5]) for (let j = 0; j < 7; j++) {
+      const o = { regle, j }, p = (await matin([...bloques(...Array.from({ length: n }, (_, x) => j + k + x)), ...absence(j + k + n, j + k + n + m - 1)], o)).p;
+      assert.deepEqual(jusqua(p, j + k), jusqua((await matin([], o)).p, j + k), `${n} bloqués puis ${m} d'absence, ${regle} sorties, ${J(j)}`);
+    }
     // La lecture sans départ n'en cherche pas un autre à son tour.
     assert.equal((await matin([...absence(3, 8), ...absence(11, 18)])).c.avantDepart!.avant.avantDepart, undefined);
   });
@@ -149,11 +157,36 @@ conclure(async () => {
       horloge(Vraie.parse(`${J(j)}T06:00:00Z`)); const consigne: L = { user_id: "u", type: "consignes_kine", created_at: `${J(j - 2)}T05:00:00Z`, data: { dureeMaxMin: null, sansIntensite: false, seancesMaxSemaine: 1, jusquAu: J(j + 30), majA: J(j - 2) } };
       for (const regle of [3, 5]) { const p = buildWeekPlan((await contexte(habitude(CINQ, j - 8), regle, { j, notifications: [consigne, ...absence(j + 1, j + 5)] }))!, new Date(`${J(j)}T12:00:00Z`)); assert.ok(courses(p).length <= 1, `kiné, une sortie : ${p.map((d) => d.type).join(", ")}`); }
     }
+    // QUI DOUBLE SES JOURS : une seule sortie au retour (18 km le soir et 5 le matin, 24/12/2026). UNE PETITE COURSE inscrite (C) avant ou
+    // pendant l'absence prenait le footing du retour ; elle reste posée, lui aussi.
+    let doubles = 0, petites = 0;
+    const courseC = (dans: number, km: number): L => ({ id: `c${dans}`, user_id: "u", type: "planned_race", created_at: `${J(-10)}T05:00:00Z`, data: { name: "Petite course", date: J(dans), distanceKm: km, priorite: "C" } });
+    for (const regle of [3, 5]) for (let j = 0; j < 7; j++) {
+      const o = { regle, semaine: [26, 15, 18, 12, 18, 10, 20], j, profil: { double_sessions: true } }, nom = `${regle} sorties, ${J(j)}`;
+      if ((await matin([], o)).p.some((d) => d.moment === "matin")) doubles++;
+      const auRetour = (await matin(absence(j + 1, j + 5), o)).p.filter((d) => d.date === J(j + 6)); assert.deepEqual(auRetour.map((d) => d.title), ["Footing en endurance"], `double, ${nom}`);
+      for (const k of [0, 1, 2, 3, 4, 5]) for (const km of [5, 21.1]) {
+        const c = courseC(j + k, km), sans = (await matin([c], { regle, j })).p, avec = (await matin([c, ...absence(j + 1, j + 5)], { regle, j })).p, du = (p: PlanDay[], n: number) => p.filter((d) => d.date === J(j + n));
+        assert.equal(du(avec, k).some((d) => d.type === "Course"), du(sans, k).some((d) => d.type === "Course"), `course C à J+${k}, ${nom}`);
+        if (du(sans, k).some((d) => d.type === "Course") && courses(du(sans, 6)).length) { petites++; assert.deepEqual(du(avec, 6).map((d) => d.title), ["Footing en endurance"], `course C de ${km} km à J+${k}, ${nom}`); }
+      }
+    }
+    assert.ok(doubles > 5 && petites > 20, `précondition : ${doubles} semaines doublées, ${petites} petites courses`);
     assert.ok(veilles > 5, `précondition : ${veilles} veilles de course`);
     // Une petite semaine de reprise donne des lignes droites à son seul footing (`lignesPermises`) : pas à celui du retour.
     const { c: petite } = await matin(absence(1, 5)), dep = petite.avantDepart!;
     const lignes = buildWeekPlan({ ...petite, avantDepart: { ...dep, apres: { ...dep.apres, weekPlan: { ...dep.apres.weekPlan, lignesPermises: true } } } }, new Date(`${J(0)}T12:00:00Z`)).filter((d) => d.date === J(6) && d.type === "Endurance");
     assert.deepEqual(lignes.map((d) => d.title), ["Footing en endurance"]);
+    // Aucune borne d'une sortie n'est dépassée au retour : saut de distance, reprise, kiné, dix-huit kilomètres.
+    const auRetour = (change: (a: typeof dep.apres) => Partial<typeof dep.apres>, avant = dep.avant) => buildWeekPlan({ ...petite, avantDepart: { ...dep, avant, apres: { ...dep.apres, ...change(dep.apres) } } }, new Date(`${J(0)}T12:00:00Z`)).filter((d) => d.date === J(6)).flatMap((d) => d.tags.filter((t) => /km/.test(t)));
+    assert.deepEqual(auRetour((a) => ({ volume: { ...a.volume, sortieMaxKm: 3 } })), ["3 km"]); assert.deepEqual(auRetour((a) => ({ weekPlan: { ...a.weekPlan, footingMaxKm: 3 } })), ["3 km"]);
+    assert.deepEqual(auRetour(() => ({ consignes: { dureeMaxMin: null, sansIntensite: false, seancesMaxSemaine: null, jusquAu: J(30), majA: J(-2), kmMax: 3 } as never })), ["3 km"]);
+    assert.deepEqual(auRetour((a) => ({ volume: { ...a.volume, targetKm: 400, sortieMaxKm: undefined } }), { ...dep.avant, volume: { ...dep.avant.volume, longRunKm: 40 } }), ["18 km"]);
+    // Perte de poids, 40 % sans impact : le footing du retour se juge seul, celui d'aujourd'hui (déjà au plan d'avant) ne le change pas en vélo.
+    // Marche-course : la séance du retour ne dépend pas des jours de course fixés pour la semaine.
+    const types = (change: Partial<typeof dep.apres>) => buildWeekPlan({ ...petite, avantDepart: { ...dep, apres: { ...dep.apres, ...change } } }, new Date(`${J(0)}T12:00:00Z`)).filter((d) => d.date === J(6)).map((d) => d.type);
+    assert.deepEqual(types({ weightLoss: { rules: { walkRunAdvised: false, lowImpactSharePct: 40 } } as never }), ["Endurance"]);
+    assert.deepEqual(types({ marcheCourse: { etape: 1, total: 8, seance: { reps: 8, courseMin: 1, marcheMin: 2 } } as never, availability: { ...dep.apres.availability, courir: [wd(0)] } }), ["Marche/course"]);
     assert.ok(footings > 100 && dimanches > 10, `précondition : ${footings} footings au retour, dont ${dimanches} un dimanche`);
   });
 
@@ -207,7 +240,14 @@ conclure(async () => {
     const vide = await matin(absence(2, 9), { j: 1 }), rien = (await matin(absence(1, 8), { j: 1 })).p;
     assert.ok(vide.c.volume.targetKm > 20 && !courses(rien).length, `précondition : ${rien.map((d) => d.type).join(", ")}`);
     assert.equal(cibleAffichee(rien, { targetKm: vide.c.volume.targetKm, douleur: false, allureFacile: vide.c.easyPace, kmDure: 10, avantDepart: true }), 0);
+    // Un jour doublé : l'étiquette du soir compte la journée entière, le matin ne se compte ni deux fois ni pour « inconnu » (cible à 0).
+    const D = await matin(absence(5, 12), { semaine: [26, 15, 18, 12, 18, 10, 20], profil: { double_sessions: true } }); assert.ok(D.p.some((d) => d.moment === "matin" && d.type === "Endurance"), "précondition");
+    const sansMatin = D.p.filter((d) => !(d.moment === "matin" && d.type === "Endurance")); assert.ok(kmPoses(D.p, D.c.easyPace, 10)! > 20); assert.equal(kmPoses(D.p, D.c.easyPace, 10), kmPoses(sansMatin, D.c.easyPace, 10));
+    // L'ACCUEIL : cible 0 parce qu'un départ coupe la semaine, il n'annonce aucun objectif (« 50 km » au-dessus de sept jours de repos).
+    const source = (f: string) => readFileSync(f, "utf8").replace(/(^|[^:])\/\/.*$/gm, "$1"), bento = source("src/components/dashboard/BentoDashboard.tsx");
+    assert.match(bento, /const refVolume: number \| null = semaineCoupee && !cibleVolumeKm \? null : /);
+    assert.match(source("src/app/dashboard/page.tsx"), /semaineCoupee=\{\(etatCoach as \{ semaineCoupee\?: unknown \} \| null\)\?\.semaineCoupee === true\}/);
     const auto = readFileSync("src/lib/ai/autoCoach.ts", "utf8").replace(/(^|[^:])\/\/.*$/gm, "$1");
-    assert.match(auto, /avantDepart: !!ctx\.avantDepart && ctx\.avantDepart\.du <= decaleJour\(from, 6\)/);
+    assert.match(auto, /const semaineCoupee = !!ctx\.avantDepart && ctx\.avantDepart\.du <= decaleJour\(from, 6\);/); assert.match(auto, /avantDepart: semaineCoupee,/); assert.match(auto, /^    semaineCoupee,$/m);
   });
 });

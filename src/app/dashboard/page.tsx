@@ -365,6 +365,7 @@ export default async function DashboardPage() {
       nuitRecalee={nuitRecalee}
       courbeObjectif={courbeObjectif}
       cibleVolumeKm={typeof (etatCoach as { targetKm?: unknown } | null)?.targetKm === "number" ? (etatCoach as { targetKm: number }).targetKm : null}
+      semaineCoupee={(etatCoach as { semaineCoupee?: unknown } | null)?.semaineCoupee === true}
       analyses={(analysesRes.data ?? []) as AnalyseMemorisee[]}
       mesureArretee={hrvRes.error || nuitsRes.error ? null : mesuresArretees(
         ((hrvRes.data ?? []) as { date?: string }[]).map((h) => h.date), ((nuitsRes.data ?? []) as { date?: string }[]).map((n) => n.date), streakToday)}

@@ -74,8 +74,10 @@ export function departAVenir(bloques: readonly string[], aujourdhui: string, jou
     if (!rangs.has(n)) continue;
     const suite: number[] = [];
     for (let k = n; rangs.has(k) || (joursDispo.length > 0 && jamais(k) && k < n + JOURS_BLOCABLES); k++) if (rangs.has(k)) suite.push(k);
-    const debut = suite.find((k) => absents.has(k)) ?? n, fin = suite[suite.length - 1];
-    if (debut > 0 && debut <= 13 && suite.filter((k) => k >= debut).length >= DEPART_MIN_JOURS) return { du: jour(debut), au: jour(fin) };
+    // Seulement quand l'absence fait un départ à elle seule, et que les jours bloqués devant n'en font pas déjà un.
+    const colle = suite.find((k) => absents.has(k)) ?? n, apres = suite.filter((k) => k >= colle).length;
+    const debut = apres >= DEPART_MIN_JOURS && suite.length - apres < DEPART_MIN_JOURS ? colle : n, fin = suite[suite.length - 1];
+    if (debut > 0 && debut <= 13 && suite.length >= DEPART_MIN_JOURS) return { du: jour(debut), au: jour(fin) };
     n = fin;
   }
   return null;

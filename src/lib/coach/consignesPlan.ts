@@ -152,6 +152,8 @@ export function kmPoses(semaine: readonly PlanDay[], allureFacile: string | null
   let total = 0;
   for (const j of semaine) {
     if (/Repos|Renfo|Vélo/i.test(j.type)) continue;
+    // Le footing du matin d'un jour doublé : l'étiquette du soir compte déjà la distance des deux.
+    if (j.type === "Endurance" && j.moment === "matin") continue;
     // Une séance dure sans distance ne se mesure pas : sa durée lue peut n'être que l'échauffement.
     const min = /VMA|Seuil|Spécifique|Côtes|Course|Test/.test(j.type) ? null : dureeSeance(j, allureFacile), km = kmDeTags(j.tags ?? []) ?? (min != null && sec ? (min * 60) / sec : /VMA|Seuil|Spécifique|Côtes/.test(j.type) ? kmDure : null);
     if (km == null) return null;

@@ -179,18 +179,19 @@ function buildWeekPlanBrut(ctx: AthleteContext, today: Date): PlanDay[] {
     const avant = buildWeekPlanBrut(depart.avant, today).filter((d) => d.date < depart.du);
     // Parti demain pour cinq jours, il rentre dans les sept jours. LE RETOUR EST UN SIMPLE FOOTING FACILE (24/12/2026) : posé avant même
     // le départ, il ne sait pas ce qui aura été couru d'ici là, et le plan du lendemain démentait la séance dure ou la sortie longue
-    // annoncée. Ses kilomètres : la part de ce jour dans la semaine d'absence, nettement sous sa sortie longue, et au moins le plus
-    // petit footing (une part trop petite ne laissait que du renforcement un jour où il court).
-    const { apres } = depart, { days } = apres.availability, normale = depart.avant;
+    // annoncée. Sa distance est fixée ici et `construireSemaine` le pose tel quel (`retourKm`) : passé par le reste du moteur, il
+    // devenait deux sorties chez qui double, ou du renforcement seul après une petite course inscrite.
+    // La part de ce jour dans la semaine d'absence, nettement sous sa sortie longue ; au moins le plus petit footing ; et jamais
+    // au-dessus des bornes de chaque sortie (saut de distance, reprise, kiné, 18 km).
+    const { apres } = depart, { days } = apres.availability, normale = depart.avant.volume.longRunKm;
     const debut = new Date(today); debut.setHours(0, 0, 0, 0);
     const rentre = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(debut, i)).filter((d) => iso(d) >= depart.du).map((d) => d.getDay());
     const libres = days.filter((d) => rentre.includes(d));
-    const km = Math.min(apres.volume.targetKm * libres.length / Math.max(1, days.length), normale.volume.longRunKm > 0 ? normale.volume.longRunKm * PART_FOOTING_DE_LA_LONGUE : Infinity);
-    const retour = buildWeekPlanBrut({ ...apres, coupeeParDepart: true,
-      // `courir` : ses jours fixés écartaient le retour (une sortie par semaine chez le kiné) ; et sans lui, `longue: null` n'empêche rien.
-      availability: { ...apres.availability, days: libres, daysPerWeek: 1, courir: libres, longue: null },
-      volume: { ...apres.volume, targetKm: libres.length ? Math.max(footingMinKm(apres.allureCalcul ?? apres.easyPace), Math.round(km)) : 0 },
-      weekPlan: { ...apres.weekPlan, qBudget: 0, footingsChoisis: true } }, today).filter((d) => d.date >= depart.du);
+    const part = Math.min(apres.volume.targetKm / Math.max(1, days.length), normale > 0 ? normale * PART_FOOTING_DE_LA_LONGUE : Infinity);
+    const retourKm = Math.min(Math.max(footingMinKm(apres.allureCalcul ?? apres.easyPace), Math.round(part)),
+      18, apres.volume.sortieMaxKm ?? Infinity, apres.weekPlan.footingMaxKm ?? Infinity, apres.consignes?.kmMax ?? Infinity);
+    // `courir` : ses jours fixés écartaient le retour (une sortie par semaine chez le kiné).
+    const retour = buildWeekPlanBrut({ ...apres, retourKm, availability: { ...apres.availability, days: libres, daysPerWeek: 1, courir: libres } }, today).filter((d) => d.date >= depart.du);
     // La limite de sorties du kiné compte sur sept jours : elle se contrôle sur le plan assemblé, pas sur chaque moitié.
     return avecCourseCEcartee(ctx, consignesSurPlan(ctx, [...avant, ...retour], today), today);
   }
@@ -483,6 +484,23 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     };
     return true;
   };
+  /**
+   * Réécrit un jour DANS LES CINQ LANGUES à partir de ce qu'il contient déjà.
+   *
+   * Les étapes 7 et 8 ne reconstruisent pas une séance : elles retouchent celle qui est
+   * là (suffixe « (allégée) », mention du doublage…). Sans ce passage, la retouche
+   * n'aurait porté que sur le français et les autres langues auraient gardé le texte
+   * d'avant — exactement le genre de divergence silencieuse qu'on cherche à éviter.
+   */
+  const reecrire = (d: PlanDay, f: (l: Lang, avant: PlanDayText) => PlanDayText): PlanDay => {
+    const frText: PlanDayText = { title: d.title, detail: d.detail, why: d.why, tags: d.tags };
+    const avant = (l: Lang): PlanDayText => (l === "fr" ? frText : d.i18n?.[l] ?? frText);
+    return {
+      ...d, ...f("fr", frText),
+      i18n: Object.fromEntries(AUTRES_LANGUES.map((l) => [l, f(l, avant(l))])) as Partial<Record<Lang, PlanDayText>>,
+    };
+  };
+
   /** Raccourci pour un texte identique dans toutes les langues (nom propre, nombre…). */
   const brut = (s: string) => () => s;
   /** Étiquettes : la liste est fixe, chaque langue rend la sienne. */
@@ -718,6 +736,19 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       why: (l) => PLAN_T[l].reposIndispoWhy,
     });
   }
+  // ── LE RETOUR D'UN DÉPART (`retourKm`, voir `buildWeekPlanBrut`) : la course inscrite et son protocole sont posés ; les jours libres
+  // qui restent portent le footing, rien d'autre. Ni sortie longue, ni séance dure, ni deuxième sortie, ni renforcement.
+  const { retourKm } = ctx;
+  if (retourKm != null) {
+    for (let i = 0; i <= 6; i++) if (isFree(i)) { const { e, k, corps } = decoupe(retourKm, i); put(i, {
+      type: "Endurance", title: (l) => PLAN_T[l].enduranceTitre,
+      detail: (l) => PLAN_T[l].enduranceDetail(e, kmAndTime(corps, paceFor(i), l), paceFor(i) ? ` (~${paceFor(i)}/km)` : "", k, gapNote(l), false, cycleNote(l)),
+      why: (l) => PLAN_T[l].enduranceWhy(null),
+      tags: (l) => [PLAN_T[l].tags["Endurance"], PLAN_T[l].tags["Z2"], PLAN_T[l].tagKm(nRaw(retourKm, l))],
+    }); }
+    return orienterDouleur(menagerArticulations(slot as PlanDay[]));
+  }
+
   // ── 1 ter. UN JOUR SANS COURSE ENTRE DEUX SORTIES (`weekPlan.espacer`, règle d'intensité d'un arrêt de plus de
   // 28 jours) : couru hier, le jour 0 reste au repos. Les footings, eux, s'espacent à l'étape 5. Couru hier ET déjà ce
   // matin (visa @HeadCoach, 27/11/2026), le jour 0 n'est pas un repos : il reste libre, l'étape 5 y pose le footing (la
@@ -1316,23 +1347,6 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   const bilan = ctx.bilanMatin ?? null;
   const bilanAllege = !!bilan?.allege;
   const hardToday = ctx.lastHardDaysAgo === 0;   // une séance dure a DÉJÀ eu lieu aujourd'hui
-
-  /**
-   * Réécrit un jour DANS LES CINQ LANGUES à partir de ce qu'il contient déjà.
-   *
-   * Les étapes 7 et 8 ne reconstruisent pas une séance : elles retouchent celle qui est
-   * là (suffixe « (allégée) », mention du doublage…). Sans ce passage, la retouche
-   * n'aurait porté que sur le français et les autres langues auraient gardé le texte
-   * d'avant — exactement le genre de divergence silencieuse qu'on cherche à éviter.
-   */
-  const reecrire = (d: PlanDay, f: (l: Lang, avant: PlanDayText) => PlanDayText): PlanDay => {
-    const frText: PlanDayText = { title: d.title, detail: d.detail, why: d.why, tags: d.tags };
-    const avant = (l: Lang): PlanDayText => (l === "fr" ? frText : d.i18n?.[l] ?? frText);
-    return {
-      ...d, ...f("fr", frText),
-      i18n: Object.fromEntries(AUTRES_LANGUES.map((l) => [l, f(l, avant(l))])) as Partial<Record<Lang, PlanDayText>>,
-    };
-  };
 
   // ⚠️ LE JOUR DE LA COURSE, LE FEU ROUGE N'ANNULE PAS LA COURSE (09/11/2026). Un marathon,
   // 25/10 : une douleur déclarée a fait publier « Récupération — 25 min

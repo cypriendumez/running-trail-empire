@@ -861,6 +861,7 @@ export async function autoCoachForUser(
       })
     : marquesDe(prevState?.data);
 
+  const semaineCoupee = !!ctx.avantDepart && ctx.avantDepart.du <= decaleJour(from, 6);
   const stateData = {
     at: new Date().toISOString(), days: rows.length, pushed,
     // Les alertes déjà envoyées : la même ne repart pas (lib/coach/alertesCoach).
@@ -951,9 +952,11 @@ export async function autoCoachForUser(
     // sous une phrase qui disait « pas de séance de qualité » (23/12/2026). Séance du jour illisible : les jours à venir seuls.
     plannedQuality: qualitesPosees(poseesLues ?? aVenirPosees),
     nextWeekQuality: ctx.macroPlan[1]?.quality ?? [],
+    // Un départ coupe la semaine : une cible à 0 veut dire « rien à courir », pas « cible inconnue » (l'accueil se repliait sur 50 km).
+    semaineCoupee,
     // Avec une douleur ou sous la borne de `sautSortie`, la cible affichée est ce que le plan pose, jamais plus.
     targetKm: cibleAffichee(week, { targetKm: ctx.volume.targetKm, douleur: !!ctx.effetsDouleur, retireParSautKm: ctx.volume.retireParSautKm, sortieMaxKm: ctx.volume.sortieMaxKm,
-      avantDepart: !!ctx.avantDepart && ctx.avantDepart.du <= decaleJour(from, 6),
+      avantDepart: semaineCoupee,
       allureFacile: ctx.allureCalcul ?? ctx.easyPace ?? ctx.allureVecue ?? null, kmDure: coutQualiteKm(ctx.allureCalcul ?? ctx.easyPace, ctx.warmCool.warm, ctx.warmCool.cool) }),
     // Celle que le plan a posée : loin d'aujourd'hui, le sommeil et la VFC ne la raccourcissent pas.
     // Et sa distance se lit sur la séance posée : le plan peut l'arrêter plus court que le contexte (garde du footing).
