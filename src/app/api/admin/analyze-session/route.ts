@@ -12,6 +12,7 @@ import { contexteSansPrenom } from "@/lib/ai/sansPrenom";
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthCoachLines } from "@/data/healthCatalog";
 import { terrainCoachBlock } from "@/data/terrainCatalog";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
+import { refusEnvoiSuspendu } from "@/lib/admin/envoiSuspendu";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { COLONNES_VFC, precisionMetrique, serieVfc } from "@/lib/health/vfc";
 import { enteteIntervals } from "@/lib/intervals/auth";
@@ -77,6 +78,10 @@ export async function POST(req: Request) {
   if (!(await accordIADuCompte(admin, user_id))) {
     return NextResponse.json({ error: "Ce coureur n'a pas donné son accord pour les textes rédigés par IA : rien n'est envoyé à Gemini." }, { status: 409 });
   }
+  // Course suspendue en attendant un avis : ni analyse envoyée à Gemini, ni séance proposée. Le cadre de santé, plus bas,
+  // ne voit pas une lecture du profil en panne : il laissait alors passer (24/12/2026).
+  const refus = await refusEnvoiSuspendu(admin, user_id, "/api/admin/analyze-session");
+  if (refus) return refus;
   // select("*") volontaire : les colonnes de contexte (running_years, main_terrain,
   // elevation_pref) sont optionnelles — les nommer ferait échouer la requête tant que
   // la migration 007 n'est pas passée. Rien ne quitte le serveur (pas de clé exposée).
