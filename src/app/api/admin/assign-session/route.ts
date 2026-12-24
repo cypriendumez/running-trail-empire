@@ -8,6 +8,7 @@ import { avecFcMaxMontre } from "@/lib/coach/fcCible";
 import { ciblesFcPour } from "@/lib/coach/ciblesFcServeur";
 import { getEffectiveVma } from "@/lib/ai/coachContext";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
+import { refusEnvoiSuspendu } from "@/lib/admin/envoiSuspendu";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { mentionPlanIa } from "@/lib/ai/mentionIa";
@@ -27,6 +28,9 @@ export async function POST(req: Request) {
 
   const today = aujourdhui(FUSEAU_DEFAUT);
   const admin = createAdminClient();
+  // Course suspendue en attendant un avis : rien n'est effacé, publié ni envoyé (lib/admin/envoiSuspendu).
+  const refus = await refusEnvoiSuspendu(admin, user_id, "/api/admin/assign-session");
+  if (refus) return refus;
   // `ia: true` = séance PROPOSÉE par le modèle : mention dans la langue du coureur, comme
   // `publish-plan` (règlement IA, art. 50). Langue illisible → français, jamais sans mention.
   let marqueIa: { ia: true; mention: string } | null = null;
