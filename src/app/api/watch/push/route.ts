@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
-import { lireFcMaxMontre, montreDe } from "@/lib/watch/intervals";
+import { idDefi, lireFcMaxMontre, montreDe } from "@/lib/watch/intervals";
 import { etapeCardio, fenetreValide } from "@/lib/coach/fcCible";
 import { pilotageSensation } from "@/lib/health/effortMaximal";
 import { causeStable, journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
@@ -194,7 +194,7 @@ export async function POST(req: Request) {
     type: "Run",
     name: eventName,
     description,
-    external_id: `rte-objective-${user.id}-${date}`,
+    external_id: idDefi(user.id, date),
   };
 
   // Remplace une éventuelle séance déjà envoyée pour cette date (évite les doublons).
