@@ -19,7 +19,7 @@ import {
   BASE_API, PORTEE, URL_JETON, adresseRetour, configurationPolar, echangerCode, enregistrerUtilisateur,
   lireCookie, lireReponseJeton, supprimerUtilisateur, urlAutorisation,
 } from "../src/lib/polar/oauth";
-import { PREFIXE_ID, ligneSeance, secondesDe, typeDe } from "../src/lib/polar/exercices";
+import { PREFIXE_ID, creditPolar, ligneSeance, secondesDe, typeDe } from "../src/lib/polar/exercices";
 import { ESPACE_AUTO_MS, synchroniserPolar, tableAbsente, type Liaison } from "../src/lib/polar/synchro";
 import { POLAR_I18N } from "../src/components/polar/polarI18n";
 import { makeMatcher, memeDuree } from "../src/lib/intervals/workoutRow";
@@ -448,6 +448,52 @@ async function main() {
     const carte = codeSeul("src/components/polar/CartePolar.tsx");
     assert.match(carte, /\{d\.source\}/);
     assert.match(carte, /\{d\.limites\}/);
+  });
+
+  test("relié à Polar seul : la page montre ne dit plus « pas reliée », et n'affirme rien avant d'avoir lu", () => {
+    const page = codeSeul("src/app/dashboard/sync/page.tsx");
+    assert.match(page, /<CartePolar lang=\{lang\} onEtat=\{setPolar\} \/>/);
+    assert.match(page, /configured === true \|\| polar === "reliee" \? true\s*: configured === null \|\| polar === null \|\| polar === "illisible" \? null : false/);
+    assert.match(page, /\{sansMontre && \(\s*<div[^>]*amber/);
+    assert.ok(!/configured === false && \(/.test(page), "l'encadré ne regarde qu'intervals.icu");
+    assert.ok(!/configured \? d\["st\.connected"\]/.test(page), "la pastille ne regarde qu'intervals.icu");
+    assert.match(page, /<div hidden=\{polarSeul\}/);
+    // La pastille ne dit « Intervals.icu connecté » qu'à qui l'est vraiment.
+    assert.match(page, /reliee \? \(configured === true \? d\["st\.connected"\] : \(POLAR_I18N\[lang\] \?\? POLAR_I18N\.fr\)\.reliee\)/);
+  });
+  test("Polar est toujours cité sur une séance, même sans nom de montre", () => {
+    assert.equal(creditPolar("Polar M400"), "Polar M400");
+    assert.equal(creditPolar("Vantage V3"), "Polar Vantage V3");
+    assert.equal(creditPolar(undefined), "Polar");
+    assert.equal((ligneSeance({ ...exemple, device: undefined }, "u") as Record<string, unknown>).appareil, "Polar");
+  });
+  await testA("deux courses proches le même jour, une seule déjà là : c'est la plus proche qui est reconnue", async () => {
+    const a = { ...exemple, id: "A30", duration: "PT30M", distance: 6000 }, c = { ...exemple, id: "A32", duration: "PT32M", distance: 6000 };
+    const l = ligneSeance(c, "u-1") as Record<string, unknown>;
+    const b = base({ existantes: [{ id: "tel", external_id: null, date: String(l.date), duration_seconds: 1920, sport: String(l.sport), distance_km: 6 }] });
+    const r = await synchroniserPolar(b.admin, liaison, { espaceMs: 0, maintenant: T0, f: espion(() => reponse(200, [a, c])).f });
+    assert.equal(r.fresh, 1); assert.equal(r.dejaLa, 1);
+    const ecrites = JSON.stringify(b.ecrits.filter((x) => x.table === "workouts"));
+    assert.ok(ecrites.includes("A30") && !ecrites.includes("A32"), ecrites);
+  });
+  await testA("la jumelle au téléphone d'une séance Polar déjà écrite ne fait pas disparaître une autre course du jour", async () => {
+    const a = { ...exemple, id: "A30", duration: "PT30M", distance: 6000 }, c = { ...exemple, id: "B32", duration: "PT32M", distance: 6000 };
+    const l = ligneSeance(a, "u-1") as Record<string, unknown>;
+    const commun = { date: String(l.date), duration_seconds: 1800, sport: String(l.sport), distance_km: 6 };
+    const b = base({ existantes: [{ id: "p", external_id: String(l.external_id), ...commun }, { id: "tel", external_id: null, ...commun }] });
+    const r = await synchroniserPolar(b.admin, liaison, { espaceMs: 0, maintenant: T0, f: espion(() => reponse(200, [a, c])).f });
+    assert.equal(r.fresh, 1); assert.equal(r.dejaLa, 0);
+  });
+  test("la fiche d'une séance lue chez Polar cite Polar : l'appareil et le pied de page", () => {
+    const route = codeSeul("src/app/api/activity-detail/route.ts");
+    assert.match(route, /device_name: w\.source === "polar" \? \(w\.appareil \?\? "Polar"\) : null/);
+    assert.match(route, /origine: w\.source === "polar" \? "polar" as const/);
+    assert.match(codeSeul("src/components/admin/SessionDetail.tsx"), /origine === "polar" \? \(POLAR_I18N\[lang\] \?\? POLAR_I18N\.fr\)\.source/);
+  });
+  await testA("204 : Polar n'a rien à donner, ce n'est pas une panne", async () => {
+    const b = base();
+    const r = await synchroniserPolar(b.admin, liaison, { espaceMs: 0, maintenant: T0, f: espion(() => reponse(204)).f });
+    assert.equal(r.error, undefined); assert.equal(r.fresh, 0);
   });
 
   console.log(`\n${passed} réussis, ${fails.length} échoués`);

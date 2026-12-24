@@ -301,7 +301,7 @@ test("la page : double clic verrouillé, réponse HTML lue, cause traduite, pann
   assert.match(src, /activities\.length === 0 && donneesIllisibles \? null :/);
   assert.match(src, /const ok = await fetch\("\/api\/intervals\/credentials", \{ method: "DELETE" \}\)\.then\(r => r\.ok\)\.catch\(\(\) => false\);\s*if \(!ok\) \{ setDisconnectEchec\(true\); return; \}/, "« déconnecté » s'affiche alors que la montre reste reliée");
   assert.match(src, /\.catch\(\(\) => setCredsIllisibles\(true\)\)/);
-  assert.match(src, /configured === false && \(\s*<div[\s\S]{0,300}e\["nc\.title"\]/, "sans montre, la page ne dit pas quoi faire");
+  assert.match(src, /sansMontre && \(\s*<div[\s\S]{0,300}e\["nc\.title"\]/, "sans montre, la page ne dit pas quoi faire");
   // 375 px : les métriques secondaires d'une ligne d'activité se replient.
   assert.match(src, /\{act\.tss && \(\s*<div className="hidden text-center sm:block">/);
   // 375 px, mesuré dans un navigateur le 16/12/2026 : la barre d'onglets débordait de 7 px (fr) à

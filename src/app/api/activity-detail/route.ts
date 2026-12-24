@@ -42,11 +42,12 @@ async function fromWorkout(admin: ReturnType<typeof createAdminClient>, userId: 
     // « Appareil : GARMIN_CONNECT », qui n'est le nom d'aucune montre. Une séance au
     // téléphone, elle, dit vrai : l'appareil EST le téléphone. Il part en CODE, que l'écran
     // traduit (« Phone (GPS) » pour un anglophone), pas en français écrit ici.
-    device_name: null,
+    // Lue chez Polar en direct, `appareil` porte le vrai nom de la montre, ou « Polar » : Polar doit être cité.
+    device_name: w.source === "polar" ? (w.appareil ?? "Polar") : null,
     appareil: w.source === "phone_gps" ? "telephone_gps" : null,
   };
   // `origine` : l'écran ne doit pas signer « données intervals.icu » une séance qui n'en vient pas.
-  return { activity, series: null, power: null, laps: null, origine: "seance" as const };
+  return { activity, series: null, power: null, laps: null, origine: w.source === "polar" ? "polar" as const : "seance" as const };
 }
 
 // POST /api/activity-detail {date, distance_km}  (version CLIENT : l'athlète connecté voit SA séance)

@@ -72,7 +72,8 @@ export async function synchroniserPolar(
     return { ...vide, error: `Polar injoignable : ${causeStable(e)}`, status: null };
   }
   if (!res.ok) return { ...vide, error: `Polar ${res.status}`, status: res.status };
-  const corps: unknown = await res.json().catch(() => null);
+  // 204 : Polar n'a rien à donner. Ce n'est pas une réponse illisible.
+  const corps: unknown = res.status === 204 ? [] : await res.json().catch(() => null);
   // Une réponse illisible n'est pas « aucune séance » : 502, passager.
   if (!Array.isArray(corps)) return { ...vide, error: "Réponse de Polar illisible (exercices)", status: 502 };
 
@@ -94,13 +95,22 @@ export async function synchroniserPolar(
     const autres = enBase.filter((w) => !w.external_id?.startsWith(PREFIXE_ID));
     // Migration 054 (montre) peut-être pas passée : PostgREST rejetterait la ligne ENTIÈRE.
     const aAppareil = !(await admin.from("workouts").select("appareil").limit(1)).error;
+    // La plus PROCHE d'abord : deux courses le même jour (30 et 32 min) dont une seule déjà en base, et
+    // « la première qui convient » écartait la mauvaise et doublait l'autre.
+    // Les séances déjà écrites participent aussi : sinon la course du téléphone jumelle de A « prenait »
+    // une autre course B du même jour, qui n'était alors jamais enregistrée.
+    const deja = new Set<Record<string, unknown>>();
+    const prises = new Set<string>();
+    const paires = bonnes.flatMap((l) => autres
+      .filter((w) => w.date === l.date)
+      .map((w) => ({ l, w, ecart: ecartMemeSortie(w, { durees: [l.duration_seconds as number], sport: l.sport as string, km: l.distance_km as number | null }) })))
+      .filter((p): p is typeof p & { ecart: number } => p.ecart != null)
+      .sort((a, b) => a.ecart - b.ecart || Number(existantes.has(String(a.l.external_id))) - Number(existantes.has(String(b.l.external_id))));
+    for (const { l, w } of paires) if (!deja.has(l) && !prises.has(w.id)) { deja.add(l); prises.add(w.id); }
     for (const ligne of bonnes) {
       if (!aAppareil) delete ligne.appareil;
       const idBase = existantes.get(String(ligne.external_id));
-      if (!idBase) {
-        const i = autres.findIndex((w) => w.date === ligne.date && ecartMemeSortie(w, { durees: [ligne.duration_seconds as number], sport: ligne.sport as string, km: ligne.distance_km as number | null }) != null);
-        if (i >= 0) { autres.splice(i, 1); dejaLa++; continue; }
-      }
+      if (!idBase && deja.has(ligne)) { dejaLa++; continue; }
       // À la mise à jour, le dénivelé n'est pas réécrit : on n'efface pas une valeur posée depuis.
       const { elevation_gain_m: _g, elevation_loss_m: _p, ...sansRelief } = ligne;
       void _g; void _p;

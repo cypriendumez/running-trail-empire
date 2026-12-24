@@ -38,8 +38,9 @@ const TYPES: Record<string, string> = {
   STRENGTH_TRAINING: "WeightTraining", FUNCTIONAL_TRAINING: "WeightTraining", CIRCUIT_TRAINING: "WeightTraining",
   CORE: "WeightTraining", CROSS_TRAINING: "Crossfit", HIIT: "HighIntensityIntervalTraining",
   YOGA: "Yoga", PILATES: "Pilates", STRETCHING: "Stretching", MOBILITY_STATIC: "Stretching", MOBILITY_DYNAMIC: "Stretching",
-  ROWING: "Rowing", INDOOR_ROWING: "VirtualRow", KAYAKING: "Kayaking", CANOEING: "Canoeing",
-  "CROSS-COUNTRY_SKIING": "NordicSki", SKIING: "NordicSki", DOWNHILL_SKIING: "AlpineSki", BACKCOUNTRY_SKIING: "BackcountrySki",
+  ROWING: "Rowing", INDOOR_ROWING: "VirtualRow", WATERSPORTS_KAYAKING: "Kayaking", WATERSPORTS_CANOEING: "Canoeing",
+  "CROSS-COUNTRY_SKIING": "NordicSki", SKIING: "NordicSki",
+  XC_SKIING_CLASSIC: "NordicSki", XC_SKIING_FREESTYLE: "NordicSki", DOWNHILL_SKIING: "AlpineSki", BACKCOUNTRY_SKIING: "BackcountrySki",
 };
 
 /** Le titre affiché : Polar ne donne aucun nom à une séance. */
@@ -69,6 +70,16 @@ const positif = (v: unknown): number | null => (typeof v === "number" && Number.
 export const PREFIXE_ID = PREFIXE_POLAR;
 
 /**
+ * Le contrat de Polar demande de citer Polar là où ses données s'affichent : l'en-tête d'une séance
+ * montre `appareil`, qui porte donc toujours son nom, même quand Polar ne donne pas la montre.
+ */
+export function creditPolar(device: unknown): string {
+  const nom = nomAppareil(device);
+  if (!nom) return "Polar";
+  return /polar/i.test(nom) ? nom : nomAppareil(`Polar ${nom}`) ?? "Polar";
+}
+
+/**
  * La ligne à écrire, ou `null` quand la séance ne peut pas être rangée honnêtement : sans identifiant,
  * sans jour, ou sans durée (la colonne `duration_seconds` exige > 0 : on n'invente pas une seconde).
  */
@@ -81,7 +92,7 @@ export function ligneSeance(ex: ExercicePolar, userId: string): Record<string, u
   const sport = sportOf(type);
   const km = positif(ex.distance) != null ? (positif(ex.distance) as number) / 1000 : null;
   const fcMoy = positif(ex.heart_rate?.average), fcMax = positif(ex.heart_rate?.maximum);
-  const appareil = nomAppareil(ex.device);
+  const appareil = creditPolar(ex.device);
   return {
     user_id: userId,
     title: TITRES[sport] ?? "Séance Polar",
@@ -99,7 +110,7 @@ export function ligneSeance(ex: ExercicePolar, userId: string): Record<string, u
     // omise, un trail de 800 m de D+ était rangé « 0 m », affiché comme une mesure. `null` = inconnu.
     elevation_gain_m: null,
     elevation_loss_m: null,
-    ...(appareil ? { appareil } : {}),
+    appareil,
     source: "polar",
   };
 }

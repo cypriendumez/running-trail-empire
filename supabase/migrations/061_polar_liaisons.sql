@@ -28,6 +28,8 @@ create unique index if not exists polar_liaisons_polar_user_id_key on public.pol
 
 alter table public.polar_liaisons enable row level security;
 revoke all on table public.polar_liaisons from anon, authenticated;
+-- Écrit en toutes lettres : Supabase cesse de donner ces droits d'office aux nouvelles tables.
+grant select, insert, update, delete on table public.polar_liaisons to service_role;
 comment on table public.polar_liaisons is
   'Compte Polar relié directement (AccessLink) : identifiant Polar et jeton d''accès. Secret, serveur seulement.';
 

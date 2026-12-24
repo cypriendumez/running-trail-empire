@@ -22,7 +22,10 @@ type Statut = { disponible: boolean; reliee: boolean; intervals?: boolean; derni
 type Retour = "ok" | "refuse" | "erreur" | "invalide" | "indisponible" | "consentement" | "intervals" | "dejaRelie";
 const RETOURS: readonly Retour[] = ["ok", "refuse", "erreur", "invalide", "indisponible", "consentement", "intervals", "dejaRelie"];
 
-export function CartePolar({ lang }: { lang: Lang }) {
+/** Ce que la page doit savoir : relié, non relié, ou impossible à dire (la lecture a échoué). */
+export type EtatPolar = "reliee" | "non" | "illisible";
+
+export function CartePolar({ lang, onEtat }: { lang: Lang; onEtat?: (etat: EtatPolar) => void }) {
   const d = POLAR_I18N[lang] ?? POLAR_I18N.fr;
   const router = useRouter();
   const [statut, setStatut] = useState<Statut | null | "illisible">(null);
@@ -39,9 +42,9 @@ export function CartePolar({ lang }: { lang: Lang }) {
       .then(async (r) => {
         if (!r.ok) throw new Error(String(r.status));
         const s = (await r.json()) as Statut;
-        if (g === generation.current) setStatut(s);
+        if (g === generation.current) { setStatut(s); onEtat?.(s.disponible === true && s.reliee === true ? "reliee" : "non"); }
       })
-      .catch(() => { if (g === generation.current) setStatut("illisible"); });
+      .catch(() => { if (g === generation.current) { setStatut("illisible"); onEtat?.("illisible"); } });
   };
 
   useEffect(() => {
@@ -84,7 +87,7 @@ export function CartePolar({ lang }: { lang: Lang }) {
 
   async function retirer() {
     if (!window.confirm(d.retirerConfirme)) return;
-    setOccupe("retrait"); setMessage(null);
+    setOccupe("retrait"); setMessage(null); setRetour(null);
     try {
       const r = await fetch("/api/polar/deconnexion", { method: "POST" });
       if (!r.ok) setMessage({ ton: "alerte", texte: d.retirerErreur });
