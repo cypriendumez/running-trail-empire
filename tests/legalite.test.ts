@@ -176,7 +176,8 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     // (arrondie ≈ 1 km, 30 jours, jamais envoyée, effacée à la déconnexion), dans les cinq langues.
     // Puis 22/12/2026 : la mesure d'audience ne concerne plus que le site, pas l'appli mobile (§11).
     // Puis 24/12/2026 : Polar nommé (liaison directe : ce qui est lu, conservé, révoqué).
-    assert.match(lire("src/app/confidentialite/page.tsx"), /date="24\/12\/2026"/);
+    // Puis 25/12/2026 : Garmin nommé (liaison directe : reçu, envoyé avec accord à part, jamais à Gemini).
+    assert.match(lire("src/app/confidentialite/page.tsx"), /date="25\/12\/2026"/);
     {
       const leg = lire("src/app/legalI18n.ts");
       for (const re of [/Dernière position sur ton appareil[^"]*30 jours[^"]*jamais envoyée[^"]*déconnexion/,

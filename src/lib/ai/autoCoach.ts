@@ -15,16 +15,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
 import { buildWeekPlan, kmSortieLonguePosee, consignesSurPlan, avecCourseCEcartee, planALaSensation, CONFIRMED_DAYS, type PlanDay } from "@/lib/ai/autoPlan";
 import { TYPE_APTITUDE, lireAptitude, avisAttenduAvecProfil } from "@/lib/health/aptitude";
-import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
+import { effortMaximalInterdit, pilotageSensation } from "@/lib/health/effortMaximal";
 import { effetPose, estDurePosee, estQualitePrescrite, qualitesPosees } from "@/lib/coach/qualiteRecente";
 import { recalageDeLaNuit } from "@/lib/coach/planDuMatin";
 import { alertesDuCoach, heureDe, marquesDe } from "@/lib/coach/alertesCoach";
 import { avecPointDeLaSemaine, TYPE_COURBE_OBJECTIF } from "@/lib/coach/courbeObjectif";
 import { pushIntervalsWorkout, supprimerIntervalsWorkout, retirerSeancesCoachDesJours, retirerDefisDesJours, buildWorkoutDescription, motifSansMontre, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
 import { avecFcMaxMontre } from "@/lib/coach/fcCible";
+import { configurationGarmin } from "@/lib/garmin/oauth";
+import { envoyerPlanGarmin } from "@/lib/garmin/plan";
+import { seanceGarminDe, testVmaGarmin } from "@/lib/garmin/seance";
 import { profilPeut, lectureDuCoach, rappelPremiumPour, COLONNES_ACCES } from "@/lib/billing/access";
 import { actualiserRappelPremium, type IssueRappel } from "@/lib/ai/rappelPremiumServeur";
-import { identifiantsDePaire } from "@/lib/intervals/identifiants";
+import { identifiantsDe, identifiantsDePaire } from "@/lib/intervals/identifiants";
 import { aujourdhui, FUSEAU_DEFAUT, instantDuJour } from "@/lib/time/fuseau";
 import { fuseauDuCoureur } from "@/lib/time/fuseauCoureur";
 import { estAdmin } from "@/lib/admin/acces";
@@ -253,6 +256,10 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
       }
     } catch { /* best effort : la séance reste dans le calendrier même si la montre est injoignable */ }
   }
+  // Garmin en direct : même test, et le plan qu'il remplace s'en va.
+  const test = opts.pushToWatch && !identifiantsDePaire(opts.athleteId, opts.apiKey) ? testVmaGarmin(T.title) : null;
+  const g = await envoyerPlanGarmin(admin as unknown as SupabaseClient, userId, test ? [{ date: jourTest, seance: test }] : [], depuis);
+  if (g) pushed += g.envoyees;
   return { processed: true, days: 1, pushed, reason: "attente_test_vma", emailed: false, emailSkipped: "test vma requis avant tout plan" };
 }
 export type AutoResult = {
@@ -378,7 +385,12 @@ export async function autoCoachForUser(
   let causeCtx = "";
   const ctx = await buildAthleteContext(admin as unknown as Parameters<typeof buildAthleteContext>[0], userId, { objectifSeul, essentielle })
     .catch((e) => { causeCtx = causeStable(e); return null; });
+  // Lu au profil : le contexte peut manquer, et une grossesse tout juste déclarée garderait ses allures au poignet.
+  const aLaSensation = pilotageSensation((profilAcces as { health_conditions?: unknown } | null)?.health_conditions);
+  // Avis d'un médecin attendu ou course à la sensation, et ce passage ne pourra pas écrire un plan sans intensité : l'ancien quitte la montre Garmin.
+  const retirerSiAvis = async (jour: string) => { if (avisMedicalAttendu || aLaSensation) await envoyerPlanGarmin(admin as unknown as SupabaseClient, userId, [], jour, { portee: "tout" }); };
   if (!ctx) {
+    await retirerSiAvis(aujourdhui(FUSEAU_DEFAUT));
     await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Contexte du coach impossible, plan laissé en place : ${causeCtx || "contexte vide"}` });
     return { processed: false, reason: "ctx_failed" };
   }
@@ -412,6 +424,10 @@ export async function autoCoachForUser(
       await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Défi non retiré de la montre : ${String(r.error ?? "?").slice(0, 160)}` });
     }
   }
+  // Même retrait pour un compte Garmin relié en direct.
+  // Avis attendu : le défi seul. Les séances du coach se remplacent au bloc 3 ter : tout retirer
+  // ici ferait effacer et reposer la semaine à chaque passage, et un refus entre les deux viderait la montre.
+  if (avisMedicalAttendu || ctx.pilotageSensation) await envoyerPlanGarmin(admin as unknown as SupabaseClient, userId, [], jourCoureur, { portee: ctx.pilotageSensation ? "tout" : "defi" });
   const courseProche = testVmaAttendLaCourseAutour(ctx, jourCoureur);
   // Séance dure hier ou aujourd'hui, jours bloqués : le test peut se poser plus loin que demain. Ce jour-là aussi se vérifie : trop
   // près d'une course, ou au-delà des sept jours connus du plan (absence), il attend, et le coureur reçoit son plan (24/12/2026).
@@ -611,6 +627,7 @@ export async function autoCoachForUser(
   if (ePurge) {
     console.error("[coach-auto] plan à venir non purgé, republication abandonnée :", ePurge.message);
     await journaliserEchec(admin, { source: "coach-auto", userId, message: `Plan à venir non purgé, republication abandonnée : ${ePurge.code ?? "?"} ${ePurge.message}` });
+    await retirerSiAvis(jourCoureur);
     return { processed: false, days: 0, pushed: 0, emailed: false, emailSkipped: "purge impossible" };
   }
 
@@ -676,6 +693,7 @@ export async function autoCoachForUser(
       source: "coach-auto", userId,
       message: `Nouveau plan refusé (${error.code ?? "?"} ${error.message}) : ${restaure ? "plan précédent remis" : planAvant == null ? "plan précédent illisible, calendrier vide" : lignesAvant?.length ? "plan précédent NON remis, calendrier vide" : "aucun plan précédent"}`,
     });
+    await retirerSiAvis(jourCoureur);
     return { processed: false, reason: error.message };
   }
 
@@ -769,6 +787,33 @@ export async function autoCoachForUser(
         await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Semaine non envoyée à la montre : ${causeStable(e)}` });
       }
     }
+  }
+
+  // 3 ter) GARMIN EN DIRECT. Appelé à chaque passage : hors formule payante, à la sensation, ou une fois passé à
+  //  intervals.icu, la liste est vide et ce qui restait à venir quitte la montre. Non relié : aucun appel.
+  {
+    const dates = [...new Set(week.map((x) => x.date))].sort().slice(0, CONFIRMED_DAYS);
+    const jours = ids || !planComplet || ctx.pilotageSensation ? [] : week.filter((x) => x.date >= from && dates.includes(x.date));
+    let warmMin: number | null = null, coolMin: number | null = null, laisser = false;
+    if (jours.length && configurationGarmin()) {
+      const { data: p, error: eReglages } = await admin.from("profiles").select("warmup_min, cooldown_min, intervals_athlete_id, intervals_api_key").eq("id", userId).maybeSingle();
+      // Illisible : on ne sait pas s'il est passé à intervals.icu, qui enverrait les mêmes séances. On ne touche à rien.
+      if (eReglages) { laisser = true; await journaliserEchecUneFois(admin, { source: "garmin-plan", userId, message: `Profil illisible, plan non envoyé à Garmin : ${eReglages.code ?? "?"} ${causeStable(eReglages.message)}` }); }
+      if (identifiantsDe(p as Parameters<typeof identifiantsDe>[0])) laisser = true;
+      warmMin = (p?.warmup_min as number | null | undefined) ?? null;
+      coolMin = (p?.cooldown_min as number | null | undefined) ?? null;
+    }
+    const illisibles: string[] = [];
+    const voulues = jours.flatMap((d) => {
+      const seance = d.type === "Test" ? testVmaGarmin(d.title) : seanceGarminDe({ title: d.title, detail: d.detail, type: `${d.type} ${d.tags.join(" ")}`, moment: d.moment },
+        { objectif: ctx.objective?.race || null, vma: ctx.vma, warmMin, coolMin, ciblesFc: ctx.ciblesFc, siIllisible: () => illisibles.push(d.title) });
+      return seance ? [{ date: d.date, creneau: d.moment, seance }] : [];
+    });
+    if (laisser) await retirerSiAvis(jourCoureur);
+    // Avis attendu, ou plus rien à envoyer, avec un jour déjà figé : la séance d'aujourd'hui quitte aussi la montre.
+    const g = laisser ? null : await envoyerPlanGarmin(admin as unknown as SupabaseClient, userId, voulues, avisMedicalAttendu || !jours.length ? jourCoureur : from);
+    if (g && illisibles.length) await journaliserEchecUneFois(admin, { source: "garmin-plan", userId, message: `Séance non envoyée à Garmin, étapes illisibles : ${causeStable(illisibles[0])}` });
+    if (g) pushed += g.envoyees;
   }
 
   // 3 bis) FIN DE L'ESSAI : RETIRER CE QUE LE PLAN PAYANT AVAIT MIS SUR LA MONTRE (20/12/2026).
