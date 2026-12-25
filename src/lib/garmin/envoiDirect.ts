@@ -12,7 +12,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { lireLiaison } from "./liaison";
 import { configurationGarmin } from "./oauth";
 import { envoyerPlanGarmin, type Portee, type SeanceVoulue } from "./plan";
-import { ECHELLE_FC, seanceGarminDe, versGarmin, type SeanceGarmin } from "./seance";
+import { ECHELLE_FC, seanceGarminDe, testVmaGarmin, versGarmin, type SeanceGarmin } from "./seance";
 
 /** La montre d'un coureur sans intervals.icu. `illisible` n'est jamais « pas reliée ». `aRelier` : Garmin refuse nos envois, seul le coureur peut y remédier. */
 export async function montreGarmin(userId: string): Promise<{ etat: "nonReliee" | "illisible" | "sansAccord" | "aRelier" | "prete"; derniere?: string | null }> {
@@ -58,7 +58,10 @@ export async function envoyerDefiGarmin(userId: string, date: string, d: Defi): 
   return { ok: !!r && r.envoyees > 0 && r.echecs.length === 0, cible };
 }
 
-export type SeanceEditeur = { date: string; title: string; detail: string; type: string; moment?: "matin" | "soir" | null };
+export type SeanceEditeur = { date: string; title: string; detail: string; type: string; moment?: "matin" | "soir" | null; /** Le test VMA posé par le coach (`sessionType` « Test »). */ test?: boolean };
+
+/** Le test VMA a ses propres étapes : lu comme une séance ordinaire, il ne donnait rien et quittait la montre. */
+export const seanceEditeur = (s: SeanceEditeur, o: Parameters<typeof seanceGarminDe>[1]): SeanceGarmin | null => (s.test ? testVmaGarmin(s.title) : seanceGarminDe(s, o));
 
 /**
  * Les séances de l'éditeur. `portee` dit ce que le calendrier vient de perdre : un jour devenu repos quitte aussi la montre.
@@ -78,7 +81,7 @@ export async function envoyerSeancesEditeur(admin: SupabaseClient, userId: strin
   };
   const illisibles: string[] = [];
   const voulues: SeanceVoulue[] = seances.flatMap((s) => {
-    const seance = seanceGarminDe(s, { ...o, siIllisible: () => illisibles.push(s.title) });
+    const seance = seanceEditeur(s, { ...o, siIllisible: () => illisibles.push(s.title) });
     return seance ? [{ date: s.date, creneau: s.moment ?? null, seance }] : [];
   });
   if (illisibles.length) await journaliserEchecUneFois(admin, { source: "garmin-plan", userId, message: `Séance de l'éditeur non envoyée à Garmin, étapes illisibles : ${causeStable(illisibles[0])}` });

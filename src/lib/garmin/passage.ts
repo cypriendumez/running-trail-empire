@@ -9,7 +9,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { recalerApresGarmin } from "@/lib/intervals/syncAndCoach";
 import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { marquerARecaler, recevable } from "./alertes";
-import { lireLiaison } from "./liaison";
 import { coureursEnAttente, purgerNuits, rangerSante } from "./rangerSante";
 
 /** Le passage de nuit a refait le plan depuis : une marque plus vieille n'apprend plus rien. */
@@ -41,13 +40,15 @@ export async function passageGarmin(admin: SupabaseClient, jusquA: number, o: { 
         const s = await rangerSante(admin, userId, { sommeils: [], vfc: [], resumes: [], mesures: [] }, heure());
         for (const e of s.erreurs) await journal(userId, `Santé Garmin, ${causeStable(e)}`);
         if (s.nuits.length) {
-          const l = await lireLiaison(admin, userId);
-          const eMarque = l.etat === "reliee" ? await marquerARecaler(admin, l.liaison, { seance: false, nuits: s.nuits }, heure()) : { message: "liaison illisible" };
+          const eMarque = await marquerARecaler(admin, userId, { seance: false, nuits: s.nuits }, heure());
           if (eMarque) await journal(userId, `Nuit Garmin reprise, plan non marqué à revoir : ${causeStable(eMarque)}`);
         }
       }
       await recaler(admin, userId);
     } catch (e) { await journal(userId, `Passage Garmin en exception : ${causeStable(e)}`); }
   }
-  return { vus, reportes: aVoir.length - vus };
+  const reportes = aVoir.length - vus;
+  // Une nuit en attente ne vit que deux jours : si le temps manque à chaque passage, ça doit se voir.
+  if (reportes) await journal(null, "Passage Garmin sans le temps de voir tous les coureurs");
+  return { vus, reportes };
 }

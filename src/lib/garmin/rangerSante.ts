@@ -1,11 +1,12 @@
 /** Range la santé reçue de Garmin. Toute erreur est RENDUE : l'appelant demande alors à Garmin de renvoyer. */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { COLONNES_VFC, serieVfc, type LigneVfcBrute } from "@/lib/health/vfc";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { fusionnerMetriquesGarmin } from "@/lib/intervals/metriquesGarmin";
 import { matineeFinie, metriquesDe, nuitDe, remplaceNuit, vfcDe, type NuitConnue, type NuitLue } from "./sante";
 
 type Entree = Record<string, unknown>;
-export type EnvoiSante = { sommeils: Entree[]; vfc: Entree[]; resumes: Entree[]; mesures: Entree[]; reposLe?: string | null };
+export type EnvoiSante = { sommeils: Entree[]; vfc: Entree[]; resumes: Entree[]; mesures: Entree[] };
 type Erreur = { code?: string | null; message?: string | null } | null;
 /** Ce qui attend pour un jour : une nuit reçue trop tôt, une VFC dont la nuit n'est pas encore sûre. */
 type Attente = { nuit: Entree | null; vfc: Entree | null };
@@ -14,6 +15,8 @@ type EnBase = { date: string; total_sleep_min: number; sleep_score: number | nul
 /** Une attente plus vieille ne sert plus à décider d'une journée ; elle s'efface avec le suivi (`purgerNuits`). */
 const JOURS_ATTENTE = 2;
 export const JOURS_SUIVI = 10;
+/** Une fonction est coupée à 60 s : une place prise depuis plus longtemps est morte avec elle. */
+const RANGEMENT_MORT_MS = 2 * 60_000;
 const jourIl = (maintenant: number, jours: number) => new Date(maintenant - jours * 86_400_000).toISOString().slice(0, 10);
 const jourDe = (v: unknown) => String(v).slice(0, 10);
 /** La VFC d'un jour, AVEC sa mesure : 58 en rMSSD et 58 en SDNN ne sont pas la même nuit. */
@@ -43,7 +46,30 @@ export function deciderJour(userId: string, o: { sommeils: Entree[]; vfc: Entree
 }
 
 /** `nuits` : les jours dont le sommeil ou la VFC vient de CHANGER en base. Un renvoi à l'identique n'y est pas. */
-export async function rangerSante(admin: SupabaseClient, userId: string, e: EnvoiSante, maintenant: number): Promise<{ nuits: string[]; erreurs: string[] }> {
+export async function rangerSante(admin: SupabaseClient, userId: string, e: EnvoiSante, maintenant: number, attendre: (ms: number) => Promise<unknown> = (ms) => new Promise((ok) => setTimeout(ok, ms))): Promise<{ nuits: string[]; erreurs: string[] }> {
+  // ⚠️ UN SEUL RANGEMENT À LA FOIS PAR COUREUR. Le sommeil et la VFC arrivent souvent au même instant : chacun lisait le suivi
+  // avant que l'autre l'écrive, et la VFC mise de côté était effacée, alors que Garmin la croyait livrée.
+  const prisLe = new Date().toISOString();
+  for (let essai = 0; ; essai++) {
+    const { data, error } = await admin.from("garmin_liaisons").update({ rangement_pris_le: prisLe }).eq("user_id", userId)
+      .or(`rangement_pris_le.is.null,rangement_pris_le.lt."${new Date(Date.now() - RANGEMENT_MORT_MS).toISOString()}"`).select("fc_repos_le");
+    if (error) return { nuits: [], erreurs: [`Rangement non réservé : ${error.code ?? "?"} ${error.message}`] };
+    const l = (data as { fc_repos_le: string | null }[] | null)?.[0];
+    if (l) {
+      try { return await ranger(admin, userId, e, maintenant, l.fc_repos_le ? jourDe(l.fc_repos_le) : null); }
+      finally {
+        // Non rendue, la place se libère seule au bout de deux minutes ; d'ici là Garmin renvoie.
+        const { error: eRendu } = await admin.from("garmin_liaisons").update({ rangement_pris_le: null }).eq("user_id", userId).eq("rangement_pris_le", prisLe);
+        if (eRendu) await journaliserEchecUneFois(admin, { source: "garmin-alertes", userId, message: `Rangement non rendu : ${eRendu.code ?? "?"} ${causeStable(eRendu)}` });
+      }
+    }
+    // Toujours pris après trois secondes : rien n'est acquitté, Garmin renverra.
+    if (essai >= 10) return { nuits: [], erreurs: ["Rangement déjà en cours pour ce coureur"] };
+    await attendre(300);
+  }
+}
+
+async function ranger(admin: SupabaseClient, userId: string, e: EnvoiSante, maintenant: number, reposConnu: string | null): Promise<{ nuits: string[]; erreurs: string[] }> {
   const erreurs: string[] = [], nuits = new Set<string>();
   const rate = (quoi: string, err: Erreur) => { erreurs.push(`${quoi} : ${err?.code ?? "?"} ${err?.message ?? ""}`); };
 
@@ -88,7 +114,7 @@ export async function rangerSante(admin: SupabaseClient, userId: string, e: Envo
     }
   }
 
-  const m = metriquesDe(e.resumes, e.mesures, maintenant, e.reposLe ?? null), neuves = m?.metriques;
+  const m = metriquesDe(e.resumes, e.mesures, maintenant, reposConnu), neuves = m?.metriques;
   if (neuves) {
     const { data, error } = await admin.from("profiles").select("garmin_metrics").eq("id", userId).maybeSingle();
     if (error || !data) rate("Métriques illisibles", error ?? { message: "profil absent" });
@@ -99,23 +125,26 @@ export async function rangerSante(admin: SupabaseClient, userId: string, e: Envo
       if (neuves.vo2maxHistory.length) fusion.vo2max = fusion.vo2maxHistory.at(-1)?.v ?? fusion.vo2max;
       const { updatedAt: _a, ...x } = fusion, { updatedAt: _b, ...y } = fusionnerMetriquesGarmin(avant, { ...neuves, restingHR: null, vo2maxHistory: [] });
       void _a; void _b;
-      if (JSON.stringify(x) !== JSON.stringify(y)) {
-        // Garmin envoie FC de repos et VO2max séparément, parfois au même instant : l'écriture n'aboutit que si
-        // personne n'a écrit depuis notre lecture. Sinon, Garmin renvoie et on recommence.
+      const change = JSON.stringify(x) !== JSON.stringify(y);
+      // ⚠️ `garmin_metrics` EN DERNIER : c'est elle qui dit « déjà rangé ». Écrite d'abord, un échec sur les deux autres ne se
+      // rattrapait jamais, le renvoi de Garmin ne voyant plus rien de neuf.
+      let ecrites = true;
+      if (change && neuves.vo2maxHistory.length && fusion.vo2max != null) {
+        const { error: eVo2 } = await admin.from("profiles").update({ garmin_vo2max: fusion.vo2max }).eq("id", userId);
+        if (eVo2) { ecrites = false; rate("VO2max non enregistrée", eVo2); }
+      }
+      // Même valeur, jour plus récent : le jour avance quand même, sinon un résumé en retard la remplacerait.
+      if (m?.reposLe && m.reposLe !== reposConnu) {
+        const { error: eRepos } = await admin.from("garmin_liaisons").update({ fc_repos_le: m.reposLe }).eq("user_id", userId);
+        if (eRepos) { ecrites = false; rate("Jour de la FC de repos non noté", eRepos); }
+      }
+      if (change && ecrites) {
+        // Une synchro d'une autre source peut écrire en même temps : la nôtre n'aboutit que si personne n'a écrit depuis
+        // notre lecture. Sinon, Garmin renvoie et on recommence.
         const lu = typeof avant?.updatedAt === "string" ? avant.updatedAt : null;
         const maj = admin.from("profiles").update({ garmin_metrics: fusion }).eq("id", userId);
         const { data: ecrit, error: eMetriques } = await (lu ? maj.eq("garmin_metrics->>updatedAt", lu) : maj.is("garmin_metrics->>updatedAt", null)).select("id");
         if (eMetriques || !ecrit?.length) rate("Métriques non enregistrées", eMetriques ?? { message: "modifiées entre-temps" });
-        else {
-          if (neuves.vo2maxHistory.length && fusion.vo2max != null) {
-            const { error: eVo2 } = await admin.from("profiles").update({ garmin_vo2max: fusion.vo2max }).eq("id", userId);
-            if (eVo2) rate("VO2max non enregistrée", eVo2);
-          }
-          if (m?.reposLe) {
-            const { error: eRepos } = await admin.from("garmin_liaisons").update({ fc_repos_le: m.reposLe }).eq("user_id", userId);
-            if (eRepos) rate("Jour de la FC de repos non noté", eRepos);
-          }
-        }
       }
     }
   }

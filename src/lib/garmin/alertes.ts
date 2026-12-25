@@ -50,12 +50,17 @@ export async function recevable(admin: SupabaseClient, userId: string, journal: 
  * LE PLAN EST À REVOIR, ÉCRIT EN BASE avant de refaire quoi que ce soit : un second envoi pendant le calcul, une coupure
  * ou le garde des 10 minutes ne font plus oublier la séance ou la nuit (`recalerApresGarmin` efface la marque une fois fait).
  */
-export async function marquerARecaler(admin: SupabaseClient, l: Pick<LiaisonGarmin, "user_id" | "a_recaler_nuit">, quoi: { seance: boolean; nuits: string[] }, maintenant: number, plus: Record<string, unknown> = {}): Promise<{ code?: string | null; message: string } | null> {
-  const nuit = [...quoi.nuits].sort().at(-1), avant = l.a_recaler_nuit ? String(l.a_recaler_nuit).slice(0, 10) : "";
-  const marque = quoi.seance || nuit ? { a_recaler_depuis: new Date(maintenant).toISOString(), ...(quoi.seance ? { a_recaler_seance: true } : {}), ...(nuit && nuit > avant ? { a_recaler_nuit: nuit } : {}) } : {};
-  const champs = { ...plus, ...marque };
+export async function marquerARecaler(admin: SupabaseClient, userId: string, quoi: { seance: boolean; nuits: string[] }, maintenant: number, plus: Record<string, unknown> = {}): Promise<{ code?: string | null; message: string } | null> {
+  const nuit = [...quoi.nuits].sort().at(-1);
+  const champs = { ...plus, ...(quoi.seance || nuit ? { a_recaler_depuis: new Date(maintenant).toISOString() } : {}), ...(quoi.seance ? { a_recaler_seance: true } : {}) };
   if (!Object.keys(champs).length) return null;
-  const { error } = await admin.from("garmin_liaisons").update(champs).eq("user_id", l.user_id);
+  if (nuit) {
+    // « La plus récente » se décide EN BASE : la marque lue au début de l'envoi a pu être effacée depuis par un recalage.
+    const { data, error } = await admin.from("garmin_liaisons").update({ ...champs, a_recaler_nuit: nuit }).eq("user_id", userId)
+      .or(`a_recaler_nuit.is.null,a_recaler_nuit.lte.${nuit}`).select("user_id");
+    if (error || data?.length) return error;
+  }
+  const { error } = await admin.from("garmin_liaisons").update(champs).eq("user_id", userId);
   return error;
 }
 
@@ -109,10 +114,10 @@ export async function traiterAlertes(admin: SupabaseClient, corps: unknown, main
       if (r.error || r.refus > 0) { bilan.aRenvoyer = true; if (r.error) await journal(userId, `Séances Garmin non rangées : ${r.error}`); }
       fresh = r.fresh;
     }
-    const s = await rangerSante(admin, userId, { sommeils: sommeils.get(id) ?? [], vfc: vfc.get(id) ?? [], resumes: resumes.get(id) ?? [], mesures: mesures.get(id) ?? [], reposLe: liaison.fc_repos_le ?? null }, maintenant);
+    const s = await rangerSante(admin, userId, { sommeils: sommeils.get(id) ?? [], vfc: vfc.get(id) ?? [], resumes: resumes.get(id) ?? [], mesures: mesures.get(id) ?? [] }, maintenant);
     for (const e of s.erreurs) { bilan.aRenvoyer = true; await journal(userId, `Santé Garmin, ${causeStable(e)}`); }
 
-    const eMarque = await marquerARecaler(admin, liaison, { seance: fresh > 0, nuits: s.nuits }, maintenant, { derniere_reception: new Date(maintenant).toISOString() });
+    const eMarque = await marquerARecaler(admin, userId, { seance: fresh > 0, nuits: s.nuits }, maintenant, { derniere_reception: new Date(maintenant).toISOString() });
     if (eMarque) await journal(userId, `Réception Garmin non notée, plan revu au passage de nuit : ${eMarque.code ?? "?"} ${causeStable(eMarque)}`);
     else if (fresh > 0 || s.nuits.length) bilan.nouvelles.push(userId);
   }

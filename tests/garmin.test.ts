@@ -21,7 +21,8 @@ import { GARMIN_I18N, LIEN_GARMIN } from "../src/components/garmin/garminI18n";
 import { metriquesDe, nuitDe, remplaceNuit } from "../src/lib/garmin/sante";
 import { passageGarmin } from "../src/lib/garmin/passage";
 import { recalerApresGarmin } from "../src/lib/intervals/syncAndCoach";
-import { traiterAlertes } from "../src/lib/garmin/alertes";
+import { marquerARecaler, traiterAlertes } from "../src/lib/garmin/alertes";
+import { rangerSante } from "../src/lib/garmin/rangerSante";
 import { aAccordIA, champsAccordIA, champsConsentement, champsGarminDirect, etatAccordIA } from "../src/lib/auth/consentement";
 import { makeMatcher } from "../src/lib/intervals/workoutRow";
 
@@ -46,17 +47,21 @@ const course = { userId: GID, summaryId: "s-1", activityType: "RUNNING", startTi
 
 type Erreur = { code: string; message: string } | null;
 /** Base de poche : lit ce que `alertes`, `liaison` et `rangerSeances` demandent, note ce qui est écrit. */
-function base(o: { liaison?: LiaisonGarmin | null; erreurLiaison?: Erreur; profil?: Record<string, unknown>; erreurProfil?: Erreur; meta?: Record<string, unknown>; pannAuth?: boolean; seances?: Record<string, unknown>[]; erreurInsert?: Erreur; erreurEcriture?: Erreur; nuits?: Record<string, unknown>[]; suivi?: Record<string, unknown>[]; erreurSante?: Erreur; doublee?: boolean } = {}) {
+function base(o: { liaison?: LiaisonGarmin | null; erreurLiaison?: Erreur; profil?: Record<string, unknown>; erreurProfil?: Erreur; meta?: Record<string, unknown>; pannAuth?: boolean; seances?: Record<string, unknown>[]; erreurInsert?: Erreur; erreurEcriture?: Erreur; nuits?: Record<string, unknown>[]; suivi?: Record<string, unknown>[]; erreurSante?: Erreur; erreurPlace?: Erreur; erreurVo2?: Erreur; doublee?: boolean } = {}) {
   const ecrits: { table: string; op: string; v: Record<string, unknown>; ou: [string, unknown][] }[] = [];
   const admin = {
     auth: { admin: { getUserById: async () => o.pannAuth ? { data: null, error: { message: "fetch failed", status: 503 } } : { data: { user: { app_metadata: o.meta ?? champsConsentement("ecran") } }, error: null } } },
     from(table: string) {
       let op = "select", v: Record<string, unknown> = {}; const ou: [string, unknown][] = [];
       const fin = () => {
-        if (op !== "select") ecrits.push({ table, op, v, ou });
-        if (table === "garmin_liaisons") return op === "select" ? { data: o.liaison === undefined ? liaison : o.liaison, error: o.erreurLiaison ?? null } : { data: null, error: o.erreurEcriture ?? null };
+        // La place du rangement (`rangement_pris_le`) : toujours libre ici, et tue. `memoire`, plus bas, l'applique vraiment.
+        const place = "rangement_pris_le" in v;
+        if (op !== "select" && !place) ecrits.push({ table, op, v, ou });
+        if (place) return { data: [{ fc_repos_le: null }], error: o.erreurPlace ?? null };
+        if (table === "garmin_liaisons") return op === "select" ? { data: o.liaison === undefined ? liaison : o.liaison, error: o.erreurLiaison ?? null } : { data: [{ user_id: "u-1" }], error: o.erreurEcriture ?? null };
         if (table === "garmin_nuits") return { data: op === "select" ? o.suivi ?? [] : null, error: null };
         if (table === "sleep_data" || table === "hrv_data") return op === "select" ? { data: o.nuits ?? [], error: null } : { data: null, error: o.erreurSante ?? null };
+        if (table === "profiles" && "garmin_vo2max" in v) return { data: null, error: o.erreurVo2 ?? null };
         if (table === "profiles" && op === "update") return { data: o.doublee ? [] : [{ id: "u-1" }], error: null };
         if (table === "profiles") return { data: o.profil ?? {}, error: o.erreurProfil ?? null };
         if (table === "workouts") return op === "select" ? { data: o.seances ?? [], error: null } : { data: null, error: op === "insert" ? o.erreurInsert ?? null : null };
@@ -270,9 +275,58 @@ async function main() {
     const tot = REVEIL + 10 * 60_000, b = base({ nuits: enBase, suivi }); await traiterAlertes(b.admin, { sleeps: [nuit({ durationInSeconds: 10800, overallSleepScore: undefined, validation: "ENHANCED_TENTATIVE" })] }, tot);
     assert.deepEqual(upserts(b), ["garmin_nuits"]); assert.equal(suivies(b)[0].debut, suivi[0].debut); assert.ok(suivies(b)[0].attente?.nuit, "la correction est jetée");
   });
-  await test("une nuit d'hier corrigée ne cache pas celle d'aujourd'hui encore à revoir", async () => {
-    const b = base({ liaison: { ...liaison, a_recaler_nuit: "2026-12-21" } }); await traiterAlertes(b.admin, { sleeps: [nuit()] }, T0);
-    const m = b.ecrits.find((e) => e.table === "garmin_liaisons")!.v; assert.ok(m.a_recaler_depuis); assert.ok(!("a_recaler_nuit" in m));
+  /** Une base qui GARDE ce qu'on écrit et applique les conditions ; chaque requête rend la main, pour que deux envois s'entrecroisent. */
+  const memoire = (l: Record<string, unknown> = {}) => {
+    const t: Record<string, Record<string, unknown>[]> = { garmin_liaisons: [{ ...liaison, a_recaler_depuis: null, a_recaler_seance: false, a_recaler_nuit: null, fc_repos_le: null, rangement_pris_le: null, ...l }], garmin_nuits: [], sleep_data: [], hrv_data: [], profiles: [{ id: "u-1", garmin_metrics: null }], error_logs: [] };
+    const cond = (r: Record<string, unknown>, c: string) => { const [, col, op, val] = c.match(/^(\w+)\.(is|lt|lte)\.(.+)$/)!; const x = r[col], y = val.replace(/"/g, ""); return op === "is" ? x == null : x != null && (op === "lt" ? String(x) < y : String(x) <= y); };
+    const admin = {
+      auth: { admin: { getUserById: async () => ({ data: { user: { app_metadata: champsConsentement("ecran") } }, error: null }) } },
+      from(table: string) {
+        let op = "select", v: unknown = null; const ou: ((r: Record<string, unknown>) => boolean)[] = []; const q: Record<string, unknown> = {}, lignes = (t[table] ??= []);
+        const fin = async () => {
+          await new Promise((ok) => setTimeout(ok, 1));
+          const vues = lignes.filter((r) => ou.every((x) => x(r)));
+          if (op === "update") vues.forEach((r) => Object.assign(r, v));
+          if (op === "insert") lignes.push(...[v].flat() as Record<string, unknown>[]);
+          if (op === "upsert") for (const n of [v].flat() as Record<string, unknown>[]) { const a = lignes.find((r) => r.user_id === n.user_id && r.date === n.date); if (a) Object.assign(a, n); else lignes.push({ ...n }); }
+          return { data: vues.map((r) => ({ ...r })), error: null };
+        };
+        for (const m of ["select", "limit", "order", "not"]) q[m] = () => q;
+        for (const m of ["insert", "upsert", "update"]) q[m] = (x: unknown) => { op = m; v = x; return q; };
+        const et = (f: (r: Record<string, unknown>) => boolean) => { ou.push(f); return q; };
+        Object.assign(q, { eq: (c: string, x: unknown) => et((r) => r[c] === x), in: (c: string, x: unknown[]) => et((r) => x.includes(r[c])), gte: (c: string, x: string) => et((r) => String(r[c]) >= x), is: (c: string) => et((r) => r[c] == null), or: (x: string) => et((r) => x.split(",").some((c) => cond(r, c))),
+          maybeSingle: async () => { const r = await fin(); return { data: r.data[0] ?? null, error: null }; }, then: (ok: (x: unknown) => unknown, ko: (e: unknown) => unknown) => fin().then(ok, ko) });
+        return q;
+      },
+    };
+    return { admin: admin as never, t };
+  };
+  await test("⚠️ le sommeil et la VFC reçus AU MÊME INSTANT : les deux sont gardés, quel que soit l'ordre", async () => {
+    const tot = REVEIL + 10 * 60_000, finale = nuit({ startTimeOffsetInSeconds: 3600 });
+    for (const ordre of [[{ sleeps: [finale] }, { hrv: [V] }], [{ hrv: [V] }, { sleeps: [finale] }]]) {
+      const m = memoire(), r = await Promise.all(ordre.map((c) => traiterAlertes(m.admin, c, tot)));
+      assert.deepEqual(r.map((x) => x.aRenvoyer), [false, false]);
+      assert.deepEqual([m.t.sleep_data.length, m.t.hrv_data.length, m.t.garmin_nuits[0]?.attente], [1, 1, null], "VFC livrée puis effacée");
+      assert.equal(m.t.garmin_liaisons[0].rangement_pris_le, null, "la place n'est pas rendue");
+    }
+  });
+  await test("place prise par un autre rangement : rien n'est acquitté ; prise depuis plus de deux minutes, elle se reprend", async () => {
+    const rien = async () => {}, vide = { sommeils: [nuit()], vfc: [], resumes: [], mesures: [] };
+    const p = memoire({ rangement_pris_le: new Date().toISOString() }), r = await rangerSante(p.admin, "u-1", vide, T0, rien); assert.equal(r.erreurs.length, 1); assert.equal(p.t.sleep_data.length, 0); assert.ok(p.t.garmin_liaisons[0].rangement_pris_le, "la place d'un autre est rendue");
+    const m = memoire({ rangement_pris_le: new Date(Date.now() - 180_000).toISOString() }); assert.deepEqual((await rangerSante(m.admin, "u-1", vide, T0, rien)).erreurs, []); assert.equal(m.t.sleep_data.length, 1);
+    assert.equal((await traiterAlertes(base({ erreurPlace: { code: "57014", message: "x" } }).admin, { hrv: [V] }, T0)).aRenvoyer, true);
+  });
+  await test("⚠️ la nuit à revoir se décide en base : une marque effacée entre-temps est reposée, une plus récente reste", async () => {
+    const etat = async (avant: string | null) => { const m = memoire({ a_recaler_nuit: avant }); assert.equal(await marquerARecaler(m.admin, "u-1", { seance: false, nuits: ["2026-12-20"] }, T0), null); const x = m.t.garmin_liaisons[0]; return [x.a_recaler_nuit, x.a_recaler_depuis]; };
+    const D = new Date(T0).toISOString(); assert.deepEqual([await etat(null), await etat("2026-12-20"), await etat("2026-12-19"), await etat("2026-12-21")], [["2026-12-20", D], ["2026-12-20", D], ["2026-12-20", D], ["2026-12-21", D]]);
+    // La marque était là quand l'alerte a lu la liaison, un recalage l'efface avant qu'elle n'écrive.
+    const m = memoire({ a_recaler_nuit: "2026-12-20" }), en = traiterAlertes(m.admin, { sleeps: [nuit()] }, T0); setTimeout(() => { m.t.garmin_liaisons[0].a_recaler_nuit = null; }, 4); await en;
+    assert.equal(m.t.garmin_liaisons[0].a_recaler_nuit, "2026-12-20", "la nuit est en base, le plan du jour l'ignore");
+  });
+  await test("⚠️ une nuit provisoire de plus de 6 h attend aussi : la dette de sommeil se juge sur l'habitude", () => {
+    const n = (validation: string | undefined, quand = REVEIL + 10 * 60_000) => nuitDe(nuit({ validation, durationInSeconds: 21_900 }), "u-1", quand)!;
+    assert.deepEqual([n("ENHANCED_TENTATIVE").tropTot, n("AUTO_TENTATIVE").tropTot, n(undefined).tropTot, n("ENHANCED_FINAL").tropTot, n("DEVICE").tropTot], [true, true, true, false, false]);
+    assert.equal(n(undefined).finale, false, "sans mention de Garmin, rien ne dit que la nuit est finie"); assert.equal(n("ENHANCED_TENTATIVE", T0 + 3600_000).tropTot, false);
   });
 
   console.log("\nPlan à revoir");
@@ -340,10 +394,12 @@ async function main() {
   await test("un ancien relevé de VO2max entre dans la courbe sans devenir la valeur du moment ; FC max gardée", async () => {
     const avant = { vo2max: 52, maxHR: 190, updatedAt: "2026-12-19T00:00:00Z", vo2maxHistory: [{ date: "2026-12-19", v: 52 }] };
     const envoi = (o: object) => { const b = base({ profil: { garmin_metrics: avant }, ...o }); return { b, r: traiterAlertes(b.admin, { userMetrics: [{ userId: GID, calendarDate: "2026-12-10", vo2Max: 50 }] }, T0) }; };
-    const x = envoi({}); await x.r; const m = x.b.ecrits.find((e) => e.table === "profiles")!;
+    const x = envoi({}); await x.r; const m = x.b.ecrits.find((e) => e.table === "profiles" && "garmin_metrics" in e.v)!;
     assert.deepEqual([(m.v.garmin_metrics as { vo2max: number }).vo2max, (m.v.garmin_metrics as { maxHR: number }).maxHR], [52, 190]);
     assert.ok(m.ou.some(([c, v]) => c === "garmin_metrics->>updatedAt" && v === avant.updatedAt), "deux envois simultanés s'effacent");
     assert.equal((await envoi({ doublee: true }).r).aRenvoyer, true);
+    // `garmin_metrics` dit « déjà rangé » : écrite malgré un échec à côté, le renvoi de Garmin ne réparait jamais rien.
+    const y = envoi({ erreurVo2: { code: "57014", message: "x" } }); assert.equal((await y.r).aRenvoyer, true); assert.ok(!y.b.ecrits.some((e) => "garmin_metrics" in e.v), "la VO2max ratée ne sera jamais rejouée");
   });
 
   console.log("\nL'écran et les textes");

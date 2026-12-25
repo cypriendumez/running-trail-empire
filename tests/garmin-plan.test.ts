@@ -13,7 +13,8 @@ import { PLAN_T } from "../src/lib/ai/planI18n";
 import { buildWorkoutDescription } from "../src/lib/watch/intervals";
 import { seanceGarminDe, testVmaGarmin, versGarmin, type SeanceGarmin } from "../src/lib/garmin/seance";
 import { alignerPlan, envoyerPlanGarmin, type SeanceVoulue } from "../src/lib/garmin/plan";
-import { seanceDefi } from "../src/lib/garmin/envoiDirect";
+import { seanceDefi, seanceEditeur } from "../src/lib/garmin/envoiDirect";
+import { TEST_VMA_REFAIT } from "../src/lib/coach/testVmaDemande";
 import { rendreAccesGarmin } from "../src/lib/garmin/retrait";
 import type { LiaisonGarmin } from "../src/lib/garmin/liaison";
 import { champsConsentement } from "../src/lib/auth/consentement";
@@ -207,6 +208,11 @@ async function main() {
     assert.match(code("src/lib/ai/autoCoach.ts"), /userId, voulues, avisMedicalAttendu \|\| !jours\.length \? jourCoureur : from\)/);
     assert.match(code("src/app/api/admin/publish-plan/route.ts"), /today, "plan"\)/); assert.match(code("src/app/api/admin/repush-watch/route.ts"), /today, "plan"\)/); assert.match(code("src/app/api/admin/assign-session/route.ts"), /\{ jours: \[today\] \}/);
     assert.match(code("src/app/api/admin/repush-watch/route.ts"), /oneSessionPerSlot\(future, \(r\) => slotKey\(/); assert.ok(!/voulues\.length\) return 0/.test(code("src/lib/garmin/envoiDirect.ts")));
+  });
+  await test("le test VMA renvoyé par l'éditeur garde ses étapes, chrono des 6 minutes compris", () => {
+    const { title, detail, tags } = TEST_VMA_REFAIT.fr, o = { objectif: null, vma: 16, warmMin: null, coolMin: null, ciblesFc: null }, s = { date: J(6), title, detail, type: `Test ${tags.join(" ")}` };
+    assert.equal(seanceEditeur(s, o), null, "précondition : lu comme une séance ordinaire, il ne donne rien");
+    assert.deepEqual(etapes(seanceEditeur({ ...s, test: true }, o)).map((e) => e.durationValue), [900, 360, 600]);
   });
   await test("accord retiré pendant l'envoi : ce qui vient d'être posé repart", async () => {
     const m = monde(); const f = (async (u: string, i: RequestInit) => { const x = await m.f(u, i); if (i.method === "POST") m.l.envoi_accepte_le = null; return x; }) as typeof fetch;

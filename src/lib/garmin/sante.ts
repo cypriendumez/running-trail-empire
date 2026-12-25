@@ -4,7 +4,6 @@
  * Mêmes bornes que par intervals.icu (`wellnessRow`) : une mesure absente reste NULL, jamais 0.
  * La nuit porte la date que Garmin Connect lui donne, celle du réveil.
  */
-import { nuitDegradee } from "@/lib/coach/recuperation";
 import { RESPIRATION_MAX, SPO2_MIN, ligneSommeil, ligneVfc, mesure, type LigneSommeilEcrite, type LigneVfcEcrite } from "@/lib/intervals/wellnessRow";
 import type { MetriquesGarmin, PointVo2 } from "@/lib/intervals/metriquesGarmin";
 
@@ -15,9 +14,11 @@ export type NuitGarmin = Omit<LigneSommeilEcrite, "source" | "deep_sleep_min" | 
 
 /** Sans relevé de la montre (heures tapées à la main, montre retirée), une durée n'est pas une mesure. */
 const SANS_MESURE = new Set(["MANUAL", "OFF_WRIST"]);
+/** Les versions sur lesquelles Garmin ne reviendra pas. Toute autre, ou aucune, est provisoire. */
+const DEFINITIVES = new Set(["AUTO_FINAL", "ENHANCED_FINAL", "AUTO_MANUAL", "DEVICE"]);
 /** Une nuit provisoire finie depuis moins longtemps que ça : le coureur dort peut-être encore. */
 const DELAI_REVEIL_MS = 60 * 60_000;
-/** Avant 10 h CHEZ LE COUREUR, une courte nuit provisoire a pu être coupée par un réveil à 4 h : il se rendort. */
+/** Avant 10 h CHEZ LE COUREUR, une nuit provisoire a pu être coupée par un réveil à 4 h : il se rendort. */
 const HEURE_NUIT_FINIE = 10;
 
 const jourDe = (e: Entree): string | null => (typeof e.calendarDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.calendarDate) ? e.calendarDate : null);
@@ -64,11 +65,12 @@ export function nuitDe(e: Entree, userId: string, maintenant: number): NuitLue |
     rem_sleep_min: vues && (paradoxal || validation.startsWith("ENHANCED")) ? paradoxal : null,
   };
   // ⚠️ MONTRE SYNCHRONISÉE À 3 H DU MATIN : la nuit tient encore en 3 h, et le coach allégerait la séance pour une
-  // « mauvaise nuit » qui n'est pas finie. Gardée de côté (`garmin_nuits`), relue une heure après le réveil, et pas avant 10 h chez lui.
-  const fin = reveil(e), finale = !validation.endsWith("_TENTATIVE");
+  // « mauvaise nuit » qui n'est pas finie. Même au-dessus de 6 h : la dette de sommeil se juge sur l'habitude du
+  // coureur, et 6 h 05 en est loin pour qui dort 8 h 30. Gardée de côté (`garmin_nuits`), relue une heure après le réveil, et pas avant 10 h chez lui.
+  const fin = reveil(e), finale = DEFINITIVES.has(validation);
   return {
     ligne, debut: mesure(e.startTimeInSeconds), fin: fin == null ? null : Math.round(fin / 1000), finale,
-    tropTot: !finale && nuitDegradee(ligne) && maintenant < Math.max(fin == null ? 0 : fin + DELAI_REVEIL_MS, matineeFinie(e)),
+    tropTot: !finale && maintenant < Math.max(fin == null ? 0 : fin + DELAI_REVEIL_MS, matineeFinie(e)),
   };
 }
 
@@ -76,7 +78,7 @@ export type NuitConnue = { debut: number | null; fin: number | null; finale: boo
 /**
  * La nuit reçue remplace-t-elle celle qu'on a pour ce jour ? Deux sommeils qui se chevauchent sont deux versions du
  * MÊME (Garmin corrige aussi l'heure du coucher) : la dernière fait foi même plus courte, sauf une provisoire en retard.
- * Deux sommeils séparés (sieste, nuit coupée) : le plus long.
+ * Garmin envoie les siestes à part, jamais ici. S'il venait quand même deux sommeils séparés pour un jour : le plus long.
  */
 export function remplaceNuit(n: NuitLue, connue: NuitConnue | null): boolean {
   if (!connue) return true;

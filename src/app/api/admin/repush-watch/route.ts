@@ -11,6 +11,7 @@ import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
 import { refusEnvoiSuspendu } from "@/lib/admin/envoiSuspendu";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { envoyerSeancesEditeur } from "@/lib/garmin/envoiDirect";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
   const today = aujourdhui(FUSEAU_DEFAUT);
 
   // Identifiants montre + durées d'échauffement / retour au calme du client.
-  const { data: prof } = await admin.from("profiles").select("*").eq("id", user_id).single();
+  const { data: prof, error: eProf } = await admin.from("profiles").select("*").eq("id", user_id).single();
   // ⚠️ AUCUN REPLI SUR LES VARIABLES D'ENVIRONNEMENT — voir `lib/intervals/identifiants`.
   // Le `|| process.env.INTERVALS_ICU_*` qui était ici donnait le compte de l'ÉDITEUR à
   // tout athlète qui n'a pas branché sa montre : ses séances partaient sur le poignet
@@ -46,10 +47,15 @@ export async function POST(req: Request) {
   const coolMin = (prof?.cooldown_min as number | null | undefined) ?? null;
 
   // Séances coach à venir (≥ aujourd'hui), une par date (la plus récente) → même plan que le calendrier.
-  const { data: rows } = await admin.from("notifications")
+  const { data: rows, error: eRows } = await admin.from("notifications")
     .select("id, title, data, created_at")
     .eq("user_id", user_id).eq("type", "coach_session")
     .order("created_at", { ascending: false }).limit(200);
+  // ⚠️ Une liste illisible n'est pas une liste vide : chez Garmin, l'envoi ALIGNE, et rien à venir voudrait dire « tout retirer ».
+  if (eProf || eRows) {
+    await journaliserEchecUneFois(admin, { source: "admin", userId: user_id, url: "/api/admin/repush-watch", message: `Plan ou profil illisible, rien renvoyé : ${causeStable(eProf ?? eRows)}` });
+    return NextResponse.json({ error: "Lecture impossible pour le moment : rien n'a été renvoyé ni retiré. Réessaie dans un instant." }, { status: 503 });
+  }
   const dateOf = (r: { data: unknown }) => String((r.data as { date?: string } | null)?.date ?? "").slice(0, 10);
   const future = (rows ?? []).filter((r) => dateOf(r) >= today);
   const sessions = oneSessionPerSlot(future, (r) => slotKey(r.data as { date?: unknown; moment?: unknown } | null));
@@ -57,7 +63,7 @@ export async function POST(req: Request) {
     // Sans intervals.icu : le compte Garmin relié en direct, s'il y en a un.
     const pushed = await envoyerSeancesEditeur(admin, user_id, prof, sessions.map((r) => {
       const d = (r.data ?? {}) as { sessionType?: string; subtitle?: string; moment?: string };
-      return { date: dateOf(r), title: r.title || d.sessionType || "Séance", detail: d.subtitle || "", type: `${d.sessionType || ""} ${r.title || ""}`, moment: d.moment === "matin" || d.moment === "soir" ? d.moment : null };
+      return { date: dateOf(r), title: r.title || d.sessionType || "Séance", detail: d.subtitle || "", type: `${d.sessionType || ""} ${r.title || ""}`, test: d.sessionType === "Test", moment: d.moment === "matin" || d.moment === "soir" ? d.moment : null };
     }), today, "plan");
     if (pushed === null) return NextResponse.json({ error: "Aucune montre connectée pour ce client" }, { status: 400 });
     return NextResponse.json({ ok: true, pushed, total: sessions.length });

@@ -30,7 +30,9 @@ create table if not exists public.garmin_liaisons (
   a_recaler_seance boolean not null default false,
   a_recaler_nuit date,
   -- Un seul passage à la fois refait le plan d'un coureur : le sommeil et la VFC arrivent à quelques secondes d'écart.
-  recalage_pris_le timestamptz
+  recalage_pris_le timestamptz,
+  -- Une seule réception de santé à la fois par coureur : sinon le sommeil et la VFC, arrivés ensemble, s'effacent l'un l'autre.
+  rangement_pris_le timestamptz
 );
 -- Un compte Garmin ne sert qu'UN compte Pacevo : ses séances arrivent sous ce seul identifiant.
 create unique index if not exists garmin_liaisons_garmin_user_id_key on public.garmin_liaisons (garmin_user_id);
