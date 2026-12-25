@@ -362,7 +362,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
   // d'Apple Watch ayant tout branché lisait « configure ta montre » — un réglage qui
   // n'existe pas, Apple n'ayant aucun champ d'envoi chez intervals.icu.
   type EtatMontre = {
-    connected: boolean; pushReady: boolean; device: string | null;
+    connected: boolean; pushReady: boolean; device: string | null; direct?: boolean; aRelier?: boolean;
     lecture?: { appareil: string | null; source: string | null; date: string | null } | null;
   };
   const [watchStatus, setWatchStatus] = useState<EtatMontre | null>(null);
@@ -1179,7 +1179,8 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
         const lieu = m === "Garmin" ? d["w.ou.garmin"] : m === "Coros" ? d["w.ou.coros"] : m ? tg("w.ou.autre", { m }) : d["w.ou.aucune"];
         // La montre n'a pas reçu NOS battements : le dire, avec la vraie raison, dans le même message (un second
         // toast passerait derrière celui-ci).
-        const ou = j.cible !== "zone" ? lieu
+        const ou = j.cible === "aucune" ? `${lieu} ${tg("w.sansCible", { z: hrZone })}`
+          : j.cible !== "zone" ? lieu
           : `${lieu} ${tg(j.raison === "reglage" ? "w.zoneReglage" : j.raison === "lecture" ? "w.zoneLecture" : !cibleFiable ? "w.zonePanne" : "w.zoneSans", { z: hrZone })}`;
         // Court et dit comme on le dirait (Cyprien, 27/11/2026 : « ça fait trop IA ») : la
         // marque dans le titre, UNE ligne pour savoir où la trouver — ni émoji, ni majuscules.
@@ -1187,6 +1188,8 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
       }
       else if (j.sansChrono) toast.info(d[`sansChrono.${j.sansChrono === "attente" ? "attente" : "illisible"}`], { duration: 8000 });
       else if (j.sensation) toast.info(d["sensation.montre"], { duration: 8000 });
+      else if (j.aRelier) toast.info(d["w.aRelier"], { duration: 8000 });
+      else if (j.sansAccordEnvoi) toast.info(d["w.sansAccord"], { duration: 8000 });
       else if (j.needsSetup) toast.error(erreurServeur(j.message, lang, d["t.watchSetup"]), { duration: 5000 });
       else toast.error(erreurServeur(j.error, lang, d["t.watchErr"]));
     } catch {
@@ -2544,7 +2547,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
                         // cette app (« Intervals Companion »), on dit le réglage à activer.
                         ? tg(messageLecture(watchStatus.lecture), { d: nomLecture(watchStatus.lecture) })
                         : watchStatus.connected
-                        ? d["acc.almost"]
+                        ? d[watchStatus.aRelier ? "acc.aRelier" : watchStatus.direct ? "acc.accord" : "acc.almost"]
                         : d["acc.no"]}
                     </span>
                   )}
@@ -2559,14 +2562,15 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
                     className="overflow-hidden"
                   >
                     <div className="border-t border-zinc-100 px-5 py-4">
-                      <ol className="space-y-2.5 text-sm text-zinc-700">
+                      {/* Relié à Garmin en direct : ce guide parle d'intervals.icu, il enverrait au mauvais endroit. */}
+                      {!watchStatus?.direct && <ol className="space-y-2.5 text-sm text-zinc-700">
                         {(GUIDE[lang] ?? GUIDE.fr).map((txt, i) => (
                           <li key={i} className="flex gap-2.5">
                             <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-semibold text-white">{i + 1}</span>
                             <span>{txt}</span>
                           </li>
                         ))}
-                      </ol>
+                      </ol>}
                       <a href="/dashboard/sync" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800">
                         {d["acc.cta"]}
                       </a>

@@ -455,8 +455,8 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "What the Ghost Runner announces",
           p: [
-            "At each kilometre, a voice announces three things: the pace held, the gap to plan, and the projected finish time if you continue like this.",
-            "The third is what changes behaviour. \"5:12\" is information; \"at this rate you finish four minutes above your goal\" is a decision. The mental conversion is done for you, at the moment you are least able to do it.",
+            "At the start, a voice reminds you of the time you are aiming for and the pace to hold. Then, at each kilometre, it tells you whether you are on target, ahead or behind, and by how many seconds.",
+            "That gap is what helps you decide. \"5:12\" still needs a calculation; \"twenty seconds behind\" is clear straight away, even when you are tired. The estimated finish time is shown on the phone screen: the voice does not say it.",
             "And because it is audio, it requires neither looking away nor breaking your stride.",
           ],
         },
@@ -1229,8 +1229,8 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "Was der Ghost Runner ansagt",
           p: [
-            "Bei jedem Kilometer nennt eine Stimme drei Dinge: das gelaufene Tempo, die Abweichung vom Plan und die Hochrechnung auf das Ziel, wenn du so weitermachst.",
-            "Das dritte ändert das Verhalten. „5:12\" ist eine Information; „in diesem Rhythmus kommst du vier Minuten über deinem Ziel an\" ist eine Entscheidung. Die Umrechnung wird für dich gemacht, in dem Moment, in dem du sie am wenigsten leisten kannst.",
+            "Beim Start erinnert dich eine Stimme an deine Zielzeit und das Tempo, das du halten sollst. Danach sagt sie dir bei jedem Kilometer, ob du auf Kurs bist, Vorsprung oder Rückstand hast, und um wie viele Sekunden.",
+            "Dieser Abstand hilft dir zu entscheiden. „5:12\" verlangt noch eine Rechnung; „zwanzig Sekunden Rückstand\" versteht man sofort, auch müde. Die geschätzte Endzeit steht auf dem Handydisplay: Die Stimme sagt sie nicht an.",
             "Und weil es Audio ist, verlangt es weder den Blick zur Seite noch einen Bruch im Laufrhythmus.",
           ],
         },
@@ -1838,8 +1838,8 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "Lo que anuncia el Ghost Runner",
           p: [
-            "En cada kilómetro, una voz anuncia tres cosas: el ritmo mantenido, la diferencia respecto al plan y el crono proyectado en meta si sigues así.",
-            "El tercer elemento es el que cambia el comportamiento. «5:12» es una información; «a este ritmo llegas cuatro minutos por encima de tu objetivo» es una decisión. La conversión mental se hace por ti, en el momento en que menos capaz eres de hacerla.",
+            "Al salir, una voz te recuerda el tiempo que buscas y el ritmo que debes mantener. Después, en cada kilómetro, te dice si vas al ritmo previsto, con ventaja o con retraso, y de cuántos segundos.",
+            "Esa diferencia es la que ayuda a decidir. «5:12» todavía exige un cálculo; «veinte segundos de retraso» se entiende enseguida, incluso con cansancio. El tiempo de llegada estimado aparece en la pantalla del teléfono: la voz no lo dice.",
             "Y como es audio, no exige mirar a otro lado ni romper la zancada.",
           ],
         },
@@ -2447,8 +2447,8 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "O que o Ghost Runner anuncia",
           p: [
-            "A cada quilómetro, uma voz anuncia três coisas: o ritmo mantido, o desvio ao plano e o tempo projetado na meta se continuares assim.",
-            "O terceiro elemento é o que muda o comportamento. «5:12» é uma informação; «a este ritmo chegas quatro minutos acima do teu objetivo» é uma decisão. A conversão mental é feita por ti, no momento em que menos capaz és de a fazer.",
+            "Na partida, uma voz lembra-te o tempo que queres fazer e o ritmo a manter. Depois, a cada quilómetro, diz-te se estás no objetivo, com avanço ou com atraso, e de quantos segundos.",
+            "É esse desvio que ajuda a decidir. «5:12» ainda exige um cálculo; «vinte segundos de atraso» percebe-se logo, mesmo com cansaço. O tempo de chegada estimado aparece no ecrã do telemóvel: a voz não o diz.",
             "E porque é áudio, não exige olhar para o lado nem partir a passada.",
           ],
         },

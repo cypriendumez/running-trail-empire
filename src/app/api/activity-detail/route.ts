@@ -4,7 +4,9 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
+import { PREFIXE_GARMIN, PREFIXE_HAMMERHEAD, PREFIXE_WAHOO } from "@/lib/intervals/workoutRow";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
+import { seLitEnVitesse } from "@/lib/activities/vitesse";
 import { enteteIntervals } from "@/lib/intervals/auth";
 
 const BASE = "https://intervals.icu/api/v1";
@@ -23,8 +25,10 @@ async function fromWorkout(admin: ReturnType<typeof createAdminClient>, userId: 
       Math.abs((Number(x.distance_km) || 0) - distance_km) < Math.abs((Number(b.distance_km) || 0) - distance_km) ? x : b, data[0]);
   }
   const km = Number(w.distance_km) || 0, sec = Number(w.duration_seconds) || 0;
+  // Par l'identifiant, pas par `source` : une séance importée d'intervals.icu porte aussi « garmin ».
+  const direct = w.source === "polar" ? "polar" as const : String(w.external_id ?? "").startsWith(PREFIXE_GARMIN) ? "garmin" as const : String(w.external_id ?? "").startsWith(PREFIXE_HAMMERHEAD) ? "hammerhead" as const : String(w.external_id ?? "").startsWith(PREFIXE_WAHOO) ? "wahoo" as const : null;
   const activity = {
-    name: w.title, type: "Run",
+    name: w.title, type: seLitEnVitesse(w.sport as string | null) ? "Ride" : "Run",
     distance: km * 1000, moving_time: sec, elapsed_time: sec,
     total_elevation_gain: w.elevation_gain_m, total_elevation_loss: w.elevation_loss_m,
     average_heartrate: w.avg_hr, max_heartrate: w.max_hr,
@@ -42,12 +46,13 @@ async function fromWorkout(admin: ReturnType<typeof createAdminClient>, userId: 
     // « Appareil : GARMIN_CONNECT », qui n'est le nom d'aucune montre. Une séance au
     // téléphone, elle, dit vrai : l'appareil EST le téléphone. Il part en CODE, que l'écran
     // traduit (« Phone (GPS) » pour un anglophone), pas en français écrit ici.
-    // Lue chez Polar en direct, `appareil` porte le vrai nom de la montre, ou « Polar » : Polar doit être cité.
-    device_name: w.source === "polar" ? (w.appareil ?? "Polar") : null,
+    // Lue chez Polar en direct, `appareil` porte le vrai nom de la montre, ou « Polar » : Polar doit être cité. Garmin en direct : de même.
+    device_name: direct ? (w.appareil ?? ({ polar: "Polar", garmin: "Garmin", hammerhead: "Hammerhead", wahoo: "Wahoo" }[direct])) : null,
     appareil: w.source === "phone_gps" ? "telephone_gps" : null,
   };
   // `origine` : l'écran ne doit pas signer « données intervals.icu » une séance qui n'en vient pas.
-  return { activity, series: null, power: null, laps: null, origine: w.source === "polar" ? "polar" as const : "seance" as const };
+  const watts = Number(w.avg_power_watts) || 0;
+  return { activity, series: null, power: watts > 0 ? { avg: watts, max: Number(w.max_power_watts) || 0, np: null } : null, laps: null, origine: direct ?? "seance" as const };
 }
 
 // POST /api/activity-detail {date, distance_km}  (version CLIENT : l'athlète connecté voit SA séance)

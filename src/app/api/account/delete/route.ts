@@ -6,6 +6,15 @@ import { estJetonOAuth, jetonDe } from "@/lib/intervals/auth";
 import { revoquer } from "@/lib/intervals/oauth";
 import { supprimerUtilisateur } from "@/lib/polar/oauth";
 import { lireLiaison } from "@/lib/polar/synchro";
+import { configurationGarmin } from "@/lib/garmin/oauth";
+import { lireLiaison as lireLiaisonGarmin } from "@/lib/garmin/liaison";
+import { rendreAccesGarmin } from "@/lib/garmin/retrait";
+import { configurationHammerhead } from "@/lib/hammerhead/oauth";
+import { lireLiaison as lireLiaisonHammerhead } from "@/lib/hammerhead/synchro";
+import { rendreAccesHammerhead } from "@/lib/hammerhead/retrait";
+import { configurationWahoo } from "@/lib/wahoo/oauth";
+import { lireLiaison as lireLiaisonWahoo } from "@/lib/wahoo/synchro";
+import { rendreAccesWahoo } from "@/lib/wahoo/retrait";
 import { stripe, stripeConfigured } from "@/lib/stripe/client";
 import { SEAU_PJ } from "@/lib/messages/piecesJointes";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
@@ -93,6 +102,41 @@ export async function POST() {
     if (r.etat !== "fait") await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Utilisateur Polar ${polar.liaison.polar_user_id} : Polar répond ${r.status} au retrait, à la suppression du compte ; désinscription à vérifier dans l'outil AccessLink` });
   }
 
+  // Garmin : même règle que Polar. Occupé, on s'arrête sans rien effacer ; refus durable, on continue et on l'écrit.
+  let garminAVerifier = false;
+  const garmin = await lireLiaisonGarmin(admin, user.id);
+  if (garmin.etat === "illisible") return echec("lecture de la liaison Garmin", garmin.cause);
+  if (garmin.etat === "reliee") {
+    const r = await rendreAccesGarmin(admin, configurationGarmin(), garmin.liaison);
+    if (r.etat === "aReessayer") return echec("retrait de l'accès Garmin", `HTTP ${r.status}`);
+    if (r.etat === "aLaMain") await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Compte Garmin ${garmin.liaison.garmin_user_id} : Garmin répond ${r.status} au retrait, accès à retirer à la main` });
+    else if (r.reste) await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Compte Garmin ${garmin.liaison.garmin_user_id} : des séances ont pu rester dans son calendrier Garmin à la suppression du compte` });
+    // Dit au coureur : lui seul peut encore effacer ces séances ou cet accès, dans Garmin Connect.
+    garminAVerifier = r.etat === "aLaMain" || r.reste === true;
+  }
+
+  // Hammerhead : même règle.
+  let hammerheadAVerifier = false;
+  const hammerhead = await lireLiaisonHammerhead(admin, user.id);
+  if (hammerhead.etat === "illisible") return echec("lecture de la liaison Hammerhead", hammerhead.cause);
+  if (hammerhead.etat === "reliee") {
+    const r = await rendreAccesHammerhead(admin, configurationHammerhead(), hammerhead.liaison);
+    if (r.etat === "aReessayer") return echec("retrait de l'accès Hammerhead", `HTTP ${r.status}`);
+    if (r.etat === "aLaMain") await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Compte Hammerhead ${hammerhead.liaison.hammerhead_user_id} : Hammerhead répond ${r.status} au retrait, accès à retirer à la main` });
+    hammerheadAVerifier = r.etat === "aLaMain";
+  }
+
+  // Wahoo : même règle. Ses séances partent avec le compte.
+  let wahooAVerifier = false;
+  const wahoo = await lireLiaisonWahoo(admin, user.id);
+  if (wahoo.etat === "illisible") return echec("lecture de la liaison Wahoo", wahoo.cause);
+  if (wahoo.etat === "reliee") {
+    const r = await rendreAccesWahoo(admin, configurationWahoo(), wahoo.liaison);
+    if (r.etat === "aReessayer") return echec("retrait de l'accès Wahoo", `HTTP ${r.status}`);
+    if (r.etat === "aLaMain") await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Compte Wahoo ${wahoo.liaison.wahoo_user_id} : Wahoo répond ${r.status} au retrait, accès à retirer à la main` });
+    wahooAVerifier = r.etat === "aLaMain";
+  }
+
   // 1. Les fichiers : avatar public et pièces jointes, rangés sous `<compte>/`, retirés par
   //    lots jusqu'au dernier (`list` n'en rend que 1 000 à la fois).
   for (const seau of ["avatars", SEAU_PJ]) {
@@ -131,6 +175,11 @@ export async function POST() {
     const { error: eVisites } = await admin.from("visites").update({ compte: null }).eq("compte", pseudonyme);
     if (eVisites) return echec("visites", `${eVisites.code ?? "?"} ${eVisites.message}`);
   }
+
+  // Les segments d'août 2026 : le tracé d'un lieu où ce coureur court. Le profil ne les emporte
+  // pas (`created_by` passe à null), ils resteraient sans propriétaire.
+  const { error: eSegments } = await admin.from("segments").delete().eq("created_by", user.id);
+  if (eSegments) return echec("segments", `${eSegments.code ?? "?"} ${eSegments.message}`);
 
   // ⚠️ PAS DE SUPPRESSION ANTICIPÉE DES NOTIFICATIONS (relecture du 08/11/2026). Cette table
   // porte l'objectif de course, la course planifiée et l'état d'abonnement : effacée avant une
@@ -207,8 +256,8 @@ export async function POST() {
   if (error) {
     await journaliserEchec(admin, { source: "compte", userId: user.id, url: "/api/account/delete", message: `Suppression de compte arrêtée (compte de connexion, données déjà effacées) : ${error.message}` });
     await secondePasseVisites();
-    return NextResponse.json({ error: DONNEES_EFFACEES, donneesEffacees: true }, { status: 500 });
+    return NextResponse.json({ error: DONNEES_EFFACEES, donneesEffacees: true, garminAVerifier, hammerheadAVerifier, wahooAVerifier }, { status: 500 });
   }
   await secondePasseVisites();
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, garminAVerifier, hammerheadAVerifier, wahooAVerifier });
 }

@@ -272,14 +272,14 @@ export default function PricingPage() {
                   <div className={`mt-1 h-5 text-xs ${vedette ? "text-white/70" : "text-zinc-400"}`}>
                     {plan.cle === "gratuit" ? P.gratuitNote : (
                       <>
-                        <span data-hors-appli>{periode === "an" ? `${euros(centimes, lang)} / ${P.an.toLowerCase()} · ${P.moisOfferts.replace("{n}", String(moisOfferts(plan.cle as "premium")))}` : P.resiliable}</span>
+                        <span data-hors-appli>{periode === "an" ? `${euros(centimes, lang)} ${P.parAn} · ${P.moisOfferts.replace("{n}", String(moisOfferts(plan.cle as "premium")))}` : P.resiliable}</span>
                         <span data-seul-appli>{prixDuStore ? (periode === "an" ? P.rythme.an : P.rythme.mois) : ""}</span>
                       </>
                     )}
                   </div>
                   <p className={`mt-4 text-sm ${vedette ? "text-white/70" : "text-zinc-500"}`}>{plan.pitch}</p>
                   <ul className="mt-6 flex-1 space-y-3">
-                    {fonctionsVisibles(plan.features, (LANDING[lang] ?? LANDING.fr).features.items).map((f) => (
+                    {fonctionsVisibles(plan.features, (LANDING[lang] ?? LANDING.fr).features.comparateur).map((f) => (
                       <li key={f} className={`flex items-start gap-2.5 text-sm ${vedette ? "text-white/75" : "text-zinc-600"}`}>
                         <Check className={`mt-0.5 h-4 w-4 flex-shrink-0 ${vedette ? "text-[#34d399]" : "text-[#059669]"}`} />
                         {f}

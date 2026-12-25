@@ -84,7 +84,6 @@ import {
 import {
   haversine, simplify, encodePolyline, decodePolyline, bboxOverlap, elevationGain, type TrackPoint as TP,
 } from "../src/lib/segments/geo";
-import { findEfforts, leaderboard, maitreDuSegment } from "../src/lib/segments/match";
 import { computeSplits, splitPace, elevationProfile, metricSeries } from "../src/lib/segments/splits";
 import { challengeProgress, challengeLeaderboard, daysLeft, notStarted, inWindow, type Challenge } from "../src/lib/challenges/progress";
 import {
@@ -1323,10 +1322,9 @@ test("invites de l'IA et page d'accueil : le ratio aigu:chronique n'est jamais l
   assert.ok(lignes.length >= 3, "prémisse : les invites ne parlent plus du ratio aigu:chronique");
   for (const l of lignes) assert.doesNotMatch(l.replace(/ce n'est PAS une mesure du risque de blessure, ne le présente jamais ainsi/, ""), /risque|blessure/i, `une invite lie de nouveau le ratio à un risque : ${l.trim().slice(0, 160)}`);
   assert.match(ctxSrc, /ce n'est PAS une mesure du risque de blessure, ne le présente jamais ainsi/, "la consigne explicite à l'IA a disparu");
-  // Page d'accueil (carte « Charge et affûtage ») : aucune promesse liée à la blessure, sous quelque forme que ce soit.
+  // Page d'accueil : la carte « Charge et affûtage » a été retirée le 25/12/2026. Si le ratio y revient, jamais avec la blessure.
   const landing = sansCommentaires("src/components/landing/landingI18n.ts");
   const cartesCharge = landing.split("\n").filter((l) => /aigu:chronique|acute:chronic|Akut-zu-chronisch|agudo:cr[oó]nico/i.test(l));
-  assert.equal(cartesCharge.length, 5, "prémisse : la carte « Charge et affûtage » n'est plus dans les 5 langues");
   for (const l of cartesCharge) assert.doesNotMatch(l, /bless|injur|verletz|lesi[oó]n|les[aã]o/i, `la page d'accueil lie de nouveau le ratio à la blessure : ${l.trim().slice(0, 140)}`);
   const PRECISION_ATL: Record<string, string> = {
     fr: "pas une mesure de ta récupération ni de ton risque de blessure",
@@ -3002,79 +3000,6 @@ test("le préfiltre par zone écarte ce qui est loin, garde ce qui est proche", 
   assert.equal(bboxOverlap(paris, { ...paris, minLat: 48.8505 }), true);
 });
 
-// Un segment droit de ~500 m, et une trace qui le parcourt à vitesse constante.
-const SEG = { id: "s1", distance_m: 556, start_lat: 48.8500, start_lon: 2.3500, end_lat: 48.8550, end_lon: 2.3500 };
-const traceDroite = (secParPoint = 3): TP[] =>
-  Array.from({ length: 51 }, (_, i) => ({ lat: 48.8500 + i * 0.0001, lon: 2.35, t: i * secParPoint }));
-
-test("un passage réel produit un chrono juste", () => {
-  const efforts = findEfforts(traceDroite(3), SEG);
-  assert.equal(efforts.length, 1);
-  assert.equal(efforts[0].elapsed_seconds, 150, "51 points espacés de 3 s = 150 s du premier au dernier");
-  assert.ok(Math.abs(efforts[0].covered_m - SEG.distance_m) < 30);
-});
-test("passer PRÈS du départ et de l'arrivée ne suffit pas", () => {
-  // LE faux positif à empêcher : entrer dans le portique, filer ailleurs, revenir
-  // près de l'arrivée. La distance parcourue trahit le détour.
-  const detour: TP[] = [
-    { lat: 48.8500, lon: 2.3500, t: 0 },      // au départ
-    { lat: 48.8600, lon: 2.3800, t: 300 },    // très loin
-    { lat: 48.8550, lon: 2.3500, t: 600 },    // à l'arrivée
-  ];
-  assert.deepEqual(findEfforts(detour, SEG), [], "un itinéraire différent ne mérite aucun chrono");
-});
-test("une trace sans horodatage exploitable ne produit AUCUN chrono", () => {
-  // Mieux vaut pas d'effort qu'un effort inventé à partir d'un temps nul.
-  const figee = traceDroite(0).map((p) => ({ ...p, t: 0 }));
-  assert.deepEqual(findEfforts(figee, SEG), []);
-});
-test("une boucle parcourue deux fois donne DEUX efforts, jamais un chrono négatif", () => {
-  const aller = traceDroite(3);
-  const retour = aller.map((p, i) => ({ ...p, t: 200 + i * 3 }));
-  const efforts = findEfforts([...aller, ...retour], SEG);
-  assert.equal(efforts.length, 2, "chaque passage doit compter");
-  for (const e of efforts) assert.ok(e.elapsed_seconds > 0, "un chrono négatif signale une sortie cherchée avant l'entrée");
-});
-test("le classement retient le MEILLEUR temps de chacun, pas tous ses passages", () => {
-  // Sinon celui qui court le segment tous les jours occupe les dix premières places.
-  const efforts = [
-    { user_id: "a", elapsed_seconds: 200, started_at: "2026-08-01T10:00:00Z" },
-    { user_id: "a", elapsed_seconds: 180, started_at: "2026-08-05T10:00:00Z" },
-    { user_id: "b", elapsed_seconds: 190, started_at: "2026-08-03T10:00:00Z" },
-  ];
-  const l = leaderboard(efforts);
-  assert.deepEqual(l.map((e) => e.user_id), ["a", "b"]);
-  assert.equal(l[0].elapsed_seconds, 180);
-  assert.equal(l.filter((e) => e.user_id === "a").length, 1, "un athlète n'apparaît qu'une fois");
-});
-test("le Maître du segment récompense la RÉGULARITÉ, pas la vitesse", () => {
-  const now = new Date("2026-08-13T12:00:00Z");
-  const efforts = [
-    // « b » est plus lent mais y va bien plus souvent : c'est lui le maître.
-    ...Array.from({ length: 5 }, (_, i) => ({ user_id: "b", elapsed_seconds: 300, started_at: `2026-08-0${i + 1}T10:00:00Z` })),
-    { user_id: "a", elapsed_seconds: 120, started_at: "2026-08-02T10:00:00Z" },
-    { user_id: "a", elapsed_seconds: 121, started_at: "2026-08-04T10:00:00Z" },
-  ];
-  const m = maitreDuSegment(efforts, now);
-  assert.deepEqual(m?.userIds, ["b"]);
-  assert.equal(m?.count, 5);
-});
-test("hors des 90 jours, les passages ne comptent plus", () => {
-  const now = new Date("2026-08-13T12:00:00Z");
-  const vieux = Array.from({ length: 9 }, (_, i) => ({ user_id: "a", elapsed_seconds: 300, started_at: `2026-01-0${i + 1}T10:00:00Z` }));
-  assert.equal(maitreDuSegment(vieux, now), null, "un titre ne se garde pas sur des passages de janvier");
-});
-test("une égalité ne désigne PAS un vainqueur inventé", () => {
-  const now = new Date("2026-08-13T12:00:00Z");
-  const efforts = ["a", "b"].flatMap((u) =>
-    [1, 2].map((d) => ({ user_id: u, elapsed_seconds: u === "a" ? 100 : 300, started_at: `2026-08-0${d}T10:00:00Z` })));
-  const m = maitreDuSegment(efforts, now);
-  assert.deepEqual(m?.userIds.sort(), ["a", "b"], "départager par le chrono serait inventer un critère");
-});
-test("un seul passage ne fait pas un maître", () => {
-  const now = new Date("2026-08-13T12:00:00Z");
-  assert.equal(maitreDuSegment([{ user_id: "a", elapsed_seconds: 100, started_at: "2026-08-10T10:00:00Z" }], now), null);
-});
 test("l'import de traces ne renvoie JAMAIS la clé intervals.icu", () => {
   const code = codeOf("src/app/api/tracks/import/route.ts");
   const reponses = [...code.matchAll(/NextResponse\.json\(([\s\S]{0,300}?)\)/g)].map((m) => m[1]);

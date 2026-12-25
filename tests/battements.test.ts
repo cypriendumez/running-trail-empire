@@ -221,7 +221,7 @@ async function main() {
     assert.match(g, /const comptes = hrZone === 2 && cibleFiable && fcFootings \? footingsComptes\(refsSaison, fcFootings\) : null;/);
     assert.match(g, /comptes \? tg\("cible\.theorie", \{ n: comptes\.n, p: comptes\.sous \}\) : null/, "le compte s'affiche sans son critère");
     assert.match(g, /hrZone, \.\.\.\(cibleFiable && cibleFc \? \{ fcLo: cibleFc\.lo, fcHi: cibleFc\.hi \} : \{\}\),/, "la montre ne reçoit plus la cible affichée, ou reçoit une cible en panne");
-    assert.match(g, /const ou = j\.cible !== "zone" \? lieu\s*: `\$\{lieu\} \$\{tg\(j\.raison === "reglage" \? "w\.zoneReglage" : j\.raison === "lecture" \? "w\.zoneLecture" : !cibleFiable \? "w\.zonePanne" : "w\.zoneSans", \{ z: hrZone \}\)\}`;/, "le repli sur la zone de la montre redevient muet");
+    assert.match(g, /const ou = j\.cible === "aucune" \? `\$\{lieu\} \$\{tg\("w\.sansCible", \{ z: hrZone \}\)\}`\s*: j\.cible !== "zone" \? lieu\s*: `\$\{lieu\} \$\{tg\(j\.raison === "reglage" \? "w\.zoneReglage" : j\.raison === "lecture" \? "w\.zoneLecture" : !cibleFiable \? "w\.zonePanne" : "w\.zoneSans", \{ z: hrZone \}\)\}`;/, "le repli sur la zone de la montre redevient muet");
     const route = code("src/app/api/watch/push/route.ts");
     assert.match(route, /const reglage = fenetre \? await lireFcMaxMontre\(/);
     assert.match(route, /etapeCardio\(durationMin, hrZone, fenetre, reglage\?\.max \?\? null\)/);

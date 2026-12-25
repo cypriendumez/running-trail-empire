@@ -76,7 +76,8 @@ jobs:
             -o reponse.json -w '%{http_code}' \
             "https://pacevo.fr/api/cron/sync-all") || {
               echo "::error::Le balayage a échoué (HTTP ${http})."
-              cat reponse.json   # en échec la réponse est { error: … }, sans liste d'athlètes
+              # ⚠️ Pas la réponse entière : en échec aussi, elle porte `results`, un compte rendu par athlète.
+              jq -r '"\(.error // "sans détail")"' reponse.json 2>/dev/null || echo "(réponse illisible)"
               exit 1
             }
           # La réponse ne doit JAMAIS contenir de clé API : une régression qui y glisserait

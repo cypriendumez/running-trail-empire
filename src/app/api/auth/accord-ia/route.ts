@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { aConsenti, champsAccordIA } from "@/lib/auth/consentement";
+import { aConsenti, champsAccordIA, recoitGarminDirect, recoitWahooDirect } from "@/lib/auth/consentement";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
 
 /**
@@ -22,6 +22,10 @@ export async function POST(req: Request) {
 
   const corps = (await req.json().catch(() => ({}))) as { accord?: unknown };
   if (typeof corps.accord !== "boolean") return NextResponse.json({ ok: false, error: "reponse_requise" }, { status: 400 });
+
+  // Séances reçues en direct de Garmin : les textes IA restent fermés, on le dit au lieu d'enregistrer un oui sans effet.
+  if (corps.accord && recoitGarminDirect(user.app_metadata)) return NextResponse.json({ ok: false, error: "ia_garmin" }, { status: 409 });
+  if (corps.accord && recoitWahooDirect(user.app_metadata)) return NextResponse.json({ ok: false, error: "ia_wahoo" }, { status: 409 });
 
   const { error } = await createAdminClient().auth.admin.updateUserById(user.id, { app_metadata: champsAccordIA(corps.accord) });
   if (error) {
