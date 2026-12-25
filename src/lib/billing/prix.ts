@@ -30,17 +30,6 @@ export const PRIX_AFFICHES = {
 export type CleFormule = keyof typeof PRIX_AFFICHES;
 export type Periode = "mois" | "an";
 
-/**
- * LE TARIF ÉTUDIANT : −20 % sur Premium (Cyprien, 30/10/2026).
- *
- * Il passe par un CODE PROMO Stripe saisi au paiement (`allow_promotion_codes` dans
- * `api/stripe/checkout`), remis à la demande après vérification du statut — une adresse
- * e-mail étudiante ou un certificat de scolarité. Pas de code public : il finirait sur
- * un site de bons plans et vaudrait pour tout le monde. Les vitrines affichent CE nombre,
- * jamais un 20 recopié.
- */
-export const REMISE_ETUDIANTE_PCT = 20;
-
 /** « 12,99 € » dans la locale de l'athlète. */
 export const euros = (centimes: number, lang: string) =>
   (centimes / 100).toLocaleString(lang, { style: "currency", currency: "EUR", minimumFractionDigits: 2 });

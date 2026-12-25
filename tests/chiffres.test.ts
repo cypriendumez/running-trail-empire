@@ -29,7 +29,7 @@ import { ARTICLES } from "../src/app/blog/articles";
 import { ARTICLES_I18N } from "../src/app/blog/articlesI18n";
 import { LEGAL } from "../src/app/legalI18n";
 import { accesDe, peut } from "../src/lib/billing/access";
-import { PRIX_AFFICHES, REMISE_ETUDIANTE_PCT } from "../src/lib/billing/prix";
+import { PRIX_AFFICHES } from "../src/lib/billing/prix";
 import { LANDING } from "../src/components/landing/landingI18n";
 import { AUTH } from "../src/components/auth/authI18n";
 import { gunzipSync } from "node:zlib";
@@ -1235,21 +1235,13 @@ test("ce que la page des tarifs promet, le verrou l'accorde vraiment", () => {
   // L'essai donne moins d'échanges que Premium : la page le dit, avec le nombre du code.
   for (const [l, d] of Object.entries(LANDING)) assert.ok(d.pricing.essai.includes(`(${PLAFOND_JOUR.essai} `), `${l} : le nombre d'échanges de l'essai n'est pas dit`);
 
-  // LE TARIF ÉTUDIANT (30/10/2026) : −20 %, par un code demandé et saisi au paiement Stripe.
-  assert.equal(REMISE_ETUDIANTE_PCT, 20, "le tarif étudiant n'est plus de −20 %");
+  // PLUS D'OFFRE ÉTUDIANTE (Cyprien, 25/12/2026) : ni texte dans une langue, ni bandeau, ni code au paiement.
   for (const [l, d] of Object.entries(LANDING)) {
-    assert.ok(d.pricing.etudiant.includes("{pct}"), `${l} : le pourcentage étudiant est écrit en dur`);
-    assert.ok(!/\b20\b/.test(d.pricing.etudiant), `${l} : « 20 » recopié dans le texte étudiant`);
+    assert.ok(!/[ée]tudiant|student|studier|studenten|estudiant|estudante/i.test(JSON.stringify(d)), `${l} : une remise étudiante est encore annoncée`);
   }
-  for (const f of ["src/app/(accueil)/page.tsx", "src/app/pricing/page.tsx"]) {
-    assert.match(sansCommentaires(readFileSync(join(ROOT, f), "utf8")), /<OffreEtudiante texte=/, `${f} n'affiche plus le tarif étudiant`);
+  for (const f of ["src/app/(accueil)/page.tsx", "src/app/pricing/page.tsx", "src/app/api/stripe/checkout/route.ts"]) {
+    assert.doesNotMatch(sansCommentaires(readFileSync(join(ROOT, f), "utf8")), /[ée]tudiant|allow_promotion_codes/i, `${f} : l'offre étudiante ou son code est revenu`);
   }
-  const offre = sansCommentaires(readFileSync(join(ROOT, "src/components/landing/OffreEtudiante.tsx"), "utf8"));
-  assert.match(offre, /replace\("\{pct\}", String\(REMISE_ETUDIANTE_PCT\)\)/, "l'offre étudiante n'affiche plus la constante");
-  assert.match(offre, /mailto:\$\{EDITEUR\.email\}/, "la demande de code ne part plus vers l'adresse de l'éditeur");
-  // Sans le champ de code au paiement, le code étudiant ne peut être saisi nulle part.
-  assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/api/stripe/checkout/route.ts"), "utf8")), /allow_promotion_codes: true/,
-    "le paiement n'accepte plus de code : le tarif étudiant est annoncé mais impossible");
 
   // ⚠️ AUCUN BADGE DE POPULARITÉ. « Le plus demandé » s'affichait sur Premium alors
   // qu'aucun abonnement n'avait été vendu : un fait inventé, comme les faux avis.

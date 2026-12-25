@@ -26,7 +26,6 @@ import { fmtNombre } from "@/lib/i18n/nombres";
 import { fonctionsVisibles, RANG_COMPARATEUR } from "@/lib/shop/fonctionsFormule";
 import { PRIX_AFFICHES as PRIX, euros, moisOfferts, MOIS_OFFERTS_MAX } from "@/lib/billing/prix";
 import { StoreBadges } from "@/components/layout/StoreBadges";
-import { OffreEtudiante } from "@/components/landing/OffreEtudiante";
 import { WaitlistSection } from "@/components/WaitlistSection";
 import { PHOTOS_PROGRAMMES } from "@/lib/brand/photosProgrammes";
 import { SITE_URL, NOM_MARQUE, jsonLdMarque } from "@/lib/brand/entite";
@@ -962,8 +961,6 @@ export default function LandingPage() {
               );
             })}
           </div>
-
-          <OffreEtudiante texte={L.pricing.etudiant} cta={L.pricing.etudiantCta} sujet={L.pricing.etudiantSujet} />
 
           {/* Ce qui se passe APRÈS l'essai, écrit noir sur blanc. Une app qui coupe tout
               sans prévenir se fait désinstaller ; le dire à l'avance rassure, et c'est vrai. */}

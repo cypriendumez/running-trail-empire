@@ -57,14 +57,15 @@ import type { Acces } from "@/lib/billing/access";
  * CHIFFRÉ LE 25/12/2026 SUR LE CAS LE PLUS DUR, avec la formule unique (12,99 €/mois ou
  * 99,90 €/an) : abonnement à l'ANNÉE, coach ET aide saturés chaque jour, commission du store
  * et TVA retenues, cotisations et impôt payés, TVA de 20 % non récupérable sur l'IA. Trente
- * appels au coach et vingt questions d'aide y vendaient à perte (−4,29 €/mois). Vingt et cinq
- * laissent encore un bénéfice, À CONDITION d'être inscrit au Small Business Program d'Apple (15 %) :
- * sans lui, la commission est de 26 % dans l'Union et ce cas repasse sous zéro.
+ * appels au coach et vingt questions d'aide y vendaient à perte (−4,90 €/mois). Vingt et cinq
+ * ne perdent plus rien (2 centimes de reste, avant les mails), À CONDITION d'être inscrit au Small
+ * Business Program d'Apple (15 %) : sans lui, la commission est de 26 % dans l'Union et ce cas repasse
+ * sous zéro. Prix de l'IA en dollars, au cours de la BCE du 24/12/2026 (1 $ = 0,935 €).
  *
  * ⚠️ CE QUE CE CALCUL NE PROMET PAS : il compte les échanges à leur coût MOYEN. Vingt échanges de
- * longueur MAXIMALE chaque jour feraient perdre ≈ 1,72 €/mois sur l'année achetée en boutique et
- * ≈ 1,05 €/mois sur l'année étudiante du site ; dix par jour laissent encore un bénéfice partout, à la
- * même condition des 15 %. `tests/plafond-support.test.ts` fige ces chiffres.
+ * longueur MAXIMALE chaque jour feraient perdre ≈ 2,13 €/mois sur l'année achetée en boutique et
+ * ≈ 0,28 €/mois sur l'année du site ; dix par jour laissent encore un bénéfice partout, à la même
+ * condition des 15 %. `tests/plafond-support.test.ts` fige ces chiffres.
  *
  * ⚠️ C'est le tarif ANNUEL qui contraint : les mois offerts diminuent le revenu, pas l'IA.
  * L'usage courant tourne autour de quatre appels par jour : le plafond ne borne que la boucle,

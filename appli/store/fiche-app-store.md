@@ -495,10 +495,6 @@ créer chaque abonnement à l'intérieur du groupe.
   jour d'essai ; le prix et la date du prélèvement sont ceux de la feuille d'achat d'Apple. Les
   règles 3.1.1 et 3.1.2(a) prévoient qu'un essai d'abonnement se déclare dans App Store
   Connect : voir section 12.
-- Le tarif étudiant du site (code promo Stripe, demandé par e-mail) n'est pas affiché dans
-  l'appli, par choix de simplicité. Apple le permettrait en France et dans l'Union depuis le
-  01/10/2026 (annexe 14, droit « offres hors de l'appli » à demander, commission sur les ventes
-  qui suivent le clic) et sur la vitrine américaine ; ailleurs, c'est interdit (règle 3.1.1(a)).
 - Chaque abonnement demande un nom et une description par langue, une capture de l'écran
   d'achat pour l'examen, et sa **disponibilité par pays** (section « Availability » de sa page,
   bouton « Set Up Availability ») : sans elle, il n'atteint pas l'état « Approved », et les pages

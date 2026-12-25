@@ -178,7 +178,6 @@ export async function POST(req: Request) {
         // l'obligation de payer, le montant, le rythme et la date du premier prélèvement.
         submit: { message: messagePaiement(formule, periode, joursEssai) },
       },
-      allow_promotion_codes: true,
       billing_address_collection: "auto",
       // ⚠️ TVA : L'ÉDITEUR EST EN FRANCHISE EN BASE (document de création du 08/12/2026,
       // « Franchise en base TVA »). Il ne facture AUCUNE TVA : `STRIPE_TAX_ENABLED` doit rester

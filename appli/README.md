@@ -184,8 +184,8 @@ Le site reconnaît l'appli à sa signature d'agent utilisateur (`estAppliNativeU
 - Paiement : la page d'abonnement achète par le store ; le serveur refuse Stripe et son portail.
 - **L'écran d'achat dit ce que le store fera, pas ce que fait le site** (règles 3.1.1 et 3.1.2
   d'Apple). Le bouton ne promet aucun jour d'essai (les jours restants sont un report que seul
-  le paiement du site accorde) ; le paragraphe « ta carte bancaire est demandée » et l'offre
-  étudiante n'y sont pas ; une note dit le renouvellement automatique et où résilier, suivie des
+  le paiement du site accorde) ; le paragraphe « ta carte bancaire est demandée »
+  n'y est pas ; une note dit le renouvellement automatique et où résilier, suivie des
   liens vers les conditions et la confidentialité et de « Restaurer mes achats ».
 - **Aucun nom de l'autre plateforme** (règle 2.3.10). Les textes qui dépendent du store sont
   écrits deux fois, pour iPhone et pour Android (`src/lib/natif/achatI18n.ts`) : la note d'achat,

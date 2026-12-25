@@ -21,7 +21,6 @@ import { JOURS_ESSAI } from "@/lib/billing/access";
 import { fonctionsVisibles } from "@/lib/shop/fonctionsFormule";
 import { PRIX_AFFICHES as PRIX, euros, moisOfferts, MOIS_OFFERTS_MAX } from "@/lib/billing/prix";
 import { Check, ChevronLeft, Loader2 } from "lucide-react";
-import { OffreEtudiante } from "@/components/landing/OffreEtudiante";
 import { toast } from "sonner";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
@@ -346,11 +345,10 @@ export default function PricingPage() {
             })}
           </div>
 
-          {/* L'offre étudiante se demande par e-mail, hors de l'appli : interdit dans l'appli des stores.
-              À sa place, ce qu'Apple exige à l'écran d'achat d'un abonnement (règle 3.1.2) : le
+          {/* Dans l'appli seulement : ce qu'Apple exige à l'écran d'achat d'un abonnement (règle 3.1.2) : le
               renouvellement automatique et la façon de résilier (`N.note`, propre à chaque store),
               les conditions d'utilisation et la politique de confidentialité. */}
-          {natif ? (
+          {natif && (
             <div className="mx-auto mt-8 max-w-2xl text-center">
               <p className="text-sm leading-relaxed text-zinc-500">{N.note[plateforme]}</p>
               <p className="mt-3 text-sm text-zinc-500">
@@ -359,10 +357,6 @@ export default function PricingPage() {
                 <Link href="/confidentialite" className="underline underline-offset-2 hover:text-zinc-900">{F.privacy}</Link>
               </p>
               <button type="button" onClick={restaurer} className={btnClass("ghost", "sm", "mt-3")}>{N.restaurer}</button>
-            </div>
-          ) : (
-            <div data-hors-appli>
-              <OffreEtudiante texte={P.etudiant} cta={P.etudiantCta} sujet={P.etudiantSujet} />
             </div>
           )}
           {/* ⚠️ PAS DANS L'APPLI (02/12/2026) : ce paragraphe finit par « ta carte bancaire est

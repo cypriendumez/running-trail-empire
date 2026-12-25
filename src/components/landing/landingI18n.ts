@@ -50,8 +50,6 @@ export type LandingDict = {
     /** « {n} mois offerts », au sélecteur et sur la carte : les mois
      *  viennent de `lib/billing/prix`, calculés sur les prix réels, jamais écrits en dur. */
     economie: string; moisOfferts: string;
-    /** Le tarif étudiant : « {pct} » vient de `REMISE_ETUDIANTE_PCT`. */
-    etudiant: string; etudiantCta: string; etudiantSujet: string;
     /** Libellé du bouton d'une formule payante, ADAPTÉ aux jours réellement accordés.
      *  `ctaEssai` quand il reste des jours, `ctaAbo` quand l'essai est terminé : un
      *  « Essayer 7 jours » figé mentirait dès le lendemain de l'inscription. */
@@ -128,8 +126,7 @@ const fr: LandingDict = {
     eyebrow: "Tarifs", title: "Ton plan est gratuit. Le coach qui l'adapte s'abonne.",
     subtitle: "Fixe ton objectif — une course, un chrono, une distance — et reçois tes séances sans payer. Le coach qui lit tes séances, ton sommeil et ta physiologie pour adapter chaque jour, lui, est dans Premium.",
     mois: "Mensuel", an: "Annuel", economie: "{n} mois offerts", moisOfferts: "{n} mois offerts",
-    etudiant: "Étudiant ? −{pct} % sur Premium. Écris-nous depuis ton adresse e-mail étudiante, ou avec ton certificat de scolarité : tu reçois un code à saisir au moment du paiement.",
-    etudiantCta: "Demander mon code étudiant", etudiantSujet: "Tarif étudiant Pacevo", parMois: "/mois",
+    parMois: "/mois",
     essai: "{n} jours d'essai du coach IA offerts à l'inscription (10 échanges par jour), sans carte bancaire",
     ctaEssai: "Essai de {n} jours, puis abonnement payant", ctaAbo: "S'abonner et payer",
     noteEssai: "Carte bancaire demandée. Sans résiliation avant la fin des {n} jours d'essai, {prix} {rythme} prélevés automatiquement.",
@@ -197,8 +194,7 @@ const en: LandingDict = {
     eyebrow: "Pricing", title: "Your plan is free. The coach that adapts it is a subscription.",
     subtitle: "Set your goal — a race, a finish time, a distance — and get your sessions without paying. The coach that reads your sessions, your sleep and your physiology to adapt every day is part of Premium.",
     mois: "Monthly", an: "Yearly", economie: "{n} months free", moisOfferts: "{n} months free",
-    etudiant: "Student? {pct}% off Premium. Email us from your student address, or with your enrolment certificate: you'll get a code to enter at checkout.",
-    etudiantCta: "Request my student code", etudiantSujet: "Pacevo student discount", parMois: "/month",
+    parMois: "/month",
     essai: "{n}-day trial of the AI coach included when you sign up (10 exchanges per day), no card needed",
     ctaEssai: "{n}-day trial, then paid subscription", ctaAbo: "Subscribe and pay",
     noteEssai: "Card required. Unless you cancel before the {n}-day trial ends, {prix} {rythme} is charged automatically.",
@@ -266,8 +262,7 @@ const de: LandingDict = {
     eyebrow: "Preise", title: "Dein Plan ist gratis. Der Coach, der ihn anpasst, ist ein Abo.",
     subtitle: "Leg dein Ziel fest — ein Rennen, eine Zielzeit, eine Distanz — und erhalte deine Einheiten, ohne zu zahlen. Der Coach, der deine Einheiten, deinen Schlaf und deine Physiologie liest, um jeden Tag anzupassen, steckt in Premium.",
     mois: "Monatlich", an: "Jährlich", economie: "{n} Monate geschenkt", moisOfferts: "{n} Monate geschenkt",
-    etudiant: "Student? {pct} % Rabatt auf Premium. Schreib uns von deiner Hochschul-E-Mail-Adresse oder mit deiner Immatrikulationsbescheinigung: Du erhältst einen Code für den Bezahlvorgang.",
-    etudiantCta: "Studentencode anfordern", etudiantSujet: "Pacevo Studentenrabatt", parMois: "/Monat",
+    parMois: "/Monat",
     essai: "{n} Tage KI-Coach gratis ab der Registrierung (10 Dialoge pro Tag), ohne Karte",
     ctaEssai: "{n} Tage testen, dann kostenpflichtiges Abo", ctaAbo: "Zahlungspflichtig abonnieren",
     noteEssai: "Karte erforderlich. Ohne Kündigung vor Ende der {n} Testtage werden {prix} {rythme} automatisch abgebucht.",
@@ -335,8 +330,7 @@ const es: LandingDict = {
     eyebrow: "Precios", title: "Tu plan es gratis. El entrenador que lo adapta se suscribe.",
     subtitle: "Fija tu objetivo — una carrera, un tiempo, una distancia — y recibe tus sesiones sin pagar. El entrenador que lee tus sesiones, tu sueño y tu fisiología para adaptar cada día está en Premium.",
     mois: "Mensual", an: "Anual", economie: "{n} meses gratis", moisOfferts: "{n} meses gratis",
-    etudiant: "¿Estudiante? −{pct} % en Premium. Escríbenos desde tu correo de estudiante o con tu certificado de matrícula: recibirás un código para introducir al pagar.",
-    etudiantCta: "Pedir mi código de estudiante", etudiantSujet: "Descuento de estudiante Pacevo", parMois: "/mes",
+    parMois: "/mes",
     essai: "{n} días de prueba del coach IA incluidos al registrarte (10 intercambios al día), sin tarjeta",
     ctaEssai: "Prueba de {n} días, luego suscripción de pago", ctaAbo: "Suscribirme y pagar",
     noteEssai: "Se pide tarjeta. Si no cancelas antes de que terminen los {n} días de prueba, se cobrarán automáticamente {prix} {rythme}.",
@@ -404,8 +398,7 @@ const pt: LandingDict = {
     eyebrow: "Preços", title: "O teu plano é grátis. O treinador que o adapta é uma subscrição.",
     subtitle: "Define o teu objetivo — uma prova, um tempo, uma distância — e recebe os teus treinos sem pagar. O treinador que lê os teus treinos, o teu sono e a tua fisiologia para adaptar cada dia está no Premium.",
     mois: "Mensal", an: "Anual", economie: "{n} meses grátis", moisOfferts: "{n} meses grátis",
-    etudiant: "Estudante? −{pct} % no Premium. Escreve-nos a partir do teu e-mail de estudante ou com o teu comprovativo de matrícula: recebes um código para introduzir no pagamento.",
-    etudiantCta: "Pedir o meu código de estudante", etudiantSujet: "Desconto de estudante Pacevo", parMois: "/mês",
+    parMois: "/mês",
     essai: "{n} dias de teste do coach IA incluídos no registo (10 trocas por dia), sem cartão",
     ctaEssai: "Teste de {n} dias, depois subscrição paga", ctaAbo: "Subscrever e pagar",
     noteEssai: "Cartão pedido. Se não cancelares antes do fim dos {n} dias de teste, são cobrados automaticamente {prix} {rythme}.",

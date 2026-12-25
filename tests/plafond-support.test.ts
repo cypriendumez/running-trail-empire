@@ -18,7 +18,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PLAFOND_JOUR, PLAFOND_SUPPORT_JOUR } from "../src/lib/billing/aiQuota";
-import { PRIX_AFFICHES, REMISE_ETUDIANTE_PCT } from "../src/lib/billing/prix";
+import { PRIX_AFFICHES } from "../src/lib/billing/prix";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -60,47 +60,47 @@ test("la hiérarchie des formules tient : Premium jamais moins servi, et plus se
 
 console.log("\nPLAFONDS ATTEINTS CHAQUE JOUR : AUCUNE FORMULE NE VEND À PERTE");
 
-test("coach, aide et relecture saturés chaque jour, remise la plus forte comprise : encore un bénéfice", () => {
+test("coach, aide et relecture saturés chaque jour : encore un bénéfice", () => {
   // Le calcul du 25/12/2026, figé. HYPOTHÈSES (à revoir si l'une change, barèmes 2027 compris) :
-  //  · un appel au coach 0,30 c€ HT EN MOYENNE (0,58 au plus long, voir la fin du test), une question d'aide 0,65 c€ HT au pire (la notice envoyée,
+  //  · un appel au coach 0,32 c€ HT EN MOYENNE (0,62 au plus long, voir la fin du test), une question d'aide 0,70 c€ HT au pire (la notice envoyée,
   //    ≈ 15 000 jetons, et 1 200 jetons de réponse, sans compter sur le cache de Google) ; textes Premium
-  //    hors plafond (la relecture du plan, trois fois par jour) : 0,34 €/mois au pire ;
+  //    hors plafond (la relecture du plan, trois fois par jour) : 0,365 €/mois au pire ;
+  //  · prix de l'IA en dollars, 1 $ = 0,935 € (BCE, 24/12/2026 ; 0,87 jusque-là, périmé) ;
   //  · TVA de 20 % NON récupérable sur ces achats (franchise en base) ;
   //  · micro BIC (INPI) : cotisations 21,2 % sans ACRE, formation et taxe consulaire 0,15 %, impôt à 11 % après abattement de 50 % ;
   //  · site : Stripe 1,5 % + 0,25 € + 0,7 % (Billing) ; stores : 15 %, TVA déjà retenue.
   //  Frais fixes (carte, hébergement) NON comptés : ils se répartissent sur tous les abonnés.
-  const APPEL = 0.003, AIDE = 0.0065, HORS_PLAFOND = 0.34, TVA = 1.2, PRELEVEMENTS = 0.212 + 0.0015 + 0.5 * 0.11;
-  const APPEL_MAX = 0.0058;
+  const APPEL = 0.0032, AIDE = 0.007, HORS_PLAFOND = 0.365, TVA = 1.2, PRELEVEMENTS = 0.212 + 0.0015 + 0.5 * 0.11;
+  const APPEL_MAX = 0.0062;
   const pireIA = (coach: number, aide: number, appel = APPEL) => (coach * 30 * appel + aide * 30 * AIDE + HORS_PLAFOND) * TVA;
-  const reste = (canal: "site" | "store", periode: "mois" | "an", remise: number, coach: number, aide: number, appel = APPEL) => {
-    const paye = (PRIX_AFFICHES.premium[periode] / 100) * (1 - remise / 100);
+  const reste = (canal: "site" | "store", periode: "mois" | "an", coach: number, aide: number, appel = APPEL) => {
+    const paye = PRIX_AFFICHES.premium[periode] / 100;
     const base = canal === "store" ? paye / TVA : paye;
     const frais = canal === "store" ? base * 0.15 : paye * 0.022 + 0.25;
     return (base - frais - base * PRELEVEMENTS) / (periode === "an" ? 12 : 1) - pireIA(coach, aide, appel);
   };
   const [c, a] = [PLAFOND_JOUR.premium, PLAFOND_SUPPORT_JOUR.premium];
-  // Le tarif étudiant est un code Stripe : il n'existe que sur le site.
-  for (const [canal, remise] of [["site", 0], ["site", REMISE_ETUDIANTE_PCT], ["store", 0]] as const) {
+  for (const canal of ["site", "store"] as const) {
     for (const periode of ["mois", "an"] as const) {
-      const r = reste(canal, periode, remise, c, a);
-      assert.ok(reste(canal, periode, remise, 10, a, APPEL_MAX) > 0, `${canal} ${periode} : dix échanges au plus long par jour vendent à perte`);
-      assert.ok(r > 0, `${canal} ${periode}${remise ? ` −${remise} %` : ""} : au pire ${r.toFixed(2)} €/mois, la formule vend à perte`);
+      const r = reste(canal, periode, c, a);
+      assert.ok(reste(canal, periode, 10, a, APPEL_MAX) > 0, `${canal} ${periode} : dix échanges au plus long par jour vendent à perte`);
+      assert.ok(r > 0, `${canal} ${periode} : au pire ${r.toFixed(2)} €/mois, la formule vend à perte`);
     }
   }
-  // LIMITE CONNUE, ASSUMÉE : vingt échanges au plus long CHAQUE jour font perdre de l'argent sur deux formules à
-  // l'année. Les montants sont FIGÉS et doivent être ceux écrits dans aiQuota (un « < 0 » laissait passer un faux).
+  // LIMITE CONNUE, ASSUMÉE : vingt échanges au plus long CHAQUE jour font perdre de l'argent sur l'année,
+  // en boutique comme sur le site. Les montants sont FIGÉS et doivent être ceux écrits dans aiQuota (un « < 0 » laissait passer un faux).
   const ecrit = readFileSync("src/lib/billing/aiQuota.ts", "utf8");
   const fige = (quoi: string, calcul: number, montant: string) => {
     assert.ok(Math.abs(calcul + Number(montant.replace(",", "."))) < 0.005, `${quoi} : ${calcul.toFixed(2)} €/mois, pas −${montant}`);
     assert.ok(ecrit.includes(`${montant} €/mois`), `${quoi} : ${montant} n'est plus écrit dans aiQuota`);
   };
-  fige("année en boutique, vingt au plus long", reste("store", "an", 0, c, a, APPEL_MAX), "1,72");
-  fige("année étudiante, vingt au plus long", reste("site", "an", REMISE_ETUDIANTE_PCT, c, a, APPEL_MAX), "1,05");
-  for (const [canal, periode, remise] of [["site", "mois", 0], ["site", "an", 0], ["site", "mois", REMISE_ETUDIANTE_PCT], ["store", "mois", 0]] as const)
-    assert.ok(reste(canal, periode, remise, c, a, APPEL_MAX) > 0, `${canal} ${periode} −${remise} % : une troisième formule perd de l'argent, à dire dans aiQuota`);
+  fige("année en boutique, vingt au plus long", reste("store", "an", c, a, APPEL_MAX), "2,13");
+  fige("année sur le site, vingt au plus long", reste("site", "an", c, a, APPEL_MAX), "0,28");
+  for (const canal of ["site", "store"] as const)
+    assert.ok(reste(canal, "mois", c, a, APPEL_MAX) > 0, `${canal} mois : une autre formule perd de l'argent, à dire dans aiQuota`);
   // Témoin : les anciens plafonds (30 et 20) vendaient bien à perte à ce prix.
-  fige("anciens plafonds", reste("store", "an", 0, 30, 20), "4,29");
-  assert.ok(reste("store", "an", 0, 20, 10) < 0, "dix questions d'aide par jour vendaient aussi à perte : le coût de la notice n'est plus compté");
+  fige("anciens plafonds", reste("store", "an", 30, 20), "4,90");
+  assert.ok(reste("store", "an", 20, 10) < 0, "dix questions d'aide par jour vendaient aussi à perte : le coût de la notice n'est plus compté");
 });
 
 console.log("\nLA ROUTE");

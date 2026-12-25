@@ -252,10 +252,9 @@ async function main() {
     assert.equal((await portail(req("http://x/api/stripe/portal"))).status, 403);
   });
 
-  await test("dans l'appli, la page d'abonnement achète par le store et cache l'offre par e-mail", () => {
+  await test("dans l'appli, la page d'abonnement achète par le store", () => {
     const src = codeNu("src/app/pricing/page.tsx");
     assert.match(src, /if \(natif\) return souscrireDansLAppli\(formule\);/, "le bouton d'abonnement de l'appli ouvrirait Stripe");
-    assert.match(src, /\{natif \? \(/, "l'offre étudiante (achat par e-mail) n'est plus masquée dans l'appli");
     assert.match(src, /onClick=\{restaurer\}/, "pas de « Restaurer mes achats » (exigé par Apple)");
     // Depuis le 17/12/2026, les deux prix sont rendus et le SERVEUR choisit lequel se voit (`data-appli`).
     assert.match(src, /prixDuStore = plan\.cle === "gratuit" \? undefined : prixStore\[PRODUITS_STORES\[plan\.cle\]\[periode\]\]/, "l'appli afficherait le prix du site au lieu de celui du store");
@@ -893,8 +892,8 @@ async function main() {
 
   await test("dans l'appli, l'écran d'achat dit le renouvellement, où résilier, et donne les conditions et la confidentialité", () => {
     const src = codeNu("src/app/pricing/page.tsx");
-    const debut = src.indexOf("{natif ? (\n");
-    const bloc = debut < 0 ? "" : src.slice(debut, src.indexOf("<OffreEtudiante", debut));
+    const debut = src.indexOf("{natif && (\n");
+    const bloc = debut < 0 ? "" : src.slice(debut, src.indexOf("{!natif && <p", debut));
     assert.ok(bloc.length > 100, "le bloc affiché dans l'appli sous les formules a changé de forme : relire ce test");
     assert.match(bloc, /\{N\.note\[plateforme\]\}/, "la note du store (renouvellement, résiliation) n'est plus affichée");
     assert.match(bloc, /href="\/terms"/, "pas de lien vers les conditions d'utilisation à l'écran d'achat (règle 3.1.2 d'Apple)");

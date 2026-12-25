@@ -539,7 +539,7 @@ export type ConfirmationAbonnement = {
   periode: "mois" | "an";
   /** Le prix du tarif, en centimes TTC. */
   prixCentimes: number;
-  /** Remise en % qu'un code promo applique (étudiante…), ou `null`. */
+  /** Remise en % qu'un code promo applique, ou `null`. */
   remisePct: number | null;
   /** Remise en montant fixe, en centimes, ou `null`. */
   remiseCentimes?: number | null;
