@@ -155,7 +155,9 @@ async function main() {
     // Une seule adresse dans l'application : `/settings#connections` n'est écrite dans aucune source d'intervals.icu.
     const sync = code("src/app/dashboard/sync/page.tsx");
     assert.doesNotMatch(sync, /intervals\.icu\/settings#connections/);
-    assert.match(sync, /<a href=\{PAGE_CONNEXIONS\} target="_blank"/);
+    // 25/12/2026 : la page n'écrit plus AUCUNE adresse d'intervals.icu. Son étape générique (et son lien vers la
+    // page Connexions) a laissé la place à la carte par marque, dont le bouton est vérifié ci-dessus.
+    assert.doesNotMatch(sync, /intervals\.icu\/settings|PAGE_CONNEXIONS|adresseConnexions/, "la page Sync Montre écrit de nouveau sa propre adresse de la page Connexions");
   });
 
   console.log("\nLA ROUTE ET LA CARTE");
@@ -207,7 +209,7 @@ async function main() {
     assert.ok(rang.every((i) => i > 0) && rang[0] < rang[1] && rang[1] < rang[2], `« pas encore » doit précéder les étapes qu'il annonce « ci-dessous » : ${rang.join(", ")}`);
     assert.equal(c.split('"mPasConnexion"').length, 2, "« pas encore » est dit deux fois dans la carte");
     // Sous les étapes : la vérification en cours ; le texte d'attente seulement quand intervals.icu n'a rien dit.
-    assert.match(c, /liaison === "verifie" \? \(\s*<p role="status"[^>]*>\{tr\("mVerifie"\)\}<\/p>\s*\) : cherche && !lue \? \(\s*<p role="status"[^>]*>\{tr\("mCherche"\)\}<\/p>/,
+    assert.match(c, /liaison === "verifie" \? \(\s*<p role="status"[^>]*>\{tr\("mVerifie"\)\}<\/p>\s*\) : cherche && !lue && !autre \? \(\s*<p role="status"[^>]*>\{tr\("mCherche"\)\}<\/p>/,
       "le texte d'attente s'affiche sous un verdict, ou la vérification n'est plus annoncée");
     // La carte reste affichée tant qu'aucune séance n'est arrivée : c'est la page qui la retire, pas le verdict.
     assert.doesNotMatch(c, /if \(reliee\) return null/);
@@ -281,17 +283,19 @@ async function main() {
     assert.match(code("src/app/onboarding/page.tsx"), /\{loading \? tr\("saving"\) : marque \? tr\("wLater"\) : tr\("wSkip2"\)\}/, "« Terminer sans montre » s'affiche à celui qui vient de choisir sa montre");
   });
 
-  await test("Sync Montre, guide : autoriser d'abord, relier ensuite ; plus d'étape « crée un compte » ni de « 4 étapes »", () => {
+  await test("Sync Montre : autoriser d'abord, relier ensuite ; plus de guide en étapes ni d'étape « crée un compte »", () => {
     const s = code("src/app/dashboard/sync/page.tsx");
-    const iAutoriser = s.indexOf('d["oa.title"]'), iRelier = s.indexOf('d["s2.title"]');
-    assert.ok(iAutoriser > 0 && iRelier > iAutoriser, "le guide demande de relier la montre avant d'autoriser Pacevo");
-    assert.doesNotMatch(s, /d\["s1\.(title|desc|cta)"\]/, "l'étape « crée un compte » est revenue");
-    // L'Apple Watch garde ses explications, sous l'étape « relie ta montre ».
-    for (const k of ["s1.apple", "s1.appleEnvoi", "s1.appleVfc"]) assert.ok(s.indexOf(`d["${k}"]`) > iRelier, `${k} n'est plus affiché sous l'étape « relie ta montre »`);
+    // 25/12/2026 : l'ordre ne tient plus à la place de deux blocs dans un guide. Les gestes par marque n'existent
+    // qu'UNE FOIS Pacevo autorisé (`configured === true`), en haut de page comme dans l'onglet « Ma montre ».
+    assert.match(s, /const carteMontre = derniereSeance === null && configured === true && accesActivites;/, "les gestes s'affichent avant l'autorisation");
+    assert.match(s, /\{configured === true && !carteMontre && \(\s*autreMontre\s*\? <CarteRelierMontre /, "onglet « Ma montre » : les gestes s'affichent sans autorisation, ou en double de la carte du haut");
+    assert.equal(s.split("<CarteRelierMontre ").length - 1, 2, "la carte par marque s'affiche ailleurs que prévu");
+    assert.doesNotMatch(s, /d\["(s1|s2|wiz)\.[\w.]+"\]/, "le guide en étapes, ou l'étape « crée un compte », est revenu");
     const dict = readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8");
-    assert.doesNotMatch(dict, /"s1\.(title|desc|cta)":/);
-    assert.equal((dict.match(/"wiz\.sub": "[^"]*\b2\b[^"]*"/g) ?? []).length, 5, "le sous-titre du guide n'annonce plus deux étapes dans les cinq langues");
-    assert.doesNotMatch(dict, /"wiz\.sub": "[^"]*4/);
+    assert.doesNotMatch(dict, /"(s1|s2|wiz)\.[\w.]+":/, "des textes du guide en étapes traînent dans le dictionnaire");
+    // L'Apple Watch garde ses explications : dans les gestes de sa marque, plus dans un pavé gris sous une étape générique.
+    const g = code("src/components/intervals/GestesMontre.tsx");
+    for (const k of ["mAppleIntro", "mAppleEnvoiTxt", "mApple4"]) assert.ok(g.includes(`tr("${k}")`), `${k} n'est plus affiché dans les gestes Apple Watch`);
   });
 
   console.log("\nÉTAPE 4 REPRISE AVEC CYPRIEN (24/12/2026)");

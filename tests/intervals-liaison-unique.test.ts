@@ -431,10 +431,15 @@ test("le compte déplacé et le compte détaché sont prévenus à l'écran", ()
   const code = codeSeul(PAGE);
   assert.match(code, /deplace: p\.get\("deplace"\) === "1"/);
   assert.equal((code.match(/retourOAuth\.deplace && <p className="mt-1\.5 max-w-prose">\{d\["ret\.deplace"\]\}<\/p>|retourOAuth\.deplace && \(\s*<p className="mt-1\.5 max-w-prose">\{d\["ret\.deplace"\]\}<\/p>/g) ?? []).length, 2, "le déplacement doit se dire avec le bandeau comme avec la carte");
-  // UN seul encadré pour le compte détaché : l'explication REMPLACE « pas encore reliée », elle ne s'y ajoute pas.
-  // (`sansMontre` et non `configured === false` depuis Polar en direct : relié par Polar seul, on n'est pas « sans montre ».)
-  assert.match(code, /\{sansMontre && \(\s*<div[^>]*>\s*\{!existingCreds\?\.detacheeLe\s*\? <><p className="font-semibold">\{e\["nc\.title"\]\}<\/p><p className="mt-1">\{e\["nc\.desc"\]\}<\/p><\/>\s*: <p role="status">\{fillY\(d\["det\.autre"\], \{ date: new Date\(existingCreds\.detacheeLe\)\.toLocaleDateString\(lang, \{ day: "numeric", month: "long" \}\) \}\)\}<\/p>\}/,
-    "le compte détaché ne sait plus pourquoi sa montre n'est plus reliée, ou lit en plus « pas encore reliée »");
+  // UN seul avis pour le compte détaché, et il ne voisine plus avec « pas encore reliée » (les deux se contredisaient).
+  // 25/12/2026 : il se lit DANS la carte d'autorisation, au-dessus du bouton qu'il désigne (« tu peux le relier de
+  // nouveau ici »). La carte ne s'affiche que si rien n'est relié (`aAutoriser`), Polar en direct compris.
+  assert.match(code, /\{aAutoriser && \(\s*<CarteAutoriser [^>]*>[\s\S]{0,320}\{avisLiaison\}\s*<\/CarteAutoriser>/, "l'avis de détachement a quitté la carte d'autorisation");
+  assert.match(code, /const avisLiaison = \(\s*<>\s*(?:\{\s*\}\s*)?\{existingCreds\?\.detacheeLe && \(\s*<p role="status"[^>]*>\{fillY\(d\["det\.autre"\], \{ date: new Date\(existingCreds\.detacheeLe\)\.toLocaleDateString\(lang, \{ day: "numeric", month: "long" \}\) \}\)\}<\/p>\s*\)\}/,
+    "le compte détaché ne sait plus pourquoi sa montre n'est plus reliée");
+  assert.ok(!/nc\.(title|desc)/.test(code), "« pas encore reliée » est revenu à côté de l'avis de détachement");
+  const carte = codeSeul("src/components/intervals/CarteAutoriser.tsx");
+  assert.ok(carte.indexOf("{children}") > 0 && carte.indexOf("{children}") < carte.indexOf("{bouton ? ("), "l'avis de détachement passerait sous le bouton, ou disparaîtrait quand la liaison est indisponible");
   assert.equal((code.match(/d\["det\.autre"\]/g) ?? []).length, 1, "l'avis de détachement s'affiche deux fois");
   assert.match(code, /setExistingCreds\(null\);\s*setRetourOAuth\(null\);/, "le bandeau « montre autorisée » survivrait à la déconnexion");
 });
@@ -453,10 +458,12 @@ test("les cinq textes existent dans les cinq langues, et le détachement porte s
     assert.ok(!aide.includes(SY[l]["tab.setup"]) && !/Configuration|Konfiguration|Configuración|Configuração/.test(aide), `${l} : l'aide écrit le nom de l'onglet en dur`);
     // Une cause que Pacevo ne connaît pas ne s'affirme pas : la phrase commence par une condition.
     assert.match(aide, /^(Si |If |Wenn |Se )/, `${l} : l'aide affirme que le navigateur était déjà connecté`);
-    // La corbeille fait disparaître l'aide : la déconnexion chez Intervals.icu se lit donc AVANT. Sinon la
+    // « Déconnecter » fait disparaître l'aide : la déconnexion chez intervals.icu se lit donc AVANT. Sinon la
     // personne clique « Autoriser Pacevo » encore connectée, et se relie au même mauvais compte.
-    assert.ok(aide.lastIndexOf("Intervals.icu") < aide.indexOf("{onglet}"), `${l} : l'aide envoie à la corbeille avant de faire quitter Intervals.icu`);
-    assert.ok(/Intervals\.icu/.test(SY[l]["cpt.relie"]) && /Pacevo/.test(SY[l]["ret.deplace"]), `${l} : le texte ne nomme plus les deux services`);
+    assert.ok(aide.includes("intervals.icu") && aide.lastIndexOf("intervals.icu") < aide.indexOf("{onglet}"), `${l} : l'aide envoie à « Déconnecter » avant de faire quitter intervals.icu`);
+    assert.ok(/intervals\.icu/.test(SY[l]["cpt.relie"]) && /Pacevo/.test(SY[l]["ret.deplace"]), `${l} : le texte ne nomme plus les deux services`);
+    // 25/12/2026 : le bouton porte son nom, ce n'est plus une corbeille sans texte.
+    assert.ok(!/corbeille|\bbin\b|Papierkorb|papelera|caixote/i.test(aide), `${l} : l'aide envoie à une corbeille qui n'existe plus`);
   }
   assert.ok(/\u00a0:$/.test(SY.fr["cpt.relie"]) && /\u00a0\?$/.test(SY.fr["cpt.pasMoi"]), "fr : espace insécable avant « : » et « ? »");
 });

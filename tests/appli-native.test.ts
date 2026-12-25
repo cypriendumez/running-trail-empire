@@ -1506,7 +1506,6 @@ async function main() {
       "src/app/blog/[slug]/VueArticle.tsx": ["s.url"], // sources scientifiques de l'article
       "src/app/courses/[slug]/page.tsx": ["sasdepart", "topchrono", "tickrace.lien", "chronometrage", "nextrun", "insc.url", "classement.url", "parcours", "e.url"], // partenaires, organisateurs
       "src/app/dashboard/pps/page.tsx": ["PPS_URL"], // pps.athle.fr
-      "src/app/dashboard/sync/page.tsx": ["PAGE_CONNEXIONS"], // intervals.icu/settings/connections (relu le 23/12/2026)
       "src/components/intervals/GestesMontre.tsx": ["adresseConnexions(m.id)", "APP_STORE_COMPANION"], // page Connexions d'intervals.icu (23/12/2026), App Store
       "src/components/admin/AdminMessages.tsx": ["a.url"], // admin (ordinateur) : pièces jointes internes
       "src/components/admin/ConnexionsHelloAsso.tsx": ["e.url"],

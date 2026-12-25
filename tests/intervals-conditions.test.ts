@@ -411,6 +411,18 @@ await test("l'encadré précède le bouton « Autoriser Pacevo », sur la page S
   const ob = code("src/app/onboarding/EtapeMontre.tsx");
   const iO = ob.indexOf("<DonneesDemandees"), bO = ob.indexOf("onClick={onOAuth}");
   assert.ok(iO > 0 && bO > iO && bO - iO < 300, "inscription : l'encadré n'est plus juste avant le bouton");
+  // La carte d'autorisation en haut de Sync Montre (25/12/2026) : même règle. L'encadré y est rendu tel quel
+  // (ni condition, ni repli), dans la même branche que le lien, et c'est le seul lien de la carte.
+  const carte = code("src/components/intervals/CarteAutoriser.tsx");
+  const iC = carte.indexOf("<DonneesDemandees sansCadre />"), bC = carte.indexOf('href="/api/intervals/oauth/start?retour=sync"');
+  assert.ok(iC > 0 && bC > iC && bC - iC < 300, "carte d'autorisation : l'encadré n'est plus juste avant le bouton");
+  assert.match(carte, /\{t\.mOAuthIntro\}<\/p>\s*<DonneesDemandees sansCadre \/>/, "carte d'autorisation : l'encadré dépend d'une condition");
+  assert.equal(carte.split("/api/intervals/oauth/start").length - 1, 1, "carte d'autorisation : un second lien d'autorisation, sans encadré");
+  assert.doesNotMatch(carte, /<details|hidden=/, "carte d'autorisation : l'encadré peut être replié ou masqué");
+  // Et aucun autre fichier de l'interface ne mène à l'autorisation : un lien ajouté ailleurs échapperait à la règle.
+  const liensAutorisation = fichiers("src").filter((f) => !f.startsWith("src/app/api/") && code(f).includes("/api/intervals/oauth/start")).sort();
+  assert.deepEqual(liensAutorisation, ["src/app/dashboard/sync/page.tsx", "src/app/onboarding/page.tsx", "src/components/intervals/CarteAutoriser.tsx"],
+    "un lien d'autorisation est apparu ou a disparu : il doit suivre un encadré, puis être listé ici");
 });
 
 console.log("\nCONFIDENTIALITÉ");
