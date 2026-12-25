@@ -4,6 +4,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { analyseAutoPermise, aAnalyserDOffice, ANALYSES_AUTO_MAX } from "../src/lib/ai/analyseAuto";
+import { peut } from "../src/lib/billing/access";
+import { LANDING } from "../src/components/landing/landingI18n";
+import { META_PUBLIQUES } from "../src/lib/i18n/metaPubliques";
 import { VERSION_CONSENTEMENT_EXIGEE } from "../src/lib/auth/consentement";
 
 let passed = 0; const fails: string[] = [];
@@ -53,6 +56,18 @@ test("l'analyse d'office : Premium avec ses deux accords seulement ; deux séanc
   assert.equal(analyseAutoPermise(null, accords), false);
   const ids = aAnalyserDOffice([{ id: "a", sport: "run", date: "2026-12-19" }, { id: "b", sport: "ride", date: "2026-12-21" }, { id: "c", sport: "run", date: "2026-12-21" }, { id: "d", sport: null, date: "2026-12-20" }]);
   assert.deepEqual(ids, ["c", "d"]); assert.equal(ANALYSES_AUTO_MAX, 2);
+});
+test("le haut de l'accueil et son résumé Google ne prêtent pas le sommeil ni le cœur au gratuit", () => {
+  // Le bouton juste dessous dit « Commencer gratuitement » : ce que seul Premium lit vient APRÈS son nom (25/12/2026).
+  assert.ok(!peut("gratuit", "analyse_complete"), "prémisse : le gratuit lit désormais ces données");
+  const CORPS = /VFC|HRV|sommeil|sleep|Schlaf|sueño|\bsono\b|cardiaque|heart|Puls\b|pulso|cardíaca|montre|watch|\bUhr\b|reloj|relógio/i;
+  for (const [l, d] of Object.entries(LANDING)) {
+    for (const [ou, texte] of [["accueil", d.hero.subtitle], ["accueil sur téléphone", d.hero.subtitleShort], ["résumé Google", META_PUBLIQUES.accueil[l as "fr"].description]] as const) {
+      const avant = texte.split("Premium")[0];
+      assert.doesNotMatch(avant, CORPS, `${l}, ${ou} : promis avant de nommer Premium`);
+    }
+    assert.match(d.hero.subtitle, /Premium/, `${l} : la phrase ne dit plus ce qu'apporte Premium`);
+  }
 });
 test("l'aide ne promet plus le kiné IA, retiré (410)", () => {
   assert.doesNotMatch(aide, /kiné IA avec photo/i);

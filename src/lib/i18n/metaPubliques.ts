@@ -17,11 +17,11 @@ type PagePublique = "accueil" | "confidentialite" | "terms" | "robot" | "suppres
 
 export const META_PUBLIQUES: Record<PagePublique, Record<Lang, Meta>> = {
   accueil: {
-    fr: { title: TITRE_ACCUEIL, description: "Pacevo, coach de running et de trail. Ta montre mesure déjà tout : VFC, sommeil, charge, allures. Pacevo en fait une séance recalculée à chaque synchronisation." },
-    en: { title: "Pacevo — Running and trail coach that adapts to your watch", description: "Pacevo, running and trail coach. Your watch already measures everything: HRV, sleep, load, paces. Pacevo turns it into a session recalculated at every sync." },
-    de: { title: "Pacevo — Lauf- und Trailcoach, abgestimmt auf deine Uhr", description: "Pacevo, Coach für Laufen und Trail. Deine Uhr misst schon alles: HRV, Schlaf, Belastung, Tempo. Pacevo macht daraus eine Einheit, die bei jeder Synchronisierung neu berechnet wird." },
-    es: { title: "Pacevo — Entrenador de running y trail adaptado a tu reloj", description: "Pacevo, entrenador de running y trail. Tu reloj ya lo mide todo: VFC, sueño, carga, ritmos. Pacevo lo convierte en una sesión recalculada en cada sincronización." },
-    pt: { title: "Pacevo — Treinador de corrida e trail para o teu relógio", description: "Pacevo, treinador de corrida e trail. O teu relógio já mede tudo: VFC, sono, carga, ritmos. O Pacevo transforma isso numa sessão recalculada a cada sincronização." },
+    fr: { title: TITRE_ACCUEIL, description: "Pacevo, coach de running et de trail. Donne ton objectif, Pacevo prépare tes séances. Avec Premium, il lit aussi ton sommeil, ton rythme cardiaque et tes sorties pour les ajuster." },
+    en: { title: "Pacevo — Running and trail coach that adapts to your watch", description: "Pacevo, running and trail coach. Set your goal and Pacevo prepares your sessions. With Premium, it also reads your sleep, your heart rate and your runs to adjust them." },
+    de: { title: "Pacevo — Lauf- und Trailcoach, abgestimmt auf deine Uhr", description: "Pacevo, Coach für Laufen und Trail. Nenne dein Ziel, Pacevo plant deine Einheiten. Mit Premium liest es auch deinen Schlaf, deinen Puls und deine Läufe, um sie anzupassen." },
+    es: { title: "Pacevo — Entrenador de running y trail adaptado a tu reloj", description: "Pacevo, entrenador de running y trail. Di cuál es tu objetivo y Pacevo prepara tus sesiones. Con Premium, también lee tu sueño, tu pulso y tus salidas para ajustarlas." },
+    pt: { title: "Pacevo — Treinador de corrida e trail para o teu relógio", description: "Pacevo, treinador de corrida e trail. Diz qual é o teu objetivo e o Pacevo prepara os teus treinos. Com o Premium, lê também o teu sono, a tua frequência cardíaca e as tuas corridas para os ajustar." },
   },
   confidentialite: {
     fr: { title: "Politique de confidentialité", description: "Comment Pacevo collecte, utilise et protège tes données personnelles (RGPD)." },
