@@ -45,14 +45,11 @@ export async function finirEffacement(admin: SupabaseClient, userId: string): Pr
   }, 4000);
   if (!place.pris || !place.r) return false;
 
+  // Plus aucune donnée Wahoo : les textes écrits par l'IA peuvent se rouvrir, si le coureur les avait acceptés. AVANT la
+  // ligne : raté après elle, plus rien ne le referait et ils resteraient fermés pour toujours.
+  const ia = await admin.auth.admin.updateUserById(userId, { app_metadata: WAHOO_DIRECT_EFFACE });
+  if (ia.error) return rate("marqueur du compte", ia.error);
   // Seulement si le coureur n'a pas relié de nouveau entre-temps.
   const fin = await admin.from("wahoo_liaisons").delete().eq("user_id", userId).not("a_effacer_depuis", "is", null).select("user_id");
-  if (fin.error) return rate("liaison", fin.error);
-  // Plus aucune donnée Wahoo : les textes écrits par l'IA peuvent se rouvrir, si le coureur les avait acceptés. Raté, ils
-  // restent fermés : c'est le sens prudent, et c'est journalisé.
-  if (fin.data?.length) {
-    const { error } = await admin.auth.admin.updateUserById(userId, { app_metadata: WAHOO_DIRECT_EFFACE });
-    if (error) await rate("marqueur du compte, textes IA restés fermés", error);
-  }
-  return true;
+  return fin.error ? rate("liaison", fin.error) : true;
 }

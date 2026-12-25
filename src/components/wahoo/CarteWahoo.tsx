@@ -135,7 +135,7 @@ export function CorpsWahoo({ d, lang, statut, occupe, onLire, onRetirer }: {
     <>
       {!statut.accesPerdu && <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-emerald-700"><CheckCircle2 aria-hidden="true" className="h-4 w-4" /> {d.reliee}</p>}
       <p className="mt-1 text-sm text-zinc-500">
-        {statut.intervals ? d.pause : statut.accesPerdu ? d.perdu
+        {statut.intervals ? (statut.accesPerdu ? d.perduPause : d.pause) : statut.accesPerdu ? d.perdu
           : derniere && !Number.isNaN(derniere.getTime()) ? d.derniere.replace("{t}", derniere.toLocaleString(lang, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }))
           : d.jamais}
       </p>

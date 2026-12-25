@@ -7,6 +7,7 @@ import { nouvelEtat } from "@/lib/intervals/oauth";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { CHEMIN_COOKIE, COOKIE_ETAT, DUREE_COOKIE_S, PAGE_RETOUR, adresseRetour, configurationGarmin, nouveauVerificateur, urlAutorisation, valeurCookie } from "@/lib/garmin/oauth";
 import { lireLiaison } from "@/lib/garmin/liaison";
+import { socleAbsent } from "@/lib/watch/socle";
 
 /**
  * GET /api/garmin/oauth/start : même déroulé que Polar (`api/polar/oauth/start`), avec le secret PKCE en
@@ -25,8 +26,8 @@ export async function GET(req: Request) {
   if (!aConsenti(user.app_metadata)) return NextResponse.redirect(new URL("/consentement", url.origin), 303);
   const conf = configurationGarmin();
   if (!conf) return sortie("indisponible");
-  const liaison = await lireLiaison(createAdminClient(), user.id);
-  if (liaison.etat === "fermee" || liaison.etat === "illisible") return sortie("indisponible");
+  const admin = createAdminClient(), liaison = await lireLiaison(admin, user.id);
+  if (liaison.etat === "fermee" || liaison.etat === "illisible" || await socleAbsent(admin)) return sortie("indisponible");
   const { data: profil, error } = await supabase.from("profiles").select("intervals_athlete_id, intervals_api_key").eq("id", user.id).single();
   if (error) return sortie("indisponible");
   if (identifiantsDe(profil)) return sortie("intervals");

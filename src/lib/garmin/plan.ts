@@ -131,7 +131,8 @@ export async function alignerPlan(admin: SupabaseClient, acces: string, l: Liais
       orpheline(await defaire(acces, [`${SEANCE}/${id}`], f));
       // 23505 : un autre passage vient de poser ce jour. Le sien reste.
       if (eNote.code === "23505") {
-        const { data: autre } = await admin.from("garmin_seances").select("empreinte").eq("user_id", l.user_id).eq("date", v.date).eq("creneau", v.creneau ?? "");
+        const { data: autre, error: eAutre } = await admin.from("garmin_seances").select("empreinte").eq("user_id", l.user_id).eq("date", v.date).eq("creneau", v.creneau ?? "");
+        if (eAutre) return rate(refusBase(eAutre, undefined, "séance déjà posée illisible"));
         if ((autre as { empreinte: string }[] | null)?.[0]?.empreinte === ligne.empreinte) bilan.envoyees++;
         continue;
       }

@@ -9,7 +9,7 @@ import { passageGarmin } from "@/lib/garmin/passage";
 import { configurationHammerhead } from "@/lib/hammerhead/oauth";
 import { passageHammerhead } from "@/lib/hammerhead/synchro";
 import { configurationWahoo } from "@/lib/wahoo/oauth";
-import { passageWahoo } from "@/lib/wahoo/synchro";
+import { effacementsWahoo, passageWahoo } from "@/lib/wahoo/synchro";
 import { envoyerRappelsReconduction } from "@/lib/billing/reconduction";
 import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { comptesAvecAccord, separerParAccord, MESSAGE_SANS_ACCORD } from "@/lib/auth/accordsComptes";
@@ -133,6 +133,10 @@ export async function GET(req: Request) {
   // n'est annoncée qu'une fois, cf. `lib/billing/reconduction`). Il ne lève jamais.
   const reconduction = await envoyerRappelsReconduction(admin);
 
+  // Wahoo : effacer ce qu'un coureur a repris passe avant les lectures, et ne dépend ni de nos clés ni du temps restant.
+  try { await effacementsWahoo(admin, configurationWahoo()); }
+  catch (e) { await journaliserEchecUneFois(admin, { source: "wahoo", url: "/api/cron/sync-all", message: `Effacements Wahoo interrompus : ${causeStable(e)}` }); }
+
   // Garmin en direct : nuits mises de côté et plans restés à revoir. Après le rappel légal, qui n'attend personne.
   // Aucun coureur n'est commencé après 40 s : refaire un plan prend plusieurs secondes, et tout s'arrête à 60.
   if (configurationGarmin()) {
@@ -145,7 +149,7 @@ export async function GET(req: Request) {
     try { await passageHammerhead(admin, hammerhead, debut + 40_000); }
     catch (e) { await journaliserEchecUneFois(admin, { source: "hammerhead", url: "/api/cron/sync-all", message: `Passage Hammerhead interrompu : ${causeStable(e)}` }); }
   }
-  // Wahoo en direct : de même, et les effacements restés à finir.
+  // Wahoo en direct : de même.
   const wahoo = configurationWahoo();
   if (wahoo) {
     try { await passageWahoo(admin, wahoo, debut + 40_000); }

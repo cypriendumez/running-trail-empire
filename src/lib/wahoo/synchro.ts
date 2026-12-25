@@ -68,8 +68,28 @@ export async function accesValable(admin: SupabaseClient, conf: Configuration, l
   }
   const { error } = await admin.from("wahoo_liaisons").update({ jeton: r.jetons.acces, jeton_expire_le: r.jetons.accesExpireLe, renouvellement: r.jetons.renouvellement, acces_perdu_le: null })
     .eq("user_id", l.user_id).eq("renouvellement", l.renouvellement);
+  if (error) await journal(admin, l.user_id, `Accès Wahoo renouvelé, non enregistré : ${cause(error)}`);
   // Non enregistré, on ne fait pas semblant : l'ancien reste bon tant que le nouveau n'a pas servi.
   return error ? { ok: false, status: 503, perdu: false } : { ok: true, acces: r.jetons.acces };
+}
+
+/** Seulement si la base porte encore l'accès refusé, et sans repousser une date déjà notée : elle compte les 7 jours. */
+async function noterPerdu(admin: SupabaseClient, l: LiaisonWahoo, jeton: string, status: number, maintenant: number): Promise<void> {
+  await journal(admin, l.user_id, `Wahoo refuse l'accès (HTTP ${status})`);
+  const { error } = await admin.from("wahoo_liaisons").update({ acces_perdu_le: l.acces_perdu_le ?? new Date(maintenant).toISOString() }).eq("user_id", l.user_id).eq("jeton", jeton);
+  if (error) await journal(admin, l.user_id, `Accès Wahoo perdu, non noté : ${cause(error)}`);
+}
+
+/**
+ * Le coureur nous laisse-t-il encore entrer ? Le renouvellement répond (l'accès ne dure que 2 heures) sans rien lire de
+ * lui : il sert donc aussi pour un coureur en pause, dont on ne lit plus les séances mais dont le retrait doit se voir.
+ */
+async function accesEncoreDonne(admin: SupabaseClient, conf: Configuration, l: LiaisonWahoo, f: typeof fetch, maintenant: number): Promise<"oui" | "non" | "inconnu"> {
+  const a = await accesValable(admin, conf, l, f, maintenant);
+  if (a.ok) return "oui";
+  if (!a.perdu) return "inconnu";
+  await noterPerdu(admin, l, l.jeton, a.status, maintenant);
+  return "non";
 }
 
 /** Les séances des 30 derniers jours, de la plus récente à la plus ancienne (ordre garanti par Wahoo). */
@@ -97,14 +117,12 @@ export async function synchroniserWahoo(admin: SupabaseClient, conf: Configurati
   if (o.espaceMs && maintenant - dernier < o.espaceMs) return { ...r, etat: "espace" };
   let jeton = l.jeton;
   const perdu = async (status: number): Promise<RapportWahoo> => {
-    await journal(admin, l.user_id, `Wahoo refuse l'accès (HTTP ${status})`);
-    // Seulement si la base porte encore l'accès refusé, et sans repousser une date déjà notée : elle compte les 7 jours.
-    const { error } = await admin.from("wahoo_liaisons").update({ acces_perdu_le: l.acces_perdu_le ?? new Date(maintenant).toISOString() }).eq("user_id", l.user_id).eq("jeton", jeton);
-    if (error) await journal(admin, l.user_id, `Accès Wahoo perdu, non noté : ${cause(error)}`);
+    await noterPerdu(admin, l, jeton, status, maintenant);
     return { ...r, etat: "aRelier" };
   };
   const echec = async (status: number): Promise<RapportWahoo> => {
-    if (status === 401 || status === 403) return perdu(status);
+    // 403 : un pare-feu ou une application suspendue y répondent aussi. Le prendre pour un retrait effacerait les séances de tous.
+    if (status === 401) return perdu(status);
     if (!occupe(status)) await journal(admin, l.user_id, `Lecture des séances Wahoo refusée (HTTP ${status})`);
     return { ...r, etat: "indisponible" };
   };
@@ -157,25 +175,42 @@ export async function traiterAlerte(admin: SupabaseClient, conf: Configuration, 
   await recalerApresWahoo(admin, l.liaison.user_id, { replan: o.replan });
 }
 
-/** Le passage périodique : finit les effacements, relit les coureurs les plus anciennement lus (toutes les 6 heures), refait les plans qui attendent. */
-export async function passageWahoo(admin: SupabaseClient, conf: Configuration, jusquA: number, o: { f?: typeof fetch; maintenant?: () => number; replan?: typeof replanIfFresh } = {}): Promise<number> {
-  const heure = o.maintenant ?? Date.now;
+type Options = { f?: typeof fetch; maintenant?: () => number; replan?: typeof replanIfFresh };
+async function liaisons(admin: SupabaseClient): Promise<LiaisonWahoo[]> {
   const { data, error } = await admin.from("wahoo_liaisons").select(COLONNES).order("derniere_synchro", { ascending: true, nullsFirst: true }).limit(200);
-  if (error) { if (!tableAbsente(error)) await journal(admin, null, `Liaisons Wahoo illisibles : ${cause(error)}`); return 0; }
-  const seuil = heure() - 6 * 3600_000;
+  if (error && !tableAbsente(error)) await journal(admin, null, `Liaisons Wahoo illisibles : ${cause(error)}`);
+  return error ? [] : (data ?? []) as LiaisonWahoo[];
+}
+
+/**
+ * Les effacements dus, AVANT toute lecture et même sans nos clés : les finir ne demande rien à Wahoo.
+ * Au bout des 7 jours, l'accès est demandé une dernière fois : on n'efface que sur un refus confirmé. Panne : on attend.
+ */
+export async function effacementsWahoo(admin: SupabaseClient, conf: Configuration | null, o: Options = {}): Promise<void> {
+  const maintenant = (o.maintenant ?? Date.now)();
+  for (const l of await liaisons(admin)) {
+    try {
+      if (l.a_effacer_depuis) { await finirEffacement(admin, l.user_id); continue; }
+      if (!l.acces_perdu_le || !conf || maintenant - Date.parse(l.acces_perdu_le) <= DELAI_EFFACEMENT_MS) continue;
+      if (await accesEncoreDonne(admin, conf, l, o.f ?? fetch, maintenant) === "non") await finirEffacement(admin, l.user_id);
+    } catch (e) { await journal(admin, l.user_id, `Effacement Wahoo en exception : ${causeStable(e)}`); }
+  }
+}
+
+/** Le passage périodique : relit les coureurs les plus anciennement lus (toutes les 6 heures, ou à chaque passage si l'accès a été refusé), refait les plans qui attendent. */
+export async function passageWahoo(admin: SupabaseClient, conf: Configuration, jusquA: number, o: Options = {}): Promise<number> {
+  const heure = o.maintenant ?? Date.now, seuil = heure() - 6 * 3600_000;
   let vus = 0;
-  for (const l of (data ?? []) as LiaisonWahoo[]) {
-    const aEffacer = !!l.a_effacer_depuis || (!!l.acces_perdu_le && heure() - Date.parse(l.acces_perdu_le) > DELAI_EFFACEMENT_MS);
-    const aLire = !l.acces_perdu_le && !(l.derniere_synchro && Date.parse(l.derniere_synchro) > seuil);
-    if (!aEffacer && !aLire && !l.a_recaler_depuis) continue;
+  for (const l of await liaisons(admin)) {
+    if (l.a_effacer_depuis) continue;
     if (heure() >= jusquA) break;
     vus++;
     // Une panne chez l'un n'arrête pas les autres.
     try {
-      if (aEffacer) { await finirEffacement(admin, l.user_id); continue; }
-      if (await recevable(admin, l.user_id) !== "oui") continue;
+      if (await recevable(admin, l.user_id) !== "oui") { await accesEncoreDonne(admin, conf, l, o.f ?? fetch, heure()); continue; }
+      const aLire = !!l.acces_perdu_le || !(l.derniere_synchro && Date.parse(l.derniere_synchro) > seuil);
       if (aLire) await synchroniserWahoo(admin, conf, l, { f: o.f, maintenant: heure() });
-      await recalerApresWahoo(admin, l.user_id, { replan: o.replan });
+      if (aLire || l.a_recaler_depuis) await recalerApresWahoo(admin, l.user_id, { replan: o.replan });
     } catch (e) { await journal(admin, l.user_id, `Passage Wahoo en exception : ${causeStable(e)}`); }
   }
   return vus;

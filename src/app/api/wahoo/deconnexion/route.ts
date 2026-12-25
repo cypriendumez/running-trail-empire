@@ -23,5 +23,7 @@ export async function POST() {
   if (r.etat === "aLaMain") await journal(`Retrait demandé, Wahoo répond ${r.status} : jetons effacés, accès à retirer à la main`);
   // Arrêté en route, il est journalisé et le passage périodique le finit : l'écran le dit.
   const efface = await finirEffacement(admin, user.id);
+  // Pas même noté, rien ne le finirait : on ne promet pas une suite automatique. Réessayer reprend ici.
+  if (!efface) { const reste = await lireLiaison(admin, user.id); if (reste.etat !== "aucune") return NextResponse.json({ error: "effacement_non_note" }, { status: 500 }); }
   return NextResponse.json({ ok: true, aVerifier: r.etat === "aLaMain", enCours: !efface });
 }

@@ -5,14 +5,15 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { configurationGarmin } from "@/lib/garmin/oauth";
 import { lireLiaison } from "@/lib/garmin/liaison";
+import { socleAbsent } from "@/lib/watch/socle";
 
 /** GET /api/garmin/status : l'état de la liaison, sans jeton ni identifiant Garmin. Lecture ratée : 503, jamais « non relié ». */
 export async function GET() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user || !configurationGarmin()) return NextResponse.json({ disponible: false, reliee: false });
-  const l = await lireLiaison(createAdminClient(), user.id);
-  if (l.etat === "fermee") return NextResponse.json({ disponible: false, reliee: false });
+  const admin = createAdminClient(), l = await lireLiaison(admin, user.id);
+  if (l.etat === "fermee" || await socleAbsent(admin)) return NextResponse.json({ disponible: false, reliee: false });
   if (l.etat === "illisible") return NextResponse.json({ error: "statut_illisible" }, { status: 503 });
   const { data: profil, error } = await supabase.from("profiles").select("intervals_athlete_id, intervals_api_key").eq("id", user.id).single();
   if (error) return NextResponse.json({ error: "statut_illisible" }, { status: 503 });

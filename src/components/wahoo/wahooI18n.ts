@@ -3,7 +3,7 @@ import type { Lang } from "@/lib/i18n/base";
 
 type Cles =
   | "titre" | "desc" | "donnees" | "limites" | "confidentialite" | "bouton" | "reliee" | "source" | "derniere" | "jamais"
-  | "lire" | "lecture" | "resN" | "res0" | "resRefus" | "resEspace" | "resErreur" | "perdu" | "relier" | "pause" | "intervals"
+  | "lire" | "lecture" | "resN" | "res0" | "resRefus" | "resEspace" | "resErreur" | "perdu" | "perduPause" | "relier" | "pause" | "intervals"
   | "retirer" | "retirerConfirme" | "retirerErreur" | "retirerAVerifier" | "retirerEnCours" | "illisible"
   | "retOk" | "retRefuse" | "retErreur" | "retIndisponible" | "retDejaRelie" | "retSansSorties";
 
@@ -19,7 +19,7 @@ export const WAHOO_I18N: Record<Lang, Record<Cles, string>> = {
     lire: "Lire mes séances", lecture: "Lecture…", resN: "Nouvelles séances : {n}", res0: "Aucune nouvelle séance.",
     resRefus: "Séances non enregistrées : {n}.",
     resEspace: "Lecture déjà faite il y a un instant. Réessaie dans une minute.", resErreur: "La lecture n'a pas abouti. Réessaie plus tard.",
-    perdu: "Wahoo n'accepte plus l'accès de Pacevo : tes séances n'arrivent plus. Relie ton compte à nouveau. Sans cela, les séances venues de Wahoo seront effacées de Pacevo au bout de 7 jours, comme Wahoo le demande.", relier: "Relier à nouveau",
+    perduPause: "Wahoo n'accepte plus l'accès de Pacevo. Les séances venues de Wahoo seront effacées de Pacevo au bout de 7 jours, comme Wahoo le demande.", perdu: "Wahoo n'accepte plus l'accès de Pacevo : tes séances n'arrivent plus. Relie ton compte à nouveau. Sans cela, les séances venues de Wahoo seront effacées de Pacevo au bout de 7 jours, comme Wahoo le demande.", relier: "Relier à nouveau",
     pause: "Tu es aussi relié à Intervals.icu. Pour ne pas compter tes séances deux fois, la lecture directe est en pause.",
     intervals: "Tu es déjà relié à Intervals.icu. La liaison directe n'est proposée que sans Intervals.icu, pour ne pas compter tes séances deux fois.",
     retirer: "Retirer l'accès", retirerConfirme: "Retirer l'accès de Pacevo à ton compte Wahoo ? Les séances venues de Wahoo seront effacées de Pacevo, comme Wahoo le demande. Elles restent dans ton compte Wahoo.",
@@ -43,7 +43,7 @@ export const WAHOO_I18N: Record<Lang, Record<Cles, string>> = {
     lire: "Read my workouts", lecture: "Reading…", resN: "New workouts: {n}", res0: "No new workouts.",
     resRefus: "Workouts not saved: {n}.",
     resEspace: "Already read a moment ago. Try again in a minute.", resErreur: "The read did not go through. Try again later.",
-    perdu: "Wahoo no longer accepts Pacevo's access: your workouts have stopped arriving. Link your account again. Otherwise, workouts from Wahoo will be erased from Pacevo after 7 days, as Wahoo requires.", relier: "Link again",
+    perduPause: "Wahoo no longer accepts Pacevo's access. Workouts from Wahoo will be erased from Pacevo after 7 days, as Wahoo requires.", perdu: "Wahoo no longer accepts Pacevo's access: your workouts have stopped arriving. Link your account again. Otherwise, workouts from Wahoo will be erased from Pacevo after 7 days, as Wahoo requires.", relier: "Link again",
     pause: "You are also linked to Intervals.icu. So your workouts are not counted twice, direct reading is paused.",
     intervals: "You are already linked to Intervals.icu. The direct link is only offered without Intervals.icu, so your workouts are not counted twice.",
     retirer: "Remove access", retirerConfirme: "Remove Pacevo's access to your Wahoo account? Workouts from Wahoo will be erased from Pacevo, as Wahoo requires. They stay in your Wahoo account.",
@@ -67,7 +67,7 @@ export const WAHOO_I18N: Record<Lang, Record<Cles, string>> = {
     lire: "Meine Einheiten lesen", lecture: "Wird gelesen…", resN: "Neue Einheiten: {n}", res0: "Keine neue Einheit.",
     resRefus: "Nicht gespeicherte Einheiten: {n}.",
     resEspace: "Gerade erst gelesen. Versuche es in einer Minute erneut.", resErreur: "Das Lesen hat nicht geklappt. Versuche es später erneut.",
-    perdu: "Wahoo akzeptiert den Zugriff von Pacevo nicht mehr: Deine Einheiten kommen nicht mehr an. Verbinde dein Konto erneut. Sonst werden die Einheiten von Wahoo nach 7 Tagen aus Pacevo gelöscht, wie Wahoo es verlangt.", relier: "Erneut verbinden",
+    perduPause: "Wahoo akzeptiert den Zugriff von Pacevo nicht mehr. Die Einheiten von Wahoo werden nach 7 Tagen aus Pacevo gelöscht, wie Wahoo es verlangt.", perdu: "Wahoo akzeptiert den Zugriff von Pacevo nicht mehr: Deine Einheiten kommen nicht mehr an. Verbinde dein Konto erneut. Sonst werden die Einheiten von Wahoo nach 7 Tagen aus Pacevo gelöscht, wie Wahoo es verlangt.", relier: "Erneut verbinden",
     pause: "Du bist auch mit Intervals.icu verbunden. Damit deine Einheiten nicht doppelt zählen, ist das direkte Lesen pausiert.",
     intervals: "Du bist bereits mit Intervals.icu verbunden. Die direkte Verbindung gibt es nur ohne Intervals.icu, damit deine Einheiten nicht doppelt zählen.",
     retirer: "Zugriff entfernen", retirerConfirme: "Zugriff von Pacevo auf dein Wahoo-Konto entfernen? Die Einheiten von Wahoo werden aus Pacevo gelöscht, wie Wahoo es verlangt. In deinem Wahoo-Konto bleiben sie.",
@@ -91,7 +91,7 @@ export const WAHOO_I18N: Record<Lang, Record<Cles, string>> = {
     lire: "Leer mis sesiones", lecture: "Leyendo…", resN: "Sesiones nuevas: {n}", res0: "Ninguna sesión nueva.",
     resRefus: "Sesiones no guardadas: {n}.",
     resEspace: "Lectura hecha hace un momento. Vuelve a intentarlo en un minuto.", resErreur: "La lectura no se ha completado. Vuelve a intentarlo más tarde.",
-    perdu: "Wahoo ya no acepta el acceso de Pacevo: tus sesiones ya no llegan. Vuelve a vincular tu cuenta. Si no, las sesiones de Wahoo se borrarán de Pacevo a los 7 días, como exige Wahoo.", relier: "Vincular de nuevo",
+    perduPause: "Wahoo ya no acepta el acceso de Pacevo. Las sesiones de Wahoo se borrarán de Pacevo a los 7 días, como exige Wahoo.", perdu: "Wahoo ya no acepta el acceso de Pacevo: tus sesiones ya no llegan. Vuelve a vincular tu cuenta. Si no, las sesiones de Wahoo se borrarán de Pacevo a los 7 días, como exige Wahoo.", relier: "Vincular de nuevo",
     pause: "También estás vinculado a Intervals.icu. Para no contar tus sesiones dos veces, la lectura directa está en pausa.",
     intervals: "Ya estás vinculado a Intervals.icu. El vínculo directo solo se ofrece sin Intervals.icu, para no contar tus sesiones dos veces.",
     retirer: "Retirar el acceso", retirerConfirme: "¿Retirar el acceso de Pacevo a tu cuenta Wahoo? Las sesiones de Wahoo se borrarán de Pacevo, como exige Wahoo. Siguen en tu cuenta Wahoo.",
@@ -115,7 +115,7 @@ export const WAHOO_I18N: Record<Lang, Record<Cles, string>> = {
     lire: "Ler as minhas sessões", lecture: "A ler…", resN: "Sessões novas: {n}", res0: "Nenhuma sessão nova.",
     resRefus: "Sessões não guardadas: {n}.",
     resEspace: "Leitura feita há um instante. Tenta de novo dentro de um minuto.", resErreur: "A leitura não foi concluída. Tenta de novo mais tarde.",
-    perdu: "A Wahoo já não aceita o acesso do Pacevo: as tuas sessões deixaram de chegar. Volta a ligar a tua conta. Caso contrário, as sessões da Wahoo serão apagadas do Pacevo ao fim de 7 dias, como a Wahoo exige.", relier: "Ligar de novo",
+    perduPause: "A Wahoo já não aceita o acesso do Pacevo. As sessões da Wahoo serão apagadas do Pacevo ao fim de 7 dias, como a Wahoo exige.", perdu: "A Wahoo já não aceita o acesso do Pacevo: as tuas sessões deixaram de chegar. Volta a ligar a tua conta. Caso contrário, as sessões da Wahoo serão apagadas do Pacevo ao fim de 7 dias, como a Wahoo exige.", relier: "Ligar de novo",
     pause: "Também estás ligado ao Intervals.icu. Para não contar as tuas sessões duas vezes, a leitura direta está em pausa.",
     intervals: "Já estás ligado ao Intervals.icu. A ligação direta só é proposta sem o Intervals.icu, para não contar as tuas sessões duas vezes.",
     retirer: "Retirar o acesso", retirerConfirme: "Retirar o acesso do Pacevo à tua conta Wahoo? As sessões da Wahoo serão apagadas do Pacevo, como a Wahoo exige. Continuam na tua conta Wahoo.",

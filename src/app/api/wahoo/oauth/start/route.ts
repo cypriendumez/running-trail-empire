@@ -7,6 +7,7 @@ import { nouvelEtat } from "@/lib/intervals/oauth";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { CHEMIN_COOKIE, COOKIE_ETAT, DUREE_COOKIE_S, PAGE_RETOUR, adresseRetour, configurationWahoo, urlAutorisation } from "@/lib/wahoo/oauth";
 import { lireLiaison } from "@/lib/wahoo/synchro";
+import { socleAbsent } from "@/lib/watch/socle";
 
 /**
  * GET /api/wahoo/oauth/start : pose un `state` dans un cookie httpOnly et envoie le coureur chez Wahoo.
@@ -26,8 +27,8 @@ export async function GET(req: Request) {
   const conf = configurationWahoo();
   if (!conf) return sortie("indisponible");
   // La table doit exister AVANT d'envoyer le coureur : sinon il autorise, et rien ne s'enregistre.
-  const l = await lireLiaison(createAdminClient(), user.id);
-  if (l.etat === "fermee" || l.etat === "illisible") return sortie("indisponible");
+  const admin = createAdminClient(), l = await lireLiaison(admin, user.id);
+  if (l.etat === "fermee" || l.etat === "illisible" || await socleAbsent(admin)) return sortie("indisponible");
   const { data: profil, error } = await supabase.from("profiles").select("intervals_athlete_id, intervals_api_key").eq("id", user.id).single();
   if (error) return sortie("indisponible");
   if (identifiantsDe(profil)) return sortie("intervals");

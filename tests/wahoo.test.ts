@@ -15,8 +15,9 @@ import { estLiaisonDirecte } from "../src/lib/intervals/workoutRow";
 import { configurationWahoo, echangerCode, idWahoo, jetonAlerteValide, retirerAcces, urlAutorisation } from "../src/lib/wahoo/oauth";
 import { finirEffacement } from "../src/lib/wahoo/effacement";
 import { rendreAccesWahoo } from "../src/lib/wahoo/retrait";
+import { socleAbsent } from "../src/lib/watch/socle";
 import { aGarder, ligneSeance, type SeanceWahoo } from "../src/lib/wahoo/seances";
-import { accesValable, listerSeances, passageWahoo, synchroniserWahoo, traiterAlerte, type LiaisonWahoo } from "../src/lib/wahoo/synchro";
+import { accesValable, effacementsWahoo, listerSeances, passageWahoo, synchroniserWahoo, traiterAlerte, type LiaisonWahoo } from "../src/lib/wahoo/synchro";
 import { CorpsWahoo, messageLecture, type StatutWahoo } from "../src/components/wahoo/CarteWahoo";
 import { WAHOO_I18N } from "../src/components/wahoo/wahooI18n";
 
@@ -59,7 +60,7 @@ function monde(o: { l?: Partial<LiaisonWahoo> | null; profil?: Ligne; meta?: Lig
   const t: Record<string, Ligne[]> = { wahoo_liaisons: o.l === null ? [] : [{ ...liaison, ...o.l }], seances_jumelles: o.jumelles ?? [], workouts: o.seances ?? [], profiles: [{ id: "u-1", ...o.profil }], error_logs: [], travaux_en_cours: [] };
   const metas: Ligne[] = [], refus = new Set(o.refus ?? []); let n = 0;
   const admin = {
-    auth: { admin: { getUserById: async () => ({ data: { user: { app_metadata: o.meta ?? champsConsentement("ecran") } }, error: null }), updateUserById: async (_: string, x: { app_metadata: Ligne }) => { metas.push(x.app_metadata); return { error: null }; } } },
+    auth: { admin: { getUserById: async () => ({ data: { user: { app_metadata: o.meta ?? champsConsentement("ecran") } }, error: null }), updateUserById: async (_: string, x: { app_metadata: Ligne }) => { if (refus.has("auth")) return { error: { message: "refus" } }; metas.push(x.app_metadata); return { error: null }; } } },
     from(table: string) {
       const l = (t[table] ??= []); let op = "select", v: Ligne = {}; const ou: ((x: Ligne) => boolean)[] = []; const q: Record<string, unknown> = {};
       const fin = () => {
@@ -176,22 +177,47 @@ async function main() {
     assert.deepEqual([m.t.seances_jumelles.length, m.t.wahoo_liaisons.length, m.metas], [0, 0, [WAHOO_DIRECT_EFFACE]]);
   });
   await test("⚠️ effacement interrompu : la ligne reste, n'est plus « reliée », l'IA reste fermée, et le passage le finit", async () => {
-    for (const r of ["workouts.delete", "seances_jumelles.select", "seances_jumelles.delete", "workouts.update"]) {
-      const m = monde({ seances: enBase(), jumelles: jumelles(), refus: [r] }); assert.equal(await finirEffacement(m.admin, "u-1"), false, r); assert.equal(m.metas.length, 0); assert.ok(m.L().a_effacer_depuis, r); assert.ok(m.t.error_logs.length, r);
-      m.refus.clear(); const w = wahoo(); await passageWahoo(m.admin, conf, Infinity, { f: w.f }); assert.equal(w.appels.length, 0, "relu pendant l'effacement"); assert.equal(m.t.wahoo_liaisons.length, 0, r); assert.ok(!m.t.workouts.some((x) => x.user_id === "u-1" && String(x.external_id).startsWith("wahoo:")), r);
+    for (const r of ["auth", "wahoo_liaisons.delete", "workouts.delete", "seances_jumelles.select", "seances_jumelles.delete", "workouts.update"]) {
+      const m = monde({ seances: enBase(), jumelles: jumelles(), refus: [r] }); assert.equal(await finirEffacement(m.admin, "u-1"), false, r); assert.equal(m.metas.length, r === "wahoo_liaisons.delete" ? 1 : 0); assert.ok(m.L().a_effacer_depuis, r); assert.ok(m.t.error_logs.length, r);
+      m.refus.clear(); const w = wahoo(); await passageWahoo(m.admin, conf, Infinity, { f: w.f }); await effacementsWahoo(m.admin, null); assert.equal(w.appels.length, 0, "relu pendant l'effacement"); assert.equal(m.t.wahoo_liaisons.length, 0, r); assert.ok(!m.t.workouts.some((x) => x.user_id === "u-1" && String(x.external_id).startsWith("wahoo:")), r);
     }
   });
   await test("⚠️ retiré PENDANT une lecture : ce qui vient d'être écrit s'efface aussi", async () => {
     const m: ReturnType<typeof monde> = monde(); const w = wahoo({ pendant: () => { if (m.t.wahoo_liaisons[0]) m.t.wahoo_liaisons[0].a_effacer_depuis = "2026-12-20"; } });
     assert.equal((await synchroniserWahoo(m.admin, conf, m.L(), { f: w.f, maintenant: T0 })).etat, "aRelier"); assert.deepEqual([m.t.workouts.length, m.t.wahoo_liaisons.length], [0, 0]);
   });
-  await test("⚠️ accès retiré chez Wahoo : une semaine pour relier, puis ses séances s'effacent ; relié à intervals.icu ou pas", async () => {
-    const passe = async (j: number, profil = {}) => { const m = monde({ l: { acces_perdu_le: new Date(T0 - j * JOUR).toISOString() }, seances: enBase(), profil }); await passageWahoo(m.admin, conf, Infinity, { f: wahoo().f, maintenant: () => T0 }); return m.t.workouts.length; };
-    assert.deepEqual([await passe(6), await passe(8), await passe(8, { intervals_athlete_id: "i1", intervals_api_key: "k" })], [4, 2, 2]);
+  const REFUS = { s: (u: string) => (u.endsWith("/token") ? 400 : null), corpsErreur: { error: "invalid_grant" } };
+  await test("⚠️ accès retiré chez Wahoo : une semaine pour relier, un dernier essai, puis ses séances s'effacent ; relié à intervals.icu ou pas", async () => {
+    const icu = { intervals_athlete_id: "i1", intervals_api_key: "k" };
+    const passe = async (j: number, w: Parameters<typeof wahoo>[0], profil = {}, c: typeof conf | null = conf) => { const m = monde({ l: { acces_perdu_le: new Date(T0 - j * JOUR).toISOString(), jeton_expire_le: new Date(T0 - j * JOUR).toISOString() }, seances: enBase(), profil }); await effacementsWahoo(m.admin, c, { f: wahoo(w).f, maintenant: () => T0 }); return m.t.workouts.length; };
+    assert.deepEqual([await passe(6, REFUS), await passe(8, REFUS), await passe(8, REFUS, icu)], [4, 2, 2]);
+    assert.deepEqual([await passe(8, {}), await passe(8, { s: () => 503 }), await passe(8, { s: () => 401, corpsErreur: { error: "invalid_client" } }), await passe(8, REFUS, {}, null)], [4, 4, 4, 4], "effacé sans refus confirmé");
+  });
+  await test("⚠️ un refus isolé n'efface rien : le passage réessaie, et un 403 n'est pas un retrait", async () => {
+    let s: number | null = 401; const m = monde({ seances: enBase() }), w = wahoo({ s: () => s }), passe = (j: number) => passageWahoo(m.admin, conf, Infinity, { f: w.f, maintenant: () => T0 + j * JOUR, replan: plan([]) });
+    await passe(0); assert.ok(m.L().acces_perdu_le); s = null; await passe(1); assert.equal(m.L().acces_perdu_le, null, "plus jamais relu après un seul refus"); assert.equal(m.t.workouts.length, 5);
+    s = 403; await passe(2); assert.equal(m.L().acces_perdu_le, null, "un 403 est pris pour un retrait");
+  });
+  await test("⚠️ coureur en pause (intervals.icu, ou sans accord santé) : son retrait chez Wahoo se voit, ses séances ne sont pas lues", async () => {
+    for (const o of [{ meta: {} }, { profil: { intervals_athlete_id: "i1", intervals_api_key: "k" } }]) {
+      const m = monde({ ...o, l: { jeton_expire_le: new Date(T0).toISOString() } }), w = wahoo(REFUS); await passageWahoo(m.admin, conf, Infinity, { f: w.f, maintenant: () => T0 });
+      assert.deepEqual([w.appels, m.L().acces_perdu_le], [["POST /oauth/token"], new Date(T0).toISOString()]);
+    }
+  });
+  await test("⚠️ relier à nouveau n'oublie pas un effacement dû ; un retrait pas même noté ne promet rien", async () => {
+    const c = code("src/app/api/wahoo/oauth/callback/route.ts"); assert.match(c, /!!avant\.a_effacer_depuis \|\| avant\.wahoo_user_id !== compte/); assert.match(c, /!\(await finirEffacement\(admin, user\.id\)\)\) \{ await rendre\(\); return sortie\("indisponible"\); \}/);
+    assert.ok(avant(c, "await finirEffacement(", "app_metadata: champsWahooDirect()")); assert.ok(avant(c, "await finirEffacement(", ".upsert("));
+    const m = monde({ seances: enBase(), refus: ["wahoo_liaisons.update"] }); assert.equal(await finirEffacement(m.admin, "u-1"), false); assert.equal(m.L().a_effacer_depuis, null);
+    assert.match(code("src/app/api/wahoo/deconnexion/route.ts"), /if \(!efface\) \{ const reste = await lireLiaison\(admin, user\.id\); if \(reste\.etat !== "aucune"\) return [^;]*status: 500/);
+  });
+  await test("⚠️ sans la migration 064, aucune marque ne se propose ; une panne n'est pas une absence", async () => {
+    const base = (codes: Record<string, string>) => ({ from: (t: string) => ({ select: () => ({ limit: async () => ({ error: codes[t] ? { code: codes[t] } : null }) }) }) }) as never;
+    assert.deepEqual([await socleAbsent(base({})), await socleAbsent(base({ seances_jumelles: "PGRST205" })), await socleAbsent(base({ travaux_en_cours: "42P01" })), await socleAbsent(base({ workouts: "42703" })), await socleAbsent(base({ workouts: "57014" }))], [false, true, true, true, false]);
+    for (const x of ["garmin", "hammerhead", "wahoo"]) for (const r of ["status", "oauth/start"]) assert.match(code(`src/app/api/${x}/${r}/route.ts`), /\|\| await socleAbsent\(admin\)\) return/, `${x} ${r}`);
   });
   await test("le passage relit toutes les 6 heures, un coureur en panne n'arrête pas les autres, le temps est compté", async () => {
     const lu = async (h: number, jusquA = Infinity) => { const m = monde({ l: { derniere_synchro: new Date(T0 - h * 36e5).toISOString() } }), w = wahoo(); await passageWahoo(m.admin, conf, jusquA, { f: w.f, maintenant: () => T0, replan: plan([]) }); return w.appels.length; };
-    assert.deepEqual([await lu(5), await lu(7), await lu(7, T0)], [0, 1, 0]); assert.match(code("src/app/api/cron/sync-all/route.ts"), /await passageWahoo\(admin, wahoo, debut \+ 40_000\)/);
+    assert.deepEqual([await lu(5), await lu(7), await lu(7, T0)], [0, 1, 0]); const cron = code("src/app/api/cron/sync-all/route.ts"); assert.match(cron, /\n  try \{ await effacementsWahoo\(admin, configurationWahoo\(\)\); \}/, "un effacement dépend de nos clés"); assert.ok(avant(cron, "await effacementsWahoo(", "await passageGarmin(")); assert.match(cron, /await passageWahoo\(admin, wahoo, debut \+ 40_000\)/);
   });
   await test("rendre l'accès : occupé, on garde tout ; refus ou réglage mort, on efface quand même et on le dit", async () => {
     const e = async (s: number | null) => (await retirerAcces("a", wahoo({ s: () => s }).f)).etat; assert.deepEqual([await e(null), await e(503), await e(429), await e(401)], ["fait", "aReessayer", "aReessayer", "aLaMain"]);
@@ -219,7 +245,7 @@ async function main() {
   const rendu = (s: Partial<StatutWahoo>) => renderToStaticMarkup(createElement(CorpsWahoo, { statut: { disponible: true, reliee: false, ...s }, d: WAHOO_I18N.fr, lang: "fr", occupe: null, onLire: () => {}, onRetirer: () => {} } as never)).replace(/&#x27;/g, "'");
   await test("l'écran dit ce qui sera lu AVANT le bouton, et l'effacement avant le retrait, en 5 langues", () => {
     const d = WAHOO_I18N.fr, h = rendu({}), b = h.indexOf('href="/api/wahoo/oauth/start"'); assert.ok(b > 0); for (const x of [d.donnees, d.limites]) assert.ok(h.indexOf(x) > 0 && h.indexOf(x) < b);
-    assert.ok(rendu({ reliee: true }).includes(d.reliee)); const p = rendu({ reliee: true, accesPerdu: true }); assert.ok(p.includes(d.perdu) && !p.includes(d.reliee)); assert.ok(rendu({ reliee: true, intervals: true }).includes(d.pause)); assert.ok(!rendu({ intervals: true }).includes("oauth/start"));
+    assert.ok(rendu({ reliee: true }).includes(d.reliee)); const p = rendu({ reliee: true, accesPerdu: true }); assert.ok(p.includes(d.perdu) && !p.includes(d.reliee)); assert.ok(rendu({ reliee: true, intervals: true }).includes(d.pause)); assert.ok(rendu({ reliee: true, intervals: true, accesPerdu: true }).includes(d.perduPause), "l'effacement est tu"); assert.ok(!rendu({ intervals: true }).includes("oauth/start"));
     for (const [l, x] of Object.entries(WAHOO_I18N)) { assert.match(x.retirerConfirme, /effac|erased|gelöscht|borrar|apagad/, l); assert.match(x.perdu, /7 /, l); assert.match(x.donnees, /GPS/, l); assert.match(x.limites, /Google/, l); assert.ok(!JSON.stringify(x).includes("Hammerhead") && !JSON.stringify(x).includes("Karoo"), l); }
     assert.equal((readFileSync(join(ROOT, "src/app/legalI18n.ts"), "utf8").match(/"Wahoo — [^"]*Gemini[^"]*7 [^"]*"/g) ?? []).length, 5);
     assert.equal(messageLecture({ etat: "ok", fresh: 0, refus: 1 }, d).ok, false); assert.equal(messageLecture({ etat: "ok", fresh: 0 }, d).texte, d.res0); assert.equal(messageLecture(null, d).ok, false);

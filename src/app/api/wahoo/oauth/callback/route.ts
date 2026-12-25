@@ -7,7 +7,9 @@ import { etatsEgaux } from "@/lib/intervals/oauth";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
 import { CHEMIN_COOKIE, COOKIE_ETAT, PAGE_RETOUR, adresseRetour, configurationWahoo, echangerCode, lireCompte, lireCookie, occupe, retirerAcces } from "@/lib/wahoo/oauth";
-import { lireLiaison, listerSeances } from "@/lib/wahoo/synchro";
+import { finirEffacement } from "@/lib/wahoo/effacement";
+import { rendreAccesWahoo } from "@/lib/wahoo/retrait";
+import { lireLiaison, listerSeances, type LiaisonWahoo } from "@/lib/wahoo/synchro";
 
 /**
  * GET /api/wahoo/oauth/callback?code=…&state=… (ou ?error=access_denied)
@@ -70,8 +72,19 @@ export async function GET(req: NextRequest) {
     return sortie("sansSorties");
   }
 
+  // Un effacement dû, ou un AUTRE compte Wahoo relié jusque-là : ses séances partent d'abord. Écraser la ligne ferait oublier
+  // qu'elles restent à effacer. Avant le marqueur IA, que la fin d'un effacement retire.
+  const { data: ancienne, error: eAncienne } = await admin.from("wahoo_liaisons").select("*").eq("user_id", user.id).maybeSingle();
+  if (eAncienne) { await journal(`Liaison Wahoo illisible : ${eAncienne.code ?? "?"} ${eAncienne.message}`); if (autre.etat !== "reliee") await rendre(); return sortie("indisponible"); }
+  const avant = ancienne as LiaisonWahoo | null, aVider = !!avant && (!!avant.a_effacer_depuis || avant.wahoo_user_id !== compte);
+  if (avant && aVider) {
+    const rendu = avant.a_effacer_depuis ? "fait" : (await rendreAccesWahoo(admin, conf, avant)).etat;
+    if (rendu === "aLaMain") await journal("Ancien compte Wahoo remplacé, accès à retirer à la main");
+    if (rendu === "aReessayer" || !(await finirEffacement(admin, user.id))) { await rendre(); return sortie("indisponible"); }
+  }
+
   // AVANT la liaison : dès qu'elle existe, des séances peuvent arriver, et aucune ne doit partir chez Gemini.
-  const dejaMarque = recoitWahooDirect(user.app_metadata);
+  const dejaMarque = !aVider && recoitWahooDirect(user.app_metadata);
   const { error: eMarque } = await admin.auth.admin.updateUserById(user.id, { app_metadata: champsWahooDirect() });
   if (eMarque) { await journal(`Marqueur Wahoo non enregistré : ${eMarque.message}`); if (autre.etat !== "reliee") await rendre(); return sortie("indisponible"); }
   const demarquer = async () => {

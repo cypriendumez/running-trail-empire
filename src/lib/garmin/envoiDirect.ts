@@ -74,7 +74,9 @@ export async function envoyerSeancesEditeur(admin: SupabaseClient, userId: strin
   if (l.etat !== "reliee") return null;
   // À la sensation (grossesse) : rien sur la montre. Profil illisible : on ne sait pas, donc rien non plus.
   if (!prof || pilotageSensation(prof.health_conditions)) return 0;
-  const { data: obj } = await admin.from("notifications").select("data").eq("user_id", userId).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const { data: obj, error: eObj } = await admin.from("notifications").select("data").eq("user_id", userId).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  // Le nom de la course n'est qu'un détail de la consigne : illisible, la séance part sans lui.
+  if (eObj) console.warn("[garmin/envoi] objectif illisible :", eObj.message);
   const o = {
     objectif: (obj?.data as { race?: string } | undefined)?.race || null, vma: await getEffectiveVma(admin, userId),
     warmMin: (prof.warmup_min as number | null | undefined) ?? null, coolMin: (prof.cooldown_min as number | null | undefined) ?? null, ciblesFc: await ciblesFcPour(admin, userId),
