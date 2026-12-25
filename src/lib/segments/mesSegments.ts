@@ -154,11 +154,19 @@ async function calculer(sb: SupabaseClient, { userId, jour, fetch: f }: { userId
 
   const memoire: Memoire = inchange ? { ...avant } : await recalculer(sb, userId, avant, retenues, signature);
   // La commune, à 1 km près comme partout ailleurs. En panne, un seul essai par jour : la page n'attend pas à chaque visite.
+  // Une seule demande par endroit : un coureur a souvent dix segments dans la même commune. Et deux essais
+  // plutôt qu'un seul : le service met parfois 3 s à répondre, puis 0,1 s à la demande suivante (mesuré le 25/12/2026).
   let echec: string | null = null;
+  const demandes = new Map<string, ReturnType<typeof communeDuPoint>>();
+  const demander = (lat: number, lon: number) => {
+    const cle = `${lat},${lon}`, essai = (delaiMs: number) => communeDuPoint(lat, lon, { fetch: f, delaiMs });
+    if (!demandes.has(cle)) demandes.set(cle, essai(1200).then((r) => (r.echec?.passager ? essai(2500) : r)));
+    return demandes.get(cle)!;
+  };
   memoire.segments = await Promise.all(memoire.segments.map(async (s) => {
     if (!aNommer(s)) return s;
     const [p] = decodePolyline(s.polyline);
-    const r = await communeDuPoint(arrondiPosition(p.lat), arrondiPosition(p.lon), { fetch: f, delaiMs: 2500 });
+    const r = await demander(arrondiPosition(p.lat), arrondiPosition(p.lon));
     if (r.echec) { echec = r.echec.cause; return { ...s, essai: jour }; }
     return { ...s, commune: (r.nom ?? "").slice(0, 80) };
   }));
@@ -213,9 +221,11 @@ async function recalculer(sb: SupabaseClient, userId: string, avant: Memoire, re
     }
   }
   const liste = [...aLire.keys()];
-  for (let i = 0; i < liste.length; i += LOT_TRACES) {
-    const lignes = (lu(await sb.from("activity_tracks").select("workout_id, points").eq("user_id", userId)
-      .in("workout_id", liste.slice(i, i + LOT_TRACES)), "Temps des traces illisibles") ?? []) as { workout_id: string; points: unknown }[];
+  // Les paquets partent ensemble : l'un après l'autre, la première visite attendait quatre allers-retours.
+  const lots = await Promise.all(Array.from({ length: Math.ceil(liste.length / LOT_TRACES) }, (_, i) =>
+    sb.from("activity_tracks").select("workout_id, points").eq("user_id", userId).in("workout_id", liste.slice(i * LOT_TRACES, (i + 1) * LOT_TRACES))));
+  for (const lot of lots) {
+    const lignes = (lu(lot, "Temps des traces illisibles") ?? []) as { workout_id: string; points: unknown }[];
     for (const l of lignes) {
       const brut = enTrace(l.points), t = preparer(brut);
       for (const a of aLire.get(l.workout_id) ?? []) {
