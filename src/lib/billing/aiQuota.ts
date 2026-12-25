@@ -16,7 +16,9 @@
 //  ont été ajoutés à l'invite du coach — terrain de la course, relecture de l'exécution,
 //  pente de progression, nutrition du jour de course. Un commentaire qui annonce un
 //  chiffre « mesuré » vieillit mal : celui-ci sous-estimait le coût réel.
-//  Un appel coach coûte donc ≈ 0,30 centime d'euro (au lieu de 0,29), sortie comprise.
+//  Un appel coach coûte donc ≈ 0,30 centime d'euro (au lieu de 0,29), sortie comprise. C'est une
+//  MOYENNE : un échange du cours avec tout l'historique et la réponse la plus longue
+//  (≈ 7 500 jetons d'entrée, 1 784 de sortie) en coûte ≈ 0,58 (estimé le 25/12/2026).
 //
 //  L'analyse de séance (`/api/ai/analyse-seance`), elle, a été mesurée à 0,128 centime :
 //  412 jetons d'entrée, 211 de réponse, 298 de raisonnement. Deux fois moins chère que
@@ -24,11 +26,10 @@
 //  repayée. La SORTIE représente 91 % de son coût, ce qui est la raison pour laquelle
 //  l'écart Premium porte sur le contexte donné et non sur la longueur du texte produit.
 //
-//  Ce qui donne, par athlète, au tarif le plus cher (l'appel coach) :
+//  Ce qui donne, par athlète (l'appel coach, avant la TVA due sur l'achat) :
 //
-//      5 appels/jour  → 0,43 €/mois   (3 % du prix de Complet)
-//     25 appels/jour  → 2,16 €/mois   (14 %)
-//    100 appels/jour  → 8,63 €/mois   (58 % — la marge est morte)
+//      4 appels/jour  → 0,36 €/mois   (usage courant)
+//     20 appels/jour  → 1,80 €/mois   (le plafond de Premium, atteint CHAQUE jour)
 //
 //  ⚠️ LE COACH IA AVANCÉ (Premium, `lib/ai/relectureServeur`) N'EST PAS DANS CE PLAFOND.
 //  Il ne répond à aucune question : il relit les séances clés quand le plan change.
@@ -53,33 +54,20 @@ export const TYPE_QUOTA = "ai_quota";
 /**
  * Appels IA autorisés par jour, selon l'accès.
  *
- * ⚠️ LES DEUX FORMULES ONT L'IA — ce qui les sépare est le NOMBRE d'appels, pas la
- * présence de la fonctionnalité. C'est le modèle des assistants (Claude, ChatGPT) et
- * il vaut mieux ici : tout le monde peut juger la meilleure partie du produit, et
- * l'écart de prix se justifie par un usage, pas par une case cochée. Une formule
- * privée d'IA se vend mal parce que l'acheteur ne sait pas ce qu'il rate.
+ * CHIFFRÉ LE 25/12/2026 SUR LE CAS LE PLUS DUR, avec la formule unique (12,99 €/mois ou
+ * 99,90 €/an) : abonnement à l'ANNÉE, coach ET aide saturés chaque jour, commission du store
+ * et TVA retenues, cotisations et impôt payés, TVA de 20 % non récupérable sur l'IA. Trente
+ * appels au coach et vingt questions d'aide y vendaient à perte (−1,62 €/mois). Vingt et cinq
+ * laissent encore un bénéfice, À CONDITION d'être inscrit au Small Business Program d'Apple (15 %) :
+ * sans lui, la commission est de 26 % dans l'Union et ce cas repasse sous zéro.
  *
- * CHIFFRÉ POUR RESTER RENTABLE, en partant du coût mesuré (0,30 centime l'appel,
- * remesuré le 07/09/2026) et du revenu NET (après TVA 20 % et commission Stripe) :
+ * ⚠️ CE QUE CE CALCUL NE PROMET PAS : il compte les échanges à leur coût MOYEN. Vingt échanges de
+ * longueur MAXIMALE chaque jour feraient perdre ≈ 1,90 €/mois sur l'année achetée en boutique ; dix
+ * par jour laissent encore un bénéfice partout. `tests/plafond-support.test.ts` refait les deux calculs.
  *
- *   Starter  9,99 €/mois (99,90 €/an) → 10 appels/j = 0,90 €/mois au pire
- *              = 11 % du net mensuel, 13 % du net ANNUEL — marge brute 87 %
- *   Premium 14,99 €/mois (119,90 €/an depuis le 30/10/2026) → 30 appels/j = 2,70 €/mois au pire
- *              = 22 % du net mensuel, 33 % du net ANNUEL — marge brute 67 % au pire
- *
- * ⚠️ Les MONTANTS ont bougé (0,87 → 0,90 et 2,61 → 2,70) avec l'invite plus riche, mais
- * les POURCENTAGES sont inchangés au point de pourcentage près : la marge tient. C'est
- * elle qu'il faut surveiller, pas les euros — un plafond se juge en part du revenu.
- *
- * ⚠️ C'est le tarif ANNUEL qui contraint, pas le mensuel : les mois offerts diminuent
- * le revenu sans diminuer le plafond. Premium à 119,90 €/an garde environ deux tiers
- * de marge même si l'abonné saturait ses 30 appels chaque jour de l'année. Une remise de −33 % (80 €/an, comme envisagé un
- * moment) aurait ramené Starter à 12 appels/jour maximum pour tenir la marge.
- *
- * Ce sont des PIRES CAS : un athlète qui saturerait son plafond tous les jours du
- * mois. L'usage réel tourne autour de quatre appels par jour, soit 0,35 €/mois. Le
- * plafond ne borne que la queue de distribution — c'est-à-dire la boucle, le script
- * et l'abus, qui sont exactement ce qui rend une clé payante dangereuse sans lui.
+ * ⚠️ C'est le tarif ANNUEL qui contraint : les mois offerts diminuent le revenu, pas l'IA.
+ * L'usage courant tourne autour de quatre appels par jour : le plafond ne borne que la boucle,
+ * le script et l'abus, ce qui rend une clé payante dangereuse sans lui.
  */
 /**
  * PLAFOND SÉPARÉ POUR LA BULLE D'AIDE.
@@ -87,7 +75,9 @@ export const TYPE_QUOTA = "ai_quota";
  * ⚠️ ELLE N'AVAIT AUCUN PLAFOND, ET AUCUN VERROU. `/api/ai/support` n'exigeait que
  * d'être connecté : un compte à 0 € obtenait donc une réponse écrite par le modèle, et
  * RIEN ne bornait le nombre d'appels — alors que c'est exactement ce que ce module
- * existe pour empêcher. Mesuré : jusqu'à 1 200 jetons de sortie, ≈ 0,28 centime l'appel.
+ * existe pour empêcher. Coût ESTIMÉ, entrée comprise
+ * (≈ 15 000 jetons de notice, 0,30 $ le million) : ≈ 0,5 centime l'appel, 0,65 avec 1 200 jetons de
+ * sortie. Les 0,28 centime notés ici jusqu'au 25/12/2026 ne comptaient que la sortie.
  *
  * DEUX DÉCISIONS, ET ELLES NE VONT PAS DE SOI :
  *
@@ -96,7 +86,7 @@ export const TYPE_QUOTA = "ai_quota";
  *    service client, et c'est ce qui convertit. Cinq questions par jour laissent de quoi
  *    comprendre l'application, et bornent la boucle.
  *
- * 2. C'EST UN COMPTEUR À PART, pas une ponction sur `PLAFOND_JOUR`. Un client à 9,99 €
+ * 2. C'EST UN COMPTEUR À PART, pas une ponction sur `PLAFOND_JOUR`. Un client payant
  *    qui demande où changer sa langue ne doit pas y perdre un appel au coach : il aurait
  *    payé une question d'interface au prix d'une séance analysée. Les deux compteurs
  *    vivent dans la MÊME ligne (`n` et `nSupport`), donc aucune migration.
@@ -106,16 +96,12 @@ export const TYPE_QUOTA = "ai_quota";
  */
 export const PLAFOND_SUPPORT_JOUR: Record<Acces, number> = {
   gratuit: 5,
-  essai: 20,
-  // Volontairement PLUS HAUT que le plafond coach de Starter (10) : une question sur
-  // l'application ne coûte pas le même contexte qu'un appel au coach, et bloquer le
-  // support d'un client qui paie est le pire endroit où économiser.
-  starter: 20,
-  // 20 et non plus 30 (Cyprien, 31/10/2026, après l'audit de rentabilité) : à 30, un abonné
-  // Premium à l'année avec la remise étudiante (−20 %) qui saturerait
-  // chaque jour le coach ET l'aide coûtait plus qu'il ne rapporte. Premium reste le plus servi
-  // sur ce qui fait sa valeur — le coach (`PLAFOND_JOUR`, 30 contre 10) —, pas sur l'aide.
-  premium: 20,
+  // 5 pour tous (25/12/2026), au lieu de 20 : chaque question renvoie au modèle toute la notice de
+  // l'application (≈ 60 000 caractères). À 10 par jour, un abonné annuel des stores qui sature tout
+  // coûtait plus qu'il ne rapporte. Au-delà, la base d'aide continue de répondre, sans modèle.
+  essai: 5,
+  starter: 5,
+  premium: 5,
 };
 
 /** Quel compteur du jour : le coach et l'analyse, ou la bulle d'aide. */
@@ -132,11 +118,10 @@ export const PLAFOND_JOUR: Record<Acces, number> = {
   // de ce qui coûte. C'est ce qui protège la marge sans fermer la porte à personne.
   gratuit: 0,
   // L'essai montre les FONCTIONS Premium (on ne choisit pas une formule qu'on n'a pas vue),
-  // mais avec le VOLUME d'IA de Starter (Cyprien, 30/10/2026 : « mets comme le Starter ») :
-  // sept jours suffisent à juger, et un essai à 30 appels/jour se paie sans rien rapporter.
+  // avec la moitié de son VOLUME d'IA (Cyprien, 30/10/2026) : sept jours suffisent à juger.
   essai: 10,
-  starter: 10,
-  premium: 30,
+  starter: 10,   // plus vendu ; un compte qui le porterait garde son plafond
+  premium: 20,
 };
 
 PLAFONDS.ia = PLAFOND_JOUR;
@@ -197,7 +182,7 @@ export async function quotaDuJour(
  * dix requêtes parties en même temps liraient toutes le même compteur et le
  * dépasseraient ensemble. C'est précisément le scénario d'une boucle, donc celui
  * qu'on cherche à borner. Un appel qui échoue coûte donc un crédit — c'est le prix
- * d'un plafond qui tient vraiment, et il en reste vingt-quatre.
+ * d'un plafond qui tient vraiment, et il en reste d'autres.
  */
 export async function consommerAppelIA(
   supabase: SupabaseClient,

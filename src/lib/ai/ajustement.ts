@@ -25,7 +25,7 @@
  *    10 minutes — un appel à chaque fois serait ruineux) ;
  *  · une sortie courte et STRUCTURÉE, pas un essai ;
  *  · une empreinte du plan : tant qu'il n'a pas changé, la proposition est resservie ;
- *  · l'appel passe par le quota du palier (0 / 10 / 30 par jour), donc le plafond de
+ *  · l'appel passe par le quota du palier (`PLAFOND_JOUR`), donc le plafond de
  *    dépense par athlète existe déjà et n'a pas à être réinventé.
  */
 

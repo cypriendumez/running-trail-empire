@@ -299,7 +299,7 @@ Tout ce qui suit a été réglé en lisant le code de Capacitor, pas en le voyan
 - **Connexion Google à Pacevo** : absente de l'appli. La remettre demande une connexion native
   (et, selon la règle 4.8, un service équivalent comme « Se connecter avec Apple »).
 - **Vente** : fermée tant que `venteOuverte` est faux. Les produits d'achat intégré
-  (`fr.pacevo.{starter,premium}.{mois,an}`) restent à créer dans App Store Connect et RevenueCat.
+  (`fr.pacevo.premium.{mois,an}`) restent à créer dans App Store Connect et RevenueCat.
   Tant qu'elle est fermée, la page des formules n'a aucun bouton d'achat : l'appli ne peut pas
   être soumise à Apple avant.
 - **La page des formules garde l'en-tête et le pied de page du site** dans l'appli : par eux on

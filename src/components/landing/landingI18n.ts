@@ -47,7 +47,7 @@ export type LandingDict = {
   pricing: {
     eyebrow: string; title: string; subtitle: string;
     mois: string; an: string; parMois: string; essai: string;
-    /** « jusqu'à {n} mois offerts » (sélecteur) et « {n} mois offerts » (carte) : les mois
+    /** « {n} mois offerts », au sélecteur et sur la carte : les mois
      *  viennent de `lib/billing/prix`, calculés sur les prix réels, jamais écrits en dur. */
     economie: string; moisOfferts: string;
     /** Le tarif étudiant : « {pct} » vient de `REMISE_ETUDIANTE_PCT`. */
@@ -68,7 +68,7 @@ export type LandingDict = {
     // reste), jamais une popularité. « Le plus demandé » s'est affiché alors qu'aucun
     // abonnement n'avait été vendu (Stripe pas encore branché) : même faute que les faux
     // chiffres et les faux avis retirés du site (Cyprien, 23/10/2026).
-    plans: { cle: "gratuit" | "starter" | "premium"; name: string; pitch: string; badge?: string; cta: string; features: string[] }[];
+    plans: { cle: "gratuit" | "premium"; name: string; pitch: string; badge?: string; cta: string; features: string[] }[];
     apres: string;
     /** Les prix sont TTC, et l'éditeur est en franchise en base de TVA (document de création, 08/12/2026). */
     taxes: string;
@@ -126,11 +126,11 @@ const fr: LandingDict = {
   },
   pricing: {
     eyebrow: "Tarifs", title: "Ton plan est gratuit. Le coach qui l'adapte s'abonne.",
-    subtitle: "Fixe ton objectif — une course, un chrono, une distance — et reçois tes séances sans payer. Le coach qui lit tes séances, ton sommeil et ta physiologie pour adapter chaque jour, lui, est dans les formules.",
-    mois: "Mensuel", an: "Annuel", economie: "jusqu'à {n} mois offerts", moisOfferts: "{n} mois offerts",
-    etudiant: "Étudiant ? −{pct} % sur Starter et Premium. Écris-nous depuis ton adresse e-mail étudiante, ou avec ton certificat de scolarité : tu reçois un code à saisir au moment du paiement.",
+    subtitle: "Fixe ton objectif — une course, un chrono, une distance — et reçois tes séances sans payer. Le coach qui lit tes séances, ton sommeil et ta physiologie pour adapter chaque jour, lui, est dans Premium.",
+    mois: "Mensuel", an: "Annuel", economie: "{n} mois offerts", moisOfferts: "{n} mois offerts",
+    etudiant: "Étudiant ? −{pct} % sur Premium. Écris-nous depuis ton adresse e-mail étudiante, ou avec ton certificat de scolarité : tu reçois un code à saisir au moment du paiement.",
     etudiantCta: "Demander mon code étudiant", etudiantSujet: "Tarif étudiant Pacevo", parMois: "/mois",
-    essai: "{n} jours d'essai du coach IA offerts à l'inscription, sans carte bancaire",
+    essai: "{n} jours d'essai du coach IA offerts à l'inscription (10 échanges par jour), sans carte bancaire",
     ctaEssai: "Essai de {n} jours, puis abonnement payant", ctaAbo: "S'abonner et payer",
     noteEssai: "Carte bancaire demandée. Sans résiliation avant la fin des {n} jours d'essai, {prix} {rythme} prélevés automatiquement.",
     noteAbo: "{prix} {rythme}, prélevés dès aujourd'hui puis à chaque échéance, sauf résiliation.",
@@ -139,13 +139,11 @@ const fr: LandingDict = {
     gratuitNote: "Aucune carte bancaire pour le palier gratuit.",
     plans: [
       { cle: "gratuit", name: "Gratuit", pitch: "Tes séances vers ton objectif, à l'écoute de ton ressenti, sans analyse de tes données.", cta: "Créer mon compte",
-        features: ["Séances vers ton objectif : course, chrono ou distance", "Plans d'entraînement tout construits", "Carte et accès à tous les parcours", "Ghost Runner : ton allure annoncée à l'oreille", "Comparateur de chaussures", "Sync montre, historique, calendrier des courses", "Série, ligues et trophées"] },
-      { cle: "starter", name: "Starter", pitch: "Le coach qui lit tes séances et adapte ton plan après chaque sortie.", cta: "Essayer 7 jours",
-        features: ["Tout le gratuit", "Plan adapté à tes séances, ton sommeil, ta FC et ta charge", "Analyse IA de la séance de ton choix, d'un geste : l'essentiel (intensité réelle, séance prévue)", "Séances poussées sur la montre", "Export GPX de tes tracés et des parcours", "10 échanges avec l'IA par jour"] },
-      { cle: "premium", name: "Premium", pitch: "Le coach qui lit tout, de ta VFC à ta foulée, jusqu'au jour J.", badge: "Le plus complet", cta: "Essayer 7 jours",
-        features: ["Tout le Starter", "Le coach lit aussi ta VFC, ta dérive cardiaque et ta foulée pour ajuster ton plan", "Plan du matin : ta séance du jour recalée dès que ta nuit (VFC, sommeil) arrive", "Alertes sur ton téléphone : séance du jour changée, entraînement qui monte trop vite", "Ton chrono prédit sur ta course, suivi semaine après semaine", "Analyse complète de chaque séance, sans bouton à presser : elle part d'elle-même dès que ta sortie arrive, même appli fermée (avec ton accord IA) : tes répétitions une par une, l'écart chiffré au prévu, zones, foulée, dérive cardiaque", "L'avis de l'IA sur ta semaine, appliqué en un geste jusqu'à ta montre", "Bilan de la semaine chaque lundi, aussi par e-mail : tes séances lues ensemble (prévu contre réalisé, tendances, dérive cardiaque, objectif)", "Pack jour J : ton chrono réaliste, ton tableau de marche, tes allures selon la météo, ton ravitaillement", "IA avancée : séances clés relues, 30 échanges avec l'IA par jour"] },
+        features: ["Séances vers ton objectif : course, chrono ou distance", "Plans d'entraînement tout construits", "Carte et accès à tous les parcours", "Ghost Runner : ton allure annoncée à l'oreille", "Comparateur de chaussures", "Sorties importées de ta montre, historique, calendrier des courses", "Série, ligues et trophées"] },
+      { cle: "premium", name: "Premium", pitch: "Le coach qui lit tes séances et ton sommeil, et adapte ton plan jusqu'au jour J.", cta: "Essayer 7 jours", badge: "Le plus complet",
+        features: ["Tout le gratuit", "Plan adapté à tes séances, ton sommeil, ta fréquence cardiaque, ta VFC et ta foulée", "Séances poussées sur la montre, et export GPX des parcours", "Analyse complète de chaque course à pied, sans bouton à presser (avec ton accord IA) : répétitions, écart au prévu, zones, foulée, dérive cardiaque", "Plan du matin : ta séance du jour recalée dès que ta nuit (VFC, sommeil) arrive", "Alertes sur ton téléphone : séance du jour changée, entraînement qui monte trop vite", "Bilan de la semaine chaque lundi, aussi par e-mail", "L'avis de l'IA sur ta semaine, appliqué en un geste jusqu'à ta montre", "Ton chrono prédit sur ta course, suivi semaine après semaine", "Pack jour J : ton chrono réaliste, ton tableau de marche, tes allures selon la météo, ton ravitaillement", "IA avancée : séances clés relues, 20 échanges avec l'IA par jour"] },
     ],
-    apres: "À la fin de l'essai offert à l'inscription, rien n'est effacé et rien n'est prélevé : ton compte passe au palier gratuit. Tes activités continuent d'être synchronisées et ton plan continue, bâti sur ton objectif. Ce qui s'arrête : l'adaptation à tes données, l'analyse de tes séances, l'envoi sur la montre et les échanges avec l'IA. Si tu t'abonnes à Starter ou Premium, ta carte bancaire est demandée : l'abonnement est prélevé automatiquement à la fin des jours d'essai qui te restent, puis chaque mois ou chaque année, sauf résiliation.",
+    apres: "À la fin de l'essai offert à l'inscription, rien n'est effacé et rien n'est prélevé : ton compte passe au palier gratuit. Tes activités continuent d'être synchronisées et ton plan continue, bâti sur ton objectif. Ce qui s'arrête : l'adaptation à tes données, l'analyse de tes séances, l'envoi sur la montre et les échanges avec l'IA. Si tu t'abonnes à Premium, ta carte bancaire est demandée : l'abonnement est prélevé automatiquement à la fin des jours d'essai qui te restent, puis chaque mois ou chaque année, sauf résiliation.",
     taxes: "Prix en euros, toutes taxes comprises. TVA non applicable, article 293 B du code général des impôts.",
   },
   blog: { title: "Derniers articles du blog", all: "Tous les articles" },
@@ -197,11 +195,11 @@ const en: LandingDict = {
   },
   pricing: {
     eyebrow: "Pricing", title: "Your plan is free. The coach that adapts it is a subscription.",
-    subtitle: "Set your goal — a race, a finish time, a distance — and get your sessions without paying. The coach that reads your sessions, your sleep and your physiology to adapt every day lives in the paid tiers.",
-    mois: "Monthly", an: "Yearly", economie: "up to {n} months free", moisOfferts: "{n} months free",
-    etudiant: "Student? {pct}% off Starter and Premium. Email us from your student address, or with your enrolment certificate: you'll get a code to enter at checkout.",
+    subtitle: "Set your goal — a race, a finish time, a distance — and get your sessions without paying. The coach that reads your sessions, your sleep and your physiology to adapt every day is part of Premium.",
+    mois: "Monthly", an: "Yearly", economie: "{n} months free", moisOfferts: "{n} months free",
+    etudiant: "Student? {pct}% off Premium. Email us from your student address, or with your enrolment certificate: you'll get a code to enter at checkout.",
     etudiantCta: "Request my student code", etudiantSujet: "Pacevo student discount", parMois: "/month",
-    essai: "{n}-day trial of the AI coach included when you sign up, no card needed",
+    essai: "{n}-day trial of the AI coach included when you sign up (10 exchanges per day), no card needed",
     ctaEssai: "{n}-day trial, then paid subscription", ctaAbo: "Subscribe and pay",
     noteEssai: "Card required. Unless you cancel before the {n}-day trial ends, {prix} {rythme} is charged automatically.",
     noteAbo: "{prix} {rythme}, charged today and then at each renewal, unless you cancel.",
@@ -210,13 +208,11 @@ const en: LandingDict = {
     gratuitNote: "No card needed for the free tier.",
     plans: [
       { cle: "gratuit", name: "Free", pitch: "Your sessions toward your goal, tuned to how you feel, with no analysis of your data.", cta: "Create my account",
-        features: ["Sessions toward your goal: race, time or distance", "Ready-made training plans", "Map and access to every route", "Ghost Runner: your pace called out in your ear", "Shoe comparison", "Watch sync, history, race calendar", "Streak, leagues and trophies"] },
-      { cle: "starter", name: "Starter", pitch: "The coach that reads your sessions and adapts your plan after every run.", cta: "Try 7 days",
-        features: ["Everything in Free", "Plan adapted to your sessions, sleep, heart rate and load", "AI analysis of any session you choose, in one tap: the essentials (real intensity, planned session)", "Sessions pushed to your watch", "GPX export of your routes and of the trails", "10 AI exchanges per day"] },
-      { cle: "premium", name: "Premium", pitch: "The coach that reads everything, from your HRV to your stride, right up to race day.", badge: "Most complete", cta: "Try 7 days",
-        features: ["Everything in Starter", "The coach also reads your HRV, cardiac drift and stride to adjust your plan", "Morning plan: today's session adjusted as soon as last night's data (HRV, sleep) arrives", "Phone alerts: today's session changed, training load rising too fast", "Your predicted race time, tracked week by week", "Full analysis of every session, no button to press: it starts by itself as soon as your run comes in, even with the app closed (with your AI consent): each rep, the exact gap to the plan, zones, stride, cardiac drift", "The AI's view on your week, applied in one tap, right to your watch", "Weekly review every Monday, also by email: your sessions read together (planned vs done, trends, cardiac drift, goal)", "Race-day pack: your realistic time, pacing chart, paces by weather and fuelling", "Advanced AI: key sessions reviewed, 30 AI exchanges per day"] },
+        features: ["Sessions toward your goal: race, time or distance", "Ready-made training plans", "Map and access to every route", "Ghost Runner: your pace called out in your ear", "Shoe comparison", "Runs imported from your watch, history, race calendar", "Streak, leagues and trophies"] },
+      { cle: "premium", name: "Premium", pitch: "The coach that reads your sessions and your sleep, and adapts your plan right up to race day.", cta: "Try 7 days", badge: "Most complete",
+        features: ["Everything in Free", "Plan adapted to your sessions, sleep, heart rate, HRV and stride", "Sessions pushed to your watch, and GPX export of the routes", "Full analysis of every run, no button to press (with your AI consent): reps, gap to the plan, zones, stride, cardiac drift", "Morning plan: today's session adjusted as soon as last night's data (HRV, sleep) arrives", "Phone alerts: today's session changed, training load rising too fast", "Weekly review every Monday, also by email", "The AI's view on your week, applied in one tap, right to your watch", "Your predicted race time, tracked week by week", "Race-day pack: your realistic time, pacing chart, paces by weather and fuelling", "Advanced AI: key sessions reviewed, 20 AI exchanges per day"] },
     ],
-    apres: "When the sign-up trial ends nothing is deleted and nothing is charged: your account moves to the free tier. Your activities keep syncing and your plan carries on, built on your goal. What stops: adapting to your data, analysing your sessions, sending to your watch and the AI exchanges. If you subscribe to Starter or Premium, your card is required: the subscription is charged automatically when your remaining trial days end, then every month or every year, unless you cancel.",
+    apres: "When the sign-up trial ends nothing is deleted and nothing is charged: your account moves to the free tier. Your activities keep syncing and your plan carries on, built on your goal. What stops: adapting to your data, analysing your sessions, sending to your watch and the AI exchanges. If you subscribe to Premium, your card is required: the subscription is charged automatically when your remaining trial days end, then every month or every year, unless you cancel.",
     taxes: "Prices in euros, all taxes included. VAT not applicable, article 293 B of the French General Tax Code.",
   },
   blog: { title: "Latest from the blog", all: "All articles" },
@@ -268,11 +264,11 @@ const de: LandingDict = {
   },
   pricing: {
     eyebrow: "Preise", title: "Dein Plan ist gratis. Der Coach, der ihn anpasst, ist ein Abo.",
-    subtitle: "Leg dein Ziel fest — ein Rennen, eine Zielzeit, eine Distanz — und erhalte deine Einheiten, ohne zu zahlen. Der Coach, der deine Einheiten, deinen Schlaf und deine Physiologie liest, um jeden Tag anzupassen, steckt in den Abos.",
-    mois: "Monatlich", an: "Jährlich", economie: "bis zu {n} Monate geschenkt", moisOfferts: "{n} Monate geschenkt",
-    etudiant: "Student? {pct} % Rabatt auf Starter und Premium. Schreib uns von deiner Hochschul-E-Mail-Adresse oder mit deiner Immatrikulationsbescheinigung: Du erhältst einen Code für den Bezahlvorgang.",
+    subtitle: "Leg dein Ziel fest — ein Rennen, eine Zielzeit, eine Distanz — und erhalte deine Einheiten, ohne zu zahlen. Der Coach, der deine Einheiten, deinen Schlaf und deine Physiologie liest, um jeden Tag anzupassen, steckt in Premium.",
+    mois: "Monatlich", an: "Jährlich", economie: "{n} Monate geschenkt", moisOfferts: "{n} Monate geschenkt",
+    etudiant: "Student? {pct} % Rabatt auf Premium. Schreib uns von deiner Hochschul-E-Mail-Adresse oder mit deiner Immatrikulationsbescheinigung: Du erhältst einen Code für den Bezahlvorgang.",
     etudiantCta: "Studentencode anfordern", etudiantSujet: "Pacevo Studentenrabatt", parMois: "/Monat",
-    essai: "{n} Tage KI-Coach gratis ab der Registrierung, ohne Karte",
+    essai: "{n} Tage KI-Coach gratis ab der Registrierung (10 Dialoge pro Tag), ohne Karte",
     ctaEssai: "{n} Tage testen, dann kostenpflichtiges Abo", ctaAbo: "Zahlungspflichtig abonnieren",
     noteEssai: "Karte erforderlich. Ohne Kündigung vor Ende der {n} Testtage werden {prix} {rythme} automatisch abgebucht.",
     noteAbo: "{prix} {rythme}, ab heute und dann zu jeder Verlängerung abgebucht, sofern du nicht kündigst.",
@@ -281,13 +277,11 @@ const de: LandingDict = {
     gratuitNote: "Keine Karte nötig für die Gratis-Stufe.",
     plans: [
       { cle: "gratuit", name: "Gratis", pitch: "Deine Einheiten zu deinem Ziel, nach deinem Empfinden, ohne Analyse deiner Daten.", cta: "Konto erstellen",
-        features: ["Einheiten zu deinem Ziel: Rennen, Zeit oder Distanz", "Fertige Trainingspläne", "Karte und Zugang zu allen Strecken", "Ghost Runner: dein Tempo im Ohr", "Schuhvergleich", "Uhr-Sync, Verlauf, Rennkalender", "Serie, Ligen und Trophäen"] },
-      { cle: "starter", name: "Starter", pitch: "Der Coach, der deine Einheiten liest und deinen Plan nach jedem Lauf anpasst.", cta: "7 Tage testen",
-        features: ["Alles aus Gratis", "Plan angepasst an Einheiten, Schlaf, Puls und Belastung", "KI-Analyse der Einheit deiner Wahl, mit einem Tipp: das Wesentliche (echte Intensität, geplante Einheit)", "Einheiten direkt auf die Uhr", "GPX-Export deiner Runden und der Strecken", "10 KI-Dialoge pro Tag"] },
-      { cle: "premium", name: "Premium", pitch: "Der Coach, der alles liest, von deiner HRV bis zu deinem Laufstil, bis zum Wettkampftag.", badge: "Das Komplettpaket", cta: "7 Tage testen",
-        features: ["Alles aus Starter", "Der Coach liest auch deine HRV, kardiale Drift und Laufdynamik, um deinen Plan anzupassen", "Morgenplan: die heutige Einheit angepasst, sobald deine Nachtdaten (HRV, Schlaf) ankommen", "Hinweise aufs Handy: heutige Einheit geändert, Trainingsbelastung steigt zu schnell", "Deine prognostizierte Wettkampfzeit, Woche für Woche verfolgt", "Vollständige Analyse jeder Einheit, ohne Knopfdruck: sie startet von selbst, sobald dein Lauf ankommt, auch bei geschlossener App (mit deiner KI-Zustimmung): jede Wiederholung, die genaue Abweichung vom Plan, Zonen, Laufdynamik, kardiale Drift", "Die Einschätzung der KI zu deiner Woche, mit einem Tipp übernommen, bis auf deine Uhr", "Wochenbilanz jeden Montag, auch per E-Mail: deine Einheiten zusammen gelesen (geplant vs. gelaufen, Trends, kardiale Drift, Ziel)", "Wettkampf-Paket: realistische Zielzeit, Zwischenzeiten, Tempo je nach Wetter und Verpflegung", "Erweiterte KI: Schlüsseleinheiten geprüft, 30 KI-Dialoge pro Tag"] },
+        features: ["Einheiten zu deinem Ziel: Rennen, Zeit oder Distanz", "Fertige Trainingspläne", "Karte und Zugang zu allen Strecken", "Ghost Runner: dein Tempo im Ohr", "Schuhvergleich", "Läufe von deiner Uhr importiert, Verlauf, Rennkalender", "Serie, Ligen und Trophäen"] },
+      { cle: "premium", name: "Premium", pitch: "Der Coach, der deine Einheiten und deinen Schlaf liest und deinen Plan bis zum Wettkampftag anpasst.", cta: "7 Tage testen", badge: "Das Komplettpaket",
+        features: ["Alles aus Gratis", "Plan angepasst an Einheiten, Schlaf, Puls, HRV und Laufstil", "Einheiten direkt auf die Uhr, dazu GPX-Export der Strecken", "Vollständige Analyse jedes Laufs, ohne Knopfdruck (mit deiner KI-Zustimmung): Wiederholungen, Abweichung vom Plan, Zonen, Laufdynamik, kardiale Drift", "Morgenplan: die heutige Einheit angepasst, sobald deine Nachtdaten (HRV, Schlaf) ankommen", "Hinweise aufs Handy: heutige Einheit geändert, Trainingsbelastung steigt zu schnell", "Wochenbilanz jeden Montag, auch per E-Mail", "Die Einschätzung der KI zu deiner Woche, mit einem Tipp übernommen, bis auf deine Uhr", "Deine prognostizierte Wettkampfzeit, Woche für Woche verfolgt", "Wettkampf-Paket: realistische Zielzeit, Zwischenzeiten, Tempo je nach Wetter und Verpflegung", "Erweiterte KI: Schlüsseleinheiten geprüft, 20 KI-Dialoge pro Tag"] },
     ],
-    apres: "Am Ende des Tests ab der Registrierung wird nichts gelöscht und nichts abgebucht: dein Konto wechselt auf die Gratis-Stufe. Deine Aktivitäten werden weiter synchronisiert und dein Plan läuft weiter, gebaut auf dein Ziel. Es enden: die Anpassung an deine Daten, die Analyse deiner Einheiten, das Senden auf die Uhr und die KI-Dialoge. Wenn du Starter oder Premium abonnierst, wird deine Karte verlangt: Das Abo wird nach Ablauf deiner verbleibenden Testtage automatisch abgebucht, dann jeden Monat oder jedes Jahr, sofern du nicht kündigst.",
+    apres: "Am Ende des Tests ab der Registrierung wird nichts gelöscht und nichts abgebucht: dein Konto wechselt auf die Gratis-Stufe. Deine Aktivitäten werden weiter synchronisiert und dein Plan läuft weiter, gebaut auf dein Ziel. Es enden: die Anpassung an deine Daten, die Analyse deiner Einheiten, das Senden auf die Uhr und die KI-Dialoge. Wenn du Premium abonnierst, wird deine Karte verlangt: Das Abo wird nach Ablauf deiner verbleibenden Testtage automatisch abgebucht, dann jeden Monat oder jedes Jahr, sofern du nicht kündigst.",
     taxes: "Preise in Euro, inklusive aller Steuern. Keine Umsatzsteuer gemäß Art. 293 B des französischen Steuergesetzbuchs (Kleinunternehmerregelung).",
   },
   blog: { title: "Neu im Blog", all: "Alle Artikel" },
@@ -339,11 +333,11 @@ const es: LandingDict = {
   },
   pricing: {
     eyebrow: "Precios", title: "Tu plan es gratis. El entrenador que lo adapta se suscribe.",
-    subtitle: "Fija tu objetivo — una carrera, un tiempo, una distancia — y recibe tus sesiones sin pagar. El entrenador que lee tus sesiones, tu sueño y tu fisiología para adaptar cada día está en las fórmulas.",
-    mois: "Mensual", an: "Anual", economie: "hasta {n} meses gratis", moisOfferts: "{n} meses gratis",
-    etudiant: "¿Estudiante? −{pct} % en Starter y Premium. Escríbenos desde tu correo de estudiante o con tu certificado de matrícula: recibirás un código para introducir al pagar.",
+    subtitle: "Fija tu objetivo — una carrera, un tiempo, una distancia — y recibe tus sesiones sin pagar. El entrenador que lee tus sesiones, tu sueño y tu fisiología para adaptar cada día está en Premium.",
+    mois: "Mensual", an: "Anual", economie: "{n} meses gratis", moisOfferts: "{n} meses gratis",
+    etudiant: "¿Estudiante? −{pct} % en Premium. Escríbenos desde tu correo de estudiante o con tu certificado de matrícula: recibirás un código para introducir al pagar.",
     etudiantCta: "Pedir mi código de estudiante", etudiantSujet: "Descuento de estudiante Pacevo", parMois: "/mes",
-    essai: "{n} días de prueba del coach IA incluidos al registrarte, sin tarjeta",
+    essai: "{n} días de prueba del coach IA incluidos al registrarte (10 intercambios al día), sin tarjeta",
     ctaEssai: "Prueba de {n} días, luego suscripción de pago", ctaAbo: "Suscribirme y pagar",
     noteEssai: "Se pide tarjeta. Si no cancelas antes de que terminen los {n} días de prueba, se cobrarán automáticamente {prix} {rythme}.",
     noteAbo: "{prix} {rythme}, cobrados hoy y después en cada renovación, salvo cancelación.",
@@ -352,13 +346,11 @@ const es: LandingDict = {
     gratuitNote: "Sin tarjeta para el nivel gratuito.",
     plans: [
       { cle: "gratuit", name: "Gratis", pitch: "Tus sesiones hacia tu objetivo, según tus sensaciones, sin análisis de tus datos.", cta: "Crear mi cuenta",
-        features: ["Sesiones hacia tu objetivo: carrera, tiempo o distancia", "Planes de entrenamiento ya hechos", "Mapa y acceso a todas las rutas", "Ghost Runner: tu ritmo anunciado al oído", "Comparador de zapatillas", "Sync del reloj, historial, calendario de carreras", "Racha, ligas y trofeos"] },
-      { cle: "starter", name: "Starter", pitch: "El entrenador que lee tus sesiones y adapta tu plan tras cada salida.", cta: "Probar 7 días",
-        features: ["Todo lo gratuito", "Plan adaptado a tus sesiones, sueño, FC y carga", "Análisis IA de la sesión que elijas, con un toque: lo esencial (intensidad real, sesión prevista)", "Sesiones enviadas al reloj", "Exportación GPX de tus trazados y de las rutas", "10 intercambios con la IA al día"] },
-      { cle: "premium", name: "Premium", pitch: "El entrenador que lo lee todo, de tu VFC a tu zancada, hasta el día D.", badge: "El más completo", cta: "Probar 7 días",
-        features: ["Todo lo de Starter", "El coach lee también tu VFC, tu deriva cardiaca y tu zancada para ajustar tu plan", "Plan de la mañana: la sesión de hoy se ajusta en cuanto llegan los datos de tu noche (VFC, sueño)", "Avisos en tu móvil: sesión de hoy cambiada, carga de entrenamiento que sube demasiado rápido", "Tu marca prevista para la carrera, seguida semana a semana", "Análisis completo de cada sesión, sin pulsar ningún botón: arranca solo en cuanto llega tu salida, incluso con la app cerrada (con tu consentimiento IA): cada repetición, el desvío exacto respecto a lo previsto, zonas, zancada, deriva cardiaca", "La opinión de la IA sobre tu semana, aplicada con un toque hasta tu reloj", "Balance de la semana cada lunes, también por e-mail: tus sesiones leídas en conjunto (previsto frente a realizado, tendencias, deriva cardiaca, objetivo)", "Pack día D: tu marca realista, tabla de pasos, ritmos según el tiempo y avituallamiento", "IA avanzada: sesiones clave revisadas, 30 intercambios con la IA al día"] },
+        features: ["Sesiones hacia tu objetivo: carrera, tiempo o distancia", "Planes de entrenamiento ya hechos", "Mapa y acceso a todas las rutas", "Ghost Runner: tu ritmo anunciado al oído", "Comparador de zapatillas", "Salidas importadas de tu reloj, historial, calendario de carreras", "Racha, ligas y trofeos"] },
+      { cle: "premium", name: "Premium", pitch: "El entrenador que lee tus sesiones y tu sueño, y adapta tu plan hasta el día D.", cta: "Probar 7 días", badge: "El más completo",
+        features: ["Todo lo del plan Gratis", "Plan adaptado a tus sesiones, sueño, frecuencia cardiaca, VFC y zancada", "Sesiones enviadas al reloj, y exportación GPX de las rutas", "Análisis completo de cada carrera a pie, sin pulsar ningún botón (con tu consentimiento IA): repeticiones, desvío respecto a lo previsto, zonas, zancada, deriva cardiaca", "Plan de la mañana: la sesión de hoy se ajusta en cuanto llegan los datos de tu noche (VFC, sueño)", "Avisos en tu móvil: sesión de hoy cambiada, carga de entrenamiento que sube demasiado rápido", "Balance de la semana cada lunes, también por e-mail", "La opinión de la IA sobre tu semana, aplicada con un toque hasta tu reloj", "Tu marca prevista para la carrera, seguida semana a semana", "Pack día D: tu marca realista, tabla de tiempos de paso, ritmos según el tiempo y avituallamiento", "IA avanzada: sesiones clave revisadas, 20 intercambios con la IA al día"] },
     ],
-    apres: "Al terminar la prueba incluida al registrarte no se borra nada y no se cobra nada: tu cuenta pasa al nivel gratuito. Tus actividades se siguen sincronizando y tu plan continúa, construido sobre tu objetivo. Lo que se detiene: la adaptación a tus datos, el análisis de tus sesiones, el envío al reloj y los intercambios con la IA. Si te suscribes a Starter o Premium, se pide tu tarjeta: la suscripción se cobra automáticamente al terminar los días de prueba que te queden, y luego cada mes o cada año, salvo cancelación.",
+    apres: "Al terminar la prueba incluida al registrarte no se borra nada y no se cobra nada: tu cuenta pasa al nivel gratuito. Tus actividades se siguen sincronizando y tu plan continúa, construido sobre tu objetivo. Lo que se detiene: la adaptación a tus datos, el análisis de tus sesiones, el envío al reloj y los intercambios con la IA. Si te suscribes a Premium, se pide tu tarjeta: la suscripción se cobra automáticamente al terminar los días de prueba que te queden, y luego cada mes o cada año, salvo cancelación.",
     taxes: "Precios en euros, impuestos incluidos. IVA no aplicable, artículo 293 B del Código General de Impuestos francés.",
   },
   blog: { title: "Lo último del blog", all: "Todos los artículos" },
@@ -410,11 +402,11 @@ const pt: LandingDict = {
   },
   pricing: {
     eyebrow: "Preços", title: "O teu plano é grátis. O treinador que o adapta é uma subscrição.",
-    subtitle: "Define o teu objetivo — uma prova, um tempo, uma distância — e recebe os teus treinos sem pagar. O treinador que lê os teus treinos, o teu sono e a tua fisiologia para adaptar cada dia está nas fórmulas.",
-    mois: "Mensal", an: "Anual", economie: "até {n} meses grátis", moisOfferts: "{n} meses grátis",
-    etudiant: "Estudante? −{pct} % no Starter e no Premium. Escreve-nos a partir do teu e-mail de estudante ou com o teu comprovativo de matrícula: recebes um código para introduzir no pagamento.",
+    subtitle: "Define o teu objetivo — uma prova, um tempo, uma distância — e recebe os teus treinos sem pagar. O treinador que lê os teus treinos, o teu sono e a tua fisiologia para adaptar cada dia está no Premium.",
+    mois: "Mensal", an: "Anual", economie: "{n} meses grátis", moisOfferts: "{n} meses grátis",
+    etudiant: "Estudante? −{pct} % no Premium. Escreve-nos a partir do teu e-mail de estudante ou com o teu comprovativo de matrícula: recebes um código para introduzir no pagamento.",
     etudiantCta: "Pedir o meu código de estudante", etudiantSujet: "Desconto de estudante Pacevo", parMois: "/mês",
-    essai: "{n} dias de teste do coach IA incluídos no registo, sem cartão",
+    essai: "{n} dias de teste do coach IA incluídos no registo (10 trocas por dia), sem cartão",
     ctaEssai: "Teste de {n} dias, depois subscrição paga", ctaAbo: "Subscrever e pagar",
     noteEssai: "Cartão pedido. Se não cancelares antes do fim dos {n} dias de teste, são cobrados automaticamente {prix} {rythme}.",
     noteAbo: "{prix} {rythme}, cobrados hoje e depois em cada renovação, salvo cancelamento.",
@@ -423,13 +415,11 @@ const pt: LandingDict = {
     gratuitNote: "Sem cartão para o nível gratuito.",
     plans: [
       { cle: "gratuit", name: "Grátis", pitch: "Os teus treinos rumo ao teu objetivo, conforme as tuas sensações, sem análise dos teus dados.", cta: "Criar a minha conta",
-        features: ["Treinos rumo ao teu objetivo: prova, tempo ou distância", "Planos de treino prontos", "Mapa e acesso a todos os percursos", "Ghost Runner: o teu ritmo anunciado ao ouvido", "Comparador de ténis", "Sync do relógio, histórico, calendário de provas", "Série, ligas e troféus"] },
-      { cle: "starter", name: "Starter", pitch: "O treinador que lê os teus treinos e adapta o teu plano após cada saída.", cta: "Testar 7 dias",
-        features: ["Tudo o gratuito", "Plano adaptado aos teus treinos, sono, FC e carga", "Análise IA do treino que escolheres, com um toque: o essencial (intensidade real, treino previsto)", "Treinos enviados para o relógio", "Exportação GPX dos teus traçados e dos percursos", "10 trocas com a IA por dia"] },
-      { cle: "premium", name: "Premium", pitch: "O treinador que lê tudo, da tua VFC à tua passada, até ao dia D.", badge: "O mais completo", cta: "Testar 7 dias",
-        features: ["Tudo o do Starter", "O coach lê também a tua VFC, a tua deriva cardíaca e a tua passada para ajustar o teu plano", "Plano da manhã: o treino de hoje ajustado assim que chegam os dados da tua noite (VFC, sono)", "Alertas no telemóvel: treino de hoje alterado, carga de treino a subir depressa demais", "A tua marca prevista para a prova, acompanhada semana a semana", "Análise completa de cada treino, sem botão para carregar: arranca sozinha assim que o treino chega, mesmo com a app fechada (com o teu consentimento IA): cada repetição, o desvio exato face ao previsto, zonas, passada, deriva cardíaca", "A opinião da IA sobre a tua semana, aplicada com um toque até ao teu relógio", "Balanço da semana todas as segundas-feiras, também por e-mail: as tuas sessões lidas em conjunto (previsto vs. realizado, tendências, deriva cardíaca, objetivo)", "Pack dia D: a tua marca realista, tabela de passagens, ritmos conforme o tempo e abastecimento", "IA avançada: sessões-chave revistas, 30 trocas com a IA por dia"] },
+        features: ["Treinos rumo ao teu objetivo: prova, tempo ou distância", "Planos de treino prontos", "Mapa e acesso a todos os percursos", "Ghost Runner: o teu ritmo anunciado ao ouvido", "Comparador de ténis", "Corridas importadas do teu relógio, histórico, calendário de provas", "Série, ligas e troféus"] },
+      { cle: "premium", name: "Premium", pitch: "O treinador que lê os teus treinos e o teu sono, e adapta o teu plano até ao dia D.", cta: "Testar 7 dias", badge: "O mais completo",
+        features: ["Tudo o que há no Grátis", "Plano adaptado aos teus treinos, sono, frequência cardíaca, VFC e passada", "Treinos enviados para o relógio, e exportação GPX dos percursos", "Análise completa de cada corrida a pé, sem botão para carregar (com o teu consentimento IA): repetições, desvio face ao previsto, zonas, passada, deriva cardíaca", "Plano da manhã: o treino de hoje ajustado assim que chegam os dados da tua noite (VFC, sono)", "Alertas no telemóvel: treino de hoje alterado, carga de treino a subir depressa demais", "Balanço da semana todas as segundas-feiras, também por e-mail", "A opinião da IA sobre a tua semana, aplicada com um toque até ao teu relógio", "A tua marca prevista para a prova, acompanhada semana a semana", "Pack dia D: a tua marca realista, tabela de passagens, ritmos conforme o tempo e abastecimento", "IA avançada: sessões-chave revistas, 20 trocas com a IA por dia"] },
     ],
-    apres: "No fim do teste incluído no registo nada é apagado e nada é cobrado: a tua conta passa ao nível gratuito. As tuas atividades continuam a sincronizar e o teu plano continua, construído sobre o teu objetivo. O que para: a adaptação aos teus dados, a análise dos teus treinos, o envio para o relógio e as trocas com a IA. Se subscreveres Starter ou Premium, o teu cartão é pedido: a subscrição é cobrada automaticamente no fim dos dias de teste que te restam, e depois todos os meses ou todos os anos, salvo cancelamento.",
+    apres: "No fim do teste incluído no registo nada é apagado e nada é cobrado: a tua conta passa ao nível gratuito. As tuas atividades continuam a sincronizar e o teu plano continua, construído sobre o teu objetivo. O que para: a adaptação aos teus dados, a análise dos teus treinos, o envio para o relógio e as trocas com a IA. Se subscreveres o Premium, o teu cartão é pedido: a subscrição é cobrada automaticamente no fim dos dias de teste que te restam, e depois todos os meses ou todos os anos, salvo cancelamento.",
     taxes: "Preços em euros, impostos incluídos. IVA não aplicável, artigo 293 B do Código Geral dos Impostos francês.",
   },
   blog: { title: "Últimos artigos do blog", all: "Todos os artigos" },

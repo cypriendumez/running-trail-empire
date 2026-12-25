@@ -201,7 +201,7 @@ export const JOURJ_T: Record<Lang, TextesJourJ> = {
   },
   es: {
     titre: "Pack día D", premium: "Premium",
-    verrou: "El pack día D forma parte del plan Premium: tu marca realista, tu tabla de pasos, tus ritmos según el tiempo, tu avituallamiento y tu calentamiento, calculados para tu carrera.",
+    verrou: "El pack día D forma parte del plan Premium: tu marca realista, tu tabla de tiempos de paso, tus ritmos según el tiempo, tu avituallamiento y tu calentamiento, calculados para tu carrera.",
     verrouCta: "Ver los planes",
     sansObjectif: "Fija primero tu objetivo — una carrera, una marca o un reto: el pack se construye sobre él.",
     sansObjectifCta: "Fijar mi objetivo",
@@ -220,7 +220,7 @@ export const JOURJ_T: Record<Lang, TextesJourJ> = {
       irrealiste: (p) => `Fuera de alcance por ahora: el ritmo de abajo apunta a ${p}, tu proyección para el día de la carrera. Una marca sostenida vale más que una salida demasiado rápida.`,
       inconnu: "Sin VMA conocida no hay predicción: el ritmo es el de tu objetivo.",
     },
-    marche: "Tu tabla de pasos", km: "Km", tempsPassage: "Paso",
+    marche: "Tu tabla de tiempos de paso", km: "Km", tempsPassage: "Paso",
     strategieCourte: "El primer kilómetro al ritmo, nunca más rápido: ahí se pierde una carrera corta. El último: todo lo que te quede.",
     strategieLongue: "Los tres primeros kilómetros algo más lentos que el ritmo, luego regularidad: el final se decide en el primer tercio.",
     trail: "Carrera con desnivel: sin ritmo por kilómetro, sería falso desde la primera subida. Sube por sensaciones con la respiración aún controlada, camina cuando la pendiente lo exija, baja suelto y guarda fuerzas para el último tercio.",

@@ -109,7 +109,7 @@ export default function PricingPage() {
   };
 
   /** Sous le bouton : ce qui sera prélevé, et quand. Rien tant qu'on ne sait pas. */
-  const notePaiement = (formule: "starter" | "premium"): string | null => {
+  const notePaiement = (formule: "premium"): string | null => {
     if (!essai) return null;
     const prix = euros(PRIX[formule][periode], lang);
     const rythme = periode === "an" ? P.rythme.an : P.rythme.mois;
@@ -117,7 +117,7 @@ export default function PricingPage() {
       .replace("{prix}", prix).replace("{rythme}", rythme);
   };
 
-  async function souscrireDansLAppli(formule: "starter" | "premium") {
+  async function souscrireDansLAppli(formule: "premium") {
     // Un abonné du site ne paie pas une seconde fois dans l'appli (règle 3.1.2(b) d'Apple) :
     // le bouton est déjà remplacé par un message, ceci est le filet. Réponse du serveur absente
     // (profil illisible, réseau) : on ne sait pas s'il est abonné, donc on n'achète pas.
@@ -147,14 +147,14 @@ export default function PricingPage() {
     else if (r === "erreur") toast.error(N.erreur);
   }
 
-  async function souscrire(formule: "starter" | "premium") {
+  async function souscrire(formule: "premium") {
     if (natif) return souscrireDansLAppli(formule);
     setLoading(formule);
     try {
       const res = await fetch("/api/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // Une périodicité seule ne désigne plus un tarif : il y a deux formules.
+        // La formule ET la périodicité : le serveur refuse tout ce qu'il ne vend pas.
         body: JSON.stringify({ formule, periode }),
       });
       const data = (await res.json()) as { url?: string; error?: string; code?: string };
@@ -231,7 +231,7 @@ export default function PricingPage() {
             </p>
           )}
 
-          <div className="mx-auto mt-10 grid max-w-5xl gap-6 md:grid-cols-3">
+          <div className="mx-auto mt-10 grid max-w-4xl items-start gap-6 md:grid-cols-2">
             {P.plans.map((plan) => {
               const centimes = PRIX[plan.cle][periode];
               const grand = periode === "an" ? Math.round(centimes / 12) : centimes;
@@ -273,7 +273,7 @@ export default function PricingPage() {
                   <div className={`mt-1 h-5 text-xs ${vedette ? "text-white/40" : "text-zinc-400"}`}>
                     {plan.cle === "gratuit" ? P.gratuitNote : (
                       <>
-                        <span data-hors-appli>{periode === "an" ? `${euros(centimes, lang)} / ${P.an.toLowerCase()} · ${P.moisOfferts.replace("{n}", String(moisOfferts(plan.cle as "starter" | "premium")))}` : ""}</span>
+                        <span data-hors-appli>{periode === "an" ? `${euros(centimes, lang)} / ${P.an.toLowerCase()} · ${P.moisOfferts.replace("{n}", String(moisOfferts(plan.cle as "premium")))}` : ""}</span>
                         <span data-seul-appli>{prixDuStore ? (periode === "an" ? P.rythme.an : P.rythme.mois) : ""}</span>
                       </>
                     )}
@@ -313,7 +313,7 @@ export default function PricingPage() {
                     <>
                       {/* Tant qu'on ne sait pas qui regarde, « Créer mon compte » reste masqué dans
                           l'appli : la personne y est presque toujours déjà connectée. */}
-                      <button data-hors-appli={gratuit === "inconnu" ? "" : undefined} onClick={() => plan.cle === "gratuit" ? (window.location.href = "/signup") : souscrire(plan.cle as "starter" | "premium")} disabled={loading !== null || achatSansPrix}
+                      <button data-hors-appli={gratuit === "inconnu" ? "" : undefined} onClick={() => plan.cle === "gratuit" ? (window.location.href = "/signup") : souscrire(plan.cle as "premium")} disabled={loading !== null || achatSansPrix}
                         // ⚠️ `!whitespace-normal` (14/12/2026) : `btnClass` interdit le retour à la
                         // ligne, et « Essai de 7 jours, puis abonnement payant » était coupé aux deux
                         // bouts dans la carte. Sans `!`, `whitespace-nowrap`, émis APRÈS, l'emporte.
@@ -334,9 +334,9 @@ export default function PricingPage() {
                       </button>
                       {/* Ce qui sera prélevé, et quand — sur le web, où ce bouton ouvre Stripe.
                           Dans l'appli, c'est la feuille d'achat du store qui l'affiche. */}
-                      {plan.cle !== "gratuit" && !natif && notePaiement(plan.cle as "starter" | "premium") && (
+                      {plan.cle !== "gratuit" && !natif && notePaiement(plan.cle as "premium") && (
                         <p data-hors-appli className={`mt-3 text-xs leading-relaxed ${vedette ? "text-white/60" : "text-zinc-500"}`}>
-                          {notePaiement(plan.cle as "starter" | "premium")}
+                          {notePaiement(plan.cle as "premium")}
                         </p>
                       )}
                     </>

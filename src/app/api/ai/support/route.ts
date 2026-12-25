@@ -118,14 +118,14 @@ export async function POST(req: Request) {
   //  ni plafond. Un compte à 0 € obtenait donc une réponse écrite par le modèle, et RIEN
   //  ne bornait le nombre d'appels — la seule porte de l'application par laquelle un
   //  compte gratuit pouvait consommer sans limite. Mesuré : jusqu'à 1 200 jetons de
-  //  sortie, ≈ 0,28 centime l'appel.
+  //  sortie, ≈ 0,65 centime l'appel au pire, la notice envoyée comprise (voir aiQuota).
   //
   //  ⚠️ LE COMPTAGE ARRIVE ICI, APRÈS `reponseImmediate` ET AVANT LE MODÈLE. Le placer
   //  plus haut ferait payer un crédit pour une réponse tirée de la base de connaissances,
   //  qui ne coûte pas un jeton (32 % des questions). Le placer plus bas ne bornerait
   //  rien : c'est l'appel qui coûte, pas la réponse.
   //
-  //  Compteur SÉPARÉ de `PLAFOND_JOUR` : un client à 9,99 € qui demande où changer sa
+  //  Compteur SÉPARÉ de `PLAFOND_JOUR` : un client payant qui demande où changer sa
   //  langue ne doit pas y perdre un appel au coach.
   const { data: profilAcces } = await sb.from("profiles").select(COLONNES_ACCES).eq("id", user.id).maybeSingle();
   const etatAcces = accesDe(profilAcces as { created_at?: string | null; subscription_tier?: string | null } | null);

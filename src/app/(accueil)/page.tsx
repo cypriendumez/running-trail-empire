@@ -921,7 +921,7 @@ export default function LandingPage() {
 
           <p className="mt-4 text-center text-sm text-zinc-500">{L.pricing.essai.replace("{n}", String(JOURS_ESSAI))}</p>
 
-          <div className="mx-auto mt-10 grid max-w-5xl gap-6 md:grid-cols-3">
+          <div className="mx-auto mt-10 grid max-w-4xl items-start gap-6 md:grid-cols-2">
             {L.pricing.plans.map((plan) => {
               const centimes = PRIX[plan.cle][periode];
               // À l'année on affiche l'équivalent MENSUEL en grand et le total en dessous :
@@ -943,7 +943,7 @@ export default function LandingPage() {
                     <span className={`text-sm ${vedette ? "text-white/40" : "text-zinc-500"}`}>{plan.cle === "gratuit" ? "" : L.pricing.parMois}</span>
                   </div>
                   <div className={`mt-1 h-5 text-xs ${vedette ? "text-white/40" : "text-zinc-500"}`}>
-                    {plan.cle === "gratuit" ? L.pricing.gratuitNote : periode === "an" ? `${euros(centimes, lang)} / ${L.pricing.an.toLowerCase()} · ${L.pricing.moisOfferts.replace("{n}", String(moisOfferts(plan.cle as "starter" | "premium")))}` : ""}
+                    {plan.cle === "gratuit" ? L.pricing.gratuitNote : periode === "an" ? `${euros(centimes, lang)} / ${L.pricing.an.toLowerCase()} · ${L.pricing.moisOfferts.replace("{n}", String(moisOfferts(plan.cle as "premium")))}` : ""}
                   </div>
                   <p className={`mt-4 text-sm ${vedette ? "text-white/70" : "text-zinc-500"}`}>{plan.pitch}</p>
                   <ul className="mt-6 flex-1 space-y-3">

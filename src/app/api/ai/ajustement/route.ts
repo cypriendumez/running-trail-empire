@@ -32,7 +32,7 @@ import {
  * décide de la facture. Deux phrases suffisent, on en autorise 700 jetons — de quoi
  * absorber le raisonnement interne de Gemini 2.5 sans laisser la porte ouverte.
  *
- * Et le plafond par palier (0 / 10 / 30 par jour) s'applique via `exigeAcces` : le
+ * Et le plafond par palier (`PLAFOND_JOUR`) s'applique via `exigeAcces` : le
  * plafond de dépense par athlète existe déjà, il n'est pas réinventé ici.
  *
  * ⚠️ RÉSERVÉE À PREMIUM (ET À L'ESSAI) DEPUIS LE 23/10/2026. L'avis sur la semaine

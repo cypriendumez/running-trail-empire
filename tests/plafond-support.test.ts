@@ -10,7 +10,7 @@
  * ⚠️ TROIS DÉCISIONS QUE CES TESTS VERROUILLENT :
  * 1. Le gratuit garde des questions (5/jour) : l'assistant explique le produit à
  *    quelqu'un qui hésite à le payer, le fermer serait s'amputer d'une conversion.
- * 2. Le compteur est SÉPARÉ de celui du coach : un client à 9,99 € qui demande où
+ * 2. Le compteur est SÉPARÉ de celui du coach : un client payant qui demande où
  *    changer sa langue ne doit pas y perdre un appel au coach.
  * 3. Une réponse tirée de la base de connaissances ne consomme RIEN : elle ne passe par
  *    aucun modèle (32 % des questions).
@@ -41,51 +41,58 @@ test("le gratuit garde des questions, mais un nombre fini", () => {
   assert.ok(PLAFOND_SUPPORT_JOUR.gratuit < 10, "un plafond trop haut ne borne plus la boucle");
 });
 
-test("un compte qui paie n'est jamais bloqué sur une question d'interface", () => {
-  assert.equal(PLAFOND_SUPPORT_JOUR.starter, 20);
-  // 30 jusqu'au 31/10/2026 : ramené à 20 pour que le pire cas reste rentable (voir plus bas).
-  assert.equal(PLAFOND_SUPPORT_JOUR.premium, 20);
+test("un compte qui paie n'a jamais moins de questions d'aide que le gratuit", () => {
+  // 20 jusqu'au 25/12/2026 : ramené à 5 pour que l'abonnement à l'année reste rentable au pire
+  // (voir plus bas), avec une seule formule à 12,99 €/mois ou 99,90 €/an.
   for (const f of ["starter", "premium", "essai"] as const) {
-    assert.ok(PLAFOND_SUPPORT_JOUR[f] > PLAFOND_SUPPORT_JOUR.gratuit,
-      `${f} n'a pas plus de questions que le gratuit : la formule n'apporte rien ici`);
+    assert.equal(PLAFOND_SUPPORT_JOUR[f], 5, f);
+    assert.ok(PLAFOND_SUPPORT_JOUR[f] >= PLAFOND_SUPPORT_JOUR.gratuit,
+      `${f} a moins de questions que le gratuit`);
   }
-  // Starter a 10 appels coach et 20 questions d'aide : bloquer le support d'un client
-  // qui paie est le pire endroit où économiser.
-  assert.ok(PLAFOND_SUPPORT_JOUR.starter > PLAFOND_JOUR.starter);
 });
 
 test("la hiérarchie des formules tient : Premium jamais moins servi, et plus servi sur le coach", () => {
-  // Depuis le 31/10/2026, l'aide est la même en Starter et en Premium ; l'écart se joue sur le
-  // coach, qui est ce que Premium vend.
+  // Starter n'est plus vendu (25/12/2026) ; un compte qui le porterait n'est jamais mieux servi que Premium.
   assert.ok(PLAFOND_SUPPORT_JOUR.premium >= PLAFOND_SUPPORT_JOUR.starter, "Premium a moins d'aide que Starter");
   assert.ok(PLAFOND_JOUR.premium > PLAFOND_JOUR.starter, "le plus cher n'est plus le plus servi sur le coach");
   assert.ok(PLAFOND_JOUR.gratuit === 0, "le gratuit ne doit toujours consommer AUCUN appel coach");
 });
 
-console.log("\nMÊME AU PIRE, AUCUNE FORMULE NE VEND À PERTE");
+console.log("\nPLAFONDS ATTEINTS CHAQUE JOUR : AUCUNE FORMULE NE VEND À PERTE");
 
 test("coach, aide et relecture saturés chaque jour, remise la plus forte comprise : encore un bénéfice", () => {
-  // L'audit du 31/10/2026, figé. HYPOTHÈSES (à revoir si l'une change) :
-  //  · un appel au coach 0,30 c€ HT, une question d'aide 0,28 c€ HT (mesurés) ; la relecture
-  //    Premium (coach avancé, hors plafond) ≈ 0,11 €/mois ;
+  // Le calcul du 25/12/2026, figé. HYPOTHÈSES (à revoir si l'une change, barèmes 2027 compris) :
+  //  · un appel au coach 0,30 c€ HT EN MOYENNE (0,58 au plus long, voir la fin du test), une question d'aide 0,65 c€ HT au pire (la notice envoyée,
+  //    ≈ 15 000 jetons, et 1 200 jetons de réponse, sans compter sur le cache de Google) ; textes Premium
+  //    hors plafond (la relecture du plan, trois fois par jour) : 0,34 €/mois au pire ;
   //  · TVA de 20 % NON récupérable sur ces achats (franchise en base) ;
-  //  · Stripe 2,9 % + 0,25 € (prudent : cartes premium ou hors UE) ;
-  //  · cotisations 16 % : BIC services avec l'ACRE (15,9 %) + formation (0,1 %), le taux de 2027.
-  const APPEL = 0.003, AIDE = 0.0028, RELECTURE = 0.11, TVA_ACHATS = 1.2, COTISATIONS = 0.16;
-  const pireIA = (f: "starter" | "premium") =>
-    (PLAFOND_JOUR[f] * 30 * APPEL + PLAFOND_SUPPORT_JOUR[f] * 30 * AIDE + (f === "premium" ? RELECTURE : 0)) * TVA_ACHATS;
-  for (const f of ["starter", "premium"] as const) {
-    for (const remise of [0, REMISE_ETUDIANTE_PCT]) {
-      for (const periode of ["mois", "an"] as const) {
-        const encaisse = (PRIX_AFFICHES[f][periode] / 100) * (1 - remise / 100);
-        const parMois = periode === "an" ? encaisse / 12 : encaisse;
-        const stripe = (encaisse * 0.029 + 0.25) / (periode === "an" ? 12 : 1);
-        const benefice = parMois - stripe - parMois * COTISATIONS - pireIA(f);
-        assert.ok(benefice > 0,
-          `${f} ${periode}${remise ? ` −${remise} %` : ""} : au pire ${benefice.toFixed(2)} €/mois — la formule vend à perte`);
-      }
+  //  · micro BIC (INPI) : cotisations 21,2 % sans ACRE, formation et taxe consulaire 0,15 %, impôt à 11 % après abattement de 50 % ;
+  //  · site : Stripe 1,5 % + 0,25 € + 0,7 % (Billing) ; stores : 15 %, TVA déjà retenue.
+  //  Frais fixes (carte, hébergement) NON comptés : ils se répartissent sur tous les abonnés.
+  const APPEL = 0.003, AIDE = 0.0065, HORS_PLAFOND = 0.34, TVA = 1.2, PRELEVEMENTS = 0.212 + 0.0015 + 0.5 * 0.11;
+  const APPEL_MAX = 0.0058;
+  const pireIA = (coach: number, aide: number, appel = APPEL) => (coach * 30 * appel + aide * 30 * AIDE + HORS_PLAFOND) * TVA;
+  const reste = (canal: "site" | "store", periode: "mois" | "an", remise: number, coach: number, aide: number, appel = APPEL) => {
+    const paye = (PRIX_AFFICHES.premium[periode] / 100) * (1 - remise / 100);
+    const base = canal === "store" ? paye / TVA : paye;
+    const frais = canal === "store" ? base * 0.15 : paye * 0.022 + 0.25;
+    return (base - frais - base * PRELEVEMENTS) / (periode === "an" ? 12 : 1) - pireIA(coach, aide, appel);
+  };
+  const [c, a] = [PLAFOND_JOUR.premium, PLAFOND_SUPPORT_JOUR.premium];
+  // Le tarif étudiant est un code Stripe : il n'existe que sur le site.
+  for (const [canal, remise] of [["site", 0], ["site", REMISE_ETUDIANTE_PCT], ["store", 0]] as const) {
+    for (const periode of ["mois", "an"] as const) {
+      const r = reste(canal, periode, remise, c, a);
+      assert.ok(reste(canal, periode, remise, 10, a, APPEL_MAX) > 0, `${canal} ${periode} : dix échanges au plus long par jour vendent à perte`);
+      assert.ok(r > 0, `${canal} ${periode}${remise ? ` −${remise} %` : ""} : au pire ${r.toFixed(2)} €/mois, la formule vend à perte`);
     }
   }
+  // LIMITE CONNUE, ASSUMÉE : vingt échanges au plus long CHAQUE jour perdent sur l'année en boutique, moins de 2 €/mois.
+  const extreme = reste("store", "an", 0, c, a, APPEL_MAX);
+  assert.ok(extreme < 0 && extreme > -2, `cas extrême : ${extreme.toFixed(2)} €/mois, à récrire dans aiQuota`);
+  // Témoin : les anciens plafonds (30 et 20) vendaient bien à perte à ce prix.
+  assert.ok(reste("store", "an", 0, 30, 20) < 0, "le calcul ne voit plus la perte qui a fait baisser les plafonds");
+  assert.ok(reste("store", "an", 0, 20, 10) < 0, "dix questions d'aide par jour vendaient aussi à perte : le coût de la notice n'est plus compté");
 });
 
 console.log("\nLES DEUX COMPTEURS NE SE MARCHENT PAS DESSUS");

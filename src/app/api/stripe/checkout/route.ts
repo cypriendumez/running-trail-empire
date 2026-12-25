@@ -30,9 +30,7 @@ export async function POST(req: Request) {
       console.error(`[stripe] paiement refusé : ${raisonVenteFermee(vente)}`);
       return NextResponse.json({ error: "Le paiement n'est pas encore ouvert. Reviens très bientôt.", code: "ferme" }, { status: 503 });
     }
-    // Deux formules × deux périodicités. L'ancien contrat n'acceptait que
-    // « monthly » / « yearly » : une périodicité seule ne suffit plus à désigner un
-    // tarif depuis qu'il y a deux formules.
+    // Une formule (Premium) × deux périodicités ; toute autre valeur est refusée ici.
     const { formule, periode } = await req.json() as { formule?: unknown; periode?: unknown };
     if (!estFormule(formule) || !estPeriode(periode)) {
       return NextResponse.json({ error: "Formule ou périodicité inconnue", code: "formule" }, { status: 400 });
