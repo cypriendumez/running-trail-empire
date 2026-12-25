@@ -226,6 +226,10 @@ async function main() {
       assert.ok(p.rythme.mois && p.rythme.an, `[A34] ${lg} : le rythme de prélèvement manque`);
       assert.ok(p.ctaEssai.includes("{n}"), `[A35] ${lg} : le bouton d'essai ne dit plus la durée accordée`);
     }
+    // 25/12/2026 : le mois est mis en avant par « Résiliable à tout moment » (vrai), jamais « sans engagement ».
+    for (const lg of LANGUES) assert.match(LANDING[lg].pricing.resiliable, /tout moment|anytime|jederzeit|cuando quieras|quando quiseres/i, `[A38] ${lg} : la mention du prix au mois a changé de sens`);
+    for (const [f, cle] of [["src/app/(accueil)/page.tsx", "L.pricing.resiliable"], ["src/app/pricing/page.tsx", "P.resiliable"]])
+      assert.ok(code(f).includes(`: ${cle}}`), `[A39] ${f} : le prix au mois n'affiche plus « Résiliable à tout moment »`);
     assert.match(fr.ctaEssai, /payant/, "[A36] le bouton d'essai ne dit pas qu'un abonnement payant suit");
     assert.match(fr.ctaAbo, /payer/, "[A37] le bouton d'abonnement ne dit pas qu'on paie");
   });

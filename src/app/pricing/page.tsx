@@ -269,10 +269,10 @@ export default function PricingPage() {
                       </>
                     )}
                   </div>
-                  <div className={`mt-1 h-5 text-xs ${vedette ? "text-white/40" : "text-zinc-400"}`}>
+                  <div className={`mt-1 h-5 text-xs ${vedette ? "text-white/70" : "text-zinc-400"}`}>
                     {plan.cle === "gratuit" ? P.gratuitNote : (
                       <>
-                        <span data-hors-appli>{periode === "an" ? `${euros(centimes, lang)} / ${P.an.toLowerCase()} · ${P.moisOfferts.replace("{n}", String(moisOfferts(plan.cle as "premium")))}` : ""}</span>
+                        <span data-hors-appli>{periode === "an" ? `${euros(centimes, lang)} / ${P.an.toLowerCase()} · ${P.moisOfferts.replace("{n}", String(moisOfferts(plan.cle as "premium")))}` : P.resiliable}</span>
                         <span data-seul-appli>{prixDuStore ? (periode === "an" ? P.rythme.an : P.rythme.mois) : ""}</span>
                       </>
                     )}

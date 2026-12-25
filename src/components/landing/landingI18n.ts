@@ -50,6 +50,8 @@ export type LandingDict = {
     /** « {n} mois offerts », au sélecteur et sur la carte : les mois
      *  viennent de `lib/billing/prix`, calculés sur les prix réels, jamais écrits en dur. */
     economie: string; moisOfferts: string;
+    /** Sous le prix au mois (25/12/2026) : le mois est mis en avant, voici son argument. Jamais « sans engagement » (vente-conformite). */
+    resiliable: string;
     /** Libellé du bouton d'une formule payante, ADAPTÉ aux jours réellement accordés.
      *  `ctaEssai` quand il reste des jours, `ctaAbo` quand l'essai est terminé : un
      *  « Essayer 7 jours » figé mentirait dès le lendemain de l'inscription. */
@@ -126,6 +128,7 @@ const fr: LandingDict = {
     eyebrow: "Tarifs", title: "Ton plan est gratuit. Le coach qui l'adapte s'abonne.",
     subtitle: "Fixe ton objectif — une course, un chrono, une distance — et reçois tes séances sans payer. Le coach qui lit tes séances, ton sommeil et ta physiologie pour adapter chaque jour, lui, est dans Premium.",
     mois: "Mensuel", an: "Annuel", economie: "{n} mois offerts", moisOfferts: "{n} mois offerts",
+    resiliable: "Résiliable à tout moment",
     parMois: "/mois",
     essai: "{n} jours d'essai du coach IA offerts à l'inscription (10 échanges par jour), sans carte bancaire",
     ctaEssai: "Essai de {n} jours, puis abonnement payant", ctaAbo: "S'abonner et payer",
@@ -194,6 +197,7 @@ const en: LandingDict = {
     eyebrow: "Pricing", title: "Your plan is free. The coach that adapts it is a subscription.",
     subtitle: "Set your goal — a race, a finish time, a distance — and get your sessions without paying. The coach that reads your sessions, your sleep and your physiology to adapt every day is part of Premium.",
     mois: "Monthly", an: "Yearly", economie: "{n} months free", moisOfferts: "{n} months free",
+    resiliable: "Cancel anytime",
     parMois: "/month",
     essai: "{n}-day trial of the AI coach included when you sign up (10 exchanges per day), no card needed",
     ctaEssai: "{n}-day trial, then paid subscription", ctaAbo: "Subscribe and pay",
@@ -262,6 +266,7 @@ const de: LandingDict = {
     eyebrow: "Preise", title: "Dein Plan ist gratis. Der Coach, der ihn anpasst, ist ein Abo.",
     subtitle: "Leg dein Ziel fest — ein Rennen, eine Zielzeit, eine Distanz — und erhalte deine Einheiten, ohne zu zahlen. Der Coach, der deine Einheiten, deinen Schlaf und deine Physiologie liest, um jeden Tag anzupassen, steckt in Premium.",
     mois: "Monatlich", an: "Jährlich", economie: "{n} Monate geschenkt", moisOfferts: "{n} Monate geschenkt",
+    resiliable: "Jederzeit kündbar",
     parMois: "/Monat",
     essai: "{n} Tage KI-Coach gratis ab der Registrierung (10 Dialoge pro Tag), ohne Karte",
     ctaEssai: "{n} Tage testen, dann kostenpflichtiges Abo", ctaAbo: "Zahlungspflichtig abonnieren",
@@ -330,6 +335,7 @@ const es: LandingDict = {
     eyebrow: "Precios", title: "Tu plan es gratis. El entrenador que lo adapta se suscribe.",
     subtitle: "Fija tu objetivo — una carrera, un tiempo, una distancia — y recibe tus sesiones sin pagar. El entrenador que lee tus sesiones, tu sueño y tu fisiología para adaptar cada día está en Premium.",
     mois: "Mensual", an: "Anual", economie: "{n} meses gratis", moisOfferts: "{n} meses gratis",
+    resiliable: "Cancela cuando quieras",
     parMois: "/mes",
     essai: "{n} días de prueba del coach IA incluidos al registrarte (10 intercambios al día), sin tarjeta",
     ctaEssai: "Prueba de {n} días, luego suscripción de pago", ctaAbo: "Suscribirme y pagar",
@@ -398,6 +404,7 @@ const pt: LandingDict = {
     eyebrow: "Preços", title: "O teu plano é grátis. O treinador que o adapta é uma subscrição.",
     subtitle: "Define o teu objetivo — uma prova, um tempo, uma distância — e recebe os teus treinos sem pagar. O treinador que lê os teus treinos, o teu sono e a tua fisiologia para adaptar cada dia está no Premium.",
     mois: "Mensal", an: "Anual", economie: "{n} meses grátis", moisOfferts: "{n} meses grátis",
+    resiliable: "Cancela quando quiseres",
     parMois: "/mês",
     essai: "{n} dias de teste do coach IA incluídos no registo (10 trocas por dia), sem cartão",
     ctaEssai: "Teste de {n} dias, depois subscrição paga", ctaAbo: "Subscrever e pagar",
