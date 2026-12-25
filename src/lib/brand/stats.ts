@@ -57,12 +57,6 @@ export const CHIFFRES = {
    * ne lisait pas leur format avant le 16/10/2026 — et du sondage de l'onglet ouvert.)
    */
   modeles: "300+",
-  /**
-   * Le compte gratuit : sans carte ni limite de durée (`lib/billing/access`).
-   * ⚠️ A remplacé « 5 langues » le 22/12/2026 (Cyprien : « c'est nul un peu ») : personne ne
-   * choisit un coach pour le nombre de langues de son menu.
-   */
-  gratuit: "0 €",
   /** Marques de montres reliées : les pastilles de l'accueil (`SYNC`), recomptées par `tests/chiffres.test.ts`. */
   montres: "8",
   /** Chapitres de l'onglet Cours (`data/cours`), recomptés par `tests/accueil-fonctions.test.ts`. */
