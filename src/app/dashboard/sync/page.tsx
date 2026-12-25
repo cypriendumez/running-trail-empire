@@ -589,9 +589,9 @@ export default function SyncPage() {
         {aAutoriser && (
           <CarteAutoriser lang={lang} bouton={oauth} indispo={d["oa.indispo"]}>
             {credsIllisibles && <p role="alert" className="mb-4 mt-3 max-w-prose rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{e["err.creds"]}</p>}
-            {avisLiaison}
             {/* Deux chemins pour une Garmin : dire lequel prendre AVANT le bouton. Absent de l'appli, où la carte Garmin l'est aussi. */}
             {garmin === "libre" && <p data-hors-appli="" className="mt-3 max-w-prose rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2.5 text-sm text-zinc-700">{e["garmin.plutot"]} <a href="#garmin-direct" className="font-medium text-zinc-900 underline underline-offset-2">{e["garmin.voir"]}</a></p>}
+            {avisLiaison}
           </CarteAutoriser>
         )}
 
