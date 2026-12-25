@@ -149,7 +149,7 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
         const gap = nb(wk.gap_min_km), tss = nb(wk.tss), inten = nb(wk.intensity_pct);
         const foulee = nb(wk.stride_length_m), ratio = nb(wk.vertical_ratio_pct), osc = nb(wk.vertical_oscillation_cm);
         const fcMax = nb(wk.max_hr);
-        if (gap != null) forme.push({ label: T[langue]["frm.gap"], value: `${Math.floor(gap)}:${String(Math.round((gap % 1) * 60)).padStart(2, "0")} /km` });
+        if (gap != null && !enVitesse) forme.push({ label: T[langue]["frm.gap"], value: `${Math.floor(gap)}:${String(Math.round((gap % 1) * 60)).padStart(2, "0")} /km` });
         if (foulee != null) forme.push({ label: T[langue]["frm.foulee"], value: `${fmtNombre(foulee, langue, 2)} m` });
         if (ratio != null) forme.push({ label: T[langue]["frm.ratio"], value: `${fmtNombre(ratio, langue, 1)} %` });
         if (osc != null) forme.push({ label: T[langue]["frm.osc"], value: `${fmtNombre(osc, langue, 1)} cm` });

@@ -11,7 +11,7 @@ import type { Lang } from "@/lib/i18n/translations";
 export type TextesAccordIA = {
   titre: string; question: string; envoye: string; sans: string; changer: string;
   oui: string; non: string; retirer: string; activer: string;
-  etatOui: string; etatNon: string; erreur: string; lien: string;
+  etatOui: string; etatNon: string; erreur: string; garmin: string; wahoo: string; lien: string;
 };
 
 export const ACCORD_IA: Record<Lang, TextesAccordIA> = {
@@ -25,6 +25,8 @@ export const ACCORD_IA: Record<Lang, TextesAccordIA> = {
     etatOui: "Accord donné : ces textes sont rédigés par IA.",
     etatNon: "Pas d'accord : aucune de tes données n'est envoyée à Gemini, aucun texte n'est rédigé par IA.",
     erreur: "Ta réponse n'a pas pu être enregistrée. Réessaie dans un moment.",
+    garmin: "Tu as relié ta montre directement à Garmin : depuis, Pacevo n'envoie plus rien de ton compte à l'IA de Google. Ces textes ne sont donc pas disponibles sur ton compte.",
+    wahoo: "Tes séances arrivent directement de Wahoo : Pacevo ne les envoie pas à l'IA de Google. Ces textes ne sont donc pas disponibles sur ton compte.",
     lien: "Ce texte est rédigé par IA, et tu ne l'as pas activé.",
   },
   en: {
@@ -37,6 +39,8 @@ export const ACCORD_IA: Record<Lang, TextesAccordIA> = {
     etatOui: "Consent given: these texts are written by AI.",
     etatNon: "No consent: none of your data is sent to Gemini, no text is written by AI.",
     erreur: "Your answer could not be saved. Try again in a moment.",
+    garmin: "You linked your watch directly through Garmin: since then, Pacevo sends nothing from your account to Google's AI. These texts are therefore not available on your account.",
+    wahoo: "Your workouts come straight from Wahoo: Pacevo does not send them to Google's AI. These texts are therefore not available on your account.",
     lien: "This text is written by AI, and you have not turned it on.",
   },
   de: {
@@ -49,6 +53,8 @@ export const ACCORD_IA: Record<Lang, TextesAccordIA> = {
     etatOui: "Einwilligung erteilt: Diese Texte werden von KI verfasst.",
     etatNon: "Keine Einwilligung: Keine deiner Daten wird an Gemini gesendet, kein Text wird von KI verfasst.",
     erreur: "Deine Antwort konnte nicht gespeichert werden. Versuche es gleich noch einmal.",
+    garmin: "Du hast deine Uhr direkt über Garmin verbunden: Seitdem sendet Pacevo nichts mehr aus deinem Konto an die KI von Google. Diese Texte sind für dein Konto daher nicht verfügbar.",
+    wahoo: "Deine Einheiten kommen direkt von Wahoo: Pacevo sendet sie nicht an die KI von Google. Diese Texte sind für dein Konto daher nicht verfügbar.",
     lien: "Dieser Text wird von KI verfasst, und du hast das nicht aktiviert.",
   },
   es: {
@@ -61,6 +67,8 @@ export const ACCORD_IA: Record<Lang, TextesAccordIA> = {
     etatOui: "Consentimiento dado: estos textos los redacta la IA.",
     etatNon: "Sin consentimiento: ninguno de tus datos se envía a Gemini y ningún texto lo redacta la IA.",
     erreur: "No se ha podido guardar tu respuesta. Inténtalo de nuevo en un momento.",
+    garmin: "Has vinculado tu reloj directamente con Garmin: desde entonces, Pacevo no envía nada de tu cuenta a la IA de Google. Por eso estos textos no están disponibles en tu cuenta.",
+    wahoo: "Tus sesiones llegan directamente de Wahoo: Pacevo no las envía a la IA de Google. Por eso estos textos no están disponibles en tu cuenta.",
     lien: "Este texto lo redacta la IA y no lo has activado.",
   },
   pt: {
@@ -73,6 +81,8 @@ export const ACCORD_IA: Record<Lang, TextesAccordIA> = {
     etatOui: "Consentimento dado: estes textos são redigidos por IA.",
     etatNon: "Sem consentimento: nenhum dos teus dados é enviado à Gemini e nenhum texto é redigido por IA.",
     erreur: "Não foi possível guardar a tua resposta. Tenta de novo daqui a pouco.",
+    garmin: "Ligaste o teu relógio diretamente pela Garmin: desde então, o Pacevo não envia nada da tua conta à IA da Google. Por isso, estes textos não estão disponíveis na tua conta.",
+    wahoo: "As tuas sessões chegam diretamente da Wahoo: o Pacevo não as envia à IA da Google. Por isso, estes textos não estão disponíveis na tua conta.",
     lien: "Este texto é redigido por IA e não o ativaste.",
   },
 };
