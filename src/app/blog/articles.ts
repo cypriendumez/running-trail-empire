@@ -479,7 +479,7 @@ export const ARTICLES: Article[] = [
   {
     slug: "coach-vocal-en-course-ce-que-ca-change",
     cle: "p6",
-    maj: "21 août 2026",
+    maj: "25 décembre 2026",
     chapo:
       "Le vrai problème d'une course n'est pas la vitesse : c'est la gestion de l'allure. Ce que change une voix dans l'oreille, ce qu'elle ne peut pas savoir, et pourquoi elle sert surtout quand on est fatigué.",
     blocs: [
@@ -500,8 +500,8 @@ export const ARTICLES: Article[] = [
       {
         h: "Ce qu'annonce le Ghost Runner",
         p: [
-          "À chaque kilomètre, une voix annonce trois choses : l'allure tenue, l'écart au plan et le chrono projeté à l'arrivée si tu continues ainsi.",
-          "Le troisième élément est celui qui change le comportement. « 5 min 12 » est une information ; « à ce rythme tu finis quatre minutes au-dessus de ton objectif » est une décision. La conversion mentale est faite pour toi, au moment où tu es le moins capable de la faire.",
+          "Au départ, une voix rappelle le temps que tu vises et l'allure à tenir. Ensuite, à chaque kilomètre, elle te dit si tu es dans l'objectif, en avance ou en retard, et de combien de secondes.",
+          "C'est cet écart qui aide à décider. « 5 min 12 » demande encore un calcul ; « vingt secondes de retard » se comprend tout de suite, même fatigué. Le temps d'arrivée estimé, lui, s'affiche sur l'écran du téléphone : la voix ne le dit pas.",
           "Et parce que c'est audio, cela ne demande ni de regarder ailleurs ni de casser sa foulée.",
         ],
       },

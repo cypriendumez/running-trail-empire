@@ -65,6 +65,8 @@ export const CHIFFRES = {
   gratuit: "0 €",
   /** Marques de montres reliées : les pastilles de l'accueil (`SYNC`), recomptées par `tests/chiffres.test.ts`. */
   montres: "8",
+  /** Chapitres de l'onglet Cours (`data/cours`), recomptés par `tests/accueil-fonctions.test.ts`. */
+  chapitres: "15",
 } as const;
 
 /**

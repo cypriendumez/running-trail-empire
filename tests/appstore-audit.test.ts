@@ -50,7 +50,7 @@ async function main() {
   await test("2.3.1 : aucune carte de formule ne vend le comparateur éteint", () => {
     for (const l of LANGUES) {
       const t = LANDING[l], brut = t.pricing.plans[0].features;
-      assert.equal(fonctionsVisibles(brut, t.features.items).length, brut.length - 1, `${l} : le comparateur n'est pas retiré`);
+      assert.equal(fonctionsVisibles(brut, t.features.comparateur).length, brut.length - 1, `${l} : le comparateur n'est pas retiré`);
     }
     for (const f of ["src/app/(accueil)/page.tsx", "src/app/pricing/page.tsx", "src/components/profile/ProfileSettings.tsx"]) {
       assert.match(nu(f), /fonctionsVisibles\(/, f);
