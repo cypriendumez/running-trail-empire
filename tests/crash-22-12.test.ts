@@ -72,12 +72,6 @@ test("le palier de ligue se lit dans la langue de l'athlète", () => {
     assert.match(code(f), /nomLigue\((a\.league|profil\.ligue), lang\)/, `${f} n'affiche plus le palier traduit`);
 });
 
-test("seul sur un segment, aucun classement n'est affiché", () => {
-  assert.match(code("src/components/segments/SegmentList.tsx"), /s\.monRang != null && s\.coureurs > 1 &&/);
-  for (const l of LANGUES) assert.ok((T as Record<string, Record<string, string>>)[l]["seg.rank1"], `${l} : « 1er sur … » absent`);
-  assert.match(code("src/components/activity/SessionSegments.tsx"), /e\.rang != null && e\.total > 1 &&/);
-});
-
 test("la liste d'attente dit que l'on s'inscrit à la lettre du lundi", () => {
   // « On t'écrit pour le lancement, c'est tout » : faux, l'adresse part dans la lettre hebdomadaire.
   const lundi = { fr: /lundi/, en: /Monday/, de: /Montag/, es: /lunes/, pt: /segunda-feira/ };

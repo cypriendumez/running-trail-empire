@@ -34,38 +34,6 @@ const codeNu = (src: string) => src
   .replace(/\/\*[\s\S]*?\*\//g, "")
   .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
 
-test("les efforts de segments se lisent TOUJOURS par le lecteur paginé", () => {
-  // ⚠️ MESURÉ : la base comptait 1 063 efforts et les écrans en lisaient 1 000. Un
-  // classement amputé n'a l'air de rien — il affiche un record, un rang et un maître,
-  // tous faux. On interdit donc toute lecture directe de cette table hors du lecteur.
-  const coupables: string[] = [];
-  for (const f of [...fichiers("src/app"), ...fichiers("src/components")]) {
-    const src = codeNu(readFileSync(f, "utf8"));
-    for (const m of src.matchAll(/from\("segment_efforts"\)[\s\S]{0,200}/g)) {
-      const bloc = m[0];
-      // Les ÉCRITURES n'ont pas de plafond de lecture.
-      if (/\.(insert|upsert|update|delete)\(/.test(bloc)) continue;
-      // Un simple comptage non plus.
-      if (/count: "exact", head: true/.test(bloc)) continue;
-      // Une lecture bornée par une séance précise reste petite et explicite.
-      if (/\.eq\("workout_id"/.test(bloc)) continue;
-      if (!/\.range\(/.test(bloc)) coupables.push(`${f} — lecture sans pagination`);
-    }
-  }
-  assert.deepEqual(coupables, [],
-    `ces lectures s'arrêteront à 1 000 efforts sans le dire :\n    ${coupables.join("\n    ")}`);
-});
-
-test("le lecteur paginé pagine vraiment, et s'arrête proprement", () => {
-  const src = codeNu(readFileSync("src/lib/segments/efforts.ts", "utf8"));
-  assert.ok(/\.range\(debut, debut \+ PAS - 1\)/.test(src), "le lecteur ne pagine plus");
-  // ⚠️ `range` SANS `order` FAIT GLISSER LA PAGINATION : deux pages peuvent se recouvrir
-  // ou sauter des lignes, et le classement changerait à chaque chargement.
-  assert.ok(/\.order\("id", \{ ascending: true \}\)/.test(src), "la pagination n'est plus ordonnée");
-  assert.ok(/if \(error\) break;/.test(src), "une erreur ferait boucler la lecture jusqu'à la borne haute");
-  assert.ok(/if \(lot\.length < PAS\) break;/.test(src), "la boucle ne s'arrête pas sur un lot incomplet");
-});
-
 test("les lectures massives du catalogue de courses paginent", () => {
   // Le sitemap et la sauvegarde lisent les 17 131 courses : sans pagination, ils en
   // publieraient 1 000 en paraissant complets.

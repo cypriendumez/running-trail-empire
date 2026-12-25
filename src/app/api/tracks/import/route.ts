@@ -156,7 +156,7 @@ async function fetchTrack(activityId: string, apiKey: string): Promise<TrackPoin
     if (lat === 0 && lon === 0) continue;
     // À défaut de flux temporel, on retombe sur l'indice : les montres échantillonnent
     // à 1 Hz. C'est une HYPOTHÈSE, mais elle ne sert qu'à ordonner les points — les
-    // chronos de segment, eux, sont rejetés si le temps est nul (voir findEfforts).
+    // chronos de segment, eux, sont rejetés si le temps est nul (voir lib/segments/mesSegments).
     const t = typeof temps?.data?.[i] === "number" ? temps.data[i] : i;
     out.push({ lat, lon, t });
   }
