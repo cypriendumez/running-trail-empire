@@ -150,7 +150,7 @@ async function main() {
   });
   await test("accès refusé : l'écran propose de relier, sans repousser la date ; panne ou mauvais réglage chez nous : non", async () => {
     const m = monde(); assert.equal((await synchroniserWahoo(m.admin, conf, m.L(), { f: wahoo({ s: () => 401 }).f, maintenant: T0 })).etat, "aRelier"); assert.equal(m.L().acces_perdu_le, new Date(T0).toISOString());
-    await synchroniserWahoo(m.admin, conf, m.L(), { f: wahoo({ s: () => 401 }).f, maintenant: T0 + JOUR }); assert.equal(m.L().acces_perdu_le, new Date(T0).toISOString(), "les 7 jours ne finissent jamais");
+    assert.equal((await synchroniserWahoo(m.admin, conf, m.L(), { f: wahoo({ s: () => 400, corpsErreur: { error: "invalid_grant" } }).f, maintenant: T0 + JOUR })).etat, "aRelier"); assert.equal(m.L().acces_perdu_le, new Date(T0).toISOString(), "les 7 jours ne finissent jamais");
     for (const [s, c] of [[503, {}], [429, {}], [401, { error: "invalid_client" }]] as const) {
       const p = monde({ l: { jeton_expire_le: new Date(T0).toISOString() } }); assert.equal((await synchroniserWahoo(p.admin, conf, p.L(), { f: wahoo({ s: (u) => (u.endsWith("/token") ? s : null), corpsErreur: c }).f, maintenant: T0 })).etat, "indisponible"); assert.equal(p.L().acces_perdu_le, null, String(s));
     }
@@ -194,7 +194,7 @@ async function main() {
     assert.deepEqual([await passe(8, {}), await passe(8, { s: () => 503 }), await passe(8, { s: () => 401, corpsErreur: { error: "invalid_client" } }), await passe(8, REFUS, {}, null)], [4, 4, 4, 4], "effacé sans refus confirmé");
   });
   await test("⚠️ un refus isolé n'efface rien : le passage réessaie, et un 403 n'est pas un retrait", async () => {
-    let s: number | null = 401; const m = monde({ seances: enBase() }), w = wahoo({ s: () => s }), passe = (j: number) => passageWahoo(m.admin, conf, Infinity, { f: w.f, maintenant: () => T0 + j * JOUR, replan: plan([]) });
+    let s: number | null = 401; const m = monde({ seances: enBase() }), w = wahoo({ s: (u) => (u.endsWith("/token") ? null : s) }), passe = (j: number) => passageWahoo(m.admin, conf, Infinity, { f: w.f, maintenant: () => T0 + j * JOUR, replan: plan([]) });
     await passe(0); assert.ok(m.L().acces_perdu_le); s = null; await passe(1); assert.equal(m.L().acces_perdu_le, null, "plus jamais relu après un seul refus"); assert.equal(m.t.workouts.length, 5);
     s = 403; await passe(2); assert.equal(m.L().acces_perdu_le, null, "un 403 est pris pour un retrait");
   });
