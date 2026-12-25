@@ -3,11 +3,8 @@
  *
  * Dictionnaire local (comme `pwaI18n`) pour ne pas alourdir le grand `landingI18n`.
  *
- * ⚠️ AUCUNE REMISE ANNONCÉE (21/12/2026). L'offre « −30 % la première année pour les
- * 100 premiers » a été retirée de la page à la demande de Cyprien : plus aucun texte ne
- * promet de prix. Ceux qui se sont inscrits pendant qu'elle était affichée la gardent
- * (voir `OFFRE_FONDATEUR`, `src/lib/brand/waitlist.ts`) : ne pas la réintroduire ici sans
- * décision de Cyprien.
+ * ⚠️ AUCUNE REMISE ANNONCÉE : l'offre fondateur a quitté la page le 21/12/2026, puis le code
+ * le 25/12/2026. Aucun texte ne promet de prix. Ne pas la réintroduire sans décision de Cyprien.
  */
 export type WaitlistBloc = {
   eyebrow: string;

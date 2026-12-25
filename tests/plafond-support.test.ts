@@ -19,7 +19,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PLAFOND_JOUR, PLAFOND_SUPPORT_JOUR } from "../src/lib/billing/aiQuota";
 import { PRIX_AFFICHES, REMISE_ETUDIANTE_PCT } from "../src/lib/billing/prix";
-import { OFFRE_FONDATEUR } from "../src/lib/brand/waitlist";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -71,13 +70,12 @@ test("coach, aide et relecture saturés chaque jour, remise la plus forte compri
   //    Premium (coach avancé, hors plafond) ≈ 0,11 €/mois ;
   //  · TVA de 20 % NON récupérable sur ces achats (franchise en base) ;
   //  · Stripe 2,9 % + 0,25 € (prudent : cartes premium ou hors UE) ;
-  //  · cotisations 16 % : BIC services avec l'ACRE (15,9 %) + formation (0,1 %), le taux de 2027,
-  //    l'année où la remise fondateur s'applique (elle ne vaut que la première année).
+  //  · cotisations 16 % : BIC services avec l'ACRE (15,9 %) + formation (0,1 %), le taux de 2027.
   const APPEL = 0.003, AIDE = 0.0028, RELECTURE = 0.11, TVA_ACHATS = 1.2, COTISATIONS = 0.16;
   const pireIA = (f: "starter" | "premium") =>
     (PLAFOND_JOUR[f] * 30 * APPEL + PLAFOND_SUPPORT_JOUR[f] * 30 * AIDE + (f === "premium" ? RELECTURE : 0)) * TVA_ACHATS;
   for (const f of ["starter", "premium"] as const) {
-    for (const remise of [0, REMISE_ETUDIANTE_PCT, OFFRE_FONDATEUR.remisePct]) {
+    for (const remise of [0, REMISE_ETUDIANTE_PCT]) {
       for (const periode of ["mois", "an"] as const) {
         const encaisse = (PRIX_AFFICHES[f][periode] / 100) * (1 - remise / 100);
         const parMois = periode === "an" ? encaisse / 12 : encaisse;
