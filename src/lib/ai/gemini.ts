@@ -156,6 +156,16 @@ export function budget(raisonnement: number, reponse: number): GenConfig {
 }
 
 /**
+ * Au-delà, l'appel ne part pas. Les invites les plus longues de Pacevo font ≈ 60 000 caractères (la notice
+ * de l'aide) ; un plafond par NOMBRE d'appels ne borne rien si un texte libre du compte (note, nom de course,
+ * objectif) peut en peser des millions (25/12/2026). Les pièces jointes ne comptent pas : seul le texte.
+ */
+export const INVITE_MAX = 150_000;
+
+const tailleTexte = (contents: unknown): number => (Array.isArray(contents) ? contents : []).reduce((n: number, c) =>
+  n + (Array.isArray(c?.parts) ? c.parts : []).reduce((m: number, p: { text?: unknown }) => m + (typeof p?.text === "string" ? p.text.length : 0), 0), 0);
+
+/**
  * Génère du texte avec Gemini, en réessayant et en basculant de modèle si besoin.
  * @param contents  tableau `contents` au format Gemini
  * @param generationConfig  config de génération (temperature, maxOutputTokens, …)
@@ -178,6 +188,12 @@ export async function generateContent(
   // testable sans réseau, et ça reste exact en serverless (l'environnement est prêt).
   const key = process.env.GEMINI_API_KEY;
   if (!key) return { ok: false, error: "Clé IA manquante (configuration serveur).", status: 500 };
+
+  const taille = tailleTexte(contents);
+  if (taille > INVITE_MAX) {
+    console.error(`[ia] invite refusée : ${taille} caractères, ${INVITE_MAX} au plus`);
+    return { ok: false, error: "Demande trop longue pour l'IA.", status: 413 };
+  }
 
   const allModels = opts.models ?? DEFAULT_MODELS;
   const startedAt = Date.now();

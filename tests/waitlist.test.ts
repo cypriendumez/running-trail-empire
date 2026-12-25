@@ -2,27 +2,23 @@
  * LISTE D'ATTENTE (avant-lancement).
  *
  * Elle doit : bâtir une audience SANS rien encaisser, n'annoncer AUCUNE remise (l'offre
- * fondateur −30 % a été retirée de la page le 21/12/2026 ; les inscrits d'avant la gardent,
- * voir `OFFRE_FONDATEUR`), exister dans les cinq langues, et être réellement montée sur la
+ * fondateur a été retirée de la page le 21/12/2026, du code le 25/12/2026), exister dans les cinq langues, et être réellement montée sur la
  * landing en réutilisant la capture d'e-mails existante.
  *
  *   npx tsx tests/waitlist.test.ts
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { WAITLIST_I18N } from "../src/components/landing/waitlistI18n";
-import { OFFRE_FONDATEUR } from "../src/lib/brand/waitlist";
 
 let ko = 0;
 const fail = (q: string, d = "") => { ko++; console.log(`  ✗ ${q}${d ? "\n      " + d : ""}`); };
 const sansComm = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
 
-// ── 1. L'offre (encore due aux inscrits d'avant le 21/12/2026) reste bornée ───
+// ── 1. L'offre fondateur n'existe plus dans le code (Cyprien, 25/12/2026) ─────
 let n = 0;
-if (!(OFFRE_FONDATEUR.places > 0 && OFFRE_FONDATEUR.places <= 1000)) fail("nombre de places fondateur hors bornes", String(OFFRE_FONDATEUR.places));
-// ⚠️ Une remise « à vie » ou ≥ 50 % saignerait la marge. On borne à moins de 50 %.
-if (!(OFFRE_FONDATEUR.remisePct > 0 && OFFRE_FONDATEUR.remisePct < 50)) fail("remise fondateur trop élevée (marge)", `${OFFRE_FONDATEUR.remisePct}%`);
-n += 2;
-console.log(`  ✓ offre bornée : ${OFFRE_FONDATEUR.places} places, −${OFFRE_FONDATEUR.remisePct}% 1ʳᵉ année`);
+if (existsSync("src/lib/brand/waitlist.ts")) fail("l'offre fondateur est revenue dans le code", "src/lib/brand/waitlist.ts");
+n += 1;
+console.log("  ✓ aucune offre fondateur dans le code");
 
 // ── 2. Cinq langues, et AUCUNE remise promise (offre retirée le 21/12/2026) ───
 // ⚠️ L'offre « −30 % la 1ʳᵉ année pour les 100 premiers » a été retirée de la page à la

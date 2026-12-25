@@ -7,8 +7,7 @@ import { exigeAcces } from "@/lib/billing/guard";
 import { generateContent } from "@/lib/ai/gemini";
 import { refusSansAccordIA } from "@/lib/ai/accordIA";
 import {
-  contraintesDe, validerAjustement, empreintePlan, CONSIGNE_AJUSTEMENT, TYPE_PROPOSITION,
-  type JourPlan, type Ajustement,
+  planBorne, contraintesDe, validerAjustement, empreintePlan, CONSIGNE_AJUSTEMENT, TYPE_PROPOSITION, type Ajustement,
 } from "@/lib/ai/ajustement";
 
 /**
@@ -32,7 +31,7 @@ import {
  * décide de la facture. Deux phrases suffisent, on en autorise 700 jetons — de quoi
  * absorber le raisonnement interne de Gemini 2.5 sans laisser la porte ouverte.
  *
- * Et le plafond par palier (0 / 10 / 30 par jour) s'applique via `exigeAcces` : le
+ * Et le plafond par palier (`PLAFOND_JOUR`) s'applique via `exigeAcces` : le
  * plafond de dépense par athlète existe déjà, il n'est pas réinventé ici.
  *
  * ⚠️ RÉSERVÉE À PREMIUM (ET À L'ESSAI) DEPUIS LE 23/10/2026. L'avis sur la semaine
@@ -59,10 +58,10 @@ export async function POST(req: Request) {
   const sansAccord = refusSansAccordIA(user.app_metadata);
   if (sansAccord) return sansAccord;
 
-  const { week, qBudget, raisons, lang } = (await req.json().catch(() => ({}))) as {
-    week?: JourPlan[]; qBudget?: number; raisons?: string[]; lang?: string;
-  };
-  if (!Array.isArray(week) || !week.length || typeof qBudget !== "number") {
+  const recu = (await req.json().catch(() => ({}))) as { week?: unknown; qBudget?: unknown; raisons?: unknown; lang?: unknown };
+  const { week, raisons, lang } = planBorne(recu);
+  const qBudget = recu?.qBudget;
+  if (!week.length || typeof qBudget !== "number") {
     return NextResponse.json({ ok: false, error: "Plan attendu" }, { status: 400 });
   }
 
@@ -97,9 +96,9 @@ export async function POST(req: Request) {
   if (plafond) return plafond.reponse;
 
   // ── 3. Demander ────────────────────────────────────────────────────────────
-  const c = contraintesDe(week, qBudget, Array.isArray(raisons) ? raisons : []);
+  const c = contraintesDe(week, qBudget, raisons);
   const contexte = [
-    `Langue de la réponse : ${lang ?? "fr"}`,
+    `Langue de la réponse : ${lang}`,
     `Budget qualité de la semaine : ${c.qBudget}`,
     c.raisons.length ? `Motifs d'allègement : ${c.raisons.join(" ; ")}` : "Aucun allègement en cours.",
     "Plan :",

@@ -71,7 +71,7 @@ test("chaque formule a sa phrase, avec les prix de lib/billing/prix, dans les ci
     assert.equal(vus.size, cas.length, `${lang} : deux formules disent la même chose`);
     // Les prix affichés sont ceux de la source unique, formatés dans la langue.
     const gratuit = textesFormule(cas[0].f, t, lang).ajout!;
-    assert.ok(gratuit.includes(euros(PRIX_AFFICHES.starter.mois, lang)), `${lang} : le prix de Starter n'est pas celui de prix.ts`);
+    assert.ok(!cas.some((c) => /starter/i.test(JSON.stringify(textesFormule(c.f, t, lang)))), `${lang} : la page Plans vend encore Starter`);
     assert.ok(gratuit.includes(euros(PRIX_AFFICHES.premium.mois, lang)), `${lang} : le prix de Premium n'est pas celui de prix.ts`);
     assert.ok(textesFormule(cas[1].f, t, lang).ajout!.includes(euros(PRIX_AFFICHES.premium.mois, lang)), `${lang} : Starter ne voit pas le prix de Premium`);
     assert.ok(textesFormule(cas[3].f, t, lang).lit.includes("3"), `${lang} : l'essai ne dit plus les jours restants`);

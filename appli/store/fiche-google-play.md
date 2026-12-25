@@ -93,11 +93,11 @@ GRATUIT, SANS LIMITE DE DURÉE
 • La carte et des dizaines de milliers de parcours en France, pour la course, le trail et la randonnée.
 • L'enregistrement de tes sorties au GPS.
 
-AVEC UN ABONNEMENT (STARTER OU PREMIUM)
+AVEC L'ABONNEMENT PREMIUM
 • Le plan adaptatif : il lit tes séances réelles, ta fréquence cardiaque, ta charge et ton sommeil, et se recalcule après chaque sortie.
 • Tes séances envoyées sur ta montre, avec leurs cibles d'allure. Montres reliées par intervals.icu : Garmin, Suunto, COROS.
-• L'analyse de chaque séance : ce qui était prévu, ce que tu as fait.
-• Premium : l'analyse complète (variabilité cardiaque, dérive, foulée), le bilan de la semaine, un avis sur ton plan appliqué en un geste et le pack du jour de course (chrono réaliste, tableau de marche, ravitaillement).
+• L'analyse complète de chaque course à pied (avec ton accord pour les textes rédigés par IA) : l'écart au plan, la foulée, la dérive cardiaque.
+• Le bilan de la semaine, un avis sur ton plan appliqué en un geste et le pack du jour de course (chrono réaliste, tableau de marche, ravitaillement).
 
 Sept jours d'essai des fonctions Premium à la création du compte, sans carte bancaire.
 
@@ -105,7 +105,7 @@ CE QUE PACEVO N'EST PAS
 Pacevo n'est pas un dispositif médical et ne remplace pas un avis médical. En cas de douleur ou de doute, consulte un professionnel de santé. L'application est réservée aux personnes majeures. Pacevo ne diagnostique, ne traite, ne guérit ni ne prévient aucune maladie.
 
 ABONNEMENTS
-Starter et Premium se souscrivent au mois ou à l'année. Paiement par ton compte Google Play, au prix affiché au moment de l'achat. L'abonnement se renouvelle automatiquement, sauf résiliation avant l'échéance : Play Store → ta photo → Paiements et abonnements → Abonnements.
+Premium se souscrit au mois ou à l'année. Paiement par ton compte Google Play, au prix affiché au moment de l'achat. L'abonnement se renouvelle automatiquement, sauf résiliation avant l'échéance : Play Store → ta photo → Paiements et abonnements → Abonnements.
 Conditions d'utilisation : https://pacevo.fr/terms
 Politique de confidentialité : https://pacevo.fr/confidentialite
 ```
@@ -122,11 +122,11 @@ FREE, WITH NO TIME LIMIT
 • The map and tens of thousands of routes in France, for running, trail running and hiking.
 • GPS recording of your runs.
 
-WITH A SUBSCRIPTION (STARTER OR PREMIUM)
+WITH THE PREMIUM SUBSCRIPTION
 • The adaptive plan: it reads your actual sessions, your heart rate, your training load and your sleep, and recalculates after every run.
 • Your sessions sent to your watch, with their pace targets. Watches connected through intervals.icu: Garmin, Suunto, COROS.
 • An analysis of every session: what was planned, what you did.
-• Premium: the full analysis (heart rate variability, cardiac drift, running form), the weekly review, advice on your plan applied in one tap and the race-day pack (realistic finish time, pacing chart, fuelling).
+• The full analysis (heart rate variability, cardiac drift, running form), the weekly review, advice on your plan applied in one tap and the race-day pack (realistic finish time, pacing chart, fuelling).
 
 A seven-day trial of the Premium features when you create your account, with no payment card.
 
@@ -134,7 +134,7 @@ WHAT PACEVO IS NOT
 Pacevo is not a medical device and does not replace medical advice. If you feel pain or have any doubt, see a health professional. The app is for adults only. Pacevo does not diagnose, treat, cure or prevent any medical condition.
 
 SUBSCRIPTIONS
-Starter and Premium are available monthly or yearly. Payment through your Google Play account, at the price shown at the time of purchase. The subscription renews automatically unless you cancel before the renewal date: Play Store → your photo → Payments & subscriptions → Subscriptions.
+Premium is available monthly or yearly. Payment through your Google Play account, at the price shown at the time of purchase. The subscription renews automatically unless you cancel before the renewal date: Play Store → your photo → Payments & subscriptions → Subscriptions.
 Terms of use: https://pacevo.fr/terms
 Privacy policy: https://pacevo.fr/confidentialite
 ```
@@ -151,11 +151,11 @@ KOSTENLOS, OHNE ZEITLIMIT
 • Die Karte und Zehntausende Strecken in Frankreich, für Laufen, Trailrunning und Wandern.
 • GPS-Aufzeichnung deiner Läufe.
 
-MIT EINEM ABO (STARTER ODER PREMIUM)
+MIT DEM PREMIUM-ABO
 • Der adaptive Plan: Er liest deine tatsächlichen Einheiten, deine Herzfrequenz, deine Belastung und deinen Schlaf und berechnet sich nach jedem Lauf neu.
 • Deine Einheiten auf deiner Uhr, mit ihren Tempovorgaben. Über intervals.icu verbundene Uhren: Garmin, Suunto, COROS.
 • Die Analyse jeder Einheit: was geplant war und was du gemacht hast.
-• Premium: die vollständige Analyse (Herzfrequenzvariabilität, kardiale Drift, Laufstil), der Wochenrückblick, ein Rat zu deinem Plan, mit einem Fingertipp übernommen, und das Paket für den Wettkampftag (realistische Zielzeit, Zwischenzeitentabelle, Verpflegung).
+• Die vollständige Analyse (Herzfrequenzvariabilität, kardiale Drift, Laufstil), der Wochenrückblick, ein Rat zu deinem Plan, mit einem Fingertipp übernommen, und das Paket für den Wettkampftag (realistische Zielzeit, Zwischenzeitentabelle, Verpflegung).
 
 Sieben Tage lang die Premium-Funktionen testen, ab der Erstellung des Kontos, ohne Kreditkarte.
 
@@ -163,7 +163,7 @@ WAS PACEVO NICHT IST
 Pacevo ist kein Medizinprodukt und ersetzt keinen ärztlichen Rat. Bei Schmerzen oder Zweifeln wende dich an eine medizinische Fachkraft. Die App ist nur für Erwachsene. Pacevo dient nicht der Diagnose, Behandlung, Heilung oder Vorbeugung von Krankheiten.
 
 ABOS
-Starter und Premium gibt es monatlich oder jährlich. Zahlung über dein Google-Play-Konto, zum beim Kauf angezeigten Preis. Das Abo verlängert sich automatisch, sofern du nicht vor Ablauf kündigst: Play Store → dein Profilbild → Zahlungen und Abos → Abos.
+Premium gibt es monatlich oder jährlich. Zahlung über dein Google-Play-Konto, zum beim Kauf angezeigten Preis. Das Abo verlängert sich automatisch, sofern du nicht vor Ablauf kündigst: Play Store → dein Profilbild → Zahlungen und Abos → Abos.
 Nutzungsbedingungen: https://pacevo.fr/terms
 Datenschutzerklärung: https://pacevo.fr/confidentialite
 ```
@@ -180,11 +180,11 @@ GRATIS, SIN LÍMITE DE TIEMPO
 • El mapa y decenas de miles de rutas en Francia, para correr, hacer trail y senderismo.
 • La grabación de tus salidas por GPS.
 
-CON UNA SUSCRIPCIÓN (STARTER O PREMIUM)
+CON LA SUSCRIPCIÓN PREMIUM
 • El plan adaptativo: lee tus sesiones reales, tu frecuencia cardiaca, tu carga y tu sueño, y se recalcula después de cada salida.
 • Tus sesiones enviadas a tu reloj, con sus objetivos de ritmo. Relojes conectados mediante intervals.icu: Garmin, Suunto, COROS.
 • El análisis de cada sesión: lo que estaba previsto y lo que hiciste.
-• Premium: el análisis completo (variabilidad de la frecuencia cardiaca, deriva cardiaca, técnica de carrera), el balance de la semana, un consejo sobre tu plan aplicado con un toque y el pack del día de carrera (marca realista, tabla de tiempos de paso, avituallamiento).
+• El análisis completo (variabilidad de la frecuencia cardiaca, deriva cardiaca, técnica de carrera), el balance de la semana, un consejo sobre tu plan aplicado con un toque y el pack del día de carrera (marca realista, tabla de tiempos de paso, avituallamiento).
 
 Siete días de prueba de las funciones Premium al crear tu cuenta, sin tarjeta de pago.
 
@@ -192,7 +192,7 @@ LO QUE PACEVO NO ES
 Pacevo no es un producto sanitario y no sustituye el consejo médico. Si sientes dolor o tienes dudas, consulta a un profesional de la salud. La aplicación está reservada a mayores de edad. Pacevo no diagnostica, trata, cura ni previene ninguna enfermedad.
 
 SUSCRIPCIONES
-Starter y Premium se contratan por meses o por años. Pago con tu cuenta de Google Play, al precio mostrado en el momento de la compra. La suscripción se renueva automáticamente, salvo cancelación antes del vencimiento: Play Store → tu foto → Pagos y suscripciones → Suscripciones.
+Premium se contrata por meses o por años. Pago con tu cuenta de Google Play, al precio mostrado en el momento de la compra. La suscripción se renueva automáticamente, salvo cancelación antes del vencimiento: Play Store → tu foto → Pagos y suscripciones → Suscripciones.
 Condiciones de uso: https://pacevo.fr/terms
 Política de privacidad: https://pacevo.fr/confidentialite
 ```
@@ -209,11 +209,11 @@ GRÁTIS, SEM LIMITE DE TEMPO
 • O mapa e dezenas de milhares de percursos em França, para corrida, trail e caminhada.
 • O registo dos teus treinos por GPS.
 
-COM UMA SUBSCRIÇÃO (STARTER OU PREMIUM)
+COM A SUBSCRIÇÃO PREMIUM
 • O plano adaptativo: lê os teus treinos reais, a tua frequência cardíaca, a tua carga e o teu sono, e recalcula-se depois de cada treino.
 • Os teus treinos enviados para o teu relógio, com os seus objetivos de ritmo. Relógios ligados através do intervals.icu: Garmin, Suunto, COROS.
 • A análise de cada treino: o que estava previsto e o que fizeste.
-• Premium: a análise completa (variabilidade da frequência cardíaca, deriva cardíaca, técnica de corrida), o balanço da semana, um conselho sobre o teu plano aplicado com um toque e o pack do dia da prova (tempo realista, tabela de ritmos, abastecimento).
+• A análise completa (variabilidade da frequência cardíaca, deriva cardíaca, técnica de corrida), o balanço da semana, um conselho sobre o teu plano aplicado com um toque e o pack do dia da prova (tempo realista, tabela de ritmos, abastecimento).
 
 Sete dias de teste das funções Premium ao criar a tua conta, sem cartão de pagamento.
 
@@ -221,7 +221,7 @@ O QUE A PACEVO NÃO É
 A Pacevo não é um dispositivo médico e não substitui o aconselhamento médico. Em caso de dor ou dúvida, consulta um profissional de saúde. A aplicação destina-se apenas a maiores de idade. A Pacevo não diagnostica, não trata, não cura nem previne nenhuma doença.
 
 SUBSCRIÇÕES
-Starter e Premium subscrevem-se ao mês ou ao ano. Pagamento pela tua conta Google Play, ao preço indicado no momento da compra. A subscrição renova-se automaticamente, salvo cancelamento antes do fim do período: Play Store → a tua foto → Pagamentos e subscrições → Subscrições.
+O Premium subscreve-se ao mês ou ao ano. Pagamento pela tua conta Google Play, ao preço indicado no momento da compra. A subscrição renova-se automaticamente, salvo cancelamento antes do fim do período: Play Store → a tua foto → Pagamentos e subscrições → Subscrições.
 Termos de utilização: https://pacevo.fr/terms
 Política de privacidade: https://pacevo.fr/confidentialite
 ```
@@ -251,7 +251,7 @@ Política de privacidade: https://pacevo.fr/confidentialite
   dans l'appli (§ 2, 5 et 6, 5 langues). Google doit y être ajouté AVANT que l'achat sur Android
   s'ouvre. La page `/suppression-compte` ne nomme aucune boutique (« la boutique d'applications où
   tu l'as acheté »), elle n'a pas à changer.
-- À créer dans la Play Console : un abonnement par formule (Starter, Premium), avec une offre
+- À créer dans la Play Console : un seul abonnement (Premium), avec une offre
   de base mensuelle et une annuelle. L'identifiant d'un produit est **définitif**. Prix : ceux de
   `src/lib/billing/prix.ts`, jamais d'autres.
 - Affichage exigé : le prix de la période facturée en premier et le plus visible, la durée, le

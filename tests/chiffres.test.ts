@@ -29,7 +29,7 @@ import { ARTICLES } from "../src/app/blog/articles";
 import { ARTICLES_I18N } from "../src/app/blog/articlesI18n";
 import { LEGAL } from "../src/app/legalI18n";
 import { accesDe, peut } from "../src/lib/billing/access";
-import { PRIX_AFFICHES, REMISE_ETUDIANTE_PCT } from "../src/lib/billing/prix";
+import { PRIX_AFFICHES } from "../src/lib/billing/prix";
 import { LANDING } from "../src/components/landing/landingI18n";
 import { AUTH } from "../src/components/auth/authI18n";
 import { gunzipSync } from "node:zlib";
@@ -1187,14 +1187,15 @@ test("ce que la page des tarifs promet, le verrou l'accorde vraiment", () => {
     assert.ok(!/Kin[ée]|Physio|Fisio/i.test(f), `le gratuit annonce le kiné IA : ${f.slice(0, 70)}`);
   }
   const avec = (cle: string, motif: RegExp) => cartes(cle).filter((f) => motif.test(f)).length;
-  assert.equal(avec("starter", /GPX/), 5, "le GPX n'est pas annoncé dans Starter dans les 5 langues");
+  assert.equal(avec("premium", /GPX/), 5, "le GPX n'est pas annoncé dans Premium dans les 5 langues");
   // ⚠️ LE KINÉ IA EST RETIRÉ LE 09/11/2026 (lib/health/kineIa : conditions de Gemini, titre de
   // masseur-kinésithérapeute protégé, dispositif médical). Comme le Smart Journal ci-dessous,
   // une fonction retirée ne se vend plus — dans AUCUNE formule ni AUCUNE langue.
-  for (const cle of ["starter", "premium"]) {
+  for (const cle of ["gratuit", "premium"]) {
     assert.equal(avec(cle, /Kin[ée]|Physio|Fisio/i), 0, `la formule ${cle} vend encore le kiné IA, retiré le 09/11/2026`);
   }
-  assert.equal(cartes("starter").length, 5, "les cartes Starter sont illisibles");
+  assert.equal(cartes("premium").length, 5, "les cartes Premium sont illisibles");
+  assert.equal(cartes("starter").length, 0, "Starter est encore en vitrine (retiré le 25/12/2026)");
   assert.ok(!/[Kk]in[ée] ?IA|AI [Pp]hysio|KI-Physio|[Ff]isio IA|regarde tes photos|looks at your photos/.test(tarifs), "la vitrine vend encore un kiné IA ou l'analyse de photos");
   // ⚠️ L'ÉCRAN DU SMART JOURNAL A ÉTÉ RETIRÉ LE 30/09/2026 et la page le vendait encore
   // dans Premium, et dans la grille de l'accueil, trois semaines plus tard.
@@ -1204,51 +1205,46 @@ test("ce que la page des tarifs promet, le verrou l'accorde vraiment", () => {
   // `plan_ia` dans `ai/ajustement`. Annoncée dans Premium, jamais dans Starter qui la refuse.
   const AVIS = /avis de l'IA sur ta semaine|view on your week|Einschätzung der KI zu deiner Woche|opinión de la IA sobre tu semana|opinião da IA sobre a tua semana/i;
   assert.equal(avec("premium", AVIS), 5, "l'avis sur la semaine n'est pas annoncé dans Premium dans les 5 langues");
-  assert.equal(avec("starter", AVIS), 0, "Starter annonce l'avis sur la semaine, que sa formule refuse");
+  assert.equal(avec("gratuit", AVIS), 0, "le gratuit annonce l'avis sur la semaine, que sa formule refuse");
   assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/api/ai/ajustement/route.ts"), "utf8")),
     /exigeAcces\(supabase, user\.id, "plan_ia"\)/, "l'avis sur la semaine n'est plus réservé à Premium");
   // « Appliqué en un geste jusqu'à ta montre » : la route qui l'applique existe et est réservée à Premium.
   assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/api/ai/ajustement/appliquer/route.ts"), "utf8")),
     /exigeAcces\(supabase, user\.id, "plan_ia"\)/, "l'avis « appliqué en un geste » n'est plus réservé à Premium");
-  const BILAN = /Bilan de la semaine|Weekly review|Wochenbilanz|Balance de la semana|Balanço da semana/;
+  const BILAN = /Bilan de (la|ta) semaine|review of your week|Bilanz deiner Woche|Balance de tu semana|Balanço da tua semana/;
   assert.equal(avec("premium", BILAN), 5, "le bilan de la semaine n'est pas annoncé dans Premium dans les 5 langues");
-  assert.equal(avec("starter", BILAN), 0, "Starter annonce le bilan de la semaine, que sa formule refuse");
+  assert.equal(avec("gratuit", BILAN), 0, "le gratuit annonce le bilan de la semaine, que sa formule refuse");
   assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/api/ai/bilan/route.ts"), "utf8")),
     /exigeAcces\(supabase, user\.id, "bilan"\)/, "le bilan de la semaine n'est plus réservé à Premium");
-  const JOURJ = /Pack jour J|Race-day pack|Wettkampf-Paket|Pack día D|Pack dia D/;
+  const JOURJ = /Jour de la course :|Race day:|Wettkampftag:|Día de la carrera:|Dia da prova:/;
   assert.equal(avec("premium", JOURJ), 5, "le pack jour J n'est pas annoncé dans Premium dans les 5 langues");
-  assert.equal(avec("starter", JOURJ), 0, "Starter annonce le pack jour J, que sa formule refuse");
+  assert.equal(avec("gratuit", JOURJ), 0, "le gratuit annonce le pack jour J, que sa formule refuse");
   assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/dashboard/jour-j/page.tsx"), "utf8")),
     /peut\(accesDe\([^)]*\)\.etat, "jour_j"\)\) return <VerrouJourJ/, "le pack jour J n'est plus réservé à Premium");
 
   // CE QUE PREMIUM LIT EN PLUS — la VFC, la dérive, la foulée : annoncé dans Premium, et
-  // Starter, qui ne les lit plus, ne doit plus annoncer la VFC.
+  // le gratuit, qui ne les lit pas, ne doit pas l'annoncer.
   const VFC = /VFC|HRV/;
-  const FOULEE = /foulée|stride|Laufdynamik|zancada|passada/i;
+  const FOULEE = /foulée|stride|Laufstil|zancada|passada/i;
   assert.equal(avec("premium", VFC), 5, "Premium n'annonce pas la lecture de la VFC dans les 5 langues");
   assert.equal(avec("premium", FOULEE), 5, "Premium n'annonce pas la lecture de la foulée dans les 5 langues");
-  assert.equal(avec("starter", VFC), 0, "Starter annonce la VFC, que son plan ne lit plus");
-  assert.equal(avec("starter", /complète|Full AI|Vollständige|completo|completa/i), 0, "Starter annonce une analyse complète, réservée à Premium");
-  // LES ÉCHANGES AFFICHÉS SONT CEUX QUE LE CODE ACCORDE : 10 en Starter, 30 en Premium.
-  for (const [cle, n] of [["starter", PLAFOND_JOUR.starter], ["premium", PLAFOND_JOUR.premium]] as const) {
+  assert.equal(avec("gratuit", VFC), 0, "le gratuit annonce la VFC, que son plan ne lit plus");
+  assert.equal(avec("gratuit", /complète|Full a|Vollständige|completo|completa/i), 0, "le gratuit annonce une analyse complète, réservée à Premium");
+  // LES ÉCHANGES AFFICHÉS SONT CEUX QUE LE CODE ACCORDE : 20 en Premium.
+  for (const [cle, n] of [["premium", PLAFOND_JOUR.premium]] as const) {
     assert.equal(avec(cle, new RegExp(`\\b${n} (échanges|AI exchanges|KI-Dialoge|intercambios|trocas)`)), 5, `${cle} n'annonce pas ses ${n} échanges par jour dans les 5 langues`);
   }
 
-  // LE TARIF ÉTUDIANT (30/10/2026) : −20 %, par un code demandé et saisi au paiement Stripe.
-  assert.equal(REMISE_ETUDIANTE_PCT, 20, "le tarif étudiant n'est plus de −20 %");
+  // L'essai donne moins d'échanges que Premium : la page le dit, avec le nombre du code.
+  for (const [l, d] of Object.entries(LANDING)) assert.ok(d.pricing.essai.includes(`(${PLAFOND_JOUR.essai} `), `${l} : le nombre d'échanges de l'essai n'est pas dit`);
+
+  // PLUS D'OFFRE ÉTUDIANTE (Cyprien, 25/12/2026) : ni texte dans une langue, ni bandeau, ni code au paiement.
   for (const [l, d] of Object.entries(LANDING)) {
-    assert.ok(d.pricing.etudiant.includes("{pct}"), `${l} : le pourcentage étudiant est écrit en dur`);
-    assert.ok(!/\b20\b/.test(d.pricing.etudiant), `${l} : « 20 » recopié dans le texte étudiant`);
+    assert.ok(!/[ée]tudiant|student|studier|studenten|estudiant|estudante/i.test(JSON.stringify(d)), `${l} : une remise étudiante est encore annoncée`);
   }
-  for (const f of ["src/app/(accueil)/page.tsx", "src/app/pricing/page.tsx"]) {
-    assert.match(sansCommentaires(readFileSync(join(ROOT, f), "utf8")), /<OffreEtudiante texte=/, `${f} n'affiche plus le tarif étudiant`);
+  for (const f of ["src/app/(accueil)/page.tsx", "src/app/pricing/page.tsx", "src/app/api/stripe/checkout/route.ts"]) {
+    assert.doesNotMatch(sansCommentaires(readFileSync(join(ROOT, f), "utf8")), /[ée]tudiant|allow_promotion_codes/i, `${f} : l'offre étudiante ou son code est revenu`);
   }
-  const offre = sansCommentaires(readFileSync(join(ROOT, "src/components/landing/OffreEtudiante.tsx"), "utf8"));
-  assert.match(offre, /replace\("\{pct\}", String\(REMISE_ETUDIANTE_PCT\)\)/, "l'offre étudiante n'affiche plus la constante");
-  assert.match(offre, /mailto:\$\{EDITEUR\.email\}/, "la demande de code ne part plus vers l'adresse de l'éditeur");
-  // Sans le champ de code au paiement, le code étudiant ne peut être saisi nulle part.
-  assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/api/stripe/checkout/route.ts"), "utf8")), /allow_promotion_codes: true/,
-    "le paiement n'accepte plus de code : le tarif étudiant est annoncé mais impossible");
 
   // ⚠️ AUCUN BADGE DE POPULARITÉ. « Le plus demandé » s'affichait sur Premium alors
   // qu'aucun abonnement n'avait été vendu : un fait inventé, comme les faux avis.

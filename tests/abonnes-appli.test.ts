@@ -68,11 +68,13 @@ async function main() {
   console.log("\nL'ÉTAT D'UN ABONNEMENT DE L'APPLI (fonction pure)");
 
   await test("un premier achat annuel : souscription, échéance, périodicité et boutique", () => {
-    assert.equal(periodeDuProduit(PRODUITS_STORES.starter.mois), "mois");
+    assert.equal(periodeDuProduit(PRODUITS_STORES.premium.mois), "mois");
     assert.equal(periodeDuProduit(`${PRODUITS_STORES.premium.an}:annuel`), "an");
     assert.equal(periodeDuProduit("fr.autre"), null);
     assert.deepEqual(etatStoreApres(ACHAT_AN, null, MAINTENANT), ETAT_STORE);
     assert.equal(etatStoreApres({ ...ACHAT_AN, period_type: "TRIAL" }, null, MAINTENANT)?.statut, "trialing");
+    // Passer du mois à l'année : la périodicité est celle du NOUVEAU produit.
+    assert.equal(etatStoreApres({ ...ACHAT_AN, type: "PRODUCT_CHANGE", product_id: PRODUITS_STORES.premium.mois, new_product_id: PRODUITS_STORES.premium.an }, ETAT_STORE, MAINTENANT)?.intervalle, "an");
   });
 
   await test("un renouvellement garde la date de souscription ; un réabonnement après la fin en ouvre une nouvelle", () => {

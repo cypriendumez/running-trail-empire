@@ -1,5 +1,5 @@
 // La page tarifs ne promet que ce que le code fait (20/12/2026).
-// « Analyse IA de chaque séance » (Starter, Premium) : l'analyse ne part que sur un bouton, avec l'accord IA,
+// « Analyse de chaque course à pied » (Premium) : l'analyse ne part que sur un bouton, avec l'accord IA,
 // et compte dans le quota du jour. Starter la demande d'un bouton ; Premium la reçoit d'office depuis le 21/12/2026 (lib/ai/analyseAuto).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,18 +15,28 @@ const aide = readFileSync("src/data/helpKb.ts", "utf8");
 /** Le code sans ses commentaires : un motif trouvé dans un commentaire ne prouve rien. */
 const nu = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
-// Les cinq lignes « Starter » puis « Premium » de chaque langue (une ligne `features` par formule).
+// UNE SEULE FORMULE PAYANTE depuis le 25/12/2026 : la ligne « Premium » de chaque langue reprend le gratuit.
 const lignesFormules = landing.split("\n").filter((l) => /features: \[/.test(l));
-const STARTER = lignesFormules.filter((l) => /^\s*features: \["(Tout le gratuit|Everything in Free|Alles aus Gratis|Todo lo gratuito|Tudo o gratuito)"/.test(l));
-const PREMIUM = lignesFormules.filter((l) => /^\s*features: \["(Tout le Starter|Everything in Starter|Alles aus Starter|Todo lo de Starter|Tudo o do Starter)"/.test(l));
+const PREMIUM = lignesFormules.filter((l) => /^\s*features: \["(Tout le gratuit|Everything in Free|Alles aus Gratis|Todo lo del plan Gratis|Tudo o que há no Grátis)"/.test(l));
 
-test("Starter ne promet pas l'analyse de CHAQUE séance (elle part d'un bouton chez lui)", () => {
-  assert.equal(STARTER.length, 5, "les cinq lignes Starter n'ont pas été trouvées");
-  for (const l of STARTER) assert.doesNotMatch(l, /chaque séance|every session|jeder Einheit|cada sesi[óo]n|cada treino/i, l.slice(0, 80));
+test("Starter n'est plus vendu nulle part : ni carte, ni texte d'aide, ni écran", () => {
+  assert.equal(lignesFormules.length, 10, "une formule gratuite et une payante, dans cinq langues");
+  for (const f of ["src/components/landing/landingI18n.ts", "src/data/helpKb.ts", "src/data/helpProblemsI18n.ts", "src/lib/i18n/translations.ts", "src/lib/i18n/metaPubliques.ts",
+    "src/components/cours/CoursChat.tsx", "src/components/trail/trailI18n.ts", "src/components/parcours/parcoursI18n.ts", "src/components/training/absencesI18n.ts",
+    "src/app/pricing/page.tsx", "src/app/(accueil)/page.tsx", "src/lib/push/natifI18n.ts", "src/app/methode/methodeI18n.ts", "src/lib/coach/jourJI18n.ts", "src/components/layout/Sidebar.tsx"]) assert.doesNotMatch(nu(f), /\bstarter\b/i, `${f} propose encore Starter`);
+  assert.doesNotMatch(nu("src/app/dashboard/plans/plansI18n.ts"), /Starter\b(?!:)/, "la page Plans propose encore Starter");
+  for (const f of ["appli/store/fiche-app-store.md", "appli/store/fiche-google-play.md"]) assert.doesNotMatch(readFileSync(f, "utf8"), /starter/i, `${f} vend encore Starter`);
 });
-test("Premium promet « chaque séance, sans bouton » dans les 5 langues, et le code le fait vraiment", () => {
+test("un compte qui porte encore Starter ne lit pas « Gratuit » dans ses réglages, et rien ne lui propose Starter", () => {
+  const src = nu("src/components/profile/ProfileSettings.tsx");
+  assert.match(src, /const formuleAffichee = etatFormule === "starter"\s*\? \{ name: "Starter", pitch: [^\n]*formuleEssentielle, features: \[cartePremium\.features\[0\], cartePremium\.features\[2\]\] \}\s*: etatFormule === "gratuit" \? cartesFormules\[0\]/);
+  assert.equal((src.match(/starter/gi) ?? []).length, 2, "les réglages citent Starter ailleurs que pour un compte qui le porte");
+  // La troisième ligne de la carte Premium est bien ce que Starter a : la montre et le GPX.
+  for (const l of PREMIUM) assert.match(l.split('", "')[2], /GPX/, l.slice(0, 80));
+});
+test("Premium promet l'analyse de chaque course à pied, sans bouton, dans les 5 langues, et le code le fait vraiment", () => {
   assert.equal(PREMIUM.length, 5, "les cinq lignes Premium n'ont pas été trouvées");
-  for (const l of PREMIUM) assert.match(l, /chaque séance, sans bouton à presser|every session, no button to press|jeder Einheit, ohne Knopfdruck|cada sesión, sin pulsar ningún botón|cada treino, sem botão para carregar/, l.slice(0, 80));
+  for (const l of PREMIUM) assert.match(l, /chaque course à pied, sans bouton à presser|every run, no button to press|jedes Laufs, ohne Knopfdruck|cada carrera a pie, sin pulsar ningún botón|cada corrida a pé, sem botão para carregar/, l.slice(0, 80));
   const composant = nu("src/components/activity/AnalyseCoach.tsx");
   assert.match(composant, /if \(!auto \|\| dejaDemande\.current\) return;/, "l'analyse ne part plus d'office à l'ouverture");
   assert.match(nu("src/app/dashboard/activite/page.tsx"), /<AnalyseCoach key=\{idSeance\} workoutId=\{idSeance\} auto=\{analyseAuto\}/);

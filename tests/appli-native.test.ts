@@ -252,10 +252,9 @@ async function main() {
     assert.equal((await portail(req("http://x/api/stripe/portal"))).status, 403);
   });
 
-  await test("dans l'appli, la page d'abonnement achète par le store et cache l'offre par e-mail", () => {
+  await test("dans l'appli, la page d'abonnement achète par le store", () => {
     const src = codeNu("src/app/pricing/page.tsx");
     assert.match(src, /if \(natif\) return souscrireDansLAppli\(formule\);/, "le bouton d'abonnement de l'appli ouvrirait Stripe");
-    assert.match(src, /\{natif \? \(/, "l'offre étudiante (achat par e-mail) n'est plus masquée dans l'appli");
     assert.match(src, /onClick=\{restaurer\}/, "pas de « Restaurer mes achats » (exigé par Apple)");
     // Depuis le 17/12/2026, les deux prix sont rendus et le SERVEUR choisit lequel se voit (`data-appli`).
     assert.match(src, /prixDuStore = plan\.cle === "gratuit" \? undefined : prixStore\[PRODUITS_STORES\[plan\.cle\]\[periode\]\]/, "l'appli afficherait le prix du site au lieu de celui du store");
@@ -273,7 +272,9 @@ async function main() {
   console.log("\nUN ACHAT STORE ACCORDE L'ACCÈS (webhook RevenueCat)");
 
   await test("chaque produit des stores a sa formule ; l'offre de base Google est lue", () => {
-    assert.equal(formuleDuProduit(PRODUITS_STORES.starter.mois), "starter");
+    assert.deepEqual(Object.keys(PRODUITS_STORES), ["premium"], "une seule formule se vend, dans l'appli comme sur le site");
+    assert.equal(formuleDuProduit("fr.pacevo.starter.mois"), null, "Starter n'est plus vendu : son produit n'ouvre rien");
+    assert.equal(formuleDuProduit(PRODUITS_STORES.premium.mois), "premium");
     assert.equal(formuleDuProduit(PRODUITS_STORES.premium.an), "premium");
     assert.equal(formuleDuProduit(`${PRODUITS_STORES.premium.an}:annuel`), "premium");
     assert.equal(formuleDuProduit("fr.autre.produit"), null);
@@ -287,13 +288,13 @@ async function main() {
       assert.deepEqual(tierEcrit(ecrits), ["premium"], type);
     }
     const { client, ecrits } = fauxAdmin();
-    await traiterEvenementStore(client, { type: "PRODUCT_CHANGE", app_user_id: ID, product_id: PRODUITS_STORES.premium.mois, new_product_id: PRODUITS_STORES.starter.an });
-    assert.deepEqual(tierEcrit(ecrits), ["starter"], "un changement de formule garde l'ancienne");
+    await traiterEvenementStore(client, { type: "PRODUCT_CHANGE", app_user_id: ID, product_id: "fr.pacevo.inconnu", new_product_id: PRODUITS_STORES.premium.an });
+    assert.deepEqual(tierEcrit(ecrits), ["premium"], "un changement de produit lit encore l'ANCIEN produit");
   });
 
   await test("une écriture refusée par la base répond 500 (RevenueCat réessaiera) et laisse une trace", async () => {
     const { client, ecrits } = fauxAdmin({ refuseEcriture: true });
-    const r = await traiterEvenementStore(client, { type: "INITIAL_PURCHASE", app_user_id: ID, product_id: PRODUITS_STORES.starter.mois });
+    const r = await traiterEvenementStore(client, { type: "INITIAL_PURCHASE", app_user_id: ID, product_id: PRODUITS_STORES.premium.mois });
     assert.equal(r.statut, 500);
     assert.ok(ecrits.some((e) => e.table === "error_logs"), "l'échec n'est pas journalisé");
   });
@@ -357,7 +358,7 @@ async function main() {
     const page = codeNuJsx("src/app/pricing/page.tsx");
     assert.match(page, /\) : plan\.cle !== "gratuit" && natif && essai\?\.abonnement === "site" \? \(\s*<p [^>]*>\s*\{N\.dejaAbonne\}\s*<\/p>/, "dans l'appli, un abonné du site voit encore le bouton d'achat");
     // Réponse absente (profil illisible, réseau) : on ne sait pas s'il paie déjà, donc pas d'achat.
-    assert.match(page, /async function souscrireDansLAppli\(formule: "starter" \| "premium"\) \{\s*if \(!essai\) \{ toast\.error\(N\.inconnu\); return; \}\s*if \(essai\.abonnement === "site"\) \{ toast\(N\.dejaAbonne\); return; \}/, "l'achat dans l'appli ne vérifie plus l'abonnement du site");
+    assert.match(page, /async function souscrireDansLAppli\(formule: "premium"\) \{\s*if \(!essai\) \{ toast\.error\(N\.inconnu\); return; \}\s*if \(essai\.abonnement === "site"\) \{ toast\(N\.dejaAbonne\); return; \}/, "l'achat dans l'appli ne vérifie plus l'abonnement du site");
     assert.match(page, /abonnement: j\.abonnement === "site" \|\| j\.abonnement === "autre" \? j\.abonnement : null/, "la page ne lit plus l'abonnement en cours");
     assert.match(page, /if \(j && typeof j\.jours === "number"\) setEssai\(/, "la page prend une réponse d'erreur pour un état connu");
     for (const l of LANGS) {
@@ -891,8 +892,8 @@ async function main() {
 
   await test("dans l'appli, l'écran d'achat dit le renouvellement, où résilier, et donne les conditions et la confidentialité", () => {
     const src = codeNu("src/app/pricing/page.tsx");
-    const debut = src.indexOf("{natif ? (\n");
-    const bloc = debut < 0 ? "" : src.slice(debut, src.indexOf("<OffreEtudiante", debut));
+    const debut = src.indexOf("{natif && (\n");
+    const bloc = debut < 0 ? "" : src.slice(debut, src.indexOf("{!natif && <p", debut));
     assert.ok(bloc.length > 100, "le bloc affiché dans l'appli sous les formules a changé de forme : relire ce test");
     assert.match(bloc, /\{N\.note\[plateforme\]\}/, "la note du store (renouvellement, résiliation) n'est plus affichée");
     assert.match(bloc, /href="\/terms"/, "pas de lien vers les conditions d'utilisation à l'écran d'achat (règle 3.1.2 d'Apple)");
@@ -913,7 +914,7 @@ async function main() {
     const src = codeNuJsx("src/components/profile/ProfileSettings.tsx");
     assert.equal((src.match(/euros\(PRIX_AFFICHES\[/g) ?? []).length, 2, "un prix du site est affiché à un autre endroit des réglages : est-il masqué dans l'appli ?");
     const prix = src.indexOf("euros(PRIX_AFFICHES[");
-    const rangee = src.lastIndexOf('(["starter", "premium"] as const).map(', prix);
+    const rangee = src.lastIndexOf('(["premium"] as const).map(', prix);
     assert.ok(prix > 0 && rangee > 0, "la carte des formules a changé de forme : relire ce test");
     const avant = src.slice(0, rangee);
     assert.match(avant.slice(avant.lastIndexOf("<div ")), /^<div data-hors-appli /, "les prix du site s'affichent dans l'appli, où le store facture les siens");
@@ -1015,11 +1016,11 @@ async function main() {
     }
     // Un identifiant de produit différent de celui du code = un achat payé qui n'ouvre rien.
     const produits = Object.values(PRODUITS_STORES).flatMap((p) => Object.values(p));
-    const cites = [...new Set([...fiche.matchAll(/`(fr\.pacevo\.(?:starter|premium)\.[\w.]+)`/g)].map((m) => m[1]))];
+    const cites = [...new Set([...fiche.matchAll(/`(fr\.pacevo\.\w+\.(?:mois|an))`/g)].map((m) => m[1]))];
     assert.deepEqual(cites.sort(), [...produits].sort(), "les identifiants de produit de la fiche ne sont pas ceux de lib/billing/stores");
     // Les prix : ceux de lib/billing/prix sur la ligne de chaque produit, et aucun autre montant dans la fiche.
     const enEuros = (centimes: number) => `${(centimes / 100).toFixed(2).replace(".", ",")} €`;
-    const formules = ["starter", "premium"] as const;
+    const formules = ["premium"] as const;
     const periodes = ["mois", "an"] as const;
     for (const f of formules) for (const p of periodes) {
       const ligne = fiche.split("\n").find((l) => l.includes(`\`${PRODUITS_STORES[f][p]}\``)) ?? "";
