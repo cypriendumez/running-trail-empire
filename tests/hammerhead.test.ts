@@ -59,7 +59,7 @@ const liaison: LiaisonHammerhead = { user_id: "u-1", hammerhead_user_id: "1000",
 const JETONS = { token_type: "Bearer", access_token: "a".repeat(20), refresh_token: "r".repeat(20), expires_in: 52000, user_id: "1000" };
 
 /** Hammerhead de poche. `s` : le statut imposé à une adresse. */
-function hammerhead(o: { ids?: string[]; pages?: string[][]; s?: (u: string) => number | null; fichier?: Uint8Array } = {}) {
+function hammerhead(o: { ids?: string[]; pages?: string[][]; s?: (u: string) => number | null; fichier?: Uint8Array; creeeLe?: string } = {}) {
   const appels: string[] = [];
   const f = (async (u: unknown, i?: RequestInit) => {
     const url = String(u); appels.push(`${i?.method ?? "GET"} ${url.replace("https://api.hammerhead.io/v1", "")}`);
@@ -68,7 +68,7 @@ function hammerhead(o: { ids?: string[]; pages?: string[][]; s?: (u: string) => 
     if (url.includes("/oauth/deauthorize")) return new Response(null, { status: 200 });
     if (url.endsWith("/file")) return new Response((o.fichier ?? FICHIER) as never);
     if (url.includes("/activities?")) { const p = Number(new URL(url).searchParams.get("page")), pages = o.pages ?? [o.ids ?? [ID]]; return Response.json({ totalPages: pages.length, data: (pages[p - 1] ?? []).map((id) => ({ id })) }); }
-    return Response.json({ id: ID, name: "Sortie avec Paul", activityType: "GRAVEL" });
+    return Response.json({ id: ID, name: "Sortie avec Paul", activityType: "GRAVEL", createdAt: o.creeeLe });
   }) as typeof fetch;
   return { appels, f, fichiers: () => appels.filter((a) => a.endsWith("/file")).length };
 }
@@ -196,8 +196,16 @@ async function main() {
       assert.deepEqual(m.seances.map((s) => s.external_id), [null, "hammerhead:a.activity.2"], alertes ? "alertes" : "liste");
     }
   });
-  await test("fichier pas encore prêt quand l'alerte arrive : pas notée comme lue ; disparue de la liste : on n'insiste pas", async () => {
-    for (const [alerte, vues] of [[ID, 0], [undefined, 1]] as const) { const m = monde(); await synchroniserHammerhead(m.admin, conf, L(m), { f: hammerhead({ s: (u) => (u.endsWith("/file") ? 404 : null) }).f, maintenant: T0, alerte }); assert.deepEqual([m.vues.length, m.seances.length], [vues, 0]); }
+  await test("⚠️ fichier pas encore prêt : jamais notée comme lue tant qu'elle est récente, puis lue ; sans fichier depuis deux jours, on n'insiste plus", async () => {
+    const sans = (u: string) => (u.endsWith("/file") ? 404 : null);
+    for (const [alerte, creee, vues, illisibles] of [[ID, 0, 0, 0], [ID, 3, 0, 0], [undefined, 0, 0, 0], [undefined, 3, 1, 1]] as const) {
+      const m = monde(), creeeLe = new Date(T0 - creee * 86_400_000).toISOString();
+      const r = await synchroniserHammerhead(m.admin, conf, L(m), { f: hammerhead({ s: sans, creeeLe }).f, maintenant: T0, alerte });
+      assert.deepEqual([m.vues.length, m.seances.length, r.illisibles], [vues, 0, illisibles]);
+      if (!alerte) { assert.equal(r.restantes, 0); assert.ok(m.l.derniere_synchro, "ce coureur resterait en tête de file"); }
+      if (!vues) { await synchroniserHammerhead(m.admin, conf, L(m), { f: hammerhead({ creeeLe }).f, maintenant: T0 }); assert.equal(m.seances.length, 1, "prête, mais jamais redemandée"); }
+    }
+    const m = monde(); await synchroniserHammerhead(m.admin, conf, L(m), { f: hammerhead({ s: (u) => (u.includes("/activities/") ? 404 : null) }).f, maintenant: T0 }); assert.equal(m.vues.length, 1, "effacée chez Hammerhead");
   });
   await test("refusée par notre base : jamais notée comme lue", async () => {
     const m = monde({ refus: "workouts.insert" }); const r = await synchroniserHammerhead(m.admin, conf, L(m), { f: hammerhead().f, maintenant: T0 }); assert.deepEqual([r.refus, r.fresh, m.vues.length], [1, 0, 0]);

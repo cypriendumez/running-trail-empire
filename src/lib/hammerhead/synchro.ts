@@ -91,14 +91,16 @@ export async function listerSorties(acces: string, f: typeof fetch = fetch, main
   return { ok: true, ids: [...new Set(ids)] };
 }
 
-type Lecture = { etat: "ligne"; ligne: Record<string, unknown> } | { etat: "illisible" } | { etat: "disparue" } | { etat: "echec"; status: number };
+/** Fichier absent (404) : peut-être pas encore prêt. On le redemande pendant deux jours, puis on n'insiste plus. */
+const ATTENTE_FICHIER_MS = 2 * 86_400_000;
+type Lecture = { etat: "ligne"; ligne: Record<string, unknown> } | { etat: "illisible" } | { etat: "disparue" } | { etat: "sansFichier"; creee: number } | { etat: "echec"; status: number };
 async function lireSortie(acces: string, id: string, userId: string, fuseau: string, f: typeof fetch): Promise<Lecture> {
   const d = await appel(acces, `/activities/${encodeURIComponent(id)}`, f);
   if (!d.res) return d.status === 404 ? { etat: "disparue" } : { etat: "echec", status: d.status };
-  const detail = (await d.res.json().catch(() => null)) as { activityType?: unknown } | null;
+  const detail = (await d.res.json().catch(() => null)) as { activityType?: unknown; createdAt?: unknown } | null;
   if (!detail) return { etat: "echec", status: 502 };
   const r = await appel(acces, `/activities/${encodeURIComponent(id)}/file`, f);
-  if (!r.res) return r.status === 404 ? { etat: "disparue" } : { etat: "echec", status: r.status };
+  if (!r.res) return r.status === 404 ? { etat: "sansFichier", creee: Date.parse(String(detail.createdAt)) } : { etat: "echec", status: r.status };
   if (Number(r.res.headers.get("content-length") ?? 0) > FICHIER_MAX) return { etat: "illisible" };
   const octets = await r.res.arrayBuffer().catch(() => null);
   // Coupé en route : à reprendre. Reçu en entier mais illisible : le relire n'y changerait rien.
@@ -157,7 +159,7 @@ export async function synchroniserHammerhead(admin: SupabaseClient, conf: Config
   }
 
   const fuseau = aFaire.length ? await fuseauDuCoureur(admin, l.user_id) : "";
-  let arret: number | null = null, traitees = 0, pannes = 0;
+  let arret: number | null = null, traitees = 0, pannes = 0, attente = 0;
   for (const id of aFaire.slice(0, SORTIES_PAR_PASSAGE)) {
     if (o.jusquA && Date.now() >= o.jusquA) break;
     const s = await lireSortie(a.acces, id, l.user_id, fuseau, f);
@@ -171,9 +173,14 @@ export async function synchroniserHammerhead(admin: SupabaseClient, conf: Config
     } else if (s.etat === "illisible") {
       r.illisibles++;
       await journal(admin, l.user_id, "Une sortie Hammerhead a un fichier illisible ou sans durée : non enregistrée");
-    } else if (s.etat === "disparue" && o.alerte) {
+    } else if ((s.etat === "disparue" || s.etat === "sansFichier") && o.alerte) {
       // Alerte arrivée avant que le fichier soit prêt : pas notée « vue », la liste la reprendra.
       break;
+    } else if (s.etat === "sansFichier") {
+      // Pas notée « vue » tant qu'elle est récente, et pas comptée comme restante : la prochaine lecture la retrouve.
+      if (maintenant - s.creee < ATTENTE_FICHIER_MS) { attente++; continue; }
+      r.illisibles++;
+      await journal(admin, l.user_id, "Une sortie Hammerhead n'a pas de fichier : non enregistrée");
     } else if (s.etat === "ligne") {
       const g = await rangerSeances(admin, { userId: l.user_id, lignes: [s.ligne], prefixe: PREFIXE_HAMMERHEAD, source: "hammerhead", marque: "Hammerhead", uneParUne: true });
       if (g.error) { await journal(admin, l.user_id, causeStable(g.error)); return { ...r, etat: "indisponible" }; }
@@ -187,7 +194,7 @@ export async function synchroniserHammerhead(admin: SupabaseClient, conf: Config
     const { error } = await admin.from("hammerhead_vues").upsert({ user_id: l.user_id, activite_id: id }, { onConflict: "user_id,activite_id" });
     if (error) await journal(admin, l.user_id, `Sortie Hammerhead lue mais non notée : ${cause(error)}`);
   }
-  r.restantes = aFaire.length - traitees;
+  r.restantes = aFaire.length - traitees - attente;
   if (arret == null && pannes && !traitees) arret = 503;
   if (arret != null) return { ...(await echec(arret)), fresh: r.fresh, refus: r.refus, illisibles: r.illisibles, restantes: r.restantes };
   // Une sortie lue après une alerte prouve l'accès : la mention « perdu » s'en va aussi par ce chemin.
