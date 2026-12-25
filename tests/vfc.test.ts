@@ -490,7 +490,7 @@ test("Sync Montre : le conseil dans le guide Apple Watch ET quand la série est 
   // questionnaire (`mApple4`, test précédent), rendu dans les gestes Apple Watch, que la page rouvre
   // une fois la montre reliée (onglet « Ma montre »).
   assert.match(code("src/components/intervals/GestesMontre.tsx"), /<p [^>]*>\{tr\("mApple4"\)\}<\/p>/, "le conseil n'est pas rendu dans les gestes Apple Watch");
-  assert.match(page, /autreMontre\s*\? <CarteRelierMontre lang=\{lang\} marque=\{marqueAutre\} onMarque=\{setMarqueAutre\} autre \/>/, "montre reliée : le conseil n'est plus accessible depuis Sync Montre");
+  assert.match(page, /autreMontre\s*\? <CarteRelierMontre lang=\{lang\} marque=\{marqueAutre\} onMarque=\{setMarqueAutre\} autre envoiCompris=\{envoiCompris\} \/>/, "montre reliée : le conseil n'est plus accessible depuis Sync Montre");
   assert.match(page, /metriqueVfc === "sdnn" && \(\s*<p[^>]*>\{d\["well\.sdnn"\]\}/, "le bandeau SDNN n'est pas rendu");
   assert.doesNotMatch(page, /w\.hrv > (80|55)/, "la page colore encore la VFC sur des seuils absolus");
 });

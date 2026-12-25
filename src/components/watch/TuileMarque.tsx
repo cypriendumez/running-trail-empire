@@ -6,8 +6,11 @@
  * pouvoir le lire AVANT de partir chez la marque). `alerte` : une conséquence qu'on ne replie pas.
  */
 import type { ReactNode } from "react";
+import type { Lang } from "@/lib/i18n/base";
 
 export const BOUTON_VERT = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60";
+
+const PLUS: Record<Lang, string> = { fr: "En savoir plus", en: "Learn more", de: "Mehr erfahren", es: "Más información", pt: "Saber mais" };
 
 const LOGOS: Record<string, string> = { Garmin: "/brands/garmin.svg", Polar: "/brands/polar.svg", Wahoo: "/brands/wahoo.svg" };
 
@@ -19,8 +22,8 @@ export function LogoMarque({ nom, petit }: { nom: string; petit?: boolean }) {
   return <img src={logo} alt="" className={petit ? "h-7 max-w-32 object-contain object-left" : "h-10 max-w-44 object-contain"} />;
 }
 
-export function TuileMarque({ nom, href, bouton, alerte, resume, children }: {
-  nom: string; href: string; bouton: string; alerte?: string; resume: string; children: ReactNode;
+export function TuileMarque({ nom, href, bouton, alerte, lang, children }: {
+  nom: string; href: string; bouton: string; alerte?: string; lang: Lang; children: ReactNode;
 }) {
   return (
     <div className="flex flex-col items-center text-center">
@@ -28,7 +31,7 @@ export function TuileMarque({ nom, href, bouton, alerte, resume, children }: {
       {alerte && <p className="mb-3 text-sm text-zinc-600">{alerte}</p>}
       <a href={href} className={`w-full ${BOUTON_VERT}`}>{bouton}</a>
       <details className="mt-2 w-full">
-        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center text-xs text-zinc-500 underline underline-offset-2 hover:text-zinc-700 [&::-webkit-details-marker]:hidden">{resume}</summary>
+        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center text-xs text-zinc-500 underline underline-offset-2 hover:text-zinc-700 [&::-webkit-details-marker]:hidden">{PLUS[lang] ?? PLUS.fr}</summary>
         <div className="space-y-2 pb-1 text-left text-sm text-zinc-600">{children}</div>
       </details>
     </div>

@@ -11,7 +11,7 @@ import { EVENEMENT_SYNCHRO } from "@/lib/intervals/premierImport";
 import { LogoMarque, TuileMarque } from "@/components/watch/TuileMarque";
 import { WAHOO_I18N } from "./wahooI18n";
 
-export type StatutWahoo = { disponible: boolean; reliee: boolean; intervals?: boolean; accesPerdu?: boolean; derniereSynchro?: string | null };
+export type StatutWahoo = { disponible: boolean; reliee: boolean; intervals?: boolean; accesPerdu?: boolean; derniereSynchro?: string | null; /** Il a accepté les textes de l'IA : la liaison les coupe. */ iaActive?: boolean };
 type Retour = "ok" | "refuse" | "erreur" | "invalide" | "indisponible" | "intervals" | "dejaRelie" | "sansSorties";
 const RETOURS: readonly Retour[] = ["ok", "refuse", "erreur", "invalide", "indisponible", "intervals", "dejaRelie", "sansSorties"];
 /** `coupee` : reliée, mais Wahoo refuse l'accès. */
@@ -125,7 +125,7 @@ export function CorpsWahoo({ d, lang, statut, occupe, onLire, onRetirer }: {
   if (!statut.reliee) {
     if (statut.intervals) return <p className="mt-1 text-sm text-zinc-500">{d.intervals}</p>;
     return (
-      <TuileMarque nom="Wahoo" href="/api/wahoo/oauth/start" bouton={d.bouton} resume={d.confidentialite}>
+      <TuileMarque nom="Wahoo" href="/api/wahoo/oauth/start" bouton={d.bouton} alerte={statut.iaActive ? d.iaCourt : undefined} lang={lang}>
         <p>{d.desc}</p><p>{d.donnees}</p><p>{d.limites}</p>
         <p><a href="/confidentialite" className="font-medium text-zinc-800 underline underline-offset-2">{d.confidentialite}</a></p>
       </TuileMarque>

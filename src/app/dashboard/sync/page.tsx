@@ -163,6 +163,8 @@ export default function SyncPage() {
 
   // ⚠️ Plus de formulaire de clé API depuis le 02/12/2026 : les conditions d'API d'intervals.icu
   // (31/12/2026) imposent OAuth à une application utilisée par plusieurs athlètes.
+  // Compte gratuit : rien ne part sur la montre, les gestes ne le promettent pas.
+  const [envoiCompris, setEnvoiCompris] = useState(true);
   const [existingCreds, setExistingCreds] = useState<{ athleteId: string | null; apiKeyMasked: string | null; mode?: "oauth" | "cle" | null; coupee?: boolean; compte?: string | null; detacheeLe?: string | null } | null>(null);
   // Connexion en un clic (OAuth) : proposée seulement si l'application est configurée.
   const [oauth, setOauth] = useState(false);
@@ -212,7 +214,7 @@ export default function SyncPage() {
         if (!r.ok) throw new Error(String(r.status));
         const d = await r.json();
         if (g !== generationStatut.current) return;
-        setConfigured(d.configured ?? false); setOauth(d.oauth === true);
+        setConfigured(d.configured ?? false); setOauth(d.oauth === true); setEnvoiCompris(d.envoiCompris !== false);
         setDerniereSeance(d.derniereSeance === "illisible" || d.derniereSeance === null || (d.derniereSeance && typeof d.derniereSeance.recueLe === "string") ? d.derniereSeance : undefined);
         try { const v = Number(localStorage.getItem("rte_last_auto_sync")); setDerniereVerif(v > 0 ? v : null); } catch { /* stockage refusé */ }
       })
@@ -581,25 +583,25 @@ export default function SyncPage() {
             {retourOAuth.deplace && <p className="mt-1.5 max-w-prose">{d["ret.deplace"]}</p>}
           </div>
         )}
-        {carteMontre && <CarteRelierMontre lang={lang} marque={marqueARelier} onMarque={choisirMarque} />}
+        {carteMontre && <CarteRelierMontre lang={lang} marque={marqueARelier} onMarque={choisirMarque} envoiCompris={envoiCompris} />}
 
         {/* ── LES MARQUES (26/12/2026, demande de Cyprien) : un logo, un bouton. Une marque reliée passe devant, en pleine
             largeur ; les autres restent en tuiles. Les autres montres passent par la carte d'autorisation, dessous. ── */}
-        <div hidden={cacherPolar && cacherGarmin && cacherHammerhead && cacherWahoo} className="grid max-w-3xl items-start gap-4 sm:grid-cols-2">
+        <div className={cacherPolar && cacherGarmin && cacherHammerhead && cacherWahoo ? "hidden" : "grid max-w-3xl items-start gap-4 sm:grid-cols-2"}>
           {/* Garmin en direct (25/12/2026) : même règle. Sans clés Garmin ni table 062, le serveur la dit indisponible et rien ne s'affiche. */}
-          <div key={`garmin-${deconnexions}`} hidden={cacherGarmin} className={`empty:hidden ${garmin === "reliee" || garmin === "coupee" ? "order-first sm:col-span-2" : ""}`}>
+          <div key={`garmin-${deconnexions}`} hidden={cacherGarmin} className={`tuile-marque empty:hidden ${garmin === "reliee" || garmin === "coupee" ? "order-first sm:col-span-2" : ""}`}>
             <CarteGarmin lang={lang} onEtat={setGarmin} />
           </div>
           {/* Polar en direct, sans intervals.icu (24/12/2026) : ne s'affiche que si le serveur dit la liaison disponible.
               `empty:hidden` : la carte qui ne rend rien ne laisse pas de vide. */}
-          <div key={deconnexions} hidden={cacherPolar} className={`empty:hidden ${polar === "reliee" ? "order-first sm:col-span-2" : ""}`}>
+          <div key={deconnexions} hidden={cacherPolar} className={`tuile-marque empty:hidden ${polar === "reliee" ? "order-first sm:col-span-2" : ""}`}>
             <CartePolar lang={lang} onEtat={setPolar} />
           </div>
           {/* Hammerhead et Wahoo en direct (25/12/2026) : même règle, invisibles tant que leurs clés et leur table manquent. */}
-          <div key={`hammerhead-${deconnexions}`} hidden={cacherHammerhead} className={`empty:hidden ${hammerhead === "reliee" || hammerhead === "coupee" ? "order-first sm:col-span-2" : ""}`}>
+          <div key={`hammerhead-${deconnexions}`} hidden={cacherHammerhead} className={`tuile-marque empty:hidden ${hammerhead === "reliee" || hammerhead === "coupee" ? "order-first sm:col-span-2" : ""}`}>
             <CarteHammerhead lang={lang} onEtat={setHammerhead} />
           </div>
-          <div key={`wahoo-${deconnexions}`} hidden={cacherWahoo} className={`empty:hidden ${wahoo === "reliee" || wahoo === "coupee" ? "order-first sm:col-span-2" : ""}`}>
+          <div key={`wahoo-${deconnexions}`} hidden={cacherWahoo} className={`tuile-marque empty:hidden ${wahoo === "reliee" || wahoo === "coupee" ? "order-first sm:col-span-2" : ""}`}>
             <CarteWahoo lang={lang} onEtat={setWahoo} />
           </div>
         </div>
@@ -609,7 +611,7 @@ export default function SyncPage() {
             au-dessus du bouton que ces deux textes désignent. ── */}
         {aAutoriser && (
           <CarteAutoriser lang={lang} bouton={oauth} indispo={d["oa.indispo"]}
-            replie={garmin === "libre" && !retourOAuth && !credsIllisibles && !existingCreds?.detacheeLe && !existingCreds?.coupee}>
+            replie={oauth && garmin === "libre" && !retourOAuth && !credsIllisibles && !existingCreds?.detacheeLe && !existingCreds?.coupee}>
             {credsIllisibles && <p role="alert" className="mb-4 mt-3 max-w-prose rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{e["err.creds"]}</p>}
             {avisLiaison}
           </CarteAutoriser>
@@ -1021,7 +1023,7 @@ export default function SyncPage() {
                 Jamais en même temps que la carte du haut, et la grille ne s'ouvre que sur demande. ── */}
             {configured === true && !carteMontre && (
               autreMontre
-                ? <CarteRelierMontre lang={lang} marque={marqueAutre} onMarque={setMarqueAutre} autre />
+                ? <CarteRelierMontre lang={lang} marque={marqueAutre} onMarque={setMarqueAutre} autre envoiCompris={envoiCompris} />
                 : (
                   <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
                     <h2 className="text-base font-semibold text-zinc-900">{d["autre.title"]}</h2>

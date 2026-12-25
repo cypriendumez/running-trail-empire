@@ -13,12 +13,14 @@ type Tr = (k: string, v?: Record<string, string | number>) => string;
  * (`CarteRelierMontre`) : l'écran d'autorisation d'intervals.icu sait déjà connecter la personne
  * ou créer son compte, l'étape « crée ton compte » n'avait donc plus de raison d'être.
  */
-export function GestesMontre({ tr, m, onPartir, onFait }: {
+export function GestesMontre({ tr, m, onPartir, onFait, sansEnvoi }: {
   tr: Tr;
   m: Marque;
   /** La personne part vers la page Connexions : son retour relancera l'import. */
   onPartir: () => void;
   onFait: () => void;
+  /** Compte gratuit : rien ne part sur la montre. La phrase qui le dit remplace la case d'envoi. */
+  sansEnvoi?: string;
 }) {
   const lien = "inline-flex items-center gap-1.5";
 
@@ -33,7 +35,7 @@ export function GestesMontre({ tr, m, onPartir, onFait }: {
           <ul className="mt-1.5 space-y-1.5">
             {/* La case « envoyer les entraînements planifiés » porte le PLAN jusqu'au
                 poignet ; Polar n'en a pas (son API refuse les séances). */}
-            {[tr("w1Perm1"), tr("w1Perm2"), ...(m.recoit ? [tr("w1Perm4")] : []), tr("w1Perm3")].map((p) => (
+            {[tr("w1Perm1"), tr("w1Perm2"), ...(m.recoit && !sansEnvoi ? [tr("w1Perm4")] : []), tr("w1Perm3")].map((p) => (
               <li key={p} className="flex items-start gap-2 text-zinc-700">
                 <Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />{p}
               </li>
@@ -41,6 +43,7 @@ export function GestesMontre({ tr, m, onPartir, onFait }: {
           </ul>
         </li>
       </ol>
+      {m.recoit && sansEnvoi && <p className="max-w-prose text-sm leading-relaxed text-zinc-600">{sansEnvoi}</p>}
       {!m.recoit && (
         <p className="max-w-prose rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3 text-sm leading-relaxed text-zinc-800">{tr("mPolar")}</p>
       )}
@@ -59,6 +62,7 @@ export function GestesMontre({ tr, m, onPartir, onFait }: {
   if (m.chemin === "companion") return (
     <div className="space-y-4">
       <p className="max-w-prose text-sm leading-relaxed text-zinc-600">{tr("mAppleIntro")}</p>
+      {sansEnvoi && <p className="max-w-prose text-sm leading-relaxed text-zinc-600">{sansEnvoi}</p>}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <a href={APP_STORE_COMPANION} target="_blank" rel="noopener noreferrer" className={`btn-brand ${lien}`}>
           {tr("mAppleStore")} <ExternalLink aria-hidden="true" className="h-4 w-4" />

@@ -19,6 +19,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { GestesMontre } from "../src/components/intervals/GestesMontre";
+import { marqueDe } from "../src/app/onboarding/marquesMontre";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   CODES_ECHEC_SYNCHRO, actionPour, classerRefusIntervals, codeDeReponse, lireListe, plageSynchro,
@@ -284,7 +288,7 @@ test("les données de la page : une panne n'est pas « aucune activité », et l
 test("le statut dit quand la dernière séance est arrivée, et « illisible » n'est pas « aucune »", () => {
   const src = code("src/app/api/intervals/status/route.ts");
   assert.match(src, /derniereSeance = eDerniere \? "illisible" : d\?\.created_at \?/);
-  assert.match(src, /derniereSeance, premierImport \}\)/);
+  assert.match(src, /derniereSeance, premierImport, envoiCompris/);
 });
 
 // ── 7. La page ────────────────────────────────────────────────────────────────
@@ -417,10 +421,18 @@ test("Sync Montre : Garmin relié en direct vaut une montre ; un compteur de vé
   // entière. Un avis ou un refus à lire ne se cache jamais dans la tuile fermée.
   const pg = code("src/app/dashboard/sync/page.tsx");
   assert.ok(pg.indexOf("<CarteGarmin ") > 0 && pg.indexOf("<CarteGarmin ") < pg.indexOf("<CartePolar ") && pg.indexOf("<CartePolar ") < pg.indexOf("<CarteAutoriser "));
-  assert.match(pg, /replie=\{garmin === "libre" && !retourOAuth && !credsIllisibles && !existingCreds\?\.detacheeLe && !existingCreds\?\.coupee\}/);
-  assert.match(pg, /<div hidden=\{cacherPolar && cacherGarmin && cacherHammerhead && cacherWahoo\}/);
+  assert.match(pg, /replie=\{oauth && garmin === "libre" && !retourOAuth && !credsIllisibles && !existingCreds\?\.detacheeLe && !existingCreds\?\.coupee\}/);
+  assert.match(pg, /<div className=\{cacherPolar && cacherGarmin && cacherHammerhead && cacherWahoo \? \"hidden\" : \"grid /);
   const autre = code("src/components/intervals/CarteAutoriser.tsx");
   assert.match(autre, /if \(replie && !ouverte && !dansAppli\) return \(/); assert.match(autre, /onClick=\{\(\) => setOuverte\(true\)\}/);
+  assert.match(autre, /if \(ouverte\) titre\.current\?\.focus\(\)/, "le focus se perd à l'ouverture");
+  // Compte gratuit : rien ne part sur la montre, le chemin intervals.icu ne le promet pas non plus.
+  assert.match(code("src/app/api/intervals/status/route.ts"), /envoiCompris: profilPeut\(profile, "plan"\)/);
+  assert.match(pg, /setEnvoiCompris\(d\.envoiCompris !== false\)/);
+  const gestes = (o: object) => renderToStaticMarkup(createElement(GestesMontre, { tr: (k: string) => k, m: marqueDe("suunto")!, onPartir: () => {}, onFait: () => {}, ...o }));
+  assert.ok(gestes({}).includes("w1Perm4")); const gratuit = gestes({ sansEnvoi: "RESERVE" }); assert.ok(!gratuit.includes("w1Perm4") && gratuit.includes("RESERVE") && gratuit.includes("w1Perm1"));
+  const cr = code("src/components/intervals/CarteRelierMontre.tsx");
+  assert.match(cr, /lue\.envoi === true && envoiCompris \?/); assert.match(cr, /\{envoiCompris && lue\.manque\.includes\("envoi"\)/); assert.match(cr, /\{envoiCompris && lue\.manque\.includes\("accordEnvoi"\)/); assert.match(cr, /sansEnvoi=\{envoiCompris \? undefined :/);
   // Un Karoo ou un ELEMNT n'est pas sa montre : le compte se dit relié, le bouton pour la montre reste.
   for (const x of ["hammerhead", "wahoo"]) { const c = v({ [x]: "reliee" }); assert.deepEqual([c.pastille, c.montreVue, c.aAutoriser], [x, false, true], x); }
   // Relié à intervals.icu : les cartes directes s'effacent, sauf reliées (sinon plus moyen de retirer l'accès) ou au retour.

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { COLONNES_ACCES, profilPeut } from "@/lib/billing/access";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { configurationOAuth } from "@/lib/intervals/oauth";
 import { premierImportDu } from "@/lib/intervals/premierImport";
@@ -34,7 +35,7 @@ export async function GET() {
 
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("intervals_athlete_id, intervals_api_key")
+    .select(`intervals_athlete_id, intervals_api_key, ${COLONNES_ACCES}`)
     .eq("id", user.id)
     .single();
   // ⚠️ UNE PANNE N'EST PAS « NON CONFIGURÉ » (08/11/2026). L'erreur n'était pas lue : une
@@ -73,5 +74,5 @@ export async function GET() {
   // `oauth` : le bouton « Autoriser Pacevo sur intervals.icu » peut-il être proposé ? Seulement
   // quand l'identifiant ET le secret de l'application sont dans l'environnement — sinon il
   // mènerait à une erreur. Un booléen : rien de l'application ne sort.
-  return NextResponse.json({ configured, source: configured ? "profile" : null, oauth: !!configurationOAuth(), derniereSeance, premierImport });
+  return NextResponse.json({ configured, source: configured ? "profile" : null, oauth: !!configurationOAuth(), derniereSeance, premierImport, envoiCompris: profilPeut(profile, "plan") });
 }

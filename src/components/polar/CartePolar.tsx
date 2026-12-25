@@ -135,7 +135,7 @@ export function CartePolar({ lang, onEtat }: { lang: Lang; onEtat?: (etat: EtatP
               : derniere && !Number.isNaN(derniere.getTime()) ? d.derniere.replace("{t}", derniere.toLocaleString(lang, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }))
               : d.jamais}
           </p>
-          <p className="mt-1 text-sm text-zinc-500">{d.limites}</p>
+          <p className="mt-1 text-sm text-zinc-500">{d.rappel}</p>
           {message && <p role="status" className={`mt-2 text-sm ${message.ton === "ok" ? "text-zinc-700" : "text-amber-800"}`}>{message.texte}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {aRelier && !statut.intervals && (
@@ -163,7 +163,7 @@ export function CartePolar({ lang, onEtat }: { lang: Lang; onEtat?: (etat: EtatP
       ) : (
         <>
           {message && <p role="status" className="mb-2 text-sm text-amber-800">{message.texte}</p>}
-          <TuileMarque nom="Polar" href="/api/polar/oauth/start" bouton={d.bouton} resume={d.confidentialite}>
+          <TuileMarque nom="Polar" href="/api/polar/oauth/start" bouton={d.bouton} lang={lang}>
             <p>{d.desc}</p><p>{d.donnees}</p><p>{d.limites}</p>
             <p><a href="/confidentialite" className="font-medium text-zinc-800 underline underline-offset-2">{d.confidentialite}</a></p>
           </TuileMarque>

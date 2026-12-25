@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { OB } from "@/app/onboarding/onboardingI18n";
 import { marqueDe, type MarqueId } from "@/app/onboarding/marquesMontre";
+import { GARMIN_I18N } from "@/components/garmin/garminI18n";
 import { GestesMontre } from "./GestesMontre";
 import { GrilleMarques } from "./GrilleMarques";
 import { EVENEMENT_IMPORT_DEMANDE, demanderPremierImport } from "@/lib/intervals/premierImport";
@@ -38,7 +39,7 @@ function relancerImport() {
  * 25/12/2026 : `autre`. Dans l'onglet « Ma montre », la même carte sert à relier une AUTRE montre ou à
  * revoir les gestes (elle remplace l'étape générique à fausse maquette). « Dernière étape » y serait faux.
  */
-export function CarteRelierMontre({ lang, marque, onMarque, autre = false }: { lang: Lang; marque: MarqueId | null; onMarque: (m: MarqueId) => void; autre?: boolean }) {
+export function CarteRelierMontre({ lang, marque, onMarque, autre = false, envoiCompris = true }: { lang: Lang; marque: MarqueId | null; onMarque: (m: MarqueId) => void; autre?: boolean; envoiCompris?: boolean }) {
   const m = marqueDe(marque);
   const cid = useId();
   const [cherche, setCherche] = useState(false);
@@ -90,7 +91,7 @@ export function CarteRelierMontre({ lang, marque, onMarque, autre = false }: { l
   const reliee = lue?.etat === "reliee";
   const nom = lue?.nom ?? m?.nom ?? null;
   // Reliée et rien de décoché : les étapes n'ont plus rien à apprendre, on les replie.
-  const etapes = !reliee || revoir || (lue?.manque.length ?? 0) > 0;
+  const etapes = !reliee || revoir || (lue?.manque.some((x) => envoiCompris || (x !== "envoi" && x !== "accordEnvoi")) ?? false);
 
   return (
     <section aria-labelledby="relier-montre-t" className={`max-w-3xl rounded-2xl border bg-white p-5 sm:p-6 ${autre ? "border-zinc-200" : "border-emerald-200"}`}>
@@ -104,10 +105,10 @@ export function CarteRelierMontre({ lang, marque, onMarque, autre = false }: { l
       </h2>
       {reliee && nom ? (
         <div role="status" className="mb-4 mt-1 max-w-prose space-y-2 text-sm leading-relaxed text-zinc-700">
-          <p>{tr("mReliee", { m: nom })}{lue.envoi === true ? ` ${tr("mRelieeEnvoi")}` : ""}</p>
+          <p>{tr("mReliee", { m: nom })}{lue.envoi === true && envoiCompris ? ` ${tr("mRelieeEnvoi")}` : ""}</p>
           {lue.manque.includes("sante") && <p className="rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3 text-zinc-800">{tr("mManqueSante", { m: nom })}</p>}
-          {lue.manque.includes("envoi") && <p className="rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3 text-zinc-800">{tr("mManqueEnvoi", { m: nom })}</p>}
-          {lue.manque.includes("accordEnvoi") && <p className="rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3 text-zinc-800">{tr("mManqueAccordEnvoi", { m: nom })}</p>}
+          {envoiCompris && lue.manque.includes("envoi") && <p className="rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3 text-zinc-800">{tr("mManqueEnvoi", { m: nom })}</p>}
+          {envoiCompris && lue.manque.includes("accordEnvoi") && <p className="rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3 text-zinc-800">{tr("mManqueAccordEnvoi", { m: nom })}</p>}
         </div>
       ) : lue?.etat === "pasEncore" && nom ? (
         // AVANT les étapes : le texte dit « les étapes ci-dessous ». Et jamais sous « Déjà fait ? Tu n'as rien à faire ».
@@ -121,7 +122,7 @@ export function CarteRelierMontre({ lang, marque, onMarque, autre = false }: { l
       {grille
         ? <div className="mb-5"><GrilleMarques tr={tr} cid={cid} marque={marque} onMarque={onMarque} sansAucune /></div>
         : <button type="button" onClick={() => setGrille(true)} className="-mt-2 mb-4 mr-5 text-sm text-zinc-500 underline underline-offset-2 hover:text-zinc-900">{tr("mChanger")}</button>}
-      {m && etapes && <GestesMontre tr={tr} m={m} onPartir={() => { parti.current = true; }} onFait={() => { relancerImport(); setCherche(true); void verifier(marque); }} />}
+      {m && etapes && <GestesMontre tr={tr} m={m} sansEnvoi={envoiCompris ? undefined : (GARMIN_I18N[lang] ?? GARMIN_I18N.fr).envoiFormule} onPartir={() => { parti.current = true; }} onFait={() => { relancerImport(); setCherche(true); void verifier(marque); }} />}
       {m && !etapes && (
         <button type="button" onClick={() => setRevoir(true)} className="text-sm text-zinc-500 underline underline-offset-2 hover:text-zinc-900">{tr("mRevoir")}</button>
       )}

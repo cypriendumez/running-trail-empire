@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { OB } from "@/app/onboarding/onboardingI18n";
 import { BOUTON_VERT } from "@/components/watch/TuileMarque";
 import { DonneesDemandees } from "./DonneesDemandees";
@@ -32,13 +32,16 @@ export function CarteAutoriser({ lang, bouton, indispo, replie = false, children
 }) {
   const t = OB[lang] ?? OB.fr;
   const [ouverte, setOuverte] = useState(false);
+  // Le bouton pressé disparaît : le clavier et le lecteur d'écran repartent du titre de la carte ouverte.
+  const titre = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (ouverte) titre.current?.focus(); }, [ouverte]);
   // Dans l'appli iPhone/Android, les cartes directes sont masquées : tout le monde passe par ici, Garmin compris.
   const dansAppli = typeof document !== "undefined" && document.documentElement.hasAttribute("data-appli");
   if (replie && !ouverte && !dansAppli) return (
     <section aria-label={AUTRE[lang] ?? AUTRE.fr} className="flex max-w-3xl flex-col items-center rounded-2xl border border-zinc-200 bg-white p-4 text-center sm:p-5">
       <div className="flex min-h-20 flex-wrap items-center justify-center gap-x-7 gap-y-3 py-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {[["COROS", "coros.png"], ["Suunto", "suunto.svg"], ["Amazfit", "amazfit.svg"], ["Huawei", "huawei.svg"]].map(([nom, f]) => <img key={nom} src={`/brands/${f}`} alt={nom} className="h-7 max-w-24 object-contain" />)}
+        {[["COROS", "coros.png"], ["Suunto", "suunto.svg"], ["Amazfit", "amazfit.svg"], ["Huawei", "huawei.svg"], ["Wahoo", "wahoo.svg"]].map(([nom, f]) => <img key={nom} src={`/brands/${f}`} alt={nom} className="h-7 max-w-24 object-contain" />)}
         <span className="text-sm font-semibold text-zinc-900">Apple Watch</span>
       </div>
       <button type="button" onClick={() => setOuverte(true)} className={`w-full sm:w-auto ${BOUTON_VERT}`}>{AUTRE[lang] ?? AUTRE.fr}</button>
@@ -46,7 +49,7 @@ export function CarteAutoriser({ lang, bouton, indispo, replie = false, children
   );
   return (
     <section aria-labelledby="autoriser-montre-t" className="max-w-3xl rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
-      <h2 id="autoriser-montre-t" className="text-lg font-semibold text-zinc-900">{t.mEtape3OAuth}</h2>
+      <h2 id="autoriser-montre-t" ref={titre} tabIndex={-1} className="text-lg font-semibold text-zinc-900 outline-none">{t.mEtape3OAuth}</h2>
       {children}
       {bouton ? (
         <>

@@ -477,11 +477,11 @@ async function main() {
     // Le premier bouton OUVRE l'accord, il n'accepte rien.
     assert.ok(h.includes(`>${d.envoiTitre}</button>`) && !h.includes(d.envoiOui));
     const a = renderToStaticMarkup(createElement(AccordEnvoi, { d, occupe: false, onEnvoi: () => {}, ouvert: true })).replace(/&#x27;/g, "'"), bouton = a.indexOf(d.envoiOui);
-    for (const x of [d.envoiQuoi, d.envoiInterdit, `href="${LIEN_GARMIN}"`]) assert.ok(a.indexOf(x) > 0 && a.indexOf(x) < bouton, x);
+    for (const x of [d.envoiQuoi, d.envoiFormule, d.envoiInterdit, `href="${LIEN_GARMIN}"`]) assert.ok(a.indexOf(x) > 0 && a.indexOf(x) < bouton, x);
     assert.ok(!/<details|type="checkbox"/.test(a)); assert.match(code("src/components/garmin/CarteGarmin.tsx"), /if \(!ouvert\) return <button type="button" onClick=\{\(\) => setOuvert\(true\)\}/);
     // Compte gratuit : rien ne part sur la montre, donc aucun bouton pour l'accepter ; un accord déjà donné reste retirable.
     const g = rendu({ reliee: true, envoiCompris: false }); assert.ok(g.includes(d.envoiFormule) && !g.includes(d.envoiTitre) && !g.includes(d.envoiOui));
-    const ga = rendu({ reliee: true, envoiCompris: false, envoiAccepte: true }); assert.ok(ga.includes(d.envoiFormule) && ga.includes(d.envoiNon) && !ga.includes(d.envoiActif));
+    const ga = rendu({ reliee: true, envoiCompris: false, envoiAccepte: true }); assert.ok(ga.includes(d.envoiFormule) && ga.includes(d.envoiNon) && !ga.includes(d.envoiActif)); assert.ok(!rendu({ reliee: true, envoiCompris: false, envoiAccepte: true, envoiRefuse: true }).includes(d.envoiBloque), "compte gratuit : on lui dit de relier pour un envoi qu'il n'a pas");
     assert.match(code("src/app/api/garmin/status/route.ts"), /envoiCompris: profilPeut\(profil, "plan"\), iaActive: aAccordIA\(user\.app_metadata\)/);
     const p = rendu({ reliee: true, accesPerdu: true, envoiAccepte: true }); assert.ok(p.includes(d.perdu) && p.includes('data-hors-appli="" href="/api/garmin/oauth/start"') && !p.includes(d.reliee)); assert.ok(!h.includes(d.perdu));
     assert.ok(!/<details|type="checkbox"/.test(h)); assert.ok(h.includes(d.source));

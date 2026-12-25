@@ -189,19 +189,19 @@ async function main() {
 
   await test("reliée : la carte le dit et replie ses étapes, sauf s'il manque une case ; pas encore : elle dit quoi regarder ; sinon le texte d'attente", () => {
     const c = code("src/components/intervals/CarteRelierMontre.tsx");
-    assert.match(c, /const etapes = !reliee \|\| revoir \|\| \(lue\?\.manque\.length \?\? 0\) > 0;/, "les étapes restent ouvertes sous « ta montre est reliée », ou se replient alors qu'une case manque");
+    assert.match(c, /const etapes = !reliee \|\| revoir \|\| \(lue\?\.manque\.some\(\(x\) => envoiCompris \|\| \(x !== "envoi" && x !== "accordEnvoi"\)\) \?\? false\);/, "les étapes restent ouvertes sous « ta montre est reliée », ou se replient alors qu'une case manque");
     assert.match(c, /\{m && etapes && <GestesMontre /);
     assert.match(c, /\{m && !etapes && \(\s*<button type="button" onClick=\{\(\) => setRevoir\(true\)\}[^>]*>\{tr\("mRevoir"\)\}<\/button>/, "les étapes repliées ne se rouvrent plus");
     assert.match(c, /\{reliee && nom \? tr\("mRelieeTitre", \{ m: nom \}\) : /, "le titre demande encore de relier une montre reliée");
     assert.match(c, /\{reliee && nom \? tr\("mAutoriseSeul"\) : tr\("mAutorise"\)\}/, "« Dernière étape » reste au-dessus d'une montre reliée");
     // L'envoi vers la montre n'est annoncé que si l'API l'a DIT (`envoi: true`), jamais sur l'absence d'un manque.
-    assert.match(c, /\{lue\.envoi === true \? ` \$\{tr\("mRelieeEnvoi"\)\}` : ""\}/, "l'envoi des séances est annoncé sans que l'API l'ait dit");
+    assert.match(c, /\{lue\.envoi === true && envoiCompris \? ` \$\{tr\("mRelieeEnvoi"\)\}` : ""\}/, "l'envoi des séances est annoncé sans que l'API l'ait dit");
     assert.equal(c.split('tr("mRelieeEnvoi")').length, 2, "l'envoi est annoncé à un second endroit de la carte");
     assert.doesNotMatch(c, /!lue\.manque\.includes/, "une affirmation est déduite de l'absence d'un manque");
     assert.match(c, /\{lue\.manque\.includes\("sante"\) && <p [^>]*>\{tr\("mManqueSante", \{ m: nom \}\)\}<\/p>\}/);
-    assert.match(c, /\{lue\.manque\.includes\("envoi"\) && <p [^>]*>\{tr\("mManqueEnvoi", \{ m: nom \}\)\}<\/p>\}/);
+    assert.match(c, /\{envoiCompris && lue\.manque\.includes\("envoi"\) && <p [^>]*>\{tr\("mManqueEnvoi", \{ m: nom \}\)\}<\/p>\}/);
     // Accord non donné (Garmin « training ») : son texte à lui, pas celui d'une case décochée.
-    assert.match(c, /\{lue\.manque\.includes\("accordEnvoi"\) && <p [^>]*>\{tr\("mManqueAccordEnvoi", \{ m: nom \}\)\}<\/p>\}/, "l'accord d'envoi manquant n'est pas dit, ou l'est avec le texte d'une case décochée");
+    assert.match(c, /\{envoiCompris && lue\.manque\.includes\("accordEnvoi"\) && <p [^>]*>\{tr\("mManqueAccordEnvoi", \{ m: nom \}\)\}<\/p>\}/, "l'accord d'envoi manquant n'est pas dit, ou l'est avec le texte d'une case décochée");
     // « Pas encore » : dit AVANT les étapes (son texte les annonce « ci-dessous »), et À LA PLACE de « Déjà fait ? Tu n'as rien à faire ».
     assert.match(c, /\) : lue\?\.etat === "pasEncore" && nom \? \(\s*<p role="status"[^>]*>\s*\{tr\(lue\.manque\.includes\("connexion"\) \? "mPasConnexion" : "mPasActivites", \{ m: nom \}\)\}\s*<\/p>\s*\) : \(\s*<p [^>]*>\{tr\("mDejaReliee"\)\}<\/p>\s*\)\}/,
       "« pas encore reliée » s'affiche sous « Déjà fait ? Tu n'as rien à faire », ou n'est plus dit");

@@ -124,7 +124,7 @@ export function CorpsHammerhead({ d, lang, statut, occupe, onLire, onRetirer }: 
   if (!statut.reliee) {
     if (statut.intervals) return <p className="mt-1 text-sm text-zinc-500">{d.intervals}</p>;
     return (
-      <TuileMarque nom="Hammerhead" href="/api/hammerhead/oauth/start" bouton={d.bouton} resume={d.confidentialite}>
+      <TuileMarque nom="Hammerhead" href="/api/hammerhead/oauth/start" bouton={d.bouton} lang={lang}>
         <p>{d.desc}</p><p>{d.donnees}</p><p>{d.limites}</p>
         <p><a href="/confidentialite" className="font-medium text-zinc-800 underline underline-offset-2">{d.confidentialite}</a></p>
       </TuileMarque>

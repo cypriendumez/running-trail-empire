@@ -119,7 +119,7 @@ export function CorpsGarmin({ d, lang, statut, occupe, onEnvoi, onRetirer }: {
     if (statut.intervals) return <p className="mt-1 text-sm text-zinc-500">{d.intervals}</p>;
     return (
       // Seul celui qui a accepté l'IA perd quelque chose : à lui, on le dit sans qu'il ait à déplier.
-      <TuileMarque nom="Garmin" href="/api/garmin/oauth/start" bouton={d.bouton} alerte={statut.iaActive ? d.iaCourt : undefined} resume={d.confidentialite}>
+      <TuileMarque nom="Garmin" href="/api/garmin/oauth/start" bouton={d.bouton} alerte={statut.iaActive ? d.iaCourt : undefined} lang={lang}>
         <p>{d.desc}</p><p>{d.donnees}</p><p>{d.ia}</p>
         <p><a href="/confidentialite" className={LIEN}>{d.confidentialite}</a></p>
       </TuileMarque>
@@ -149,7 +149,7 @@ export function CorpsGarmin({ d, lang, statut, occupe, onEnvoi, onRetirer }: {
           {statut.envoiAccepte ? (
             <>
               <p className="text-sm text-zinc-600">{statut.envoiCompris === false ? d.envoiFormule : d.envoiActif}</p>
-              {statut.envoiRefuse && <p className="mt-2 text-sm text-amber-800">{d.envoiBloque}</p>}
+              {statut.envoiRefuse && statut.envoiCompris !== false && <p className="mt-2 text-sm text-amber-800">{d.envoiBloque}</p>}
               <button type="button" onClick={() => onEnvoi(false)} disabled={occupe} className={`mt-3 ${DISCRET}`}>{d.envoiNon}</button>
             </>
           ) : (
@@ -177,6 +177,7 @@ export function AccordEnvoi({ d, occupe, onEnvoi, ouvert: ouvertAuDepart = false
     <>
       <h3 ref={titre} tabIndex={-1} className="text-sm font-semibold text-zinc-900 outline-none">{d.envoiTitre}</h3>
       <p className="mt-1 text-sm text-zinc-600">{d.envoiQuoi}</p>
+      <p className="mt-2 text-sm text-zinc-600">{d.envoiFormule}</p>
       <p className="mt-2 text-sm text-zinc-600">{d.envoiInterdit}</p>
       <p className="mt-2 text-sm"><a href={LIEN_GARMIN} target="_blank" rel="noopener noreferrer" className={LIEN}>{d.envoiLien}</a></p>
       <button type="button" onClick={() => onEnvoi(true)} disabled={occupe} className={`mt-3 ${BOUTON}`}>{d.envoiOui}</button>
