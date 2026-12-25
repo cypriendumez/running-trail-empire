@@ -13,7 +13,7 @@ import { EDITEUR } from "@/lib/brand/editeur";
  * (fichiers, lettre, journal d'erreurs, abonnement Stripe, profil puis cascade, autorisation
  * intervals.icu, demande d'effacement du client RevenueCat, compte de connexion) et les clés étrangères relevées en production le 03/12/2026.
  * Ce qui RESTE est dit aussi : la copie des messages chez leur destinataire (une ligne par
- * destinataire dans `notifications`), les clubs, défis et segments créés (`created_by` → null),
+ * destinataire dans `notifications`), les clubs et défis créés (`created_by` → null),
  * les abonnements pris dans l'application mobile (le compte ne les arrête pas).
  *
  * ⚠️ Comme `legalI18n.ts`, ce texte peut s'afficher dans l'application iPhone : il ne nomme aucun
@@ -45,7 +45,7 @@ export const SUPPRESSION_COMPTE: Record<Lang, LegalPage> = {
       ] },
       { title: "4. Ce qui est gardé", list: [
         "Les messages que tu as envoyés à un autre membre restent dans sa messagerie : c'est sa copie, avec ton nom tel qu'il était affiché. Les pièces jointes, elles, sont supprimées. Écris-nous pour que ces copies soient effacées.",
-        "Les clubs, défis et segments que tu as créés restent pour leurs autres membres, sans lien avec ton compte.",
+        "Les clubs et défis que tu as créés restent pour leurs autres membres, sans lien avec ton compte.",
         "Les e-mails que tu nous as écrits, et la copie des messages adressés au coach, restent dans la boîte e-mail de l'éditeur jusqu'à ce que tu nous demandes de les effacer.",
         "Si tu as payé un abonnement, les pièces de paiement que la loi impose de conserver restent dans notre comptabilité et chez notre prestataire de paiement, le temps fixé par la loi.",
         "Un abonnement pris dans l'application mobile ne s'arrête pas avec ton compte : résilie-le dans les abonnements de ton téléphone. L'historique de cet achat reste chez la boutique d'applications où tu l'as acheté. RevenueCat, notre prestataire d'abonnements, qui le garde pour notre compte : nous lui demandons d'effacer ta fiche client ; il le fait en différé, et si la demande ne peut pas partir ou est refusée, nous la faisons à la main.",
@@ -84,7 +84,7 @@ export const SUPPRESSION_COMPTE: Record<Lang, LegalPage> = {
       ] },
       { title: "4. What is kept", list: [
         "Messages you sent to another member remain in their inbox: it is their copy, with your name as it was shown. Attachments are deleted. Write to us to have these copies erased.",
-        "Clubs, challenges and segments you created remain for their other members, with no link to your account.",
+        "Clubs and challenges you created remain for their other members, with no link to your account.",
         "Emails you sent us, and the copy of messages addressed to the coach, remain in the publisher's mailbox until you ask us to erase them.",
         "If you paid for a subscription, the payment records the law requires us to keep remain in our accounts and with our payment provider, for the period set by law.",
         "A subscription taken in the mobile app does not stop with your account: cancel it in your phone's subscriptions. The history of that purchase remains with the store you bought it from. RevenueCat, our subscription provider, which keeps it on our behalf: we ask it to erase your customer record; it does so later, and if the request cannot be sent or is refused, we do it by hand.",
@@ -123,7 +123,7 @@ export const SUPPRESSION_COMPTE: Record<Lang, LegalPage> = {
       ] },
       { title: "4. Was erhalten bleibt", list: [
         "Nachrichten, die du einem anderen Mitglied geschickt hast, bleiben in dessen Postfach: Es ist seine Kopie, mit deinem Namen, wie er angezeigt wurde. Anhänge werden gelöscht. Schreib uns, um diese Kopien löschen zu lassen.",
-        "Clubs, Challenges und Segmente, die du erstellt hast, bleiben für ihre anderen Mitglieder bestehen, ohne Verbindung zu deinem Konto.",
+        "Clubs und Challenges, die du erstellt hast, bleiben für ihre anderen Mitglieder bestehen, ohne Verbindung zu deinem Konto.",
         "E-Mails, die du uns geschrieben hast, und die Kopie der Nachrichten an den Coach bleiben im Postfach des Herausgebers, bis du uns bittest, sie zu löschen.",
         "Wenn du ein Abo bezahlt hast, bleiben die gesetzlich aufzubewahrenden Zahlungsbelege in unserer Buchhaltung und bei unserem Zahlungsdienstleister, für die gesetzlich festgelegte Dauer.",
         "Ein in der mobilen App abgeschlossenes Abo endet nicht mit deinem Konto: Kündige es in den Abos deines Telefons. Der Verlauf dieses Kaufs bleibt bei dem Store, in dem du es gekauft hast. RevenueCat, unser Abo-Dienstleister, der ihn in unserem Auftrag aufbewahrt: Wir bitten ihn, deinen Kundeneintrag zu löschen; das geschieht zeitversetzt, und kann die Anfrage nicht gesendet werden oder wird sie abgelehnt, erledigen wir es von Hand.",
@@ -162,7 +162,7 @@ export const SUPPRESSION_COMPTE: Record<Lang, LegalPage> = {
       ] },
       { title: "4. Qué se conserva", list: [
         "Los mensajes que enviaste a otro miembro permanecen en su mensajería: es su copia, con tu nombre tal como se mostraba. Los archivos adjuntos se eliminan. Escríbenos para que se borren esas copias.",
-        "Los clubes, retos y segmentos que creaste permanecen para sus demás miembros, sin vínculo con tu cuenta.",
+        "Los clubes y retos que creaste permanecen para sus demás miembros, sin vínculo con tu cuenta.",
         "Los correos que nos escribiste, y la copia de los mensajes dirigidos al entrenador, permanecen en el buzón del editor hasta que nos pidas borrarlos.",
         "Si pagaste una suscripción, los justificantes de pago que la ley obliga a conservar permanecen en nuestra contabilidad y en nuestro proveedor de pagos, durante el plazo fijado por la ley.",
         "Una suscripción contratada en la aplicación móvil no se detiene con tu cuenta: cancélala en las suscripciones de tu teléfono. El historial de esa compra permanece en la tienda de aplicaciones donde la compraste. RevenueCat, nuestro proveedor de suscripciones, que lo conserva por cuenta nuestra: le pedimos eliminar tu ficha de cliente; lo hace más tarde y, si la solicitud no puede enviarse o es rechazada, la hacemos a mano.",
@@ -201,7 +201,7 @@ export const SUPPRESSION_COMPTE: Record<Lang, LegalPage> = {
       ] },
       { title: "4. O que é conservado", list: [
         "As mensagens que enviaste a outro membro ficam na caixa dele: é a cópia dele, com o teu nome tal como era mostrado. Os anexos são eliminados. Escreve-nos para que essas cópias sejam apagadas.",
-        "Os clubes, desafios e segmentos que criaste ficam para os outros membros, sem ligação à tua conta.",
+        "Os clubes e desafios que criaste ficam para os outros membros, sem ligação à tua conta.",
         "Os e-mails que nos escreveste, e a cópia das mensagens dirigidas ao treinador, ficam na caixa de correio do editor até nos pedires para os apagar.",
         "Se pagaste uma subscrição, os comprovativos de pagamento que a lei obriga a conservar ficam na nossa contabilidade e no nosso prestador de pagamentos, durante o prazo fixado por lei.",
         "Uma subscrição feita na aplicação móvel não termina com a tua conta: cancela-a nas subscrições do teu telefone. O histórico dessa compra fica na loja de aplicações onde a compraste. A RevenueCat, o nosso prestador de subscrições, que o guarda por nossa conta: pedimos-lhe que apague a tua ficha de cliente; fá-lo mais tarde e, se o pedido não puder ser enviado ou for recusado, fazemo-lo à mão.",

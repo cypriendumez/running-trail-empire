@@ -176,6 +176,11 @@ export async function POST() {
     if (eVisites) return echec("visites", `${eVisites.code ?? "?"} ${eVisites.message}`);
   }
 
+  // Les segments d'août 2026 : le tracé d'un lieu où ce coureur court. Le profil ne les emporte
+  // pas (`created_by` passe à null), ils resteraient sans propriétaire.
+  const { error: eSegments } = await admin.from("segments").delete().eq("created_by", user.id);
+  if (eSegments) return echec("segments", `${eSegments.code ?? "?"} ${eSegments.message}`);
+
   // ⚠️ PAS DE SUPPRESSION ANTICIPÉE DES NOTIFICATIONS (relecture du 08/11/2026). Cette table
   // porte l'objectif de course, la course planifiée et l'état d'abonnement : effacée avant une
   // étape qui échoue, elle laissait un compte vivant sans objectif. `notifications.user_id`

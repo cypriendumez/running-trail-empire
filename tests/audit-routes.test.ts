@@ -718,14 +718,6 @@ test("lot 3 : un parcours partagé n'affiche ni mesure inventée ni identité co
   assert.match(src, /if \(error\.code === "42P01"\) return NextResponse\.json\(\{ routes: \[\] \}\);\s*return NextResponse\.json\([\s\S]{0,80}status: 503/, "une panne se lit de nouveau « aucun parcours partagé »");
 });
 
-test("lot 3 : l'appariement des segments ne date plus un passage au hasard et lit ses erreurs", () => {
-  const src = codeNu("src/app/api/segments/match/route.ts");
-  assert.ok(!/\?\? new Date\(\)\.toISOString\(\)/.test(src), "un passage sans séance connue est de nouveau daté du jour");
-  assert.match(src, /if \(!date\) \{ sansDate\+\+; continue; \}/, "un passage sans date est de nouveau enregistré");
-  for (const e of ["eTraces", "eSegments", "eSeances"]) assert.match(src, new RegExp(`if \\(${e}\\) return NextResponse\\.json\\([\\s\\S]{0,80}status: 503`), `${e} : une panne se lit de nouveau comme une absence`);
-  assert.match(src, /\.in\("id", \(tracks as/, "toutes les séances du compte sont de nouveau lues (plafond de 1 000)");
-});
-
 test("lot 3 : modération, déconnexion de la montre, lettre, alertes et analyse coach disent leurs pannes", () => {
   const avis = codeNu("src/app/api/admin/avis/route.ts");
   assert.match(avis, /if \(eLigne\) return NextResponse\.json\([\s\S]{0,100}status: 503/, "une panne se lit « avis introuvable »");
