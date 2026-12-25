@@ -106,7 +106,7 @@ export const raisonVenteFermee = (e: EtatVente): string => e.manques.map((m) => 
  * à plus de 48 h : le dernier jour d'essai, la session serait refusée. « À la fin des N jours
  * d'essai » est exact dans tous les cas, et Stripe affiche lui-même la date sur sa page.
  */
-export function messagePaiement(formule: "starter" | "premium", periode: "mois" | "an", joursEssai: number): string {
+export function messagePaiement(formule: "premium", periode: "mois" | "an", joursEssai: number): string {
   const nom = formule.charAt(0).toUpperCase() + formule.slice(1);
   const prix = `${euros(PRIX_AFFICHES[formule][periode], "fr-FR")} ${periode === "an" ? "par an" : "par mois"}`;
   if (joursEssai > 0) {

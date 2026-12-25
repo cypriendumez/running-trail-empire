@@ -6,6 +6,8 @@
  * chrono sur une rue parallèle jamais courue, perdait un passage précédé d'une boucle, et ne
  * trouvait rien dans 60 footings identiques dès que 8 sorties plus longues existaient ailleurs.
  */
+import { planVignette, rattraper, redemander } from "../src/components/segments/VignetteSegment";
+import { urlTuile } from "../src/lib/activities/tuiles";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { detecter, modeleDe, passages, preparer, PASSAGES_MIN, SEGMENTS_MAX } from "../src/lib/segments/moteur";
@@ -290,6 +292,10 @@ async function main() {
       assert.deepEqual(await mesSegments(b.sb, { userId: "a", jour: JOUR, fetch: commune("X") }), { etat: "panne" }, table);
       assert.equal(b.ecrits.length, 0, `${table} en panne, et la mémoire est réécrite`);
     }
+    // La dernière lecture, celle des temps, échoue seule : pas de segments sans temps gardés pour de bon.
+    const b = fausseBase(coureur("a", 4), (r) => r.colonnes.includes("points"));
+    assert.deepEqual(await mesSegments(b.sb, { userId: "a", jour: JOUR, fetch: commune("X") }), { etat: "panne" });
+    assert.equal(b.ecrits.length, 0);
   });
   await test("le service des communes en panne : segments affichés, commune redemandée ensuite", async () => {
     const b = fausseBase(coureur("a", 3));
@@ -320,9 +326,79 @@ async function main() {
     assert.ok(!TYPES_NOTIFIES.has(TYPE_MEMOIRE));
   });
 
+  await test("au-delà d'un paquet de traces, aucun passage ne se perd", async () => {
+    const t = coureur("a", 20), u = coureur("b", 20);
+    t.workouts.push(...u.workouts.map((w) => ({ ...w, user_id: "a", date: String(w.date).replace("2026-12", "2026-11") })));
+    t.activity_tracks.push(...u.activity_tracks.map((w) => ({ ...w, user_id: "a" })));
+    const x = ok(await mesSegments(fausseBase(t).sb, { userId: "a", jour: JOUR, fetch: commune("X") }));
+    assert.equal(x.courses, 40);
+    assert.ok(x.segments.length > 0 && x.segments.every((s) => s.passages.length === 40), JSON.stringify(x.segments.map((s) => s.passages.length)));
+  });
+  await test("une ville lente à répondre est redemandée tout de suite, une seule fois par endroit", async () => {
+    // Le premier appel de CHAQUE adresse échoue : sans second essai, aucun segment n'a de nom.
+    const vus: string[] = [];
+    const lente = (async (u: string) => {
+      vus.push(String(u));
+      if (vus.filter((v) => v === String(u)).length === 1) throw new DOMException("trop long", "TimeoutError");
+      return new Response(JSON.stringify([{ nom: "Rouen" }]));
+    }) as unknown as typeof fetch;
+    const b = fausseBase(coureur("a", 3));
+    const r = ok(await mesSegments(b.sb, { userId: "a", jour: JOUR, fetch: lente }));
+    assert.ok(r.segments.length > 1 && r.segments.every((s) => s.commune === "Rouen"), JSON.stringify(r.segments.map((s) => s.commune)));
+    // Deux segments au même endroit : une seule demande.
+    const m = b.tables.notifications[0].data as { segments: { polyline: string; commune?: string }[] };
+    for (const s of m.segments) { delete s.commune; s.polyline = m.segments[0].polyline; }
+    const memes: string[] = [];
+    await mesSegments(b.sb, { userId: "a", jour: JOUR, fetch: commune("Rouen", memes) });
+    assert.equal(memes.length, 1, `${memes.length} demandes pour un seul endroit`);
+  });
+  await test("une image de carte refusée est redemandée, même avant que la page écoute, et jamais sans fin", () => {
+    const image = (complete: boolean, naturalWidth: number) => ({ src: "u?key=K", dataset: { adresse: "u?key=K" } as DOMStringMap, complete, naturalWidth });
+    const tout = (f: () => void) => f();
+    const refusee = image(true, 0);
+    rattraper(refusee, tout);
+    assert.equal(refusee.src, "u?key=K&r=1");
+    rattraper(refusee, tout);
+    assert.equal(refusee.src, "u?key=K&r=1", "le même refus compte deux fois");
+    redemander(refusee, tout); redemander(refusee, tout); redemander(refusee, tout);
+    assert.equal(refusee.src, "u?key=K&r=2", "une panne est redemandée sans fin");
+    for (const bonne of [image(true, 512), image(false, 0)]) { rattraper(bonne, tout); assert.equal(bonne.src, "u?key=K"); }
+    const code = codeNu("src/components/segments/VignetteSegment.tsx");
+    assert.match(code, /useEffect\(\(\) => \{ rattraper\(ref\.current\); \}, \[\]\)/);
+    assert.match(code, /<img ref=\{ref\} src=\{url\} data-adresse=\{url\}/);
+    assert.match(code, /url=\{urlTuile\(t, CLE, false\)\}/);
+  });
+  await test("la vignette : tracé entier dans le cadre visible, images légères, même un tracé tout droit", () => {
+    for (const cle of ["CLE", ""]) for (const xy of [[[0, 0], [1000, 0]], [[0, 0], [0, 1000]], [[0, 0], [400, 300], [100, 700]], [[0, 0], [850, 0]], [[0, 0], [1300, 40]], [[0, 0], [1700, 0]]] as XY[][]) {
+      const pts = courir(xy, { pas: 30 });
+      for (const poly of [encodePolyline(pts), encodePolyline([pts[0], pts[pts.length - 1]])]) {
+        const v = planVignette(poly, cle);
+        assert.ok(v, "pas de carte pour un tracé droit");
+        const points = [...v.plan.chemin.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => ({ x: +m[1], y: +m[2] }));
+        assert.ok(v.fleches.length > 0, "le sens de la course n'est plus indiqué");
+        // Sur ordinateur, seuls les 200 px du milieu se voient.
+        for (const p of [...points, ...v.fleches]) assert.ok(p.x >= 92 + 10 && p.x <= 292 - 10 && p.y >= 10 && p.y <= 110, JSON.stringify(p));
+        // Chaque flèche est posée SUR le tracé.
+        for (const f of v.fleches) assert.ok(points.some((p, i) => i > 0 && Math.abs(Math.hypot(p.x - f.x, p.y - f.y) + Math.hypot(points[i - 1].x - f.x, points[i - 1].y - f.y) - Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y)) < 1.5), "flèche hors du tracé");
+      }
+    }
+    const t = { z: 14, x: 1, y: 2, gauche: 0, haut: 0 };
+    assert.ok(!urlTuile(t, "K", false).includes("@2x"));
+    assert.ok(urlTuile(t, "K").includes("@2x"), "le fil d'activités a perdu ses images fines");
+  });
+  await test("la liste n'attend plus Leaflet, et la page s'affiche avant le calcul", () => {
+    const liste = codeNu("src/components/segments/SegmentList.tsx"), vignette = codeNu("src/components/segments/VignetteSegment.tsx");
+    assert.match(liste, /<VignetteSegment polyline=\{s\.polyline\} prioritaire=\{i < 3\} \/>/);
+    assert.ok(!/SegmentMap|leaflet/i.test(liste + vignette));
+    assert.match(vignette, /fetchPriority=\{prioritaire \? "high" : "low"\} onError=\{\(e\) => redemander\(e\.currentTarget\)\}/);
+    assert.ok(!/loading=/.test(vignette));
+    assert.match(vignette, /\{attributionCarte\(CLE\)\}/);
+    assert.match(codeNu("src/app/dashboard/segments/page.tsx"), /<Suspense fallback=\{<Attente \/>\}>\s*<Liste /);
+  });
+
   // ── Les écrans ─────────────────────────────────────────────────────────────────────────────
   await test("les deux écrans appellent la détection, avec la session du coureur", () => {
-    assert.match(codeNu("src/app/dashboard/segments/page.tsx"), /const r = await mesSegments\(sb, \{ userId: user\.id, jour \}\)/);
+    assert.match(codeNu("src/app/dashboard/segments/page.tsx"), /const r = await mesSegments\(await createClient\(\), \{ userId, jour \}\)/);
     assert.match(codeNu("src/app/dashboard/segments/page.tsx"), /r\.etat === "panne" \?/);
     assert.match(codeNu("src/app/dashboard/activite/SegmentsDeLaSeance.tsx"), /segmentsDeSeance\(await mesSegments\(await createClient\(\), \{ userId, jour \}\), seance\)/);
     // La séance s'affiche sans attendre le calcul.

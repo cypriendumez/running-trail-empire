@@ -8,8 +8,8 @@
  * envoie l'accusé) d'un message de lancement. But : bâtir une audience AVANT le lancement,
  * sans paiement — on ne collecte que des e-mails.
  *
- * ⚠️ AUCUNE REMISE AFFICHÉE (21/12/2026) : l'offre fondateur (−30 % la première année) a été
- * retirée de la page. Les inscrits d'avant cette date la gardent (`OFFRE_FONDATEUR`).
+ * ⚠️ AUCUNE REMISE : l'offre fondateur a quitté la page le 21/12/2026, puis le code le
+ * 25/12/2026 (décisions de Cyprien). Ne pas la réintroduire sans lui en reparler.
  */
 import { Check } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";

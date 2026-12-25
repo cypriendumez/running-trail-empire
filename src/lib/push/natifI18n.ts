@@ -20,11 +20,11 @@ export const PUSH_NATIF_BLOQUE: Record<Lang, string> = {
  * du 03/12/2026). Le nom de l'interrupteur est celui de `notif.coach` (ProfileSettings.tsx).
  */
 export const PUSH_NATIF_CONDITION: Record<Lang, { avant: string; interrupteur: string; apres: string }> = {
-  fr: { avant: "Pour recevoir les alertes du coach (avec un abonnement : plan prêt ; en Premium, séance du jour changée et charge qui monte trop vite), allume aussi ", interrupteur: "« Conseils du coach IA »", apres: " dans ton profil, rubrique Notifications." },
-  en: { avant: "To get the coach’s alerts (with a subscription: plan ready; with Premium, today’s session changed and load rising too fast), also turn on ", interrupteur: "“AI coach tips”", apres: " in your profile, under Notifications." },
-  de: { avant: "Für die Meldungen des Coachs (mit einem Abo: Plan bereit; mit Premium: heutige Einheit geändert, Belastung steigt zu schnell) schalte auch ", interrupteur: "„Tipps des KI-Coachs“", apres: " in deinem Profil ein, Bereich Benachrichtigungen." },
-  es: { avant: "Para recibir los avisos del entrenador (con una suscripción: plan listo; con Premium, sesión de hoy cambiada y carga que sube demasiado rápido), activa también ", interrupteur: "«Consejos del entrenador IA»", apres: " en tu perfil, sección Notificaciones." },
-  pt: { avant: "Para receberes os alertas do treinador (com uma subscrição: plano pronto; com Premium, treino de hoje alterado e carga a subir depressa demais), ativa também ", interrupteur: "«Conselhos do treinador IA»", apres: " no teu perfil, secção Notificações." },
+  fr: { avant: "Pour recevoir les alertes du coach (avec l'abonnement Premium : plan prêt, séance du jour changée et charge qui monte trop vite), allume aussi ", interrupteur: "« Conseils du coach IA »", apres: " dans ton profil, rubrique Notifications." },
+  en: { avant: "To get the coach’s alerts (with the Premium subscription: plan ready, today’s session changed and load rising too fast), also turn on ", interrupteur: "“AI coach tips”", apres: " in your profile, under Notifications." },
+  de: { avant: "Für die Meldungen des Coachs (mit dem Premium-Abo: Plan bereit, heutige Einheit geändert, Belastung steigt zu schnell) schalte auch ", interrupteur: "„Tipps des KI-Coachs“", apres: " in deinem Profil ein, Bereich Benachrichtigungen." },
+  es: { avant: "Para recibir los avisos del entrenador (con la suscripción Premium: plan listo, sesión de hoy cambiada y carga que sube demasiado rápido), activa también ", interrupteur: "«Consejos del entrenador IA»", apres: " en tu perfil, sección Notificaciones." },
+  pt: { avant: "Para receberes os alertas do treinador (com a subscrição Premium: plano pronto, treino de hoje alterado e carga a subir depressa demais), ativa também ", interrupteur: "«Conselhos do treinador IA»", apres: " no teu perfil, secção Notificações." },
 };
 
 /** La carte « Notifications » des réglages, dans l'appli : celle du site parlait de navigateur, d'onglet

@@ -30,9 +30,7 @@ export async function POST(req: Request) {
       console.error(`[stripe] paiement refusé : ${raisonVenteFermee(vente)}`);
       return NextResponse.json({ error: "Le paiement n'est pas encore ouvert. Reviens très bientôt.", code: "ferme" }, { status: 503 });
     }
-    // Deux formules × deux périodicités. L'ancien contrat n'acceptait que
-    // « monthly » / « yearly » : une périodicité seule ne suffit plus à désigner un
-    // tarif depuis qu'il y a deux formules.
+    // Une formule (Premium) × deux périodicités ; toute autre valeur est refusée ici.
     const { formule, periode } = await req.json() as { formule?: unknown; periode?: unknown };
     if (!estFormule(formule) || !estPeriode(periode)) {
       return NextResponse.json({ error: "Formule ou périodicité inconnue", code: "formule" }, { status: 400 });
@@ -180,7 +178,6 @@ export async function POST(req: Request) {
         // l'obligation de payer, le montant, le rythme et la date du premier prélèvement.
         submit: { message: messagePaiement(formule, periode, joursEssai) },
       },
-      allow_promotion_codes: true,
       billing_address_collection: "auto",
       // ⚠️ TVA : L'ÉDITEUR EST EN FRANCHISE EN BASE (document de création du 08/12/2026,
       // « Franchise en base TVA »). Il ne facture AUCUNE TVA : `STRIPE_TAX_ENABLED` doit rester

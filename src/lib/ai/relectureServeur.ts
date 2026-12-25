@@ -3,8 +3,10 @@ import type { AthleteContext } from "@/lib/ai/coachContext";
 import { systemeCoach } from "@/lib/ai/coachContext";
 import { generateContent, budget } from "@/lib/ai/gemini";
 import type { Lang } from "@/lib/i18n/base";
+import { compterAppelDuJour } from "@/lib/billing/aiQuota";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import {
-  joursARelire, empreinte, inviteRelecture, validerConseils, decisionRelecture, conseilsEncoreValables,
+  joursARelire, empreinte, inviteRelecture, validerConseils, decisionRelecture, conseilsEncoreValables, APPELS_MAX_JOUR,
   type EtatRelecture, type JourPlan,
 } from "@/lib/ai/relectureSemaine";
 
@@ -37,6 +39,20 @@ export async function relireSemaine(
     const source = `${o.ctx.text}\n${jours.map((d) => `${d.title} ${d.detail} ${d.why}`).join("\n")}`;
     if (decision === "reutiliser") return prec ? { ...prec, conseils: conseilsEncoreValables(prec.conseils, source) } : prec;
     if (decision === "plafond") return { jour: o.from, empreinte: emp, appels: appelsDuJour, conseils: [] };
+
+    // ⚠️ LE VRAI PLAFOND EST CELUI-CI (25/12/2026). `appels` vit dans `auto_coach_state`, que le changement
+    // d'objectif efface, qu'un passage sans séance à relire perd et que le coureur peut supprimer : les trois
+    // appels du jour repartaient de zéro. Il ne sert plus qu'à éviter un aller-retour inutile.
+    const compte = await compterAppelDuJour(admin, `ia:relecture:${o.userId}`, APPELS_MAX_JOUR);
+    if (compte.indisponible) {
+      await journaliserEchecUneFois(admin, { source: "quota-ia", userId: o.userId, message: `Compteur de relecture indisponible, plan publié sans conseil : ${causeStable(compte.indisponible)}` });
+      // Empreinte VIDE : la prochaine republication retentera.
+      return { jour: o.from, empreinte: "", appels: appelsDuJour, conseils: [] };
+    }
+    // ⚠️ UN REFUS NE SE MÉMORISE PAS COMME UN JOUR ÉPUISÉ. Le compteur suit le jour UTC, `o.from` le jour du
+    // coureur : refusé à 0 h 30 à Paris pour les appels de la veille, un abonné restait sans conseil jusqu'au
+    // lendemain. Empreinte VIDE : la prochaine republication redemande au compteur.
+    if (!compte.accorde) return { jour: o.from, empreinte: "", appels: appelsDuJour, conseils: [] };
 
     const appel = generateContent(
       [{ role: "user", parts: [{ text: inviteRelecture({ systeme: systemeCoach(o.ctx), contexte: o.ctx.text, jours, lang: o.lang, aujourdhui: o.from }) }] }],

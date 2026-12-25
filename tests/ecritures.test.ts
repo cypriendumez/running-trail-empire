@@ -20,7 +20,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { quotaDuJour, consommerAppelIA } from "../src/lib/billing/aiQuota";
+import { consommerAppelIA } from "../src/lib/billing/aiQuota";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -157,59 +157,25 @@ test("l'inscription ne génère pas un plan sur des données qu'elle n'a pas pu 
   assert.ok(/if \(error\) journaliser\(`brouillon \$\{etape\}`, causeSansValeur\(error\)\)/.test(src), "l'échec d'un brouillon est muet");
 });
 
-/**
- * Une base d'essai réduite au nécessaire : elle sait refuser une LECTURE ou une
- * ÉCRITURE, séparément. La distinction n'est pas cosmétique — une première version
- * refusait « à partir du deuxième appel », ce qui faisait échouer la relecture avant
- * d'atteindre l'écriture : le test passait par un autre chemin et restait vert quand on
- * retirait le contrôle qu'il prétendait garder.
- */
-function baseFactice(opts: { erreurLecture?: boolean; erreurEcriture?: boolean; n?: number; jour?: string }) {
-  const err = (m: string) => ({ message: m, code: "XX000" });
-  const ok = () => ({ data: { data: { jour: opts.jour, n: opts.n ?? 0 }, id: "x" }, error: null });
-  const chaine = (ecrit: boolean): Record<string, unknown> => {
-    const o: Record<string, unknown> = {};
-    o.select = () => chaine(ecrit);
-    o.eq = () => chaine(ecrit);
-    for (const m of ["update", "insert", "upsert"]) o[m] = () => chaine(true);
-    const resoudre = () => {
-      if (ecrit) return opts.erreurEcriture ? { data: null, error: err("écriture refusée") } : ok();
-      return opts.erreurLecture ? { data: null, error: err("lecture refusée") } : ok();
-    };
-    o.maybeSingle = resoudre;
-    // Une écriture s'attend directement, sans `maybeSingle` : le maillon doit donc
-    // être « thenable » lui-même.
-    o.then = (r: (v: unknown) => unknown) => Promise.resolve(resoudre()).then(r);
-    return o;
-  };
-  return { from: () => chaine(false) } as never;
-}
+/** Une base réduite au compteur : la fonction `rate_limit_hit` répond, refuse ou tombe en panne. */
+const baseCompteur = (reponse: { data: unknown; error: unknown }) => ({ rpc: async () => reponse }) as never;
 
 testAsync("le plafond de dépense IA se FERME quand il ne sait pas", async () => {
-  // ⚠️ IL CÉDAIT DANS LE MAUVAIS SENS. L'erreur de lecture n'étant pas lue, `utilises`
-  // retombait à 0 et l'appel était accordé : une base illisible OUVRAIT le plafond.
-  // Sur une clé Gemini payante, Google ne borne rien — c'est la facture qui monte.
-  const r = await quotaDuJour(baseFactice({ erreurLecture: true }), "u1", "premium", "2026-09-04");
+  // ⚠️ IL CÉDAIT DANS LE MAUVAIS SENS : l'erreur n'étant pas lue, une base illisible OUVRAIT le
+  // plafond. Sur une clé Gemini payante, Google ne borne rien : c'est la facture qui monte.
+  const r = await consommerAppelIA(baseCompteur({ data: null, error: { message: "refusé", code: "XX000" } }), "u1", "premium");
   assert.equal(r.accorde, false, "une base illisible accorde encore l'appel : le plafond est ouvert");
-  assert.equal(r.indisponible, true, "le refus ne se distingue plus d'un plafond réellement atteint");
+  assert.ok(r.indisponible, "le refus ne se distingue plus d'un plafond réellement atteint");
 });
 
-testAsync("un appel qui n'a pas pu être COMPTÉ n'est pas accordé", async () => {
-  // Sinon le compteur n'avance jamais : l'appel suivant relit l'ancienne valeur, et le
-  // seul verrou qui borne la facture devient décoratif. Ici les LECTURES réussissent —
-  // c'est bien l'écriture, et elle seule, qui échoue.
-  const r = await consommerAppelIA(baseFactice({ erreurEcriture: true, jour: "2026-09-04", n: 1 }), "u1", "premium", "2026-09-04");
-  assert.equal(r.accorde, false, "un appel non compté est accordé : le plafond ne montera jamais");
-  assert.equal(r.indisponible, true, "l'échec d'écriture se fait passer pour un plafond atteint");
-});
-
-testAsync("un compteur lisible et inscriptible accorde bien l'appel", async () => {
-  // ⚠️ LE CONTRE-EXEMPLE, sans quoi les deux tests ci-dessus seraient satisfaits par un
-  // quota qui refuse TOUT. Ils vérifieraient alors une panne, pas un garde-fou.
-  const r = await consommerAppelIA(baseFactice({ jour: "2026-09-04", n: 1 }), "u1", "premium", "2026-09-04");
-  assert.equal(r.accorde, true, "un quota sain refuse l'appel : le module est cassé, pas prudent");
-  assert.equal(r.utilises, 2, "le compteur n'a pas avancé");
-  assert.equal(r.indisponible, undefined, "un quota sain se déclare indisponible");
+testAsync("un compteur qui répond accorde ou refuse, sans se dire indisponible", async () => {
+  // ⚠️ LE CONTRE-EXEMPLE, sans quoi le test ci-dessus serait satisfait par un quota qui refuse TOUT.
+  const oui = await consommerAppelIA(baseCompteur({ data: true, error: null }), "u1", "premium");
+  assert.equal(oui.accorde, true, "un quota sain refuse l'appel : le module est cassé, pas prudent");
+  assert.equal(oui.indisponible, undefined, "un quota sain se déclare indisponible");
+  const non = await consommerAppelIA(baseCompteur({ data: false, error: null }), "u1", "premium");
+  assert.equal(non.accorde, false);
+  assert.equal(non.indisponible, undefined, "un plafond atteint se fait passer pour une panne");
 });
 
 test("« compteur illisible » et « plafond atteint » ne se disent pas pareil", () => {

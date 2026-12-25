@@ -803,14 +803,13 @@ test("le script de mise en place ne peut pas toucher au compte réel par mégard
   assert.match(src, /mode: "at_period_end"/, "le portail résilierait immédiatement");
   assert.match(src, /subscription_update[\s\S]{0,200}enabled: true/, "le portail ne permet pas de changer de formule");
 });
-test("les quatre tarifs attendus par le code sont ceux qu'on demande de renseigner", () => {
+test("les deux tarifs attendus par le code sont ceux qu'on demande de renseigner", () => {
   // ⚠️ `.env.local` portait STRIPE_PRICE_MONTHLY et STRIPE_PRICE_YEARLY — deux noms que
   // le code ne lit NULLE PART (il compose `STRIPE_PRICE_<FORMULE>_<PÉRIODE>` à
   // l'exécution). Les remplir donnait un site répondant « le paiement n'est pas encore
   // ouvert » sans dire pourquoi : `stripeConfigured` restait faux, et rien ne le
   // signalait. C'est le genre de piège qui coûte une soirée le jour de la mise en route.
-  const attendus = ["STRIPE_PRICE_STARTER_MONTHLY", "STRIPE_PRICE_STARTER_YEARLY",
-                    "STRIPE_PRICE_PREMIUM_MONTHLY", "STRIPE_PRICE_PREMIUM_YEARLY"];
+  const attendus = ["STRIPE_PRICE_PREMIUM_MONTHLY", "STRIPE_PRICE_PREMIUM_YEARLY"];
   const src = codeOf("src/lib/stripe/client.ts");
   for (const v of attendus) assert.ok(src.includes(v), `le code ne connaît pas ${v}`);
   if (existsSync(".env.local")) {
@@ -876,7 +875,7 @@ test("la formule vendue est celle qui est ACCORDÉE", () => {
   for (const f of FORMULES) for (const p of ["mois", "an"] as const) {
     assert.ok(TARIFS[f][p].env.startsWith("STRIPE_PRICE_"), `${f}/${p} : variable de tarif mal nommée`);
   }
-  assert.equal(TARIFS.starter.acces, "starter");
+  assert.deepEqual(FORMULES, ["premium"], "Premium est la seule formule vendue (25/12/2026)");
   assert.equal(TARIFS.premium.acces, "premium");
   // Un tarif inconnu retombe sur « complet », JAMAIS sur un accès vide : quelqu'un qui a
   // payé ne doit pas se retrouver sans rien parce qu'une variable d'environnement manque.
@@ -4964,43 +4963,8 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     }
   });
 
-  test("le plafond IA tient au 26e appel, pas seulement au 25e", () => {
-    // Une clé Gemini payante SANS plafond par athlète est un chèque en blanc : le
-    // risque cesse d'être une panne bruyante et devient une facture silencieuse.
-    // Mesuré sur le compte réel : 4 584 jetons par appel, ≈ 0,29 centime. À 25/jour
-    // le pire cas coûte 2,16 €/mois contre 14,99 € encaissés ; à 100/jour, 8,63 €.
-    //
-    // ⚠️ CE TEST EXISTE POUR UN BOGUE QUE J'AI ÉCRIT : la première version décidait
-    // par `utilises > plafond` chez l'appelant. Au 26e appel, le compteur — déjà
-    // bloqué à 25 et donc plus incrémenté — donnait 25 > 25 = faux, et l'appel
-    // passait. Le plafond ne bornait rien.
-    // On rejoue la décision du module SANS base : `accorde` ne doit dépendre que du
-    // compteur et du plafond, et c'est cette comparaison-là qui était fausse.
-    const accorde = (utilises: number, plafond: number) => utilises < plafond;
-    const P = PLAFOND_JOUR.premium;
-    assert.equal(accorde(P - 1, P), true, `le ${P}e appel doit passer`);
-    assert.equal(accorde(P, P), false, `le ${P + 1}e appel doit être refusé`);
-    // Le compteur cesse d'avancer une fois le plafond atteint : c'est ce gel qui
-    // faisait échouer un test écrit en « utilises > plafond ».
-    assert.equal(accorde(P, P), accorde(P + 5, P), "le refus doit tenir même si le compteur est gelé au plafond");
-    // Et le module doit bien décider ainsi, pas autrement.
-    const src = codeOf("src/lib/billing/aiQuota.ts");
-    assert.ok(/accorde: utilises < plafond/.test(src), "la décision d'octroi a changé de forme");
-    assert.ok(!/depasse/.test(src), "le drapeau ambigu « depasse » est revenu");
-    // Un changement de jour remet le compteur à zéro : sans ça, le plafond serait une
-    // coupure définitive déguisée.
-    // ⚠️ FORMULATION MISE À JOUR LE 07/09/2026, INTENTION INCHANGÉE. Le module compte
-    // désormais DEUX quotas dans la même ligne (`n` pour le coach, `nSupport` pour la
-    // bulle d'aide), donc le champ lu est choisi par `CHAMP[compteur]`. Ce qui doit
-    // rester vrai, et que ce test protège, c'est que la comparaison de JOUR commande la
-    // remise à zéro — sans elle le plafond serait une coupure définitive déguisée.
-    assert.ok(/d\?\.jour === aujourdhui \? Number\(d\?\.\[CHAMP\[compteur\]\] \?\? 0\) : 0/.test(src),
-      "le compteur ne se réinitialise plus au changement de jour");
-    // Et les deux compteurs doivent partager ce même jour, sinon l'un se remettrait à
-    // zéro sans l'autre et le plafond deviendrait incohérent selon la porte empruntée.
-    assert.ok(/const CHAMP: Record<Compteur, "n" \| "nSupport">/.test(src),
-      "les deux compteurs ne sont plus distingués");
-  });
+  // Le plafond lui-même (appels simultanés, appel de trop, panne, compteurs séparés) se rejoue dans
+  // tests/plafond-ia.test.ts : le compteur a quitté `notifications` le 25/12/2026.
 
   test("le plan reste DÉTERMINISTE, même s'il est devenu payant", () => {
     // Le plan est facturé pour pousser à l'abonnement, pas parce qu'il coûte : `autoPlan`
@@ -5025,7 +4989,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     const net = (ttc: number) => { const ht = ttc / 1.2; return ht - (ht * 0.029 + 0.25); };
     const PART_MAX = 0.25;   // au-delà d'un quart du net, la marge ne tient plus
 
-    for (const [formule, etat] of [["starter", "starter"], ["premium", "premium"]] as const) {
+    for (const [formule, etat] of [["premium", "premium"]] as const) {
       const ttc = TARIFS[formule].mois.centimes / 100;
       const pireCas = PLAFOND_JOUR[etat] * 30 * COUT_APPEL;
       const part = pireCas / net(ttc);
@@ -5033,9 +4997,9 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
         `${formule} : ${PLAFOND_JOUR[etat]} appels/j coûtent ${pireCas.toFixed(2)} €/mois au pire, `
         + `soit ${(part * 100).toFixed(0)} % des ${net(ttc).toFixed(2)} € nets — au-delà de ${PART_MAX * 100} %, la marge ne tient plus`);
     }
-    // À L'ANNÉE (Premium à 119,90 € depuis le 30/10/2026) : la commission fixe ne se paie
+    // À L'ANNÉE (Premium à 99,90 € depuis le 25/12/2026) : la commission fixe ne se paie
     // qu'une fois par an. Au pire, l'IA ne doit pas manger plus de 40 % du net annuel.
-    for (const [formule, etat] of [["starter", "starter"], ["premium", "premium"]] as const) {
+    for (const [formule, etat] of [["premium", "premium"]] as const) {
       const ht = TARIFS[formule].an.centimes / 100 / 1.2;
       const netMois = (ht - (ht * 0.029 + 0.25)) / 12;
       const part = (PLAFOND_JOUR[etat] * 30 * COUT_APPEL) / netMois;
@@ -5043,9 +5007,9 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     }
     assert.equal(PLAFOND_JOUR.gratuit, 0, "le palier gratuit ne doit consommer aucun jeton");
     assert.ok(PLAFOND_JOUR.essai > 0, "sans crédits pendant l'essai, personne ne peut juger ce qu'il achète");
-    // Décision du 30/10/2026 (Cyprien) : l'essai garde les FONCTIONS Premium, mais le VOLUME
-    // d'IA de Starter — de quoi juger en sept jours sans payer trente appels par jour.
-    assert.equal(PLAFOND_JOUR.essai, PLAFOND_JOUR.starter, "l'essai doit avoir le volume d'IA de Starter");
+    // Décision du 30/10/2026 (Cyprien) : l'essai garde les FONCTIONS Premium, mais
+    // la moitié du VOLUME d'IA : de quoi juger en sept jours.
+    assert.equal(PLAFOND_JOUR.essai, PLAFOND_JOUR.premium / 2, "l'essai doit avoir la moitié du volume d'IA de Premium");
   });
 
   test("la vitrine ne promet pas au gratuit ce que le code lui refuse", () => {
@@ -5053,19 +5017,16 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     // le plan à un palier qui ne l'a pas fabrique un client déçu dès la première
     // journée. La capacité `plan` a basculé côté payant — la vitrine doit suivre, dans
     // les cinq langues, et pas seulement en français.
-    const PLAN = /replanifi|repl(a|â)n|neu geplant|continuously replanned|poussées sur la montre|pushed to your watch|auf die Uhr|enviadas al reloj|para o rel[óo]gio|Einheiten direkt/i;
-    // Premium n'a pas à répéter le plan : sa liste commence par « Tout le Starter », qui
-    // l'inclut. On vérifie donc les deux bornes qui comptent — le gratuit ne doit pas le
-    // promettre, la première formule payante doit l'annoncer.
+    const PLAN = /replanifi|repl(a|â)n|neu geplant|continuously replanned|envoyée sur ta montre|sent to your watch|auf deine Uhr gesendet|enviada a tu reloj|enviado para o teu rel[óo]gio|poussées? sur|auf die Uhr/i;
+    // Les deux bornes qui comptent : le gratuit ne doit pas le promettre, la formule payante
+    // doit l'annoncer.
     for (const l of ALL_LANGS) {
       const par = Object.fromEntries(LANDING_T[l].pricing.plans.map((p) => [p.cle, `${p.pitch} ${p.features.join(" ")}`]));
       assert.equal(peut("gratuit", "plan"), false, "le modèle a changé : ce test protège le mauvais sens");
       assert.ok(!PLAN.test(par.gratuit ?? ""),
         `${l}/gratuit : la vitrine promet le plan à un palier qui ne l'a pas`);
-      assert.ok(PLAN.test(par.starter ?? ""),
-        `${l}/starter : la formule DONNE le plan mais ne l'annonce nulle part`);
-      assert.ok(/Starter/i.test(par.premium ?? ""),
-        `${l}/premium : la carte doit dire qu'elle reprend tout le Starter, sinon le plan y est invisible`);
+      assert.ok(PLAN.test(par.premium ?? ""),
+        `${l}/premium : la formule DONNE le plan mais ne l'annonce nulle part`);
     }
   });
 
@@ -5103,18 +5064,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     const g = codeOf("src/lib/billing/guard.ts");
     assert.ok(/consommerAppelIA\(/.test(g), "le verrou ne consomme aucun crédit");
     assert.ok(/status: 429/.test(g), "un plafond atteint doit répondre 429, pas 402 : ce n'est pas un problème d'abonnement");
-    // Et il ne doit pas se contenter de lire : `quotaDuJour` n'incrémente rien.
-    assert.ok(!/quotaDuJour\(supabase/.test(g), "le verrou lit le compteur au lieu de le consommer");
-  });
-
-  test("le compteur de quota n'invente aucune contrainte de base", () => {
-    // `upsert({ onConflict: "user_id,type" })` exigerait une contrainte unique sur
-    // (user_id, type) qui n'existe PAS — `notifications` porte plusieurs lignes du même
-    // type par athlète (les séances du coach). L'upsert aurait échoué en production, ou
-    // pire, inséré un doublon par appel.
-    const q = codeOf("src/lib/billing/aiQuota.ts");
-    assert.ok(!/upsert\(/.test(q), "upsert sur notifications : la contrainte unique n'existe pas");
-    assert.ok(/\.update\(/.test(q) && /\.insert\(/.test(q), "il faut chercher puis mettre à jour ou insérer");
+    assert.ok(!/consommerAppelIA\(supabase/.test(g), "le verrou compte avec le client du coureur, qui pourrait alors effacer son compteur");
   });
 
   test("un chiffre absent de la source condamne le résumé", () => {
@@ -5535,13 +5485,11 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
         `${f} : « ${moisOfferts(f)} mois offerts » annoncés pour une économie plus petite`);
       assert.ok(economieAnnuelle(f) < (moisOfferts(f) + 1) * TARIFS[f].mois.centimes, `${f} : des mois offerts oubliés dans l'annonce`);
     }
-    // LES DEUX REMISES DÉCIDÉES (30/10/2026) : deux mois sur Starter, quatre sur Premium —
-    // Premium à l'année revient au prix de Starter au mois, et sous l'annuel de Runna.
-    assert.equal(moisOfferts("starter"), 2, "Starter annuel n'offre plus deux mois");
+    // LES PRIX DÉCIDÉS PAR CYPRIEN (25/12/2026) : 12,99 € par mois, 99,90 € par an, quatre mois offerts.
+    assert.deepEqual([TARIFS.premium.mois.centimes, TARIFS.premium.an.centimes], [1299, 9990], "les prix ne sont plus ceux décidés");
     assert.equal(moisOfferts("premium"), 4, "Premium annuel n'offre plus quatre mois");
-    assert.equal(MOIS_OFFERTS_MAX, 4, "le sélecteur « jusqu'à N mois offerts » ne suit plus les prix");
-    assert.ok(parMois("premium", "an") <= PRIX_AFFICHES.starter.mois, "Premium à l'année coûte plus par mois que Starter au mois");
-    assert.ok(TARIFS.premium.an.centimes > TARIFS.starter.an.centimes, "Premium annuel doit rester plus cher que Starter annuel");
+    assert.equal(MOIS_OFFERTS_MAX, 4, "le sélecteur « N mois offerts » ne suit plus les prix");
+    assert.ok(parMois("premium", "an") < PRIX_AFFICHES.premium.mois, "l'année ne revient plus moins cher que le mois");
     // Aucune vitrine n'écrit le nombre de mois en dur : il vient des prix.
     for (const l of ALL_LANGS) {
       const p = LANDING_T[l].pricing;
@@ -5556,9 +5504,6 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     assert.match(checkout, /prixStripe\.unit_amount !== attendu/, "le paiement ne vérifie plus le montant chez Stripe");
     assert.ok(checkout.indexOf("prixStripe.unit_amount !== attendu") < checkout.indexOf("stripe.customers.create"),
       "le montant est vérifié APRÈS la création du client : un refus laisserait un client orphelin");
-    // Et l'écart entre les deux formules doit rester positif — Premium contient Starter.
-    assert.ok(TARIFS.premium.mois.centimes > TARIFS.starter.mois.centimes,
-      "Premium doit coûter plus cher que Starter");
   });
 
   test("les deux vitrines de tarifs racontent la MÊME chose", () => {
@@ -5570,13 +5515,13 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     const pricing = codeOf("src/app/pricing/page.tsx");
     assert.ok(/from "@\/components\/landing\/landingI18n"/.test(pricing),
       "la page /pricing doit lire le dictionnaire de la landing, pas le sien");
-    // Deux formules et pas trois : « annuel » est une périodicité, pas un palier.
+    // Une formule payante, pas deux : « annuel » est une périodicité, pas un palier.
     for (const l of ALL_LANGS) {
       const p = LANDING_T[l].pricing;
-      // TROIS paliers, dont un gratuit permanent — et « annuel » n'en est toujours pas un :
+      // DEUX paliers, dont un gratuit permanent — et « annuel » n'en est toujours pas un :
       // c'est une périodicité, et le sélecteur reste là pour ça.
-      assert.equal(p.plans.length, 3, `${l} : ${p.plans.length} formules attendues (gratuit, starter, premium)`);
-      assert.deepEqual(p.plans.map((x) => x.cle), ["gratuit", "starter", "premium"], `${l} : clés de formule inattendues`);
+      assert.equal(p.plans.length, 2, `${l} : ${p.plans.length} formules au lieu de deux (gratuit, premium)`);
+      assert.deepEqual(p.plans.map((x) => x.cle), ["gratuit", "premium"], `${l} : clés de formule inattendues`);
       assert.ok(p.gratuitNote.length > 10, `${l} : le palier gratuit n'annonce pas qu'il ne demande pas de carte`);
       // ⚠️ TROIS LIGNES AU MOINS, et plus quatre. Depuis le 22/10/2026 (Cyprien), l'analyse
       // développée, le GPX et le kiné sont dans LES DEUX formules payantes : la carte

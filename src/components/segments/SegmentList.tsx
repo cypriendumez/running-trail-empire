@@ -14,7 +14,7 @@
 //  supposerait de publier où chacun court.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Repeat, TrendingUp } from "lucide-react";
-import { SegmentMapLazy } from "./SegmentMapLazy";
+import { VignetteSegment } from "./VignetteSegment";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { fill } from "@/lib/i18n/base";
 import { fmtNombre } from "@/lib/i18n/nombres";
@@ -52,11 +52,11 @@ export function SegmentList({ segments }: { segments: SegmentVue[] }) {
 
   return (
     <div className="space-y-3">
-      {segments.map((s) => (
+      {segments.map((s, i) => (
         <article key={s.id} className="overflow-hidden rounded-2xl border border-zinc-200 bg-white transition hover:shadow-md">
           <div className="flex flex-wrap items-center gap-4 p-4">
             <div className="w-full sm:w-[200px] sm:shrink-0">
-              <SegmentMapLazy polyline={s.polyline} height={120} />
+              <VignetteSegment polyline={s.polyline} prioritaire={i < 3} />
             </div>
             <div className="w-full min-w-0 sm:w-auto sm:flex-1">
               <h2 className="break-words font-semibold text-zinc-900">{nomSegment(d.nom, s)}</h2>
@@ -70,11 +70,11 @@ export function SegmentList({ segments }: { segments: SegmentVue[] }) {
             </div>
 
             <div className="flex items-center gap-6">
-              <div className="text-right">
+              <div className="sm:text-right">
                 <div className="text-[11px] font-semibold text-zinc-400">{d.record}</div>
                 <div className="text-xl font-semibold text-emerald-600">{chrono(s.record)}</div>
               </div>
-              <div className="text-right">
+              <div className="sm:text-right">
                 <div className="text-[11px] font-semibold text-zinc-400">{d.dernier} · {s.dernierJour}</div>
                 <div className="text-xl font-semibold text-zinc-900">{chrono(s.dernier)}</div>
               </div>

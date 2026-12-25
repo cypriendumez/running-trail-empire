@@ -2,35 +2,27 @@ import Stripe from "stripe";
 import type { Acces } from "@/lib/billing/access";
 
 /**
- * LES QUATRE TARIFS — deux formules × deux périodicités.
+ * LES DEUX TARIFS : une formule, Premium, au mois ou à l'année (25/12/2026).
  *
- * ⚠️ « Annuel » n'est PAS une formule, c'est une périodicité. La page en faisait une
- * troisième carte, ce qui obligeait à lui inventer des exclusivités pour la remplir :
- * c'est de là que venaient « Posture Lab » et « Accès API développeur », deux
- * fonctionnalités qui n'existent pas. Deux formules, un sélecteur.
+ * ⚠️ « Annuel » n'est PAS une formule, c'est une périodicité. La page en faisait une carte,
+ * ce qui obligeait à lui inventer des exclusivités : c'est de là que venaient « Posture Lab »
+ * et « Accès API développeur », deux fonctionnalités qui n'existent pas.
  *
- * L'écart de prix suit le COÛT RÉEL et rien d'autre : `autoPlan` et `autoCoach` sont
- * déterministes, donc Essentiel ne coûte quasiment rien à servir ; Complet ajoute l'IA
- * qui parle, seule partie dont la dépense grandit avec le nombre d'athlètes.
+ * Starter n'est plus vendu. Le palier `starter` reste dans `lib/billing/access` pour un compte
+ * qui le porterait déjà, mais aucun paiement ne peut plus l'acheter.
  *
- * Remise annuelle : DEUX MOIS OFFERTS sur Starter (99,90 €), QUATRE sur Premium (119,90 €,
- * décision du 30/10/2026 — voir `lib/billing/prix`). On affiche des mois offerts, jamais un
- * pourcentage : arrondir 16,67 à « −17 % » surestime la remise sur une promesse commerciale.
+ * Remise annuelle : QUATRE MOIS OFFERTS (voir `lib/billing/prix`). On affiche des mois
+ * offerts, jamais un pourcentage arrondi.
  *
- * ⚠️ UN PRIX STRIPE NE SE MODIFIE PAS : le tarif annuel Premium doit être CRÉÉ à 119,90 €
- * et son identifiant posé dans STRIPE_PRICE_PREMIUM_YEARLY. Le paiement relit le montant
+ * ⚠️ UN PRIX STRIPE NE SE MODIFIE PAS : 12,99 € et 99,90 € doivent être CRÉÉS et leurs
+ * identifiants posés dans STRIPE_PRICE_PREMIUM_MONTHLY et _YEARLY. Le paiement relit le montant
  * chez Stripe et refuse de débiter un autre prix que celui affiché (`api/stripe/checkout`).
  */
 export const TARIFS = {
-  starter: {
-    acces: "starter" as Extract<Acces, "starter" | "premium">,
-    mois:  { centimes:  999, env: "STRIPE_PRICE_STARTER_MONTHLY" },
-    an:    { centimes: 9990, env: "STRIPE_PRICE_STARTER_YEARLY" },
-  },
   premium: {
     acces: "premium" as Extract<Acces, "starter" | "premium">,
-    mois:  { centimes: 1499, env: "STRIPE_PRICE_PREMIUM_MONTHLY" },
-    an:    { centimes: 11990, env: "STRIPE_PRICE_PREMIUM_YEARLY" },
+    mois:  { centimes: 1299, env: "STRIPE_PRICE_PREMIUM_MONTHLY" },
+    an:    { centimes: 9990, env: "STRIPE_PRICE_PREMIUM_YEARLY" },
   },
 } as const;
 

@@ -65,7 +65,7 @@ ceux du code : garder la forme des titres « #### Nom (≤ 30) » suivis de leur
    exemple, l'éditeur en reste seul redevable. Relire cette liste avant d'ouvrir un pays hors de
    l'Union européenne. C'est aussi être lu par des gens que les parcours du catalogue, tous en
    France, ne servent pas.
-5. **Le prix annuel de Starter.** Le site le vend 99,90 € ; la grille d'Apple n'a pas forcément
+5. **Le prix annuel de Premium.** Le site le vend 99,90 € ; la grille d'Apple n'a pas forcément
    ce montant exact. À regarder au moment de créer l'abonnement (section 6).
 6. **Le moment.** L'appli ne peut être soumise qu'une fois la vente ouverte
    (`src/lib/billing/vente.ts` : SIREN publié, médiateur nommé, début d'activité atteint, et
@@ -117,7 +117,7 @@ Plan d'entraînement sur mesure
 #### Texte promotionnel (≤ 170)
 
 ```
-Un plan de sept jours qui se refait quand ta semaine change et t'explique ses choix. Gratuit pour commencer, sur ta montre avec un abonnement.
+Un plan de sept jours qui se refait quand ta semaine change et t'explique ses choix. Gratuit pour commencer, sur ta montre avec Premium.
 ```
 
 #### Mots-clés (≤ 100 octets)
@@ -143,11 +143,11 @@ GRATUIT, SANS LIMITE DE DURÉE
 • La carte et des dizaines de milliers de parcours en France, pour la course, le trail et la randonnée.
 • L'enregistrement de tes sorties au GPS, avec la durée, la distance et l'allure en direct sur l'écran verrouillé.
 
-AVEC UN ABONNEMENT (STARTER OU PREMIUM)
+AVEC L'ABONNEMENT PREMIUM
 • Le plan adaptatif : il lit tes séances réelles, ta fréquence cardiaque, ta charge et ton sommeil, et se recalcule après chaque sortie, avec une notification quand le nouveau plan est prêt.
 • Tes séances envoyées sur ta montre de sport compatible (compte intervals.icu gratuit nécessaire), avec leurs cibles d'allure.
-• L'analyse de tes séances (avec ton accord pour les textes rédigés par IA) : ce qui était prévu, ce que tu as fait.
-• Premium : l'analyse complète (variabilité cardiaque, dérive, foulée), le bilan de la semaine, un avis sur ton plan appliqué en un geste et le pack du jour de course (chrono réaliste, tableau de marche, ravitaillement).
+• L'analyse complète de chaque course à pied (avec ton accord pour les textes rédigés par IA) : l'écart au plan, la foulée, la dérive cardiaque.
+• Le bilan de la semaine, un avis sur ton plan appliqué en un geste et le pack du jour de course (chrono réaliste, tableau de marche, ravitaillement).
 
 Sept jours d'essai des fonctions Premium à la création du compte, sans carte bancaire.
 
@@ -155,7 +155,7 @@ CE QUE PACEVO N'EST PAS
 Pacevo n'est pas un dispositif médical et ne remplace pas un avis médical. En cas de douleur ou de doute, consulte un professionnel de santé. L'application est réservée aux personnes majeures.
 
 ABONNEMENTS
-Starter et Premium se souscrivent au mois ou à l'année, par ton compte Apple. L'abonnement se renouvelle automatiquement, sauf résiliation au moins 24 heures avant la fin de la période en cours, dans les réglages de ton compte Apple.
+Premium se souscrit au mois ou à l'année, par ton compte Apple. L'abonnement se renouvelle automatiquement, sauf résiliation au moins 24 heures avant la fin de la période en cours, dans les réglages de ton compte Apple.
 Conditions d'utilisation : https://pacevo.fr/terms
 Politique de confidentialité : https://pacevo.fr/confidentialite
 ```
@@ -198,7 +198,7 @@ Your training plan, explained
 #### Promotional text (≤ 170)
 
 ```
-A seven-day plan that rebuilds itself when your week changes and explains its choices. Free to start, on your watch with a subscription.
+A seven-day plan that rebuilds itself when your week changes and explains its choices. Free to start, on your watch with Premium.
 ```
 
 #### Keywords (≤ 100 octets)
@@ -219,11 +219,11 @@ FREE, WITH NO TIME LIMIT
 • The map and tens of thousands of routes in France, for running, trail running and hiking.
 • GPS recording of your runs, with time, distance and pace live on the Lock Screen.
 
-WITH A SUBSCRIPTION (STARTER OR PREMIUM)
+WITH THE PREMIUM SUBSCRIPTION
 • The adaptive plan: it reads your actual sessions, your heart rate, your training load and your sleep, and recalculates after every run, with a notification when the new plan is ready.
 • Your sessions sent to your compatible sports watch (free intervals.icu account needed), with their pace targets.
 • An analysis of your sessions (with your consent to AI-written texts): what was planned, what you did.
-• Premium: the full analysis (heart rate variability, cardiac drift, running form), the weekly review, advice on your plan applied in one tap and the race-day pack (realistic finish time, pacing chart, fuelling).
+• The full analysis (heart rate variability, cardiac drift, running form), the weekly review, advice on your plan applied in one tap and the race-day pack (realistic finish time, pacing chart, fuelling).
 
 A seven-day trial of the Premium features when you create your account, with no payment card.
 
@@ -231,7 +231,7 @@ WHAT PACEVO IS NOT
 Pacevo is not a medical device and does not replace medical advice. If you feel pain or have any doubt, see a health professional. The app is for adults only.
 
 SUBSCRIPTIONS
-Starter and Premium are available monthly or yearly, through your Apple account. The subscription renews automatically unless it is cancelled at least 24 hours before the end of the current period, in your Apple account settings.
+Premium is available monthly or yearly, through your Apple account. The subscription renews automatically unless it is cancelled at least 24 hours before the end of the current period, in your Apple account settings.
 Terms of use: https://pacevo.fr/terms
 Privacy policy: https://pacevo.fr/confidentialite
 ```
@@ -274,11 +274,11 @@ KOSTENLOS, OHNE ZEITLIMIT
 • Die Karte und Zehntausende Strecken in Frankreich, für Laufen, Trailrunning und Wandern.
 • GPS-Aufzeichnung deiner Läufe, mit Zeit, Distanz und Tempo live auf dem Sperrbildschirm.
 
-MIT EINEM ABO (STARTER ODER PREMIUM)
+MIT DEM PREMIUM-ABO
 • Der adaptive Plan: Er liest deine tatsächlichen Einheiten, deine Herzfrequenz, deine Belastung und deinen Schlaf und berechnet sich nach jedem Lauf neu, mit einer Mitteilung, sobald der neue Plan bereit ist.
 • Deine Einheiten auf deiner kompatiblen Sportuhr (kostenloses intervals.icu-Konto nötig), mit ihren Tempovorgaben.
 • Die Analyse deiner Einheiten (mit deiner Zustimmung zu KI-Texten): was geplant war und was du gemacht hast.
-• Premium: die vollständige Analyse (Herzfrequenzvariabilität, kardiale Drift, Laufstil), der Wochenrückblick, ein Rat zu deinem Plan, mit einem Fingertipp übernommen, und das Paket für den Wettkampftag (realistische Zielzeit, Zwischenzeitentabelle, Verpflegung).
+• Die vollständige Analyse (Herzfrequenzvariabilität, kardiale Drift, Laufstil), der Wochenrückblick, ein Rat zu deinem Plan, mit einem Fingertipp übernommen, und das Paket für den Wettkampftag (realistische Zielzeit, Zwischenzeitentabelle, Verpflegung).
 
 Sieben Tage lang die Premium-Funktionen testen, ab der Erstellung des Kontos, ohne Kreditkarte.
 
@@ -286,7 +286,7 @@ WAS PACEVO NICHT IST
 Pacevo ist kein Medizinprodukt und ersetzt keinen ärztlichen Rat. Bei Schmerzen oder Zweifeln wende dich an eine medizinische Fachkraft. Die App ist nur für Erwachsene.
 
 ABOS
-Starter und Premium gibt es monatlich oder jährlich, über dein Apple-Konto. Das Abo verlängert sich automatisch, sofern es nicht mindestens 24 Stunden vor Ende des laufenden Zeitraums in den Einstellungen deines Apple-Kontos gekündigt wird.
+Premium gibt es monatlich oder jährlich, über dein Apple-Konto. Das Abo verlängert sich automatisch, sofern es nicht mindestens 24 Stunden vor Ende des laufenden Zeitraums in den Einstellungen deines Apple-Kontos gekündigt wird.
 Nutzungsbedingungen: https://pacevo.fr/terms
 Datenschutzerklärung: https://pacevo.fr/confidentialite
 ```
@@ -329,11 +329,11 @@ GRATIS, SIN LÍMITE DE TIEMPO
 • El mapa y decenas de miles de rutas en Francia, para correr, hacer trail y senderismo.
 • La grabación de tus salidas por GPS, con el tiempo, la distancia y el ritmo en directo en la pantalla bloqueada.
 
-CON UNA SUSCRIPCIÓN (STARTER O PREMIUM)
+CON LA SUSCRIPCIÓN PREMIUM
 • El plan adaptativo: lee tus sesiones reales, tu frecuencia cardiaca, tu carga y tu sueño, y se recalcula después de cada salida, con una notificación cuando el nuevo plan está listo.
 • Tus sesiones enviadas a tu reloj deportivo compatible (requiere una cuenta gratuita de intervals.icu), con sus objetivos de ritmo.
 • El análisis de tus sesiones (con tu acuerdo para los textos redactados por IA): lo que estaba previsto y lo que hiciste.
-• Premium: el análisis completo (variabilidad de la frecuencia cardiaca, deriva cardiaca, técnica de carrera), el balance de la semana, un consejo sobre tu plan aplicado con un toque y el pack del día de carrera (marca realista, tabla de tiempos de paso, avituallamiento).
+• El análisis completo (variabilidad de la frecuencia cardiaca, deriva cardiaca, técnica de carrera), el balance de la semana, un consejo sobre tu plan aplicado con un toque y el pack del día de carrera (marca realista, tabla de tiempos de paso, avituallamiento).
 
 Siete días de prueba de las funciones Premium al crear tu cuenta, sin tarjeta de pago.
 
@@ -341,7 +341,7 @@ LO QUE PACEVO NO ES
 Pacevo no es un producto sanitario y no sustituye el consejo médico. Si sientes dolor o tienes dudas, consulta a un profesional de la salud. La aplicación está reservada a mayores de edad.
 
 SUSCRIPCIONES
-Starter y Premium se contratan por meses o por años, con tu cuenta de Apple. La suscripción se renueva automáticamente salvo que se cancele al menos 24 horas antes del final del periodo en curso, en los ajustes de tu cuenta de Apple.
+Premium se contrata por meses o por años, con tu cuenta de Apple. La suscripción se renueva automáticamente salvo que se cancele al menos 24 horas antes del final del periodo en curso, en los ajustes de tu cuenta de Apple.
 Condiciones de uso: https://pacevo.fr/terms
 Política de privacidad: https://pacevo.fr/confidentialite
 ```
@@ -384,11 +384,11 @@ GRÁTIS, SEM LIMITE DE TEMPO
 • O mapa e dezenas de milhares de percursos em França, para corrida, trail e caminhada.
 • O registo dos teus treinos por GPS, com o tempo, a distância e o ritmo em direto no ecrã bloqueado.
 
-COM UMA SUBSCRIÇÃO (STARTER OU PREMIUM)
+COM A SUBSCRIÇÃO PREMIUM
 • O plano adaptativo: lê os teus treinos reais, a tua frequência cardíaca, a tua carga e o teu sono, e recalcula-se depois de cada treino, com uma notificação quando o novo plano está pronto.
 • Os teus treinos enviados para o teu relógio desportivo compatível (é precisa uma conta gratuita do intervals.icu), com os seus objetivos de ritmo.
 • A análise dos teus treinos (com o teu acordo para os textos redigidos por IA): o que estava previsto e o que fizeste.
-• Premium: a análise completa (variabilidade da frequência cardíaca, deriva cardíaca, técnica de corrida), o balanço da semana, um conselho sobre o teu plano aplicado com um toque e o pack do dia da prova (tempo realista, tabela de ritmos, abastecimento).
+• A análise completa (variabilidade da frequência cardíaca, deriva cardíaca, técnica de corrida), o balanço da semana, um conselho sobre o teu plano aplicado com um toque e o pack do dia da prova (tempo realista, tabela de ritmos, abastecimento).
 
 Sete dias de teste das funções Premium ao criar a tua conta, sem cartão de pagamento.
 
@@ -396,7 +396,7 @@ O QUE A PACEVO NÃO É
 A Pacevo não é um dispositivo médico e não substitui o aconselhamento médico. Em caso de dor ou dúvida, consulta um profissional de saúde. A aplicação destina-se apenas a maiores de idade.
 
 SUBSCRIÇÕES
-Starter e Premium subscrevem-se ao mês ou ao ano, com a tua conta Apple. A subscrição renova-se automaticamente, salvo cancelamento pelo menos 24 horas antes do fim do período em curso, nas definições da tua conta Apple.
+O Premium subscreve-se ao mês ou ao ano, com a tua conta Apple. A subscrição renova-se automaticamente, salvo cancelamento pelo menos 24 horas antes do fim do período em curso, nas definições da tua conta Apple.
 Termos de utilização: https://pacevo.fr/terms
 Política de privacidade: https://pacevo.fr/confidentialite
 ```
@@ -443,9 +443,9 @@ les âges, même avec une appli classée 18+ (règle 2.3.8).
 
 ## 6. Abonnements (achats intégrés)
 
-Un groupe d'abonnements, quatre produits. Le groupe porte un nom différent de celui de l'appli
+Un groupe d'abonnements, deux produits. Le groupe porte un nom différent de celui de l'appli
 et de chaque abonnement, comme Apple le demande : par exemple « Formules Pacevo » pour le groupe,
-« Premium annuel » ou « Starter mensuel » pour les abonnements. Les identifiants sont ceux de
+« Premium annuel » ou « Premium mensuel » pour les abonnements. Les identifiants sont ceux de
 `src/lib/billing/stores.ts` : **à recopier à l'identique**, un identifiant différent est un achat
 payé qui n'ouvre rien. **Une erreur est sans retour** : un identifiant ne se modifie plus une fois
 l'abonnement enregistré et ne resservira jamais dans cette appli, même après suppression ; la
@@ -454,18 +454,16 @@ créer chaque abonnement à l'intérieur du groupe.
 
 | Identifiant | Durée | Niveau dans le groupe | Prix du site |
 |---|---|---|---|
-| `fr.pacevo.premium.an` | 1 an | 1 (le plus haut) | 119,90 € |
-| `fr.pacevo.premium.mois` | 1 mois | 1 | 14,99 € |
-| `fr.pacevo.starter.an` | 1 an | 2 | 99,90 € |
-| `fr.pacevo.starter.mois` | 1 mois | 2 | 9,99 € |
+| `fr.pacevo.premium.an` | 1 an | 1 (le plus haut) | 99,90 € |
+| `fr.pacevo.premium.mois` | 1 mois | 1 | 12,99 € |
 
 - **Le premier abonnement se soumet avec une nouvelle version de l'appli**, son groupe compris,
-  dans la même soumission (bouton « Add for Review ») : créer les quatre produits avant
+  dans la même soumission (bouton « Add for Review ») : créer les deux produits avant
   d'envoyer la version 1.0 à l'examen.
 - Les prix du site viennent de `src/lib/billing/prix.ts`. Ceux d'Apple se choisissent dans sa
   grille : prendre le même montant quand il existe, sinon le plus proche, et le noter ici.
   Dans l'appli, la page des formules affiche le prix que le store renvoie, jamais celui du site.
-  Garder entre l'annuel et le mensuel le même rapport que sur le site. La mention « jusqu'à N mois
+  Garder entre l'annuel et le mensuel le même rapport que sur le site. La mention « N mois
   offerts », calculée sur les prix du site, est masquée dans l'appli.
 - Apple veut que le montant facturé soit l'élément de prix le plus visible de l'écran d'achat :
   c'est le cas, le grand chiffre de la carte est le prix du store pour la période choisie.
@@ -497,10 +495,6 @@ créer chaque abonnement à l'intérieur du groupe.
   jour d'essai ; le prix et la date du prélèvement sont ceux de la feuille d'achat d'Apple. Les
   règles 3.1.1 et 3.1.2(a) prévoient qu'un essai d'abonnement se déclare dans App Store
   Connect : voir section 12.
-- Le tarif étudiant du site (code promo Stripe, demandé par e-mail) n'est pas affiché dans
-  l'appli, par choix de simplicité. Apple le permettrait en France et dans l'Union depuis le
-  01/10/2026 (annexe 14, droit « offres hors de l'appli » à demander, commission sur les ventes
-  qui suivent le clic) et sur la vitrine américaine ; ailleurs, c'est interdit (règle 3.1.1(a)).
 - Chaque abonnement demande un nom et une description par langue, une capture de l'écran
   d'achat pour l'examen, et sa **disponibilité par pays** (section « Availability » de sa page,
   bouton « Set Up Availability ») : sans elle, il n'atteint pas l'état « Approved », et les pages
@@ -518,8 +512,8 @@ créer chaque abonnement à l'intérieur du groupe.
      l'exige pour ce module (version 9.0.0 et plus, ici 13.7.4) : sans elle, les transactions
      StoreKit 2 ne sont pas enregistrées et l'accès peut ne pas s'ouvrir. C'est une autre clé
      que celle de l'API App Store Connect (section 11) ;
-  2. importer les quatre produits (ou les saisir avec leurs identifiants exacts), créer deux
-     droits, `starter` et `premium`, et y rattacher les produits ;
+  2. importer les deux produits (ou les saisir avec leurs identifiants exacts), créer un
+     droit, `premium`, et y rattacher les produits ;
   3. webhook : adresse `https://pacevo.fr/api/revenuecat/webhook`, en-tête d'autorisation égal à
      la valeur de `REVENUECAT_WEBHOOK_SECRET`, et **envoyer les événements de production ET du bac
      à sable** (RevenueCat fait choisir, sans valeur par défaut annoncée ; TestFlight et l'examen
@@ -682,7 +676,7 @@ Connect, **jamais dans ce dépôt public**.
 Pacevo is a running and trail coach for adults (18+). It builds a seven-day training plan and rebuilds it as the runner's week changes.
 
 BUSINESS MODEL
-Free tier with no time limit; two auto-renewable subscriptions (Starter, Premium) add the adaptive plan, sessions sent to a watch and session analyses.
+Free tier with no time limit; one auto-renewable subscription (Premium, monthly or yearly) adds the adaptive plan, sessions sent to a watch and session analyses.
 
 DEMO ACCOUNT
 Account A (sign-in fields): free tier, trial over, to test the purchase. Account B: Premium already on, to see every paid feature: [e-mail and password of B]. Both have training history, a target race and a current plan; no watch, no expiry, no one-time code.
@@ -821,7 +815,7 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
    ranger dans GitHub : secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, variable
    `APPLE_TEAM_ID` (voir `appli/README.md`). La clé ne se télécharge qu'une fois. Sans elle,
    pas d'envoi à TestFlight par GitHub.
-9. **Créer le groupe et les quatre abonnements** chez Apple (section 6), avec leur disponibilité
+9. **Créer le groupe et les deux abonnements** chez Apple (section 6), avec leur disponibilité
    par pays : ils partiront avec la version 1.0.
 10. **Créer la clé d'achat intégré** (Users and Access → Integrations → In-App Purchase), puis
     **ouvrir le compte RevenueCat** : app iPhone, clé, produits, droits, webhook et réglage de
@@ -838,7 +832,7 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
     `appli/README.md`, achat en bac à sable compris.
 13. **Soumettre** (le rendez-vous avec Apple est facultatif, section 1) : textes,
     captures, confidentialité, âge, notes, compte de démonstration, contact pour l'examen (nom,
-    e-mail, téléphone au format international). La version, le groupe et les quatre abonnements
+    e-mail, téléphone au format international). La version, le groupe et les deux abonnements
     vont dans la même soumission : chaque abonnement s'y ajoute par « Add for Review » depuis sa
     page, avant « Submit for Review ».
 
@@ -916,7 +910,7 @@ clé secrète ou une écriture en production.
    consommation nommé (convention à signer début janvier, avant le 14/01/2027), début d'activité
    le 01/01/2027 (`DEBUT_ACTIVITE`), et jour d'ouverture choisi par Cyprien (`OUVERTURE_VENTE`,
    non choisi au 22/12/2026). Sans elle, pas de bouton d'achat, donc pas de soumission.
-4. **Les quatre abonnements chez Apple**, la clé d'achat intégré, le compte **RevenueCat**
+4. **Les deux abonnements chez Apple**, la clé d'achat intégré, le compte **RevenueCat**
    (section 6), puis `NEXT_PUBLIC_REVENUECAT_IOS` et `REVENUECAT_WEBHOOK_SECRET` sur Vercel.
 5. **Notifications** : la clé APNs (`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_KEY_P8` sur Vercel) et,
    avant de les activer, la **décision sur la garantie du transfert** à Apple (section 6,

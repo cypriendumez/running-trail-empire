@@ -28,9 +28,9 @@ export const COLONNES_ACCES = "created_at, subscription_tier";
 /** Ce à quoi un compte a droit, à un instant donné. */
 export type Acces =
   | "gratuit"    // permanent, sans carte : ses données, son historique, les courses
-  | "essai"      // 7 jours : les fonctions Premium, avec le volume d'IA de Starter
-  | "starter"    // + 10 appels IA par jour
-  | "premium";   // + 30 appels IA par jour
+  | "essai"      // 7 jours : les fonctions Premium, avec 10 appels IA par jour
+  | "starter"    // PLUS VENDU depuis le 25/12/2026 : gardé pour un compte qui le porterait
+  | "premium";   // la seule formule payante : + 20 appels IA par jour
 
 /** Ce qu'on cherche à faire. */
 export type Capacite =
@@ -139,7 +139,7 @@ export function accesDe(p: ProfilAcces | null | undefined, maintenant: number = 
  * la fréquence cardiaque, la fraîcheur du jour — et la séance envoyée au poignet.
  *
  * `ia` reste la seule capacité dont la dépense grandit avec le nombre d'athlètes, et
- * son volume (PLAFOND_JOUR) sépare les deux formules payantes.
+ * son volume est borné par jour (PLAFOND_JOUR).
  */
 const DROITS: Record<Acces, Capacite[]> = {
   // ⚠️ LE DÉCOUPAGE DU 22/10/2026 (Cyprien) : « dans l'abonnement gratuit, les
@@ -159,8 +159,8 @@ const DROITS: Record<Acces, Capacite[]> = {
   // tous : ils relèvent de `lecture`, qu'aucune route ne refuse.
   gratuit: ["lecture", "plan_objectif"],
   // L'essai montre les FONCTIONS Premium : juger le produit sur la formule basse ferait
-  // choisir Starter par méconnaissance, ou renoncer. Son VOLUME d'IA, lui, est celui de
-  // Starter (`PLAFOND_JOUR`, décision du 30/10/2026).
+  // choisir Starter par méconnaissance, ou renoncer. Son VOLUME d'IA, lui, est la
+  // moitié de celui de Premium (`PLAFOND_JOUR`).
   essai: ["lecture", "plan_objectif", "plan", "ia", "gpx", "analyse_complete", "plan_ia", "bilan", "jour_j"],
   // L'export GPX vers la montre « dans les abonnements payants » (Cyprien, 22/10), le kiné
   // IA par `ia`. Le coach avancé (`plan_ia`) — le modèle qui relit le PLAN : les séances

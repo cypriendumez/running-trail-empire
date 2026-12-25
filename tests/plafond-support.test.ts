@@ -10,7 +10,7 @@
  * ⚠️ TROIS DÉCISIONS QUE CES TESTS VERROUILLENT :
  * 1. Le gratuit garde des questions (5/jour) : l'assistant explique le produit à
  *    quelqu'un qui hésite à le payer, le fermer serait s'amputer d'une conversion.
- * 2. Le compteur est SÉPARÉ de celui du coach : un client à 9,99 € qui demande où
+ * 2. Le compteur est SÉPARÉ de celui du coach : un client payant qui demande où
  *    changer sa langue ne doit pas y perdre un appel au coach.
  * 3. Une réponse tirée de la base de connaissances ne consomme RIEN : elle ne passe par
  *    aucun modèle (32 % des questions).
@@ -18,8 +18,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PLAFOND_JOUR, PLAFOND_SUPPORT_JOUR } from "../src/lib/billing/aiQuota";
-import { PRIX_AFFICHES, REMISE_ETUDIANTE_PCT } from "../src/lib/billing/prix";
-import { OFFRE_FONDATEUR } from "../src/lib/brand/waitlist";
+import { PRIX_AFFICHES } from "../src/lib/billing/prix";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -42,90 +41,86 @@ test("le gratuit garde des questions, mais un nombre fini", () => {
   assert.ok(PLAFOND_SUPPORT_JOUR.gratuit < 10, "un plafond trop haut ne borne plus la boucle");
 });
 
-test("un compte qui paie n'est jamais bloqué sur une question d'interface", () => {
-  assert.equal(PLAFOND_SUPPORT_JOUR.starter, 20);
-  // 30 jusqu'au 31/10/2026 : ramené à 20 pour que le pire cas reste rentable (voir plus bas).
-  assert.equal(PLAFOND_SUPPORT_JOUR.premium, 20);
+test("un compte qui paie n'a jamais moins de questions d'aide que le gratuit", () => {
+  // 20 jusqu'au 25/12/2026 : ramené à 5 pour que l'abonnement à l'année reste rentable au pire
+  // (voir plus bas), avec une seule formule à 12,99 €/mois ou 99,90 €/an.
   for (const f of ["starter", "premium", "essai"] as const) {
-    assert.ok(PLAFOND_SUPPORT_JOUR[f] > PLAFOND_SUPPORT_JOUR.gratuit,
-      `${f} n'a pas plus de questions que le gratuit : la formule n'apporte rien ici`);
+    assert.equal(PLAFOND_SUPPORT_JOUR[f], 5, f);
+    assert.ok(PLAFOND_SUPPORT_JOUR[f] >= PLAFOND_SUPPORT_JOUR.gratuit,
+      `${f} a moins de questions que le gratuit`);
   }
-  // Starter a 10 appels coach et 20 questions d'aide : bloquer le support d'un client
-  // qui paie est le pire endroit où économiser.
-  assert.ok(PLAFOND_SUPPORT_JOUR.starter > PLAFOND_JOUR.starter);
 });
 
 test("la hiérarchie des formules tient : Premium jamais moins servi, et plus servi sur le coach", () => {
-  // Depuis le 31/10/2026, l'aide est la même en Starter et en Premium ; l'écart se joue sur le
-  // coach, qui est ce que Premium vend.
+  // Starter n'est plus vendu (25/12/2026) ; un compte qui le porterait n'est jamais mieux servi que Premium.
   assert.ok(PLAFOND_SUPPORT_JOUR.premium >= PLAFOND_SUPPORT_JOUR.starter, "Premium a moins d'aide que Starter");
   assert.ok(PLAFOND_JOUR.premium > PLAFOND_JOUR.starter, "le plus cher n'est plus le plus servi sur le coach");
   assert.ok(PLAFOND_JOUR.gratuit === 0, "le gratuit ne doit toujours consommer AUCUN appel coach");
 });
 
-console.log("\nMÊME AU PIRE, AUCUNE FORMULE NE VEND À PERTE");
+console.log("\nPLAFONDS ATTEINTS CHAQUE JOUR : AUCUNE FORMULE NE VEND À PERTE");
 
-test("coach, aide et relecture saturés chaque jour, remise la plus forte comprise : encore un bénéfice", () => {
-  // L'audit du 31/10/2026, figé. HYPOTHÈSES (à revoir si l'une change) :
-  //  · un appel au coach 0,30 c€ HT, une question d'aide 0,28 c€ HT (mesurés) ; la relecture
-  //    Premium (coach avancé, hors plafond) ≈ 0,11 €/mois ;
+test("coach, aide et relecture saturés chaque jour : encore un bénéfice", () => {
+  // Le calcul du 25/12/2026, figé. HYPOTHÈSES (à revoir si l'une change, barèmes 2027 compris) :
+  //  · un appel au coach 0,32 c€ HT EN MOYENNE (0,62 au plus long, voir la fin du test), une question d'aide 0,70 c€ HT au pire (la notice envoyée,
+  //    ≈ 15 000 jetons, et 1 200 jetons de réponse, sans compter sur le cache de Google) ; textes Premium
+  //    hors plafond (la relecture du plan, trois fois par jour) : 0,365 €/mois au pire ;
+  //  · prix de l'IA en dollars, 1 $ = 0,935 € (BCE, 24/12/2026 ; 0,87 jusque-là, périmé) ;
   //  · TVA de 20 % NON récupérable sur ces achats (franchise en base) ;
-  //  · Stripe 2,9 % + 0,25 € (prudent : cartes premium ou hors UE) ;
-  //  · cotisations 16 % : BIC services avec l'ACRE (15,9 %) + formation (0,1 %), le taux de 2027,
-  //    l'année où la remise fondateur s'applique (elle ne vaut que la première année).
-  const APPEL = 0.003, AIDE = 0.0028, RELECTURE = 0.11, TVA_ACHATS = 1.2, COTISATIONS = 0.16;
-  const pireIA = (f: "starter" | "premium") =>
-    (PLAFOND_JOUR[f] * 30 * APPEL + PLAFOND_SUPPORT_JOUR[f] * 30 * AIDE + (f === "premium" ? RELECTURE : 0)) * TVA_ACHATS;
-  for (const f of ["starter", "premium"] as const) {
-    for (const remise of [0, REMISE_ETUDIANTE_PCT, OFFRE_FONDATEUR.remisePct]) {
-      for (const periode of ["mois", "an"] as const) {
-        const encaisse = (PRIX_AFFICHES[f][periode] / 100) * (1 - remise / 100);
-        const parMois = periode === "an" ? encaisse / 12 : encaisse;
-        const stripe = (encaisse * 0.029 + 0.25) / (periode === "an" ? 12 : 1);
-        const benefice = parMois - stripe - parMois * COTISATIONS - pireIA(f);
-        assert.ok(benefice > 0,
-          `${f} ${periode}${remise ? ` −${remise} %` : ""} : au pire ${benefice.toFixed(2)} €/mois — la formule vend à perte`);
-      }
+  //  · micro BIC (INPI) : cotisations 21,2 % sans ACRE, formation et taxe consulaire 0,15 %, impôt à 11 % après abattement de 50 % ;
+  //  · site : Stripe 1,5 % + 0,25 € + 0,7 % (Billing) ; stores : 15 %, TVA déjà retenue.
+  //  Frais fixes (carte, hébergement) NON comptés : ils se répartissent sur tous les abonnés.
+  const APPEL = 0.0032, AIDE = 0.007, HORS_PLAFOND = 0.365, TVA = 1.2, PRELEVEMENTS = 0.212 + 0.0015 + 0.5 * 0.11;
+  const APPEL_MAX = 0.0062;
+  const pireIA = (coach: number, aide: number, appel = APPEL) => (coach * 30 * appel + aide * 30 * AIDE + HORS_PLAFOND) * TVA;
+  const reste = (canal: "site" | "store", periode: "mois" | "an", coach: number, aide: number, appel = APPEL) => {
+    const paye = PRIX_AFFICHES.premium[periode] / 100;
+    const base = canal === "store" ? paye / TVA : paye;
+    const frais = canal === "store" ? base * 0.15 : paye * 0.022 + 0.25;
+    return (base - frais - base * PRELEVEMENTS) / (periode === "an" ? 12 : 1) - pireIA(coach, aide, appel);
+  };
+  const [c, a] = [PLAFOND_JOUR.premium, PLAFOND_SUPPORT_JOUR.premium];
+  for (const canal of ["site", "store"] as const) {
+    for (const periode of ["mois", "an"] as const) {
+      const r = reste(canal, periode, c, a);
+      assert.ok(reste(canal, periode, 10, a, APPEL_MAX) > 0, `${canal} ${periode} : dix échanges au plus long par jour vendent à perte`);
+      assert.ok(r > 0, `${canal} ${periode} : au pire ${r.toFixed(2)} €/mois, la formule vend à perte`);
     }
   }
-});
-
-console.log("\nLES DEUX COMPTEURS NE SE MARCHENT PAS DESSUS");
-
-test("chaque compteur a son champ, et l'autre est préservé", () => {
-  // ⚠️ LE PIÈGE DE CE MONTAGE. Les deux compteurs vivent dans la MÊME ligne. Écrire
-  // `{ jour, n }` en dur effacerait `nSupport` à chaque appel au coach — et
-  // réciproquement, la bulle d'aide remettrait le compteur du coach à zéro, ce qui
-  // ouvrirait le plafond en grand à chaque question posée.
-  const src = codeOf("src/lib/billing/aiQuota.ts");
-  assert.match(src, /const CHAMP: Record<Compteur, "n" \| "nSupport"> = \{ ia: "n", support: "nSupport" \}/,
-    "les deux compteurs ne sont plus distingués");
-  assert.match(src, /\[CHAMP\[autre\]\]: memeJour \? Number\(precedent\?\.\[CHAMP\[autre\]\] \?\? 0\) : 0/,
-    "l'autre compteur n'est plus préservé à l'écriture : un appel en remettrait un autre à zéro");
-  assert.match(src, /\.select\("id,data"\)/, "la ligne existante est relue sans ses données : l'autre compteur sera perdu");
-});
-
-test("un compteur d'hier ne compte pas, pour les deux", () => {
-  const src = codeOf("src/lib/billing/aiQuota.ts");
-  assert.match(src, /d\?\.jour === aujourdhui \? Number\(d\?\.\[CHAMP\[compteur\]\] \?\? 0\) : 0/,
-    "la remise à zéro quotidienne ne suit plus le compteur demandé");
+  // LIMITE CONNUE, ASSUMÉE : vingt échanges au plus long CHAQUE jour font perdre de l'argent sur l'année,
+  // en boutique comme sur le site. Les montants sont FIGÉS et doivent être ceux écrits dans aiQuota (un « < 0 » laissait passer un faux).
+  const ecrit = readFileSync("src/lib/billing/aiQuota.ts", "utf8");
+  const fige = (quoi: string, calcul: number, montant: string) => {
+    assert.ok(Math.abs(calcul + Number(montant.replace(",", "."))) < 0.005, `${quoi} : ${calcul.toFixed(2)} €/mois, pas −${montant}`);
+    assert.ok(ecrit.includes(`${montant} €/mois`), `${quoi} : ${montant} n'est plus écrit dans aiQuota`);
+  };
+  fige("année en boutique, vingt au plus long", reste("store", "an", c, a, APPEL_MAX), "2,13");
+  fige("année sur le site, vingt au plus long", reste("site", "an", c, a, APPEL_MAX), "0,28");
+  for (const canal of ["site", "store"] as const)
+    assert.ok(reste(canal, "mois", c, a, APPEL_MAX) > 0, `${canal} mois : une autre formule perd de l'argent, à dire dans aiQuota`);
+  // Témoin : les anciens plafonds (30 et 20) vendaient bien à perte à ce prix.
+  fige("anciens plafonds", reste("store", "an", 30, 20), "4,90");
+  assert.ok(reste("store", "an", 20, 10) < 0, "dix questions d'aide par jour vendaient aussi à perte : le coût de la notice n'est plus compté");
 });
 
 console.log("\nLA ROUTE");
 
 test("le plafond est consommé, et au bon endroit", () => {
   const src = codeOf("src/app/api/ai/support/route.ts");
-  assert.match(src, /consommerAppelIA\(sb, user\.id, etatAcces\.etat, undefined, "support"\)/,
+  assert.match(src, /await consommerAppelIA\(admin as unknown as SupabaseClient, user\.id, etatAcces\.etat, "support"\)/,
     "la bulle d'aide ne consomme plus de plafond : elle redevient sans limite");
   // ⚠️ L'ORDRE EST LA MOITIÉ DU CORRECTIF. Avant `reponseImmediate`, on ferait payer un
   // crédit pour une réponse qui ne coûte pas un jeton ; après `generateContent`, on ne
   // bornerait rien du tout, puisque c'est l'appel qui coûte.
   const iImmediate = src.indexOf("reponseImmediate(message, lang)");
-  const iQuota = src.indexOf('consommerAppelIA(sb, user.id, etatAcces.etat, undefined, "support")');
+  const iQuota = src.indexOf('user.id, etatAcces.etat, "support")');
   const iModele = src.indexOf("await generateContent(contents");
   assert.ok(iImmediate >= 0 && iQuota >= 0 && iModele >= 0, "un des trois jalons a disparu");
   assert.ok(iImmediate < iQuota,
     "le plafond est consommé AVANT la base de connaissances : une réponse gratuite coûterait un crédit");
+  const iMemoire = src.indexOf("if (e && utilisable(e,");
+  assert.ok(iMemoire > 0 && iMemoire < iQuota, "une réponse déjà en mémoire coûte une question à l'athlète");
+  assert.match(src, /const admin = createAdminClient\(\);/, "le compteur d'aide n'est plus tenu par la clé de service");
   assert.ok(iQuota < iModele,
     "le plafond est consommé APRÈS l'appel au modèle : il ne borne plus rien");
 });

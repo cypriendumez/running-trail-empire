@@ -31,7 +31,7 @@ export const ABSENCE_T: Record<Lang, TextesAbsence> = {
     coursePendant: (c, d) => `Attention : ${c} (${d}) tombe pendant cette absence.`,
     courseReprise: (c, d) => `Attention : ${c} (${d}) tombe avant la fin de ta reprise. Tu la courras avec moins de préparation.`,
     coursePrete: (c, d, n) => n === 0 ? `${c} (${d}) tombe le jour de ton retour.` : n === 1 ? `${c} (${d}) tombe le lendemain de ton retour.` : `${c} (${d}) : il te restera ${n} jours après ton retour pour la préparer.`,
-    verrou: "Adapter ton plan à une absence fait partie des formules Starter et Premium.", verrouCta: "Voir les formules",
+    verrou: "Adapter ton plan à une absence fait partie de la formule Premium.", verrouCta: "Voir les formules",
   },
   en: {
     bouton: "I'll be away", titre: "Won't be able to run?", intro: "Give your dates: your coach removes the sessions and plans your return.",
@@ -46,7 +46,7 @@ export const ABSENCE_T: Record<Lang, TextesAbsence> = {
     coursePendant: (c, d) => `Careful: ${c} (${d}) falls during this absence.`,
     courseReprise: (c, d) => `Careful: ${c} (${d}) falls before the end of your comeback. You will race it with less preparation.`,
     coursePrete: (c, d, n) => n === 0 ? `${c} (${d}) falls on the day you return.` : n === 1 ? `${c} (${d}) falls the day after you return.` : `${c} (${d}): you will have ${n} days after your return to prepare for it.`,
-    verrou: "Adapting your plan to an absence is part of the Starter and Premium plans.", verrouCta: "See the plans",
+    verrou: "Adapting your plan to an absence is part of the Premium plan.", verrouCta: "See the plans",
   },
   de: {
     bouton: "Ich bin weg", titre: "Du kannst nicht laufen?", intro: "Gib deine Daten an: Dein Coach streicht die Einheiten und plant deine Rückkehr.",
@@ -61,7 +61,7 @@ export const ABSENCE_T: Record<Lang, TextesAbsence> = {
     coursePendant: (c, d) => `Achtung: ${c} (${d}) fällt in diese Abwesenheit.`,
     courseReprise: (c, d) => `Achtung: ${c} (${d}) liegt vor dem Ende deines Wiedereinstiegs. Du läufst mit weniger Vorbereitung.`,
     coursePrete: (c, d, n) => n === 0 ? `${c} (${d}) fällt auf den Tag deiner Rückkehr.` : n === 1 ? `${c} (${d}) liegt am Tag nach deiner Rückkehr.` : `${c} (${d}): Nach deiner Rückkehr bleiben dir ${n} Tage zur Vorbereitung.`,
-    verrou: "Den Plan an eine Abwesenheit anzupassen gehört zu Starter und Premium.", verrouCta: "Angebote ansehen",
+    verrou: "Den Plan an eine Abwesenheit anzupassen gehört zu Premium.", verrouCta: "Tarife ansehen",
   },
   es: {
     bouton: "Voy a estar fuera", titre: "¿No vas a poder correr?", intro: "Indica tus fechas: tu entrenador quita las sesiones y prepara tu vuelta.",
@@ -76,7 +76,7 @@ export const ABSENCE_T: Record<Lang, TextesAbsence> = {
     coursePendant: (c, d) => `Atención: ${c} (${d}) cae durante esta ausencia.`,
     courseReprise: (c, d) => `Atención: ${c} (${d}) cae antes del final de tu vuelta progresiva. La correrás con menos preparación.`,
     coursePrete: (c, d, n) => n === 0 ? `${c} (${d}) cae el día de tu vuelta.` : n === 1 ? `${c} (${d}) cae al día siguiente de tu vuelta.` : `${c} (${d}): te quedarán ${n} días tras tu vuelta para prepararla.`,
-    verrou: "Adaptar tu plan a una ausencia forma parte de Starter y Premium.", verrouCta: "Ver los planes",
+    verrou: "Adaptar tu plan a una ausencia forma parte de Premium.", verrouCta: "Ver los planes",
   },
   pt: {
     bouton: "Vou estar ausente", titre: "Não vais poder correr?", intro: "Indica as tuas datas: o teu treinador retira as sessões e prepara o teu regresso.",
@@ -91,6 +91,6 @@ export const ABSENCE_T: Record<Lang, TextesAbsence> = {
     coursePendant: (c, d) => `Atenção: ${c} (${d}) calha durante esta ausência.`,
     courseReprise: (c, d) => `Atenção: ${c} (${d}) calha antes do fim do teu regresso progressivo. Vais corrê-la com menos preparação.`,
     coursePrete: (c, d, n) => n === 0 ? `${c} (${d}) calha no dia do teu regresso.` : n === 1 ? `${c} (${d}) calha no dia seguinte ao teu regresso.` : `${c} (${d}): terás ${n} dias após o regresso para a preparar.`,
-    verrou: "Adaptar o teu plano a uma ausência faz parte do Starter e do Premium.", verrouCta: "Ver os planos",
+    verrou: "Adaptar o teu plano a uma ausência faz parte do Premium.", verrouCta: "Ver os planos",
   },
 };

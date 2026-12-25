@@ -80,11 +80,11 @@ export const META_PUBLIQUES: Record<PagePublique, Record<Lang, Meta>> = {
     pt: { title: "Avaliações", description: "As avaliações deixadas pelos corredores que usam o Pacevo, treinador de corrida e trail." },
   },
   pricing: {
-    fr: { title: "Tarifs", description: "Les formules Pacevo : essai gratuit, Starter et Premium. Prix toutes taxes comprises, résiliable à tout moment." },
-    en: { title: "Pricing", description: "Pacevo plans: free trial, Starter and Premium. Prices include all taxes, cancel at any time." },
-    de: { title: "Preise", description: "Die Pacevo-Tarife: kostenloser Test, Starter und Premium. Preise inklusive aller Steuern, jederzeit kündbar." },
-    es: { title: "Precios", description: "Los planes de Pacevo: prueba gratuita, Starter y Premium. Precios con impuestos incluidos, cancelable en cualquier momento." },
-    pt: { title: "Preços", description: "Os planos do Pacevo: teste gratuito, Starter e Premium. Preços com impostos incluídos, cancelável a qualquer momento." },
+    fr: { title: "Tarifs", description: "Les formules Pacevo : compte gratuit et abonnement Premium. Prix toutes taxes comprises, résiliable à tout moment." },
+    en: { title: "Pricing", description: "Pacevo plans: free account and Premium subscription. Prices include all taxes, cancel at any time." },
+    de: { title: "Preise", description: "Die Pacevo-Tarife: Gratis-Konto und Premium-Abo. Preise inklusive aller Steuern, jederzeit kündbar." },
+    es: { title: "Precios", description: "Los planes de Pacevo: cuenta gratuita y suscripción Premium. Precios con impuestos incluidos, cancelable en cualquier momento." },
+    pt: { title: "Preços", description: "Os planos do Pacevo: conta gratuita e subscrição Premium. Preços com impostos incluídos, cancelável a qualquer momento." },
   },
 };
 
