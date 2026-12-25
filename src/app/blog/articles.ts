@@ -1478,6 +1478,105 @@ export const ARTICLES: Article[] = [
       },
     ],
   },
+
+  // ══════════════════════════════════════════════════════════════════════════
+  {
+    slug: "seuil-lactique-explique-sans-jargon",
+    cle: "p19",
+    maj: "15 décembre 2026",
+    chapo:
+      "Ton plan parle de seuil à longueur de semaine sans jamais te dire ce que c'est. Voici ce que la littérature mesure derrière ce mot, pourquoi on le vise sur les longues distances, et où elle ne tranche pas.",
+    blocs: [
+      {
+        h: "Le seuil, et pourquoi il y en a deux",
+        p: [
+          "En accélérant progressivement, ton corps ne passe pas d'un coup du facile au dur : il franchit deux portes. La première sépare ce que tu tiens des heures de ce qui commence à coûter ; la seconde, ce qui mène à l'épuisement.",
+          "La revue de Jamnick et ses collègues (2020) nomme ces portes : les domaines modéré, lourd et sévère. Elle passe en revue les repères censés les situer — seuils lactiques (LT1, LT2), seuils ventilatoire et d'échanges gazeux, MLSS, puissance et vitesse critiques — et ils ne se valent pas tous.",
+          "Retiens le raccourci — il est de nous, pas de la littérature : seuil 1 au plafond de tes footings, seuil 2 au plancher de tes séances dures. Entre les deux, l'allure que ton plan appelle « seuil ».",
+        ],
+      },
+      {
+        h: "Pourquoi le coach le vise autant",
+        p: [
+          "Parce que sur les longues distances, c'est la réponse lactique qui semble prédire le mieux la performance. La revue de Denadai et Greco (2022), sur un groupe homogène de coureurs bien entraînés, montre que le meilleur prédicteur dépend de la durée de course.",
+          "Sur 1 500 m, c'est la vitesse associée à la VO2max ; sur 3 000 m, les deux à la fois ; et sur 5 000 m, 10 000 m, marathon et ultra, c'est la réponse lactique qui semble ressortir comme principal prédicteur.",
+          "Cette idée a un nom. La revue de Jones (2024) range la fraction de la VO2max réellement utilisable — qu'elle relie aux phénomènes de seuil lactique — parmi les trois piliers de la performance d'endurance, avec la VO2max et l'économie de course. C'est ce pilier-là que ton plan travaille.",
+        ],
+      },
+      {
+        h: "Pourquoi pas « 80 % de ta FC max »",
+        p: [
+          "C'est la méthode que tout le monde connaît, et celle que la revue de Jamnick démonte le plus nettement. Prescrire l'intensité comme un pourcentage fixe d'un repère maximal — VO2max, FC max, vitesse maximale — n'a, selon ses auteurs, que peu de mérite pour déclencher les perturbations propres à un domaine d'effort donné.",
+          "L'illustration est de nous : deux coureurs ayant la même FC max n'ont pas leurs seuils au même endroit. 80 % tombe au-dessus pour l'un, en dessous pour l'autre — même séance affichée, entraînement différent.",
+          "La même revue dit où sont les repères les plus sûrs : quelques éléments, écrit-elle, en faveur de LT1, du seuil d'échanges gazeux et du seuil ventilatoire pour séparer le modéré du lourd. Pour le lourd et le sévère, elle ne retient que la puissance critique et la vitesse critique — la plupart des autres méthodes courantes ne sont pas validées là.",
+        ],
+      },
+      {
+        h: "Au seuil, en dessous ou au-dessus : ce que l'intensité change",
+        p: [
+          "La méta-analyse de Peric et ses collègues (2026) pose la question : quelle intensité est associée aux plus fortes progressions des seuils ? Elle rassemble 13 études, 24 groupes et 338 participants.",
+          "Sur le seuil aérobie, l'effet de l'intensité est significatif (p = 0,017) : au-dessus du seuil, la plus forte amélioration (+38,7 %), devant sous le seuil (+18,4 %) et au seuil (+14,7 %). Sur le seuil anaérobie, l'effet est significatif lui aussi (p = 0,008), mais seule la comparaison au-dessus contre en dessous ressort en post-hoc (p = 0,010) ; le gradient, qualifié de descriptif par les auteurs, va de +2,6 % en dessous à environ +7 % au seuil et +12,2 % au-dessus.",
+          "Ses auteurs recommandent un travail individualisé au-dessus du seuil, réévalué régulièrement — en précisant que cela ne vaut que pour les plages d'intensité représentées dans les études incluses. Et ils posent eux-mêmes le garde-fou : l'hétérogénéité reste forte (I² d'environ 89 % pour le seuil aérobie, 53 % pour l'anaérobie), et ils appellent à la prudence avant toute recommandation définitive.",
+        ],
+      },
+      {
+        h: "Le mot « polarisé », et ce qu'il vaut vraiment",
+        p: [
+          "Tu as forcément lu qu'il fallait s'entraîner « polarisé » : beaucoup de facile, un peu de très dur, rien au milieu. La méta-analyse de Silva Oliveira et ses collègues (2024), 17 études et 437 participants, est plus nuancée que le slogan.",
+          "Il ressort supérieur aux autres répartitions d'intensité sur la VO2peak (différence moyenne standardisée de 0,24 ; IC 95 % : 0,01 à 0,48 — la borne basse frôle zéro), et cette supériorité se concentre sur les interventions de moins de 12 semaines (0,40) et chez les athlètes très entraînés (0,46).",
+          "Mais sur le reste, rien ne sépare les modèles. Sur un contre-la-montre, l'écart est de -0,01 (IC 95 % : -0,28 à 0,25). Et sur la vitesse ou la puissance au seuil elle-même, il est de 0,04 (IC 95 % : -0,21 à 0,29). Ses auteurs concluent qu'il améliore surtout la puissance aérobie.",
+        ],
+      },
+      {
+        h: "Ce que les études ne montrent pas",
+        p: [
+          "D'abord, les différents « seuils » ne désignent pas le même point. L'étude de Cerezuela-Espejo et ses collègues (2018), chez 22 coureurs entraînés, décrit le MLSS comme un événement distinct, à mi-chemin entre le premier et le second seuil ventilatoire (biais de -2,0 km/h face au premier, +2,3 km/h face au second), contrairement à l'hypothèse traditionnelle. Selon le repère, un même coureur n'a donc pas la même vitesse « seuil ».",
+          "Ensuite, ton seuil du départ n'est pas ton seuil du 30e kilomètre. La revue de Jones rappelle que ces repères ne sont pas des constantes : la puissance critique peut chuter en moyenne de 10 % après deux heures en domaine lourd, et cette chute varie énormément — de moins de 1 % à environ 32 % selon les personnes. Ce travail porte sur le cyclisme ; il y propose cette résistance à la fatigue comme quatrième pilier.",
+          "Enfin, regarde qui a été mesuré. Les 22 coureurs de Cerezuela-Espejo sont des hommes entraînés ; Denadai et Greco raisonnent sur un groupe homogène de coureurs bien entraînés ; et chez Silva Oliveira, l'avantage du polarisé ne ressort que chez les très entraînés. Rien de tout cela ne vaut prescription personnelle.",
+        ],
+      },
+      {
+        h: "Ce que Pacevo fait du seuil",
+        p: [
+          "L'application ne devine pas ton seuil quand elle peut le mesurer. Trois sources, dans cet ordre : un test de lactate saisi, sinon la vitesse critique calculée par intervals.icu, sinon 86 % de ta VMA estimée.",
+          "Un test saisi pilote les allures six mois au plus ; au-delà, le coach revient à ses mesures. Le seuil 1 y plafonne tes footings : l'allure facile reste au moins 10 s/km plus lente que lui. Et quand ta FC seuil est connue, la zone de FC au seuil est ancrée dessus — 95 à 99 % — plutôt que sur un pourcentage de FC max.",
+          "Enfin, une partie des séances de seuil est posée un peu en dessous du seuil — de l'ordre de 8 s/km, selon la méthode norvégienne — tandis que d'autres, comme 3×8 min ou 2×10 min, se tiennent à l'allure seuil elle-même. C'est un choix de méthode, pas un résultat démontré : la méta-analyse de Peric tire, elle, vers le travail au-dessus du seuil.",
+        ],
+      },
+    ],
+    sources: [
+      {
+        label:
+          "Jamnick NA et al. An Examination and Critique of Current Methods to Determine Exercise Intensity. Sports Med, 2020",
+        url: "https://pubmed.ncbi.nlm.nih.gov/32729096/",
+      },
+      {
+        label:
+          "Denadai BS, Greco CC. Could middle- and long-distance running performance of well-trained athletes be best predicted by the same aerobic parameters? Curr Res Physiol, 2022",
+        url: "https://pubmed.ncbi.nlm.nih.gov/35800136/",
+      },
+      {
+        label:
+          "Peric R et al. Moderators of metabolic threshold adaptations: a systematic review and meta-analysis. PeerJ, 2026",
+        url: "https://pubmed.ncbi.nlm.nih.gov/42928904/",
+      },
+      {
+        label:
+          "Silva Oliveira P et al. Comparison of Polarized Versus Other Types of Endurance Training Intensity Distribution on Athletes' Endurance Performance: A Systematic Review with Meta-analysis. Sports Med, 2024",
+        url: "https://pubmed.ncbi.nlm.nih.gov/38717713/",
+      },
+      {
+        label:
+          "Cerezuela-Espejo V et al. The Relationship Between Lactate and Ventilatory Thresholds in Runners: Validity and Reliability of Exercise Test Performance Parameters. Front Physiol, 2018",
+        url: "https://pubmed.ncbi.nlm.nih.gov/30319439/",
+      },
+      {
+        label:
+          "Jones AM. The fourth dimension: physiological resilience as an independent determinant of endurance exercise performance. J Physiol, 2024",
+        url: "https://pubmed.ncbi.nlm.nih.gov/37606604/",
+      },
+    ],
+  },
 ];
 
 /** Clé d'article → slug, pour que l'index sache quelles cartes sont cliquables. */
