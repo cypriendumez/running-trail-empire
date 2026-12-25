@@ -110,6 +110,17 @@ async function main() {
   await test("une sortie corrigée par la marque (course devenue vélo, autre durée) n'est plus la jumelle : elle entre", async () => {
     const t: Record<string, Ligne[]> = { workouts: [tel("t", 8, 3600, { sport: "run" })] }; await envoyer(t, [{ m: "garmin", id: "z", a: 8, s: 3600, sport: "run" }]); assert.equal(t.workouts.length, 1);
     await envoyer(t, [{ m: "garmin", id: "z", a: 8, s: 9000 }]); assert.deepEqual([noms(t), t.seances_jumelles.length], [["garmin:z", "t"], 0]);
+    for (const seul of [{ s: 3600, sport: "bike" }, { s: 9000, sport: "run" }]) {
+      const x: Record<string, Ligne[]> = { workouts: [tel("t", 8, 3600, { sport: "run" })] }; await envoyer(x, [{ m: "garmin", id: "z", a: 8, s: 3600, sport: "run" }]);
+      await envoyer(x, [{ m: "garmin", id: "z", a: 8, ...seul }]); assert.deepEqual(noms(x), ["garmin:z", "t"], JSON.stringify(seul));
+    }
+  });
+  await test("écrite entre-temps par un autre passage : mise à jour, pas comptée nouvelle ; une saisie à la main ne passe pas avant le téléphone", async () => {
+    const t: Record<string, Ligne[]> = { workouts: [] }, o: Sortie = { m: "garmin", id: "z", a: 8, s: 3600 }, b = base(t) as unknown as { from: (x: string) => Ligne };
+    const devance = { from: (x: string) => { const q = b.from(x), insert = q.insert as (v: Ligne) => unknown; if (x === "workouts") q.insert = (v: Ligne) => { t.workouts.push({ id: "autre", ...v, avg_hr: null }); return insert(v); }; return q; } };
+    const r = await rangerSeances(devance as never, { userId: "u", lignes: [{ ...ligne(o), avg_hr: 140 }], prefixe: "garmin:", source: "x", marque: "G", uneParUne: true });
+    assert.deepEqual([r.fresh, r.refus, t.workouts.length, t.workouts[0].avg_hr], [0, 0, 1, 140], "le plan serait refait pour rien");
+    const x: Record<string, Ligne[]> = { workouts: [tel("main", 8, 3500, { source: "manual" }), tel("tel", 8, 3590, { created_at: h(12) })] }; await envoyer(x, [o]); assert.equal(x.seances_jumelles[0].workout_id, "tel");
   });
   await test("⚠️ au hasard : une à trois sorties sur deux jours, trois sources, ordres mêlés, pannes : toujours le bon compte", async () => {
     let graine = 7; const de = (n: number) => { graine = (graine * 48271) % 2147483647; return graine % n; };
@@ -157,6 +168,8 @@ async function main() {
     assert.equal(vu, 0);
     const reprise: Record<string, Ligne[]> = {}; await placeSeule(base(reprise), "u", "plan", async () => { reprise.travaux_en_cours[0].pris_le = "2099-01-01"; }); assert.equal(reprise.travaux_en_cours.length, 1, "la place reprise par un autre est effacée");
     const sql = readFileSync(join(import.meta.dirname, "../supabase/migrations/064_seances_jumelles.sql"), "utf8");
+    assert.match(sql, /alter table public\.workouts add column if not exists debut timestamptz;/); assert.match(sql, /unique \(user_id, marque, workout_id\)/); assert.match(sql, /primary key \(user_id, external_id\)/); assert.match(sql, /primary key \(user_id, travail\)/);
+    for (const x of ["seances_jumelles", "travaux_en_cours"]) assert.ok(sql.includes(`grant select, insert, update, delete on table public.${x} to service_role;`));
     for (const x of ["seances_jumelles", "travaux_en_cours"]) { assert.ok(sql.includes(`alter table public.${x} enable row level security`)); assert.ok(sql.includes(`revoke all on table public.${x} from anon, authenticated`)); }
   });
   console.log(`\n${passed} réussis, ${fails.length} échoués`);

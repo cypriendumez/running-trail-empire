@@ -11,7 +11,7 @@ export const HAMMERHEAD_I18N: Record<Lang, Record<Cles, string>> = {
   fr: {
     titre: "Hammerhead, en direct",
     desc: "Relie ton compteur de vélo Karoo : tes sorties à vélo arrivent toutes seules dans Pacevo.",
-    donnees: "Pacevo lit tes sorties (durée, distance, dénivelé, fréquence cardiaque et puissance si tu as les capteurs). La durée sert à adapter ton plan, le cœur aussi selon ta formule ; la puissance est seulement affichée. Celles des 30 derniers jours arrivent aussi.",
+    donnees: "Pacevo lit tes sorties (durée, distance, dénivelé, fréquence cardiaque et puissance si tu as les capteurs). La durée sert à adapter ton plan, le cœur aussi selon ta formule ; la puissance ne change pas ton plan. Celles des 30 derniers jours arrivent aussi.",
     limites: "Le Karoo n'enregistre que le vélo, et Pacevo n'y envoie rien : ton plan de course se lit dans Pacevo.",
     confidentialite: "Ce que Pacevo fait de tes données",
     bouton: "Relier mon compte Hammerhead", reliee: "Compte Hammerhead relié", source: "Source des données : Hammerhead",
@@ -34,7 +34,7 @@ export const HAMMERHEAD_I18N: Record<Lang, Record<Cles, string>> = {
   en: {
     titre: "Hammerhead, direct",
     desc: "Link your Karoo bike computer: your rides arrive in Pacevo on their own.",
-    donnees: "Pacevo reads your rides (duration, distance, elevation, and heart rate and power if you have the sensors). Duration is used to adapt your plan, and heart rate too depending on your subscription; power is only shown. Rides from the last 30 days come in too.",
+    donnees: "Pacevo reads your rides (duration, distance, elevation, and heart rate and power if you have the sensors). Duration is used to adapt your plan, and heart rate too depending on your subscription; power does not change your plan. Rides from the last 30 days come in too.",
     limites: "The Karoo only records cycling, and Pacevo sends nothing to it: your running plan is in Pacevo.",
     confidentialite: "What Pacevo does with your data",
     bouton: "Link my Hammerhead account", reliee: "Hammerhead account linked", source: "Data source: Hammerhead",
@@ -57,7 +57,7 @@ export const HAMMERHEAD_I18N: Record<Lang, Record<Cles, string>> = {
   de: {
     titre: "Hammerhead, direkt",
     desc: "Verbinde deinen Karoo-Fahrradcomputer: Deine Radfahrten kommen von selbst in Pacevo an.",
-    donnees: "Pacevo liest deine Fahrten (Dauer, Distanz, Höhenmeter sowie Herzfrequenz und Leistung, wenn du die Sensoren hast). Die Dauer dient zur Anpassung deines Plans, die Herzfrequenz je nach Abo ebenfalls; die Leistung wird nur angezeigt. Die Fahrten der letzten 30 Tage kommen auch an.",
+    donnees: "Pacevo liest deine Fahrten (Dauer, Distanz, Höhenmeter sowie Herzfrequenz und Leistung, wenn du die Sensoren hast). Die Dauer dient zur Anpassung deines Plans, die Herzfrequenz je nach Abo ebenfalls; die Leistung ändert deinen Plan nicht. Die Fahrten der letzten 30 Tage kommen auch an.",
     limites: "Der Karoo zeichnet nur Radfahrten auf, und Pacevo sendet nichts dorthin: Deinen Laufplan findest du in Pacevo.",
     confidentialite: "Was Pacevo mit deinen Daten macht",
     bouton: "Mein Hammerhead-Konto verbinden", reliee: "Hammerhead-Konto verbunden", source: "Datenquelle: Hammerhead",
@@ -80,7 +80,7 @@ export const HAMMERHEAD_I18N: Record<Lang, Record<Cles, string>> = {
   es: {
     titre: "Hammerhead, directo",
     desc: "Vincula tu ciclocomputador Karoo: tus salidas en bici llegan solas a Pacevo.",
-    donnees: "Pacevo lee tus salidas (duración, distancia, desnivel, y frecuencia cardíaca y potencia si tienes los sensores). La duración sirve para adaptar tu plan, y la frecuencia cardíaca también según tu suscripción; la potencia solo se muestra. También llegan las de los últimos 30 días.",
+    donnees: "Pacevo lee tus salidas (duración, distancia, desnivel, y frecuencia cardíaca y potencia si tienes los sensores). La duración sirve para adaptar tu plan, y la frecuencia cardíaca también según tu suscripción; la potencia no cambia tu plan. También llegan las de los últimos 30 días.",
     limites: "El Karoo solo registra ciclismo, y Pacevo no le envía nada: tu plan de carrera se consulta en Pacevo.",
     confidentialite: "Qué hace Pacevo con tus datos",
     bouton: "Vincular mi cuenta Hammerhead", reliee: "Cuenta Hammerhead vinculada", source: "Fuente de los datos: Hammerhead",
@@ -103,7 +103,7 @@ export const HAMMERHEAD_I18N: Record<Lang, Record<Cles, string>> = {
   pt: {
     titre: "Hammerhead, direto",
     desc: "Liga o teu ciclocomputador Karoo: as tuas voltas de bicicleta chegam sozinhas ao Pacevo.",
-    donnees: "O Pacevo lê as tuas voltas (duração, distância, desnível, e frequência cardíaca e potência se tiveres os sensores). A duração serve para adaptar o teu plano, e a frequência cardíaca também consoante a tua subscrição; a potência é apenas mostrada. As dos últimos 30 dias também chegam.",
+    donnees: "O Pacevo lê as tuas voltas (duração, distância, desnível, e frequência cardíaca e potência se tiveres os sensores). A duração serve para adaptar o teu plano, e a frequência cardíaca também consoante a tua subscrição; a potência não altera o teu plano. As dos últimos 30 dias também chegam.",
     limites: "O Karoo só regista ciclismo, e o Pacevo não lhe envia nada: o teu plano de corrida consulta-se no Pacevo.",
     confidentialite: "O que o Pacevo faz com os teus dados",
     bouton: "Ligar a minha conta Hammerhead", reliee: "Conta Hammerhead ligada", source: "Fonte dos dados: Hammerhead",

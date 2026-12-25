@@ -75,9 +75,9 @@ function hammerhead(o: { ids?: string[]; pages?: string[][]; s?: (u: string) => 
 
 type Ligne = Record<string, unknown>;
 /** Base de poche qui GARDE ce qu'on y écrit. */
-function monde(o: { l?: Partial<LiaisonHammerhead> | null; profil?: Ligne; meta?: Ligne; refus?: string; seances?: Ligne[] } = {}) {
+function monde(o: { l?: Partial<LiaisonHammerhead> | null; profil?: Ligne; meta?: Ligne; refus?: string; seances?: Ligne[]; jumelles?: Ligne[] } = {}) {
   const l = o.l === null ? null : { ...liaison, ...o.l } as Ligne; const vues: Ligne[] = [], seances: Ligne[] = o.seances ?? [], journal: Ligne[] = [];
-  const tables: Record<string, Ligne[]> = { hammerhead_liaisons: l ? [l] : [], hammerhead_vues: vues, seances_jumelles: [], workouts: seances, profiles: [{ id: "u-1", ...o.profil }], error_logs: journal };
+  const tables: Record<string, Ligne[]> = { hammerhead_liaisons: l ? [l] : [], hammerhead_vues: vues, seances_jumelles: o.jumelles ?? [], workouts: seances, profiles: [{ id: "u-1", ...o.profil }], error_logs: journal };
   const admin = {
     auth: { admin: { getUserById: async () => ({ data: { user: { app_metadata: o.meta ?? champsConsentement("ecran") } }, error: null }) } },
     from(table: string) {
@@ -195,6 +195,12 @@ async function main() {
       if (alertes) for (const alerte of [...ids, ...ids]) await synchroniserHammerhead(m.admin, conf, L(m), { f: h.f, maintenant: T0, alerte }); else await synchroniserHammerhead(m.admin, conf, L(m), { f: h.f, maintenant: T0 });
       assert.equal(m.seances.length, 2, alertes ? "alertes" : "liste"); assert.match(String(m.seances[1].external_id), /^hammerhead:a\.activity\.[12]$/);
     }
+  });
+  await test("⚠️ une voisine rendue entre alors que la sortie est refusée : le plan est quand même à revoir, et la sortie reste à relire", async () => {
+    const tel = { id: "tel", user_id: "u-1", date: "2026-12-20", external_id: null, duration_seconds: 5400, sport: "bike", distance_km: 45 };
+    const m = monde({ seances: [tel], refus: "seances_jumelles.upsert", jumelles: [{ user_id: "u-1", external_id: "hammerhead:voisine", marque: "hammerhead:", workout_id: "tel", ligne: { ...tel, id: undefined, external_id: "hammerhead:voisine", duration_seconds: 5500 } }] });
+    const r = await synchroniserHammerhead(m.admin, conf, L(m), { f: hammerhead().f, maintenant: T0 });
+    assert.deepEqual([r.fresh, r.refus, m.vues.length, m.seances.length], [1, 1, 0, 2]); assert.ok(m.l.a_recaler_depuis, "plan jamais refait");
   });
   await test("⚠️ fichier pas encore prêt : jamais notée comme lue tant qu'elle est récente, puis lue ; sans fichier depuis deux jours, on n'insiste plus", async () => {
     const sans = (u: string) => (u.endsWith("/file") ? 404 : null);
