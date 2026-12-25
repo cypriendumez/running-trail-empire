@@ -1324,10 +1324,9 @@ test("invites de l'IA et page d'accueil : le ratio aigu:chronique n'est jamais l
   assert.ok(lignes.length >= 3, "prémisse : les invites ne parlent plus du ratio aigu:chronique");
   for (const l of lignes) assert.doesNotMatch(l.replace(/ce n'est PAS une mesure du risque de blessure, ne le présente jamais ainsi/, ""), /risque|blessure/i, `une invite lie de nouveau le ratio à un risque : ${l.trim().slice(0, 160)}`);
   assert.match(ctxSrc, /ce n'est PAS une mesure du risque de blessure, ne le présente jamais ainsi/, "la consigne explicite à l'IA a disparu");
-  // Page d'accueil (carte « Charge et affûtage ») : aucune promesse liée à la blessure, sous quelque forme que ce soit.
+  // Page d'accueil : la carte « Charge et affûtage » a été retirée le 25/12/2026. Si le ratio y revient, jamais avec la blessure.
   const landing = sansCommentaires("src/components/landing/landingI18n.ts");
   const cartesCharge = landing.split("\n").filter((l) => /aigu:chronique|acute:chronic|Akut-zu-chronisch|agudo:cr[oó]nico/i.test(l));
-  assert.equal(cartesCharge.length, 5, "prémisse : la carte « Charge et affûtage » n'est plus dans les 5 langues");
   for (const l of cartesCharge) assert.doesNotMatch(l, /bless|injur|verletz|lesi[oó]n|les[aã]o/i, `la page d'accueil lie de nouveau le ratio à la blessure : ${l.trim().slice(0, 140)}`);
   const PRECISION_ATL: Record<string, string> = {
     fr: "pas une mesure de ta récupération ni de ton risque de blessure",
