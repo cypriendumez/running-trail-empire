@@ -18,7 +18,7 @@ export async function placeSeule<T>(admin: SupabaseClient, userId: string, trava
     journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `${quoi} (${travail}) : ${e.code ?? "?"} ${causeStable(e)}` });
   const limite = Date.now() + attendreMs;
   let prisLe = "";
-  for (;;) {
+  for (let pause = 50; ; pause = Math.min(pause * 2, 800)) {
     prisLe = new Date().toISOString();
     const { error: ePrise } = await admin.from("travaux_en_cours").insert({ user_id: userId, travail, pris_le: prisLe });
     if (!ePrise) break;
@@ -28,7 +28,7 @@ export async function placeSeule<T>(admin: SupabaseClient, userId: string, trava
     if (error) { await journal("Place illisible, remis à plus tard", error); return { pris: false }; }
     if (data?.length) break;
     if (Date.now() >= limite) return { pris: false };
-    await new Promise((ok) => setTimeout(ok, 50));
+    await new Promise((ok) => setTimeout(ok, pause));
   }
   try { return { pris: true, r: await faire() }; }
   finally {

@@ -76,10 +76,14 @@ async function ranger(admin: SupabaseClient, p: Demande): Promise<Rangement> {
     const ensemble = chevauche(l, w);
     // Une séance écrite avant que la sortie commence n'est pas elle.
     if (ensemble === false || Date.parse(w.created_at ?? "") < Date.parse(String(l.debut ?? ""))) return null;
+    // Parties ensemble, même sport : la même sortie, même si une pause n'a été coupée que par un appareil (1 h 35 et 2 h). Moins
+    // de la moitié de l'autre : un départ raté ou une batterie vide, qui ne doit pas faire perdre la vraie sortie.
+    const [court, long] = [Number(l.duration_seconds), Number(w.duration_seconds)].sort((a, b) => a - b);
+    if (ensemble && l.sport === w.sport && court * 2 >= long) return long - court - 1e6;
     const ecart = ecartMemeSortie(w, { durees: [l.duration_seconds as number], sport: l.sport as string, km: l.distance_km == null ? null : Number(l.distance_km) });
     if (ecart != null) {
       const fin = Date.parse(String(l.debut ?? "")) + Number(l.duration_seconds) * 1000;
-      const sure = ensemble || (w.source === "phone_gps" && Math.abs(Date.parse(w.created_at ?? "") - fin) < FIN_PROCHE_MS);
+      const sure = w.source === "phone_gps" && Math.abs(Date.parse(w.created_at ?? "") - fin) < FIN_PROCHE_MS;
       return sure ? ecart - 1e6 : ecart;
     }
     // Séance du téléphone corrigée à la main depuis : la jumelle reste la sienne tant qu'aucune autre sortie n'en est plus

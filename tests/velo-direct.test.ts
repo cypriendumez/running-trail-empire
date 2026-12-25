@@ -80,6 +80,16 @@ async function main() {
     assert.equal(ligneActivite({ summaryId: "x", activityType: "CYCLING", startTimeInSeconds: 1_766_217_600, startTimeOffsetInSeconds: 3600, durationInSeconds: 60 } as never, "u")!.debut, "2025-12-20T08:00:00.000Z");
     assert.equal(ligneSortie("x", "RIDE", { debut: 1_766_217_600, decalage: 3600, duree: 60 } as never, "u", "Europe/Paris")!.debut, "2025-12-20T08:00:00.000Z");
   });
+  await test("⚠️ une pause coupée par un seul appareil : une sortie ; un départ raté de cinq minutes ne fait pas perdre la vraie", async () => {
+    const deux = async (a: Sortie, b: Sortie) => { const t: Record<string, Ligne[]> = { workouts: [] }; await envoyer(t, [a]); await envoyer(t, [b]); return t.workouts.length; };
+    const k: Sortie = { m: "hammerhead", id: "x", a: 8, s: 5700 }, g: Sortie = { m: "garmin", id: "x", a: 8.02, s: 7200 };
+    assert.deepEqual([await deux(k, g), await deux(g, k)], [1, 1]); assert.equal(await deux({ ...k, s: 300 }, g), 2); assert.equal(await deux(k, { ...g, sport: "run" }), 2);
+    const t: Record<string, Ligne[]> = { workouts: [{ id: "k", ...ligne(k), distance_km: 26 }] }; await envoyer(t, [g]); assert.equal(t.workouts.length, 1, "distances différentes : comptée deux fois");
+    // Trois sorties proches : l'heure passe avant la durée, sinon l'aller prend la place du retour.
+    const u: Record<string, Ligne[]> = { workouts: [ligne({ ...k, a: 18, s: 7200 }), tel("t", 8, 5700, { source: "manual", created_at: h(23) })].map((w, i) => ({ id: `u${i}`, ...w })) };
+    await envoyer(u, [{ ...g, id: "pm", a: 18.01, s: 5700 }]); assert.equal(u.seances_jumelles[0].workout_id, "u0");
+    for (const l of [ligneActivite({ summaryId: "x", activityType: "CYCLING", startTimeInSeconds: 1_766_217_600, startTimeOffsetInSeconds: 3600, durationInSeconds: 60, averageHeartRateInBeatsPerMinute: 150 } as never, "u")!, ligneSortie("x", "RIDE", { debut: 1_766_217_600, decalage: 3600, duree: 60, fcMoy: 150 } as never, "u", "Europe/Paris")!]) assert.equal("tss" in l, false, "une estimation passerait pour une charge mesurée");
+  });
   await test("⚠️ un envoi sur deux jours : chaque jumelle sous la séance de SON jour", async () => {
     const J2 = "2026-12-21", t: Record<string, Ligne[]> = { workouts: [tel("t1", 8, 3600, { source: "manual", created_at: h(23) }), tel("t2", 8, 3000, { date: J2, source: "manual", created_at: h(23, J2) })] };
     await envoyer(t, [{ m: "garmin", id: "A", a: 8, s: 3700 }, { m: "garmin", id: "B", a: 8, s: 3001, jour: J2 }]);
@@ -128,6 +138,9 @@ async function main() {
     assert.deepEqual([max, plans, t.travaux_en_cours.length], [1, 1, 0], "deux plans ensemble, ou place non rendue");
     const reste = [t.garmin_liaisons[0], t.hammerhead_liaisons[0]]; assert.equal(reste.filter((x) => x.a_recaler_depuis).length, 1, "la sortie de l'autre marque serait oubliée"); assert.ok(reste.every((x) => x.recalage_pris_le == null));
     await recalerApresGarmin(a, "u", { seance: lent }); await recalerApresHammerhead(a, "u", { replan: lent }); assert.ok(reste.every((x) => x.a_recaler_depuis == null)); assert.equal(plans, 2);
+    // La place prise par l'autre : ni plan, ni marque effacée, quel que soit le perdant.
+    t.garmin_liaisons[0].a_recaler_depuis = marque; t.garmin_liaisons[0].a_recaler_seance = true; t.hammerhead_liaisons[0].a_recaler_depuis = marque; t.travaux_en_cours = [{ user_id: "u", travail: "plan", pris_le: new Date().toISOString() }];
+    await recalerApresGarmin(a, "u", { seance: lent }); await recalerApresHammerhead(a, "u", { replan: lent }); assert.deepEqual([plans, ...reste.map((x) => [x.a_recaler_depuis, x.recalage_pris_le])], [2, [marque, null], [marque, null]]);
   });
   await test("la place se rend même si le plan échoue, se reprend si sa fonction est morte, et une panne remet le plan", async () => {
     const t: Record<string, Ligne[]> = {}, a = base(t); await assert.rejects(placeSeule(a, "u", "plan", async () => { throw new Error("x"); })); assert.equal(t.travaux_en_cours.length, 0);
