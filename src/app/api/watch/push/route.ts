@@ -109,7 +109,7 @@ export async function POST(req: Request) {
     // Sans intervals.icu : le compte Garmin relié en direct, s'il y en a un (25/12/2026).
     const g = await montreGarmin(user.id);
     if (g.etat === "illisible") return NextResponse.json({ ok: false, inconnu: true, error: "Liaison Garmin illisible pour le moment. Réessaie dans une minute." }, { status: 503, headers: { "Retry-After": "60" } });
-    if (g.etat === "sansAccord") return NextResponse.json({ ok: false, sansAccordEnvoi: true, error: "Autorise d'abord l'envoi vers ta montre, dans Sync Montre." }, { status: 200 });
+    if (g.etat === "sansAccord" || g.etat === "aRelier") return NextResponse.json({ ok: false, sansAccordEnvoi: true, error: "Autorise d'abord l'envoi vers ta montre, dans Sync Montre." }, { status: 200 });
     if (g.etat === "prete") {
       const defi: Defi = targetType === "hr" ? { type: "hr", nom: name, durationMin, hrZone, fenetre: fenetreValide(body.fcLo, body.fcHi) } : { type: "pace", nom: name, distanceKm, targetSeconds };
       const r = await envoyerDefiGarmin(user.id, date, defi);

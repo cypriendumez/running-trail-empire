@@ -17,7 +17,7 @@ import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur
 import { rangerSeances } from "@/lib/watch/rangerSeances";
 import { ligneActivite, type ActiviteGarmin } from "./activites";
 import { lireParIdentifiant, type LiaisonGarmin } from "./liaison";
-import { nuitsEnAttente, rangerSante } from "./rangerSante";
+import { rangerSante } from "./rangerSante";
 import { identifiantValable, listeAutorisations } from "./oauth";
 
 type Entree = Record<string, unknown>;
@@ -33,11 +33,11 @@ function parCoureur(entrees: Entree[]): Map<string, Entree[]> {
   return m;
 }
 
-export type Nouvelle = { userId: string; fresh: number; corrigees?: string[] };
-export type Bilan = { aRenvoyer: boolean; nouvelles: Nouvelle[] };
+/** `nouvelles` : les coureurs dont le plan est à revoir (la marque est en base, `marquerARecaler`). */
+export type Bilan = { aRenvoyer: boolean; nouvelles: string[] };
 
 /** Peut-on ranger des données de santé pour ce compte ? Jamais sans l'accord en vigueur, jamais en double d'intervals.icu. */
-async function recevable(admin: SupabaseClient, userId: string, journal: (userId: string | null, message: string) => Promise<unknown>): Promise<"oui" | "non" | "panne"> {
+export async function recevable(admin: SupabaseClient, userId: string, journal: (userId: string | null, message: string) => Promise<unknown>): Promise<"oui" | "non" | "panne"> {
   const accord = await accordDuCompte(admin, userId);
   if (accord.etat === "panne") return "panne";
   if (accord.etat !== "accord") return "non";
@@ -47,21 +47,16 @@ async function recevable(admin: SupabaseClient, userId: string, journal: (userId
 }
 
 /**
- * Les nuits mises de côté, une heure après le réveil. Appelé par le passage de 10 minutes (`sync-all`) : Garmin ne
- * promet pas de renvoyer une vraie nuit courte, il ne faut donc pas compter dessus. Rend les coureurs à recaler.
+ * LE PLAN EST À REVOIR, ÉCRIT EN BASE avant de refaire quoi que ce soit : un second envoi pendant le calcul, une coupure
+ * ou le garde des 10 minutes ne font plus oublier la séance ou la nuit (`recalerApresGarmin` efface la marque une fois fait).
  */
-export async function reprendreNuits(admin: SupabaseClient, maintenant = Date.now()): Promise<Nouvelle[]> {
-  const journal = (userId: string | null, message: string) => journaliserEchecUneFois(admin, { source: "garmin-alertes", userId, url: "/api/cron/sync-all", message });
-  const { parCoureur: attente, erreur } = await nuitsEnAttente(admin, maintenant);
-  if (erreur) { await journal(null, `Nuits Garmin en attente illisibles : ${erreur.code ?? "?"} ${causeStable(erreur)}`); return []; }
-  const recalees: Nouvelle[] = [];
-  for (const [userId, c] of attente) {
-    if (await recevable(admin, userId, journal) !== "oui") continue;
-    const s = await rangerSante(admin, userId, { ...c, resumes: [], mesures: [] }, maintenant);
-    for (const e of s.erreurs) await journal(userId, `Santé Garmin, ${causeStable(e)}`);
-    if (s.nuit) recalees.push({ userId, fresh: 0, ...(s.corrigees.length ? { corrigees: s.corrigees } : {}) });
-  }
-  return recalees;
+export async function marquerARecaler(admin: SupabaseClient, l: Pick<LiaisonGarmin, "user_id" | "a_recaler_nuit">, quoi: { seance: boolean; nuits: string[] }, maintenant: number, plus: Record<string, unknown> = {}): Promise<{ code?: string | null; message: string } | null> {
+  const nuit = [...quoi.nuits].sort().at(-1), avant = l.a_recaler_nuit ? String(l.a_recaler_nuit).slice(0, 10) : "";
+  const marque = quoi.seance || nuit ? { a_recaler_depuis: new Date(maintenant).toISOString(), ...(quoi.seance ? { a_recaler_seance: true } : {}), ...(nuit && nuit > avant ? { a_recaler_nuit: nuit } : {}) } : {};
+  const champs = { ...plus, ...marque };
+  if (!Object.keys(champs).length) return null;
+  const { error } = await admin.from("garmin_liaisons").update(champs).eq("user_id", l.user_id);
+  return error;
 }
 
 export async function traiterAlertes(admin: SupabaseClient, corps: unknown, maintenant = Date.now()): Promise<Bilan> {
@@ -78,7 +73,7 @@ export async function traiterAlertes(admin: SupabaseClient, corps: unknown, main
   for (const [id, liste] of parCoureur(listeDe(corps, "userPermissionsChange"))) {
     const autorisations = listeAutorisations(liste[liste.length - 1].permissions);
     if (!autorisations) continue;
-    const { error } = await admin.from("garmin_liaisons").update({ autorisations }).eq("garmin_user_id", id);
+    const { error } = await admin.from("garmin_liaisons").update({ autorisations, envoi_refuse_le: null }).eq("garmin_user_id", id);
     if (error) { bilan.aRenvoyer = true; await journal(null, `Autorisations Garmin non enregistrées : ${error.code ?? "?"} ${causeStable(error)}`); }
   }
 
@@ -117,10 +112,9 @@ export async function traiterAlertes(admin: SupabaseClient, corps: unknown, main
     const s = await rangerSante(admin, userId, { sommeils: sommeils.get(id) ?? [], vfc: vfc.get(id) ?? [], resumes: resumes.get(id) ?? [], mesures: mesures.get(id) ?? [], reposLe: liaison.fc_repos_le ?? null }, maintenant);
     for (const e of s.erreurs) { bilan.aRenvoyer = true; await journal(userId, `Santé Garmin, ${causeStable(e)}`); }
 
-    // `fresh: 0` : pas de séance, mais une nuit ; `replanIfFresh` ne refait alors le plan que si le coach l'attendait.
-    if (fresh > 0 || s.nuit) bilan.nouvelles.push({ userId, fresh, ...(s.corrigees.length ? { corrigees: s.corrigees } : {}) });
-    const { error: eDate } = await admin.from("garmin_liaisons").update({ derniere_reception: new Date(maintenant).toISOString() }).eq("user_id", userId);
-    if (eDate) await journal(userId, `Heure de réception Garmin non enregistrée : ${eDate.code ?? "?"} ${causeStable(eDate)}`);
+    const eMarque = await marquerARecaler(admin, liaison, { seance: fresh > 0, nuits: s.nuits }, maintenant, { derniere_reception: new Date(maintenant).toISOString() });
+    if (eMarque) await journal(userId, `Réception Garmin non notée, plan revu au passage de nuit : ${eMarque.code ?? "?"} ${causeStable(eMarque)}`);
+    else if (fresh > 0 || s.nuits.length) bilan.nouvelles.push(userId);
   }
   return bilan;
 }

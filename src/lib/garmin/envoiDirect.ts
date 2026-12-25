@@ -14,8 +14,8 @@ import { configurationGarmin } from "./oauth";
 import { envoyerPlanGarmin, type Portee, type SeanceVoulue } from "./plan";
 import { ECHELLE_FC, seanceGarminDe, versGarmin, type SeanceGarmin } from "./seance";
 
-/** La montre d'un coureur sans intervals.icu. `illisible` n'est jamais « pas reliée ». */
-export async function montreGarmin(userId: string): Promise<{ etat: "nonReliee" | "illisible" | "sansAccord" | "prete"; derniere?: string | null }> {
+/** La montre d'un coureur sans intervals.icu. `illisible` n'est jamais « pas reliée ». `aRelier` : Garmin refuse nos envois, seul le coureur peut y remédier. */
+export async function montreGarmin(userId: string): Promise<{ etat: "nonReliee" | "illisible" | "sansAccord" | "aRelier" | "prete"; derniere?: string | null }> {
   if (!configurationGarmin()) return { etat: "nonReliee" };
   const l = await lireLiaison(createAdminClient(), userId);
   if (l.etat === "illisible") {
@@ -23,7 +23,8 @@ export async function montreGarmin(userId: string): Promise<{ etat: "nonReliee" 
     return { etat: "illisible" };
   }
   if (l.etat !== "reliee") return { etat: "nonReliee" };
-  return { etat: l.liaison.envoi_accepte_le ? "prete" : "sansAccord", derniere: l.liaison.derniere_reception };
+  const { envoi_accepte_le, envoi_refuse_le, acces_perdu_le } = l.liaison;
+  return { etat: acces_perdu_le ? "aRelier" : !envoi_accepte_le ? "sansAccord" : envoi_refuse_le ? "aRelier" : "prete", derniere: l.liaison.derniere_reception };
 }
 
 export type Defi = { nom: string } & (
@@ -75,9 +76,11 @@ export async function envoyerSeancesEditeur(admin: SupabaseClient, userId: strin
     objectif: (obj?.data as { race?: string } | undefined)?.race || null, vma: await getEffectiveVma(admin, userId),
     warmMin: (prof.warmup_min as number | null | undefined) ?? null, coolMin: (prof.cooldown_min as number | null | undefined) ?? null, ciblesFc: await ciblesFcPour(admin, userId),
   };
+  const illisibles: string[] = [];
   const voulues: SeanceVoulue[] = seances.flatMap((s) => {
-    const seance = seanceGarminDe(s, o);
+    const seance = seanceGarminDe(s, { ...o, siIllisible: () => illisibles.push(s.title) });
     return seance ? [{ date: s.date, creneau: s.moment ?? null, seance }] : [];
   });
+  if (illisibles.length) await journaliserEchecUneFois(admin, { source: "garmin-plan", userId, message: `Séance de l'éditeur non envoyée à Garmin, étapes illisibles : ${causeStable(illisibles[0])}` });
   return (await envoyerPlanGarmin(admin, userId, voulues, depuis, { portee }))?.envoyees ?? 0;
 }

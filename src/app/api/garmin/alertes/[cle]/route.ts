@@ -24,9 +24,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ cle: st
   const admin = createAdminClient();
   const bilan = await traiterAlertes(admin, corps);
   if (bilan.nouvelles.length) after(async () => {
-    for (const n of bilan.nouvelles) {
-      try { await recalerApresGarmin(admin, n); }
-      catch (e) { await journaliserEchecUneFois(admin, { source: "garmin-alertes", userId: n.userId, message: `Plan non refait après un envoi de Garmin : ${causeStable(e)}` }); }
+    for (const userId of bilan.nouvelles) {
+      try { await recalerApresGarmin(admin, userId); }
+      catch (e) { await journaliserEchecUneFois(admin, { source: "garmin-alertes", userId, message: `Plan non refait après un envoi de Garmin : ${causeStable(e)}` }); }
     }
   });
   return bilan.aRenvoyer ? NextResponse.json({ error: "a_renvoyer" }, { status: 503 }) : NextResponse.json({ ok: true });

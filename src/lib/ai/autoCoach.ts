@@ -385,7 +385,10 @@ export async function autoCoachForUser(
   let causeCtx = "";
   const ctx = await buildAthleteContext(admin as unknown as Parameters<typeof buildAthleteContext>[0], userId, { objectifSeul, essentielle })
     .catch((e) => { causeCtx = causeStable(e); return null; });
+  // Avis d'un médecin attendu, et ce passage ne pourra pas écrire un plan sans intensité : l'ancien quitte la montre Garmin.
+  const retirerSiAvis = async (jour: string) => { if (avisMedicalAttendu) await envoyerPlanGarmin(admin as unknown as SupabaseClient, userId, [], jour, { portee: "tout" }); };
   if (!ctx) {
+    await retirerSiAvis(aujourdhui(FUSEAU_DEFAUT));
     await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Contexte du coach impossible, plan laissé en place : ${causeCtx || "contexte vide"}` });
     return { processed: false, reason: "ctx_failed" };
   }
@@ -493,8 +496,6 @@ export async function autoCoachForUser(
   // dès qu'une mesure de cette nuit est en base. Jour déjà couru (gelé) : rien à recaler. Une
   // lecture en panne ne note rien (pas de replanification sur une donnée qu'on n'a pas lue).
   let nuitAttendue: string | null = null;
-  // Garmin en direct envoie VFC et sommeil SÉPARÉMENT (intervals.icu les groupe) : il en manque un, on l'attend encore.
-  let nuitManque: string | null = null;
   if (premium && !dayZeroFrozen) {
     const [vfcNuit, sommeilNuit] = await Promise.all([
       admin.from("hrv_data").select("date").eq("user_id", userId).eq("date", today).limit(1),
@@ -503,7 +504,6 @@ export async function autoCoachForUser(
     const eNuit = vfcNuit.error ?? sommeilNuit.error;
     if (eNuit) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Nuit du jour illisible, plan du matin non prévu : ${eNuit.code ?? "?"} ${causeStable(eNuit.message)}` });
     else if (!vfcNuit.data?.length && !sommeilNuit.data?.length) nuitAttendue = today;
-    else if (!identifiantsDePaire(opts.athleteId, opts.apiKey) && !(vfcNuit.data?.length && sommeilNuit.data?.length)) nuitManque = `${today}#${vfcNuit.data?.length ? "sommeil" : "vfc"}`;
   }
 
   // ── LES AJUSTEMENTS QUE L'ATHLÈTE A APPLIQUÉS (« Un avis sur ma semaine », Premium) ──
@@ -625,6 +625,7 @@ export async function autoCoachForUser(
   if (ePurge) {
     console.error("[coach-auto] plan à venir non purgé, republication abandonnée :", ePurge.message);
     await journaliserEchec(admin, { source: "coach-auto", userId, message: `Plan à venir non purgé, republication abandonnée : ${ePurge.code ?? "?"} ${ePurge.message}` });
+    await retirerSiAvis(jourCoureur);
     return { processed: false, days: 0, pushed: 0, emailed: false, emailSkipped: "purge impossible" };
   }
 
@@ -690,6 +691,7 @@ export async function autoCoachForUser(
       source: "coach-auto", userId,
       message: `Nouveau plan refusé (${error.code ?? "?"} ${error.message}) : ${restaure ? "plan précédent remis" : planAvant == null ? "plan précédent illisible, calendrier vide" : lignesAvant?.length ? "plan précédent NON remis, calendrier vide" : "aucun plan précédent"}`,
     });
+    await retirerSiAvis(jourCoureur);
     return { processed: false, reason: error.message };
   }
 
@@ -805,8 +807,9 @@ export async function autoCoachForUser(
         { objectif: ctx.objective?.race || null, vma: ctx.vma, warmMin, coolMin, ciblesFc: ctx.ciblesFc, siIllisible: () => illisibles.push(d.title) });
       return seance ? [{ date: d.date, creneau: d.moment, seance }] : [];
     });
-    // Avis attendu et jour déjà figé : la séance d'aujourd'hui quitte aussi la montre.
-    const g = laisser ? null : await envoyerPlanGarmin(admin as unknown as SupabaseClient, userId, voulues, avisMedicalAttendu ? jourCoureur : from);
+    if (laisser) await retirerSiAvis(jourCoureur);
+    // Avis attendu, ou plus rien à envoyer, avec un jour déjà figé : la séance d'aujourd'hui quitte aussi la montre.
+    const g = laisser ? null : await envoyerPlanGarmin(admin as unknown as SupabaseClient, userId, voulues, avisMedicalAttendu || !jours.length ? jourCoureur : from);
     if (g && illisibles.length) await journaliserEchecUneFois(admin, { source: "garmin-plan", userId, message: `Séance non envoyée à Garmin, étapes illisibles : ${causeStable(illisibles[0])}` });
     if (g) pushed += g.envoyees;
   }
@@ -934,7 +937,6 @@ export async function autoCoachForUser(
     jourPlan: today, fuseau: ctx.fuseau ?? FUSEAU_DEFAUT,
     // Le jour dont la nuit n'était pas encore arrivée (plan du matin, `replanSiNuitArrivee`).
     ...(nuitAttendue ? { nuitAttendue } : {}),
-    ...(nuitManque ? { nuitManque } : {}),
     // Ce que la nuit a changé à la journée : le tableau de bord le dit (« ta nuit a changé ta séance »).
     ...(nuitRecalee ? { nuitRecalee } : {}),
     readiness: ctx.readiness.level,

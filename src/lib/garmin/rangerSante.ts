@@ -1,75 +1,89 @@
 /** Range la santé reçue de Garmin. Toute erreur est RENDUE : l'appelant demande alors à Garmin de renvoyer. */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { nuitDegradee } from "@/lib/coach/recuperation";
+import { COLONNES_VFC, serieVfc, type LigneVfcBrute } from "@/lib/health/vfc";
 import { fusionnerMetriquesGarmin } from "@/lib/intervals/metriquesGarmin";
-import { metriquesDe, nuitDe, remplaceNuit, vfcDe, type NuitConnue, type NuitLue } from "./sante";
+import { matineeFinie, metriquesDe, nuitDe, remplaceNuit, vfcDe, type NuitConnue, type NuitLue } from "./sante";
 
 type Entree = Record<string, unknown>;
 export type EnvoiSante = { sommeils: Entree[]; vfc: Entree[]; resumes: Entree[]; mesures: Entree[]; reposLe?: string | null };
 type Erreur = { code?: string | null; message?: string | null } | null;
-type Attente = { nuit: Entree; vfc: Entree | null };
-type Suivi = { date: string; debut: number | null; finale: boolean; attente: Attente | null };
-const JOURS_SUIVI = 10;
+/** Ce qui attend pour un jour : une nuit reçue trop tôt, une VFC dont la nuit n'est pas encore sûre. */
+type Attente = { nuit: Entree | null; vfc: Entree | null };
+type Suivi = { date: string; debut: number | null; fin: number | null; finale: boolean; attente: Attente | null };
+type EnBase = { date: string; total_sleep_min: number; sleep_score: number | null; source: string | null };
+/** Une attente plus vieille ne sert plus à décider d'une journée ; elle s'efface avec le suivi (`purgerNuits`). */
+const JOURS_ATTENTE = 2;
+export const JOURS_SUIVI = 10;
+const jourIl = (maintenant: number, jours: number) => new Date(maintenant - jours * 86_400_000).toISOString().slice(0, 10);
+const jourDe = (v: unknown) => String(v).slice(0, 10);
+/** La VFC d'un jour, AVEC sa mesure : 58 en rMSSD et 58 en SDNN ne sont pas la même nuit. */
+const empreinteVfc = (l: LigneVfcBrute) => { const s = serieVfc([l]); return s.metrique ? `${s.metrique}:${s.lignes[0].hrv_ms}` : ""; };
 
-/** `nuit` : une mesure de la nuit est entrée. `corrigees` : jours dont la nuit est passée de bonne à mauvaise, ou l'inverse. */
-export async function rangerSante(admin: SupabaseClient, userId: string, e: EnvoiSante, maintenant: number): Promise<{ nuit: boolean; corrigees: string[]; erreurs: string[] }> {
-  const erreurs: string[] = [], corrigees: string[] = [];
-  let nuit = false;
+/**
+ * CE QU'ON FAIT D'UN JOUR, sans réseau. Tout ce qui attendait est relu avec ce qui arrive : une nuit reçue trop tôt
+ * cède la place à une version complète, ou compte telle quelle une fois la matinée finie.
+ */
+export function deciderJour(userId: string, o: { sommeils: Entree[]; vfc: Entree[]; suivi: Suivi | null; enBase: EnBase | null }, maintenant: number) {
+  const connue: NuitConnue | null = o.enBase ? { debut: o.suivi?.debut == null ? null : Number(o.suivi.debut), fin: o.suivi?.fin == null ? null : Number(o.suivi.fin), finale: o.suivi?.finale === true, minutes: o.enBase.total_sleep_min } : null;
+  const attendait = o.suivi?.attente ?? null;
+  let retenue: NuitLue | null = null, trop: { brut: Entree; n: NuitLue } | null = null;
+  for (const brut of [...(attendait?.nuit ? [attendait.nuit] : []), ...o.sommeils]) {
+    const n = nuitDe(brut, userId, maintenant);
+    if (!n) continue;
+    const rivale: NuitLue | null = trop?.n ?? retenue;
+    if (!remplaceNuit(n, rivale ? { debut: rivale.debut, fin: rivale.fin, finale: rivale.finale, minutes: rivale.ligne.total_sleep_min } : connue)) continue;
+    if (n.tropTot) trop = { brut, n }; else { retenue = n; trop = null; }
+  }
+  // Une moyenne de VFC sur trois heures n'est pas celle de la nuit : elle attend une nuit sûre, ou la fin de la matinée.
+  const brutVfc = [...(attendait?.vfc ? [attendait.vfc] : []), ...o.vfc].filter((v) => vfcDe(v, userId)).at(-1) ?? null;
+  const vfcSure = brutVfc != null && !trop && (retenue != null || connue != null || maintenant >= matineeFinie(brutVfc));
+  const attente: Attente | null = trop || (brutVfc && !vfcSure) ? { nuit: trop?.brut ?? null, vfc: vfcSure ? null : brutVfc } : null;
+  return { retenue, vfc: vfcSure ? vfcDe(brutVfc, userId) : null, attente, aNoter: retenue != null || attente != null || attendait != null,
+    suivi: retenue ? { debut: retenue.debut, fin: retenue.fin, finale: retenue.finale } : { debut: connue?.debut ?? null, fin: connue?.fin ?? null, finale: connue?.finale ?? false } };
+}
+
+/** `nuits` : les jours dont le sommeil ou la VFC vient de CHANGER en base. Un renvoi à l'identique n'y est pas. */
+export async function rangerSante(admin: SupabaseClient, userId: string, e: EnvoiSante, maintenant: number): Promise<{ nuits: string[]; erreurs: string[] }> {
+  const erreurs: string[] = [], nuits = new Set<string>();
   const rate = (quoi: string, err: Erreur) => { erreurs.push(`${quoi} : ${err?.code ?? "?"} ${err?.message ?? ""}`); };
 
-  const lues = e.sommeils.map((brut) => ({ brut, n: nuitDe(brut, userId, maintenant) })).filter((x): x is { brut: Entree; n: NuitLue } => x.n !== null);
-  const vfc = e.vfc.map((brut) => ({ brut, l: vfcDe(brut, userId) })).filter((x): x is { brut: Entree; l: NonNullable<ReturnType<typeof vfcDe>> } => x.l !== null);
-  const dates = [...new Set([...lues.map((x) => x.n.ligne.date), ...vfc.map((x) => x.l.date)])];
-  if (dates.length) {
-    const [base, suivi] = await Promise.all([
-      admin.from("sleep_data").select("date, total_sleep_min, sleep_score, source").eq("user_id", userId).in("date", dates),
-      admin.from("garmin_nuits").select("date, debut, finale, attente").eq("user_id", userId).in("date", dates),
-    ]);
-    if (base.error || suivi.error) rate("Nuits en base illisibles", base.error ?? suivi.error);
+  const sommeils = e.sommeils.filter((x) => nuitDe(x, userId, maintenant)), vfcs = e.vfc.filter((x) => vfcDe(x, userId));
+  const recus = [...sommeils, ...vfcs].map((x) => jourDe(x.calendarDate));
+  const depuis = [jourIl(maintenant, JOURS_ATTENTE), ...recus].sort()[0];
+  const suivi = await admin.from("garmin_nuits").select("date, debut, fin, finale, attente").eq("user_id", userId).gte("date", depuis);
+  if (suivi.error) rate("Suivi des nuits illisible", suivi.error);
+  else {
+    const suivis = new Map(((suivi.data ?? []) as Suivi[]).map((x) => [jourDe(x.date), x]));
+    const jours = [...new Set([...recus, ...[...suivis].filter(([, s]) => s.attente).map(([d]) => d)])];
+    const [base, vfcBase] = jours.length ? await Promise.all([
+      admin.from("sleep_data").select("date, total_sleep_min, sleep_score, source").eq("user_id", userId).in("date", jours),
+      admin.from("hrv_data").select(COLONNES_VFC).eq("user_id", userId).in("date", jours),
+    ]) : [{ data: [], error: null }, { data: [], error: null }];
+    if (base.error || vfcBase.error) rate("Nuits en base illisibles", base.error ?? vfcBase.error);
     else {
-      const enBase = new Map(((base.data ?? []) as { date: string; total_sleep_min: number; sleep_score: number | null; source: string | null }[]).filter((x) => x.source === "garmin").map((x) => [String(x.date).slice(0, 10), x]));
-      const suivis = new Map(((suivi.data ?? []) as Suivi[]).map((x) => [String(x.date).slice(0, 10), x]));
-      const retenues = new Map<string, NuitLue>(), attentes = new Map<string, Attente>();
-      for (const { brut, n } of lues) {
-        const jour = n.ligne.date, deja = enBase.get(jour), s = suivis.get(jour), r = retenues.get(jour);
-        const connue: NuitConnue | null = r ? { debut: r.debut, finale: r.finale, minutes: r.ligne.total_sleep_min }
-          : deja ? { debut: s?.debut == null ? null : Number(s.debut), finale: s?.finale === true, minutes: deja.total_sleep_min } : null;
-        if (n.tropTot) { if (!connue) attentes.set(jour, { nuit: brut, vfc: null }); continue; }
-        if (remplaceNuit(n, connue)) { retenues.set(jour, n); attentes.delete(jour); }
-      }
-      // La VFC d'une nuit mise de côté attend avec elle : une moyenne sur trois heures n'est pas celle de la nuit.
-      const vfcAEcrire = new Map<string, (typeof vfc)[number]["l"]>();
-      for (const [jour, a] of attentes) a.vfc = suivis.get(jour)?.attente?.vfc ?? null;
-      for (const { brut, l } of vfc) {
-        const enAttente = attentes.get(l.date) ?? (retenues.has(l.date) ? null : suivis.get(l.date)?.attente ?? null);
-        if (enAttente) attentes.set(l.date, { ...enAttente, vfc: brut }); else vfcAEcrire.set(l.date, l);
-      }
-      // Une nuit définitive arrive seule après une provisoire mise de côté : la VFC gardée avec elle s'écrit.
-      for (const jour of retenues.keys()) {
-        const gardee = suivis.get(jour)?.attente?.vfc, l = gardee && !vfcAEcrire.has(jour) ? vfcDe(gardee, userId) : null;
-        if (l) vfcAEcrire.set(jour, l);
-      }
+      const enBase = new Map(((base.data ?? []) as EnBase[]).filter((x) => x.source === "garmin").map((x) => [jourDe(x.date), x]));
+      const vfcConnues = new Map(((vfcBase.data ?? []) as LigneVfcBrute[]).map((x) => [jourDe(x.date), empreinteVfc(x)]));
+      const decisions = jours.map((jour) => ({ jour, ...deciderJour(userId, {
+        sommeils: sommeils.filter((x) => jourDe(x.calendarDate) === jour), vfc: vfcs.filter((x) => jourDe(x.calendarDate) === jour), suivi: suivis.get(jour) ?? null, enBase: enBase.get(jour) ?? null,
+      }, maintenant) }));
 
       let ecrites = true;
-      if (retenues.size) {
-        const { error } = await admin.from("sleep_data").upsert([...retenues.values()].map((n) => n.ligne), { onConflict: "user_id,date" });
+      const lignes = decisions.flatMap((d) => (d.retenue ? [d.retenue.ligne] : [])), lignesVfc = decisions.flatMap((d) => (d.vfc ? [d.vfc] : []));
+      if (lignes.length) {
+        const { error } = await admin.from("sleep_data").upsert(lignes, { onConflict: "user_id,date" });
         if (error) { ecrites = false; rate("Nuits non enregistrées", error); }
-        else { nuit = true; for (const [jour, n] of retenues) { const d = enBase.get(jour); if (d && nuitDegradee(d) !== nuitDegradee(n.ligne)) corrigees.push(jour); } }
+        else for (const l of lignes) { const a = enBase.get(l.date); if (!a || a.total_sleep_min !== l.total_sleep_min || a.sleep_score !== l.sleep_score) nuits.add(l.date); }
       }
-      if (vfcAEcrire.size) {
-        const { error } = await admin.from("hrv_data").upsert([...vfcAEcrire.values()], { onConflict: "user_id,date" });
-        if (error) { ecrites = false; rate("VFC non enregistrée", error); } else nuit = true;
+      if (lignesVfc.length) {
+        const { error } = await admin.from("hrv_data").upsert(lignesVfc, { onConflict: "user_id,date" });
+        if (error) { ecrites = false; rate("VFC non enregistrée", error); }
+        else for (const l of lignesVfc) if (vfcConnues.get(l.date) !== empreinteVfc(l)) nuits.add(l.date);
       }
       // Le suivi EN DERNIER : la mise de côté ne s'efface qu'une fois la nuit et sa VFC bien rangées.
-      const lignes = ecrites ? [...[...retenues].map(([date, n]) => ({ user_id: userId, date, debut: n.debut, finale: n.finale, attente: null as Attente | null })),
-        ...[...attentes].map(([date, attente]) => ({ user_id: userId, date, debut: null, finale: false, attente }))] : [];
-      if (lignes.length) {
-        const { error } = await admin.from("garmin_nuits").upsert(lignes, { onConflict: "user_id,date" });
+      const suivies = ecrites ? decisions.filter((d) => d.aNoter).map((d) => ({ user_id: userId, date: d.jour, ...d.suivi, attente: d.attente })) : [];
+      if (suivies.length) {
+        const { error } = await admin.from("garmin_nuits").upsert(suivies, { onConflict: "user_id,date" });
         if (error) rate("Suivi des nuits non enregistré", error);
-        else {
-          const { error: eVieux } = await admin.from("garmin_nuits").delete().eq("user_id", userId).lt("date", new Date(maintenant - JOURS_SUIVI * 86_400_000).toISOString().slice(0, 10));
-          if (eVieux) rate("Vieux suivi des nuits non effacé", eVieux);
-        }
       }
     }
   }
@@ -105,18 +119,17 @@ export async function rangerSante(admin: SupabaseClient, userId: string, e: Envo
       }
     }
   }
-  return { nuit, corrigees, erreurs };
+  return { nuits: [...nuits], erreurs };
 }
 
-/** Les nuits mises de côté, relues : `nuitDe` les accepte dès que le délai est passé. */
-export async function nuitsEnAttente(admin: SupabaseClient, maintenant: number): Promise<{ parCoureur: Map<string, { sommeils: Entree[]; vfc: Entree[] }>; erreur: Erreur }> {
-  const parCoureur = new Map<string, { sommeils: Entree[]; vfc: Entree[] }>();
-  const { data, error } = await admin.from("garmin_nuits").select("user_id, attente").not("attente", "is", null).gte("date", new Date(maintenant - 2 * 86_400_000).toISOString().slice(0, 10)).limit(200);
-  for (const l of (data ?? []) as { user_id: string; attente: Attente }[]) {
-    if (nuitDe(l.attente.nuit, l.user_id, maintenant)?.tropTot) continue;
-    const c = parCoureur.get(l.user_id) ?? { sommeils: [], vfc: [] };
-    c.sommeils.push(l.attente.nuit); if (l.attente.vfc) c.vfc.push(l.attente.vfc);
-    parCoureur.set(l.user_id, c);
-  }
-  return { parCoureur, erreur: error };
+/** Les coureurs dont une nuit ou une VFC attend. `rangerSante`, appelé sans rien de neuf, la relit et tranche. */
+export async function coureursEnAttente(admin: SupabaseClient, maintenant: number): Promise<{ userIds: string[]; erreur: Erreur }> {
+  const { data, error } = await admin.from("garmin_nuits").select("user_id").not("attente", "is", null).gte("date", jourIl(maintenant, JOURS_ATTENTE)).limit(200);
+  return { userIds: [...new Set(((data ?? []) as { user_id: string }[]).map((l) => l.user_id))], erreur: error };
+}
+
+/** Le suivi porte des mesures de santé en attente : effacé au bout de dix jours, même pour un coureur dont plus rien n'arrive. */
+export async function purgerNuits(admin: SupabaseClient, maintenant: number): Promise<Erreur> {
+  const { error } = await admin.from("garmin_nuits").delete().lt("date", jourIl(maintenant, JOURS_SUIVI));
+  return error;
 }

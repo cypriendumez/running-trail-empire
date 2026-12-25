@@ -12,7 +12,7 @@ import { AlertCircle, CheckCircle2, Link2 } from "lucide-react";
 import type { Lang } from "@/lib/i18n/base";
 import { GARMIN_I18N, LIEN_GARMIN } from "./garminI18n";
 
-export type StatutGarmin = { disponible: boolean; reliee: boolean; intervals?: boolean; derniereReception?: string | null; envoiAccepte?: boolean; envoiRefuse?: boolean; seances?: boolean | null };
+export type StatutGarmin = { disponible: boolean; reliee: boolean; intervals?: boolean; derniereReception?: string | null; envoiAccepte?: boolean; envoiRefuse?: boolean; accesPerdu?: boolean; seances?: boolean | null };
 type Retour = "ok" | "refuse" | "erreur" | "invalide" | "indisponible" | "intervals" | "dejaRelie" | "sansSeances";
 const RETOURS: readonly Retour[] = ["ok", "refuse", "erreur", "invalide", "indisponible", "intervals", "dejaRelie", "sansSeances"];
 export type EtatGarmin = "reliee" | "non" | "illisible";
@@ -125,12 +125,19 @@ export function CorpsGarmin({ d, lang, statut, occupe, onEnvoi, onRetirer }: {
   const derniere = statut.derniereReception ? new Date(statut.derniereReception) : null;
   return (
     <>
-      <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-emerald-700"><CheckCircle2 aria-hidden="true" className="h-4 w-4" /> {d.reliee}</p>
+      {!statut.accesPerdu && <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-emerald-700"><CheckCircle2 aria-hidden="true" className="h-4 w-4" /> {d.reliee}</p>}
       <p className="mt-1 text-sm text-zinc-500">
         {statut.intervals ? d.pause : statut.seances === false ? d.retSansSeances
           : derniere && !Number.isNaN(derniere.getTime()) ? d.derniere.replace("{t}", derniere.toLocaleString(lang, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }))
           : d.jamais}
       </p>
+      {/* Le bouton sort vers Garmin : dans l'appli iPhone/Android, le retour perdrait la session, comme pour la première liaison. */}
+      {statut.accesPerdu && !statut.intervals && (
+        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3">
+          <p className="text-sm text-amber-900">{d.perdu}</p>
+          <a data-hors-appli="" href="/api/garmin/oauth/start" className={`mt-3 ${BOUTON}`}><Link2 aria-hidden="true" className="h-4 w-4" /> {d.relier}</a>
+        </div>
+      )}
       {/* En pause, on ne propose plus l'envoi, mais un accord donné doit rester retirable. */}
       {(!statut.intervals || statut.envoiAccepte) && (
         <div className="mt-4 border-t border-zinc-100 pt-4">

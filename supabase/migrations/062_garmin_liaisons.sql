@@ -21,7 +21,16 @@ create table if not exists public.garmin_liaisons (
   -- Accord À PART pour l'envoi du plan vers Garmin. NULL : rien ne part.
   envoi_accepte_le timestamptz,
   -- Garmin refuse le plan : le coureur ne lui a pas donné cette autorisation. NULL : rien à signaler.
-  envoi_refuse_le timestamptz
+  envoi_refuse_le timestamptz,
+  -- Garmin n'accepte plus notre accès (retiré chez lui, ou expiré) : l'écran propose de relier à nouveau.
+  acces_perdu_le timestamptz,
+  -- LE PLAN RESTE À REVOIR : posée dès qu'une séance ou une nuit est rangée, effacée une fois le plan refait. Un envoi
+  -- arrivé juste après un autre, ou une coupure, n'est donc pas oublié : le passage suivant reprend la ligne.
+  a_recaler_depuis timestamptz,
+  a_recaler_seance boolean not null default false,
+  a_recaler_nuit date,
+  -- Un seul passage à la fois refait le plan d'un coureur : le sommeil et la VFC arrivent à quelques secondes d'écart.
+  recalage_pris_le timestamptz
 );
 -- Un compte Garmin ne sert qu'UN compte Pacevo : ses séances arrivent sous ce seul identifiant.
 create unique index if not exists garmin_liaisons_garmin_user_id_key on public.garmin_liaisons (garmin_user_id);
@@ -52,6 +61,7 @@ create table if not exists public.garmin_nuits (
   user_id uuid not null references public.garmin_liaisons(user_id) on delete cascade,
   date date not null,
   debut bigint,
+  fin bigint,
   finale boolean not null default false,
   -- Donnée de santé, gardée 10 jours au plus.
   attente jsonb,

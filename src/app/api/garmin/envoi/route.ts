@@ -32,6 +32,6 @@ export async function POST(req: Request) {
   }
   if (accepte) return NextResponse.json({ ok: true, accepte: true });
   const g = await envoyerPlanGarmin(admin, user.id, [], aujourdhui(await fuseauDuCoureur(admin, user.id)));
-  // L'accord est bien retiré ; dire s'il reste des séances au poignet (le coach réessaiera à son prochain passage).
-  return NextResponse.json({ ok: true, accepte: false, resteAuPoignet: !g || g.echecs.length > 0 });
+  // L'accord est bien retiré ; dire s'il peut rester des séances au poignet.
+  return NextResponse.json({ ok: true, accepte: false, resteAuPoignet: !g || g.echecs.some((e) => e.reste) });
 }

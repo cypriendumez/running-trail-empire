@@ -3,9 +3,9 @@ import { NextResponse } from "next/server";
 import { analyserSeancesArrivees } from "@/lib/ai/analyseServeur";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { recalerApresGarmin, syncAndCoachForUser, shardForPass } from "@/lib/intervals/syncAndCoach";
+import { syncAndCoachForUser, shardForPass } from "@/lib/intervals/syncAndCoach";
 import { configurationGarmin } from "@/lib/garmin/oauth";
-import { reprendreNuits } from "@/lib/garmin/alertes";
+import { passageGarmin } from "@/lib/garmin/passage";
 import { envoyerRappelsReconduction } from "@/lib/billing/reconduction";
 import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { comptesAvecAccord, separerParAccord, MESSAGE_SANS_ACCORD } from "@/lib/auth/accordsComptes";
@@ -119,12 +119,6 @@ export async function GET(req: Request) {
     }
   }
 
-  // Garmin en direct : les nuits reçues trop tôt, relues une heure après le réveil. Une panne ici ne touche pas le reste.
-  if (configurationGarmin()) {
-    try { for (const n of await reprendreNuits(admin)) { if (Date.now() - debut > 40_000) break; await recalerApresGarmin(admin, n); } }
-    catch (e) { await journaliserEchecUneFois(admin, { source: "garmin-alertes", url: "/api/cron/sync-all", message: `Nuits Garmin non reprises : ${causeStable(e)}` }); }
-  }
-
   const total = results.reduce((a, r) => a + (r.workouts ?? 0), 0);
   const coached = results.filter((r) => r.coached).length;
   const refus = results.reduce((a, r) => a + (r.refus ?? 0), 0);
@@ -134,6 +128,13 @@ export async function GET(req: Request) {
   // c'est la seule tâche qui tourne chaque jour, et le rappel est idempotent (une échéance
   // n'est annoncée qu'une fois, cf. `lib/billing/reconduction`). Il ne lève jamais.
   const reconduction = await envoyerRappelsReconduction(admin);
+
+  // Garmin en direct : nuits mises de côté et plans restés à revoir. Après le rappel légal, qui n'attend personne.
+  // Aucun coureur n'est commencé après 40 s : refaire un plan prend plusieurs secondes, et tout s'arrête à 60.
+  if (configurationGarmin()) {
+    try { await passageGarmin(admin, debut + 40_000); }
+    catch (e) { await journaliserEchecUneFois(admin, { source: "garmin-alertes", url: "/api/cron/sync-all", message: `Passage Garmin interrompu : ${causeStable(e)}` }); }
+  }
 
   // Les analyses Premium, EN DERNIER : ni la synchro d'un autre coureur ni le rappel légal ne les
   // attendent. Les séances tout juste arrivées d'abord ; puis les rattrapages (alerte sans le temps

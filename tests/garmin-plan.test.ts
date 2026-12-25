@@ -16,6 +16,7 @@ import { alignerPlan, envoyerPlanGarmin, type SeanceVoulue } from "../src/lib/ga
 import { seanceDefi } from "../src/lib/garmin/envoiDirect";
 import { rendreAccesGarmin } from "../src/lib/garmin/retrait";
 import type { LiaisonGarmin } from "../src/lib/garmin/liaison";
+import { champsConsentement } from "../src/lib/auth/consentement";
 import type { CiblesFc } from "../src/lib/coach/fcCible";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -32,7 +33,7 @@ const qualite = (c: string) => P.qualiteDetail(20, c, 10, false, false, false);
 const etapes = (s: SeanceGarmin | null) => { assert.ok(s, "séance absente"); return s.segments[0].steps; };
 
 /** Garmin et la base de poche, ensemble : ce qui est au calendrier, ce qui est noté, et chaque appel. */
-function monde(o: { accord?: boolean; lignes?: Record<string, unknown>[]; panne?: (m: string, u: string) => number | null; erreurLecture?: boolean; erreurInsert?: string; relie?: boolean } = {}) {
+function monde(o: { accord?: boolean; lignes?: Record<string, unknown>[]; panne?: (m: string, u: string) => number | null; erreurLecture?: boolean; erreurInsert?: string; relie?: boolean; sante?: "accord" | "absent" | "panne"; erreurBase?: { op: string; code: string } } = {}) {
   const l: LiaisonGarmin = { user_id: "u-1", garmin_user_id: "abcdef0123456789", jeton: "jeton", jeton_expire_le: new Date(Date.now() + 3600_000).toISOString(), renouvellement: "r", renouvellement_expire_le: "", autorisations: null, reliee_le: "", derniere_reception: null, envoi_accepte_le: o.accord === false ? null : "2026-12-20T00:00:00Z" };
   const lignes = o.lignes ?? []; const appels: string[] = []; const seances = new Map<string, SeanceGarmin>(); const agenda = new Map<string, { workoutId: number; date: string }>();
   let n = 100;
@@ -45,7 +46,7 @@ function monde(o: { accord?: boolean; lignes?: Record<string, unknown>[]; panne?
     if (url.includes("schedule")) { agenda.set(String(neuf), c); return Response.json({ scheduleId: neuf, ...c }); }
     seances.set(String(neuf), c); return Response.json({ workoutId: neuf, ...c });
   }) as typeof fetch;
-  const admin = { from(table: string) {
+  const admin = { auth: { admin: { getUserById: async () => o.sante === "panne" ? { data: null, error: { message: "fetch failed", status: 503 } } : { data: { user: { app_metadata: o.sante === "absent" ? {} : champsConsentement("ecran") } }, error: null } } }, from(table: string) {
     let op = "select", v: Record<string, unknown> = {}; const ou: ((r: Record<string, unknown>) => boolean)[] = [];
     const fin = () => {
       if (table === "garmin_liaisons" && op === "update") { Object.assign(l, v); return { data: null, error: null }; }
@@ -53,6 +54,7 @@ function monde(o: { accord?: boolean; lignes?: Record<string, unknown>[]; panne?
       if (table !== "garmin_seances") return { data: [], error: null };
       const cibles = lignes.filter((r) => ou.every((x) => x(r)));
       if (op === "select") return o.erreurLecture ? { data: null, error: { code: "57014", message: "x" } } : { data: cibles.map((r) => ({ ...r })), error: null };
+      if (o.erreurBase?.op === op) return { data: null, error: { code: o.erreurBase.code, message: "x" }, status: 400 };
       if (op === "insert") { if (o.erreurInsert) return { data: null, error: { code: o.erreurInsert, message: "x" } }; if (lignes.some((r) => r.date === v.date && r.creneau === v.creneau)) return { data: null, error: { code: "23505", message: "clé primaire" } }; lignes.push({ ...v }); }
       if (op === "update") { cibles.forEach((r) => Object.assign(r, v)); return { data: cibles.map((r) => ({ ...r })), error: null }; }
       if (op === "delete") cibles.forEach((r) => lignes.splice(lignes.indexOf(r), 1));
@@ -122,7 +124,7 @@ async function main() {
   console.log("\nL'envoi");
   await test("posé, noté, à la bonne date ; repassé à l'identique, aucun appel", async () => {
     const m = monde();
-    assert.deepEqual(await alignerPlan(m.admin, "t", m.l, [v(6), v(7, vma)], J(5), m.f), { envoyees: 2, retirees: 0, echecs: [] });
+    assert.deepEqual(await alignerPlan(m.admin, "t", m.l, [v(6), v(7, vma)], J(5), m.f), { envoyees: 2, posees: 2, retirees: 0, echecs: [] });
     assert.deepEqual([...m.agenda.values()].map((x) => x.date), [J(6), J(7)]); assert.ok(m.lignes.every((x) => x.schedule_id));
     m.vider(); assert.equal((await alignerPlan(m.admin, "t", m.l, [v(6), v(7, vma)], J(5), m.f)).envoyees, 2); assert.deepEqual(m.appels, []);
   });
@@ -144,7 +146,7 @@ async function main() {
   });
   await test("⚠️ séances posées illisibles : rien ne part (sinon tout serait doublé)", async () => {
     const m = monde({ erreurLecture: true }); const r = await alignerPlan(m.admin, "t", m.l, [v(6)], J(5), m.f);
-    assert.equal(r.echecs[0].status, 503); assert.deepEqual(m.appels, []);
+    assert.equal(r.echecs[0].reste, true); assert.deepEqual(m.appels, []);
   });
   await test("séance non notée : elle est retirée de Garmin, pas abandonnée", async () => {
     for (const c of ["57014", "23505"]) { const m = monde({ erreurInsert: c }); await alignerPlan(m.admin, "t", m.l, [v(6)], J(5), m.f); assert.equal(m.seances.size, 0, c); assert.equal(m.agenda.size, 0, c); }
@@ -202,7 +204,7 @@ async function main() {
     await alignerPlan(m.admin, "t", m.l, [], J(5), m.f, { jours: [J(6)] }); assert.deepEqual(m.lignes.map((x) => `${x.date} ${x.creneau}`), [`${J(7)} `, `${J(7)} defi`]);
     m.vider(); await alignerPlan(m.admin, "t", m.l, [], J(5), m.f, "defi"); assert.deepEqual(m.lignes.map((x) => x.creneau), [""]); assert.equal(m.appels.length, 2);
     m.vider(); await alignerPlan(m.admin, "t", m.l, [], J(5), m.f, "defi"); await alignerPlan(m.admin, "t", m.l, [v(7)], J(5), m.f); assert.deepEqual(m.appels, [], "avis attendu : la semaine est effacée et reposée à chaque passage");
-    assert.match(code("src/lib/ai/autoCoach.ts"), /userId, voulues, avisMedicalAttendu \? jourCoureur : from\)/);
+    assert.match(code("src/lib/ai/autoCoach.ts"), /userId, voulues, avisMedicalAttendu \|\| !jours\.length \? jourCoureur : from\)/);
     assert.match(code("src/app/api/admin/publish-plan/route.ts"), /today, "plan"\)/); assert.match(code("src/app/api/admin/repush-watch/route.ts"), /today, "plan"\)/); assert.match(code("src/app/api/admin/assign-session/route.ts"), /\{ jours: \[today\] \}/);
     assert.match(code("src/app/api/admin/repush-watch/route.ts"), /oneSessionPerSlot\(future, \(r\) => slotKey\(/); assert.ok(!/voulues\.length\) return 0/.test(code("src/lib/garmin/envoiDirect.ts")));
   });
@@ -230,7 +232,7 @@ async function main() {
   await test("les envois isolés passent par Garmin direct seulement sans intervals.icu, après les refus santé", () => {
     const p = code("src/app/api/watch/push/route.ts"); const g = p.indexOf("await montreGarmin(user.id)");
     assert.ok(g > p.indexOf("if (!ATHLETE_ID || !API_KEY) {") && g < p.indexOf("needsSetup")); assert.ok(p.indexOf("pilotageSensation(") > 0 && p.lastIndexOf("pilotageSensation(") < g);
-    assert.match(p, /g\.etat === "sansAccord"\) return/); assert.match(p, /g\.etat === "illisible"\) return[^\n]*503/);
+    assert.match(p, /g\.etat === "sansAccord" \|\| g\.etat === "aRelier"\) return/); assert.match(code("src/lib/garmin/envoiDirect.ts"), /etat: acces_perdu_le \? "aRelier" : !envoi_accepte_le \? "sansAccord" : envoi_refuse_le \? "aRelier" : "prete"/); assert.match(p, /g\.etat === "illisible"\) return[^\n]*503/);
     for (const r of ["assign-session", "publish-plan", "repush-watch"]) { const c = code(`src/app/api/admin/${r}/route.ts`); assert.ok(c.indexOf("refusEnvoiSuspendu(admin") > 0 && c.indexOf("refusEnvoiSuspendu(admin") < c.indexOf("await envoyerSeancesEditeur("), r); }
     assert.match(code("src/lib/garmin/envoiDirect.ts"), /if \(!prof \|\| pilotageSensation\(prof\.health_conditions\)\) return 0;/);
     assert.match(readFileSync(join(ROOT, "supabase/migrations/062_garmin_liaisons.sql"), "utf8"), /check \(creneau in \('', 'matin', 'soir', 'defi'\)\)/);
@@ -241,6 +243,46 @@ async function main() {
     const m = monde({ accord: false }); await envoyerPlanGarmin(m.admin, "u-1", [v(6)], J(5), { conf, f: m.f }); assert.deepEqual(m.appels, []);
     const b = monde(); await envoyerPlanGarmin(b.admin, "u-1", [v(6)], J(5), { conf, f: b.f }); assert.equal(b.agenda.size, 1);
     b.l.envoi_accepte_le = null; await envoyerPlanGarmin(b.admin, "u-1", [v(6)], J(5), { conf, f: b.f }); assert.equal(b.agenda.size, 0);
+  });
+  await test("⚠️ l'accord santé est relu au moment d'envoyer : absent, tout s'en va ; illisible, rien ne part et rien n'est retiré", async () => {
+    const m = monde(); await envoyerPlanGarmin(m.admin, "u-1", [v(6)], J(5), { conf, f: m.f });
+    const sans = monde({ sante: "absent", lignes: m.lignes }); for (const [k, x] of m.seances) sans.seances.set(k, x); await envoyerPlanGarmin(sans.admin, "u-1", [v(6), v(7)], J(5), { conf, f: sans.f });
+    assert.equal(sans.seances.size, 0); assert.ok(!sans.appels.some((a) => a.startsWith("POST")));
+    const p = monde({ sante: "panne" }); const r = await envoyerPlanGarmin(p.admin, "u-1", [v(6)], J(5), { conf, f: p.f }); assert.deepEqual([p.appels, r?.echecs[0].passager], [[], true]);
+  });
+  await test("⚠️ départ pendant un envoi : l'accord est coupé d'abord, aucune séance ne reste chez Garmin", async () => {
+    // Le départ passe en entier au moment du Nᵉ appel de l'envoi, quel qu'il soit.
+    for (let n = 1; n <= 4; n++) {
+      const m = monde(); let i = 0, fait = false; const dates = ["2099-01-01", "2099-01-02"].map((date) => ({ date, seance: footing }));
+      const f = (async (u: string, o: RequestInit) => { if (++i === n && !fait) { fait = true; const d = await rendreAccesGarmin(m.admin, conf, { ...m.l }, m.f); assert.equal(d.etat, "fait", String(n)); } return m.f(u, o); }) as typeof fetch;
+      await alignerPlan(m.admin, "t", { ...m.l }, dates, J(5), f);
+      assert.deepEqual([fait, m.agenda.size, m.seances.size, m.lignes.length], [true, 0, 0, 0], `appel ${n}`);
+    }
+  });
+  await test("un refus de NOTRE base n'est pas une panne de Garmin : il ne retient pas le départ, et se journalise", async () => {
+    const futur = { date: "2099-01-01", seance: footing };
+    for (const [codeBase, etat] of [["42501", "fait"], ["", "aReessayer"]] as const) {
+      const m = monde(); await alignerPlan(m.admin, "t", m.l, [futur], J(5), m.f);
+      const b = monde({ lignes: m.lignes, erreurBase: { op: "delete", code: codeBase } }); const base = b.admin as { from: (t: string) => Record<string, unknown> };
+      const admin = codeBase ? b.admin : { ...(b.admin as object), from: (t: string) => { const q = base.from(t); const de = q.then as (ok: (x: unknown) => unknown) => unknown; q.then = (ok: (x: unknown) => unknown) => de((x) => ok((x as { error: unknown }).error ? { data: null, error: { message: "fetch failed" }, status: 503 } : x)); return q; } } as never;
+      const r = await rendreAccesGarmin(admin, conf, m.l, b.f); assert.equal(r.etat, etat, codeBase); assert.notEqual(r.reste, true, "seule notre ligne est restée, pas la séance");
+    }
+  });
+  await test("séance créée mais ni notée ni effaçable : un second essai, puis c'est dit", async () => {
+    let refus = 1; const m = monde({ erreurInsert: "42501", panne: (x) => (x === "DELETE" && refus-- > 0 ? 503 : null) });
+    const r = await alignerPlan(m.admin, "t", m.l, [v(6)], J(5), m.f); assert.equal(m.seances.size, 0, "pas de second essai"); assert.deepEqual(r.echecs.map((e) => [e.passager, e.reste]), [[false, false]]);
+    const b = monde({ erreurInsert: "42501", panne: (x) => (x === "DELETE" ? 503 : null) }); const o = await alignerPlan(b.admin, "t", b.l, [v(6)], J(5), b.f); assert.deepEqual([o.echecs[0].passager, o.echecs[0].reste], [false, true]);
+  });
+  await test("accès retiré chez Garmin (401) : noté pour l'écran ; une séance qui passe l'efface, une séance déjà en place non", async () => {
+    let mort = false; const m = monde({ panne: () => (mort ? 401 : null) }); await envoyerPlanGarmin(m.admin, "u-1", [v(6)], J(5), { conf, f: m.f });
+    mort = true; await envoyerPlanGarmin(m.admin, "u-1", [v(6), v(7)], J(5), { conf, f: m.f }); assert.ok(m.l.acces_perdu_le);
+    mort = false; await envoyerPlanGarmin(m.admin, "u-1", [v(6)], J(5), { conf, f: m.f }); assert.ok(m.l.acces_perdu_le, "aucun appel n'a prouvé que l'accès est revenu");
+    await envoyerPlanGarmin(m.admin, "u-1", [v(6), v(7)], J(5), { conf, f: m.f }); assert.equal(m.l.acces_perdu_le, null);
+  });
+  await test("des fractions que la conversion ne lit pas se signalent ; un repos, non", () => {
+    const vus: string[] = []; const o = { ...opts(FC), siIllisible: () => vus.push("x") };
+    assert.equal(seanceGarminDe({ title: "Séance VMA", detail: "des fractions au feeling", type: "VMA Qualité" }, o), null); assert.equal(vus.length, 1);
+    assert.equal(seanceGarminDe({ title: "Repos", detail: "", type: "Repos" }, o), null); assert.equal(vus.length, 1);
   });
   await test("fonction fermée ou coureur non relié : aucun appel", async () => {
     const m = monde({ relie: false });
@@ -258,7 +300,10 @@ async function main() {
   });
   await test("le coach : test VMA, avis médical, et semaine vide hors formule, à la sensation ou relié à intervals.icu", () => {
     const c = code("src/lib/ai/autoCoach.ts");
-    assert.equal((c.match(/await envoyerPlanGarmin\(/g) ?? []).length, 3);
+    assert.equal((c.match(/await envoyerPlanGarmin\(/g) ?? []).length, 4);
+    // Avis attendu et plan impossible à écrire (contexte, purge, écriture, profil) : l'ancien, avec son intensité, quitte la montre.
+    assert.match(c, /if \(avisMedicalAttendu\) await envoyerPlanGarmin\([^;]*\[\], jour, \{ portee: "tout" \}\)/); assert.equal((c.match(/await retirerSiAvis\(/g) ?? []).length, 4);
+    for (const x of [/if \(!ctx\) \{\s*await retirerSiAvis/, /await retirerSiAvis\(jourCoureur\);\s*return \{ processed: false, days: 0[^}]*purge impossible/, /await retirerSiAvis\(jourCoureur\);\s*return \{ processed: false, reason: error\.message/, /if \(laisser\) await retirerSiAvis/]) assert.match(c, x);
     assert.match(c, /if \(avisMedicalAttendu \|\| ctx\.pilotageSensation\) await envoyerPlanGarmin\([^;]*userId, \[\], jourCoureur, \{ portee: ctx\.pilotageSensation \? "tout" : "defi" \}\);/);
     assert.match(c, /const jours = ids \|\| !planComplet \|\| ctx\.pilotageSensation \? \[\] : week\.filter/);
     assert.match(c, /if \(identifiantsDe\(p[^\n]*laisser = true;/); assert.match(c, /const g = laisser \? null : await envoyerPlanGarmin/);

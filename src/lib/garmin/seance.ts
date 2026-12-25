@@ -6,7 +6,7 @@
  *
  * ⚠️ UNE LIGNE QU'ON NE SAIT PAS LIRE = RIEN NE PART. Une séance amputée d'une étape est pire qu'absente.
  */
-import { buildWorkoutDescription } from "@/lib/watch/intervals";
+import { buildWorkoutDescription, motifSansMontre } from "@/lib/watch/intervals";
 import { avecFcMaxMontre, type CiblesFc } from "@/lib/coach/fcCible";
 import { TEST_VMA_MONTRE } from "@/lib/coach/testVmaDemande";
 
@@ -78,6 +78,7 @@ export function seanceGarminDe(d: { title: string; detail: string; type: string;
   // Sans FC mesurée : tout en allure (« montre inconnue »), plutôt que des zones qui ne sont pas les siennes.
   const b = buildWorkoutDescription(d.title, d.detail, d.type, o.objectif, o.vma, o.warmMin, o.coolMin, fc ? "Garmin" : null, fc, d.moment);
   const s = b && versGarmin(b);
-  if (b && !s) o.siIllisible?.();
+  // Des fractions que la conversion ne lit pas : c'est une séance à courir, pas un repos. Elle ne part pas, et ça se voit.
+  if (b ? !s : motifSansMontre(d.title, d.detail, d.type) === "fractions illisibles") o.siIllisible?.();
   return s;
 }

@@ -101,16 +101,16 @@ const IL_Y_A_1H = new Date(MATIN.getTime() - 3600_000).toISOString();
     const code = sansCommentaires(readFileSync("src/lib/intervals/syncAndCoach.ts", "utf8"));
     assert.match(code, /= marque \? await admin\.from\("notifications"\)\.update\(\{ data: sansMarque \}\)\s*\.eq\("id", \(st as \{ id: string \}\)\.id\)\.eq\(`data->>\$\{marque\}`, String\(etat\[marque\]\)\)\.select\("id"\) : /, "l'écriture de la marque n'est plus conditionnelle");
   });
-  await test("Garmin en direct : la moitié de nuit attendue recale, l'autre non ; une nuit corrigée recale sans marque", async () => {
+  await test("Garmin en direct : une mesure de CETTE nuit qui change recale sans attendre ; celle d'hier, le soir ou hors Premium, rien", async () => {
     const jour = { data: [{ date: J }], error: null }, tables = (lues: string[]) => lues.includes("notifications.update");
-    const essai = async (etat: object, rep: object, o: object = {}) => { const { admin, lues } = fausseBase({ notifications: ETAT({ at: MATIN.toISOString(), premium: true, ...etat }), "notifications.update": { data: [], error: null }, ...rep }); await replanSiNuitArrivee(admin, { userId: "u", maintenant: MATIN, sansDelai: true, ...o }); return lues; };
-    assert.equal(tables(await essai({ nuitManque: `${J}#vfc` }, { sleep_data: jour })), false, "le sommeil était déjà compté");
-    assert.equal(tables(await essai({ nuitManque: `${J}#vfc` }, { sleep_data: jour, hrv_data: jour })), true);
-    assert.equal(tables(await essai({ nuitManque: `${J}#sommeil` }, { sleep_data: jour, hrv_data: jour })), true);
-    assert.equal(tables(await essai({ nuitManque: `${decaleJour(J, -1)}#vfc` }, { hrv_data: jour })), false);
-    assert.equal(tables(await essai({ nuitManque: `${J}#vfc` }, { hrv_data: jour }, { sansDelai: false })), false, "hors Garmin direct, les 10 minutes tiennent");
-    assert.deepEqual(await essai({}, { sleep_data: jour }, { corrigees: [decaleJour(J, -1)] }), ["notifications"]);
-    assert.ok((await essai({}, { sleep_data: jour }, { corrigees: [J] })).includes("sleep_data"), "une nuit corrigée ne recale rien");
+    const essai = async (etat: object, rep: object, o: object = {}) => { const { admin, lues } = fausseBase({ notifications: ETAT({ at: MATIN.toISOString(), premium: true, ...etat }), "notifications.update": { data: [], error: null }, ...rep }); await replanSiNuitArrivee(admin, { userId: "u", maintenant: MATIN, ...o }); return lues; };
+    const lue = (l: string[]) => l.includes("sleep_data");
+    assert.equal(lue(await essai({}, { sleep_data: jour })), false, "sans mesure neuve ni marque, rien");
+    assert.equal(lue(await essai({}, { sleep_data: jour }, { nuitRecue: J })), true, "le garde des 10 minutes perd la nuit");
+    assert.deepEqual(await essai({}, { sleep_data: jour }, { nuitRecue: decaleJour(J, -1) }), ["notifications"]);
+    assert.equal(lue(await essai({}, { sleep_data: jour }, { nuitRecue: J, maintenant: new Date(`${J}T20:30:00Z`) })), false);
+    assert.equal(lue(await essai({ premium: false }, { sleep_data: jour }, { nuitRecue: J })), false);
+    assert.equal(tables(await essai({ nuitAttendue: J }, { sleep_data: jour }, { nuitRecue: J })), true, "la marque du matin n'est pas retirée");
   });
   await test("la nuit d'hier ne déclenche rien (passé minuit, le passage de nuit s'en charge)", async () => {
     const { admin, lues } = fausseBase({ notifications: ETAT({ at: IL_Y_A_1H, premium: true, nuitAttendue: decaleJour(J, -1) }), hrv_data: { data: [{ date: decaleJour(J, -1) }], error: null } });

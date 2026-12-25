@@ -17,6 +17,8 @@ export type NuitGarmin = Omit<LigneSommeilEcrite, "source" | "deep_sleep_min" | 
 const SANS_MESURE = new Set(["MANUAL", "OFF_WRIST"]);
 /** Une nuit provisoire finie depuis moins longtemps que ça : le coureur dort peut-être encore. */
 const DELAI_REVEIL_MS = 60 * 60_000;
+/** Avant 10 h CHEZ LE COUREUR, une courte nuit provisoire a pu être coupée par un réveil à 4 h : il se rendort. */
+const HEURE_NUIT_FINIE = 10;
 
 const jourDe = (e: Entree): string | null => (typeof e.calendarDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.calendarDate) ? e.calendarDate : null);
 const secondes = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
@@ -29,6 +31,12 @@ function moyenne(v: unknown, min: number, max: number): number | null {
   return n.length ? n.reduce((a, b) => a + b, 0) / n.length : null;
 }
 
+/** 10 h, heure du coureur, le jour que porte l'envoi. Sans décalage horaire donné par Garmin : 10 h UTC. */
+export function matineeFinie(e: Entree): number {
+  const decalage = typeof e.startTimeOffsetInSeconds === "number" && Number.isFinite(e.startTimeOffsetInSeconds) ? e.startTimeOffsetInSeconds : 0;
+  return Date.parse(`${jourDe(e)}T00:00:00Z`) + HEURE_NUIT_FINIE * 3600_000 - decalage * 1000;
+}
+
 /** L'heure du réveil, ou `null` si Garmin ne donne pas de quoi la calculer. */
 function reveil(e: Entree): number | null {
   const debut = mesure(e.startTimeInSeconds), duree = secondes(e.durationInSeconds);
@@ -36,7 +44,7 @@ function reveil(e: Entree): number | null {
 }
 
 /** `finale` : Garmin n'y reviendra plus. `tropTot` : à garder de côté, sans la donner encore au coach. */
-export type NuitLue = { ligne: NuitGarmin; debut: number | null; finale: boolean; tropTot: boolean };
+export type NuitLue = { ligne: NuitGarmin; debut: number | null; fin: number | null; finale: boolean; tropTot: boolean };
 
 export function nuitDe(e: Entree, userId: string, maintenant: number): NuitLue | null {
   const validation = typeof e.validation === "string" ? e.validation : "";
@@ -56,19 +64,25 @@ export function nuitDe(e: Entree, userId: string, maintenant: number): NuitLue |
     rem_sleep_min: vues && (paradoxal || validation.startsWith("ENHANCED")) ? paradoxal : null,
   };
   // ⚠️ MONTRE SYNCHRONISÉE À 3 H DU MATIN : la nuit tient encore en 3 h, et le coach allégerait la séance pour une
-  // « mauvaise nuit » qui n'est pas finie. Gardée de côté (`garmin_nuits`), relue une heure après le réveil.
+  // « mauvaise nuit » qui n'est pas finie. Gardée de côté (`garmin_nuits`), relue une heure après le réveil, et pas avant 10 h chez lui.
   const fin = reveil(e), finale = !validation.endsWith("_TENTATIVE");
-  return { ligne, debut: mesure(e.startTimeInSeconds), finale, tropTot: !finale && fin != null && maintenant - fin < DELAI_REVEIL_MS && nuitDegradee(ligne) };
+  return {
+    ligne, debut: mesure(e.startTimeInSeconds), fin: fin == null ? null : Math.round(fin / 1000), finale,
+    tropTot: !finale && nuitDegradee(ligne) && maintenant < Math.max(fin == null ? 0 : fin + DELAI_REVEIL_MS, matineeFinie(e)),
+  };
 }
 
-export type NuitConnue = { debut: number | null; finale: boolean; minutes: number };
+export type NuitConnue = { debut: number | null; fin: number | null; finale: boolean; minutes: number };
 /**
- * La nuit reçue remplace-t-elle celle qu'on a pour ce jour ? Même début : deux versions du MÊME sommeil, la dernière
- * fait foi même plus courte, sauf une provisoire en retard. Début différent (sieste, nuit coupée) : la plus longue.
+ * La nuit reçue remplace-t-elle celle qu'on a pour ce jour ? Deux sommeils qui se chevauchent sont deux versions du
+ * MÊME (Garmin corrige aussi l'heure du coucher) : la dernière fait foi même plus courte, sauf une provisoire en retard.
+ * Deux sommeils séparés (sieste, nuit coupée) : le plus long.
  */
 export function remplaceNuit(n: NuitLue, connue: NuitConnue | null): boolean {
   if (!connue) return true;
-  if (n.debut != null && n.debut === connue.debut) return n.finale || !connue.finale;
+  const chevauche = n.debut != null && connue.debut != null && (n.debut === connue.debut
+    || (n.fin != null && connue.fin != null && n.debut < connue.fin && connue.debut < n.fin));
+  if (chevauche) return n.finale || !connue.finale;
   return n.ligne.total_sleep_min >= connue.minutes;
 }
 

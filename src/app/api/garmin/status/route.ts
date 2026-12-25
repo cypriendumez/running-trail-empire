@@ -20,6 +20,7 @@ export async function GET() {
   return NextResponse.json({
     disponible: true, reliee: !!li, intervals: !!identifiantsDe(profil), relieeLe: li?.reliee_le ?? null, derniereReception: li?.derniere_reception ?? null,
     envoiAccepte: !!li?.envoi_accepte_le, envoiRefuse: !!li?.envoi_accepte_le && !!li.envoi_refuse_le,
+    accesPerdu: !!li?.acces_perdu_le,
     // `null` : Garmin ne nous l'a pas dit. L'écran n'affirme alors rien.
     seances: li?.autorisations ? li.autorisations.includes("ACTIVITY_EXPORT") : null,
   });
