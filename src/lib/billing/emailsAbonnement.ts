@@ -12,6 +12,7 @@
  * le message ici et l'envoient par `lib/email/envoyer`, la seule porte de sortie.
  */
 import { EDITEUR } from "@/lib/brand/editeur";
+import { designationMediateur, type Mediateur } from "@/lib/brand/mediateur";
 import { normLang, type Lang } from "@/lib/i18n/translations";
 import { coquille, bouton } from "@/lib/notify/gabarit";
 import { SITE_URL } from "@/lib/brand/entite";
@@ -519,4 +520,177 @@ export function emailConfirmationResiliation(i: ConfirmationResiliationEmail): {
     signature,
   ];
   return { objet: t.objet, texte: paragraphes.join("\n\n"), html: enHtml({ lang, objet: t.objet, paragraphes, mentions: 2, lien: i.lien }) };
+}
+
+// ── LA CONFIRMATION DU CONTRAT (18/12/2026) ─────────────────────────────────────
+//
+// ⚠️ CE QUE LA LOI EXIGE (C. conso. L221-13) : après une vente à distance, le professionnel
+// confirme le contrat sur un SUPPORT DURABLE, avec les informations de L221-5 : qui il est,
+// ce qui est vendu, le prix TTC, le rythme des prélèvements, la reconduction et la façon de
+// résilier, le droit de rétractation et ce qu'il coûte une fois l'accès commencé, la garantie
+// légale de conformité, le médiateur. AVANT CE JOUR, AUCUN E-MAIL NE PARTAIT À L'ABONNÉ (audit
+// du 18/12/2026) : sans ces informations, le délai de rétractation est prolongé jusqu'à douze
+// mois (L221-20), et un abonné qui renonce peut ne rien devoir pour l'accès déjà consommé (L221-25).
+// Fonction pure : l'identité légale et le médiateur arrivent en paramètres.
+
+export type ConfirmationAbonnement = {
+  lang: string;
+  formule: string;
+  periode: "mois" | "an";
+  /** Le prix du tarif, en centimes TTC. */
+  prixCentimes: number;
+  /** Remise en % qu'un code promo applique (offre fondateur, étudiante), ou `null`. */
+  remisePct: number | null;
+  /** Remise en montant fixe, en centimes, ou `null`. */
+  remiseCentimes?: number | null;
+  souscritLe: Date;
+  /** Fin de l'essai (premier prélèvement), AAAA-MM-JJ, ou `null` si le paiement est immédiat. */
+  finEssai: string | null;
+  /** Prochaine échéance quand il n'y a pas d'essai, AAAA-MM-JJ, ou `null`. */
+  prochaineEcheance: string | null;
+  /** Statut légal de l'éditeur dans la langue de l'abonné (SIREN compris). */
+  statut: string;
+  mediateur: Mediateur | null;
+  /** Lien direct vers Profil → Abonnement. */
+  lien: string;
+  /** Lien vers les conditions générales en vigueur (formulaire de rétractation compris). */
+  lienConditions: string;
+};
+
+type TexteConfirmation = {
+  objet: string;
+  merci: (d: string, h: string) => string;
+  contrat: (f: string, prix: string, rythme: string) => string;
+  tva: string;
+  /** `p` : « 30 % » ou « 5,00 € », déjà écrit. */
+  remise: (p: string) => string;
+  essai: (d: string, rythme: string) => string;
+  immediat: (rythme: string, d: string | null) => string;
+  reconduction: (lien: string) => string;
+  retractation: string;
+  garantie: string;
+  conditions: (lien: string) => string;
+  mediation: (m: Mediateur | null) => string;
+  editeur: (statut: string, adresse: string, tel: string) => string;
+  garde: string;
+  loi: string;
+  mois: string;
+  an: string;
+};
+
+const CONFIRMATION: Record<Lang, TexteConfirmation> = {
+  fr: {
+    objet: "Confirmation de ton abonnement Pacevo",
+    merci: (d, h) => `Merci ! Ton abonnement a bien été souscrit le ${d} à ${h} (heure de Paris).`,
+    contrat: (f, p, r) => `Contrat : abonnement ${f}, ${p} ${r}, toutes taxes comprises.`,
+    tva: "TVA non applicable, article 293 B du code général des impôts.",
+    remise: (p) => `Une remise de ${p} s'applique selon les conditions de l'offre utilisée.`,
+    essai: (d, r) => `Rien n'est prélevé pendant ton essai. Premier prélèvement le ${d}, puis automatiquement ${r}.`,
+    immediat: (r, d) => `Premier prélèvement aujourd'hui, puis automatiquement ${r}${d ? ` (prochaine échéance le ${d})` : ""}.`,
+    reconduction: (l) => `L'abonnement se reconduit à chaque échéance. Tu peux le résilier à tout moment, en ligne, depuis Profil → Abonnement : ${l}`,
+    retractation: "Droit de rétractation : tu peux renoncer au contrat pendant 14 jours à compter d'aujourd'hui, sans justification, avec le bouton « Renoncer au contrat ici » de Profil → Abonnement ou par une déclaration claire à notre adresse. Tu as demandé que l'accès démarre immédiatement : si tu renonces, tu paies seulement la part du service déjà fournie, et nous te remboursons le reste sous 14 jours.",
+    garantie: "Tu bénéficies de la garantie légale de conformité des services numériques pendant toute la durée de ton abonnement : si le service ne fonctionne pas comme annoncé, écris-nous, nous le remettons en conformité sans frais.",
+    conditions: (l) => `Les conditions générales que tu as acceptées, avec le formulaire de rétractation : ${l}`,
+    mediation: (m) => m ? `En cas de litige non résolu avec nous, tu peux recourir gratuitement au médiateur de la consommation : ${designationMediateur(m)}.` : "En cas de litige non résolu avec nous, tu peux recourir gratuitement à un médiateur de la consommation.",
+    editeur: (s, a, t) => `Vendeur : ${s}, ${a}, France — ${t}.`,
+    garde: "Garde cet e-mail : il récapitule ton contrat.",
+    loi: "Ce message t'est envoyé en application de l'article L221-13 du code de la consommation.",
+    mois: "chaque mois", an: "chaque année",
+  },
+  en: {
+    objet: "Confirmation of your Pacevo subscription",
+    merci: (d, h) => `Thank you! Your subscription was taken out on ${d} at ${h} (Paris time).`,
+    contrat: (f, p, r) => `Contract: ${f} subscription, ${p} ${r}, all taxes included.`,
+    tva: "VAT not applicable, article 293 B of the French General Tax Code.",
+    remise: (p) => `A ${p} discount applies under the terms of the offer you used.`,
+    essai: (d, r) => `Nothing is charged during your trial. First charge on ${d}, then automatically ${r}.`,
+    immediat: (r, d) => `First charge today, then automatically ${r}${d ? ` (next renewal on ${d})` : ""}.`,
+    reconduction: (l) => `The subscription renews at each due date. You can cancel at any time, online, from Profile → Subscription: ${l}`,
+    retractation: "Right of withdrawal: you can withdraw from the contract within 14 days from today, without giving a reason, with the “Withdraw from contract here” button in Profile → Subscription or by a clear statement sent to our address. You asked for access to start immediately: if you withdraw, you only pay for the part of the service already provided, and we refund the rest within 14 days.",
+    garantie: "You benefit from the legal guarantee of conformity for digital services throughout your subscription: if the service does not work as described, write to us and we will bring it back into conformity free of charge.",
+    conditions: (l) => `The terms you accepted, with the withdrawal form: ${l}`,
+    mediation: (m) => m ? `If a dispute with us remains unresolved, you can turn free of charge to the consumer mediator: ${designationMediateur(m)}.` : "If a dispute with us remains unresolved, you can turn free of charge to a consumer mediator.",
+    editeur: (s, a, t) => `Seller: ${s}, ${a}, France — ${t}.`,
+    garde: "Keep this email: it summarises your contract.",
+    loi: "This message is sent under article L221-13 of the French Consumer Code.",
+    mois: "every month", an: "every year",
+  },
+  de: {
+    objet: "Bestätigung deines Pacevo-Abos",
+    merci: (d, h) => `Danke! Dein Abo wurde am ${d} um ${h} Uhr (Pariser Zeit) abgeschlossen.`,
+    contrat: (f, p, r) => `Vertrag: ${f}-Abo, ${p} ${r}, inklusive aller Steuern.`,
+    tva: "Keine Umsatzsteuer gemäß Art. 293 B des französischen Steuergesetzbuchs (Kleinunternehmerregelung).",
+    remise: (p) => `Ein Rabatt von ${p} gilt nach den Bedingungen des genutzten Angebots.`,
+    essai: (d, r) => `Während deines Tests wird nichts abgebucht. Erste Abbuchung am ${d}, danach automatisch ${r}.`,
+    immediat: (r, d) => `Erste Abbuchung heute, danach automatisch ${r}${d ? ` (nächste Fälligkeit am ${d})` : ""}.`,
+    reconduction: (l) => `Das Abo verlängert sich zu jeder Fälligkeit. Du kannst jederzeit online kündigen, unter Profil → Abo: ${l}`,
+    retractation: "Widerrufsrecht: Du kannst den Vertrag innerhalb von 14 Tagen ab heute ohne Angabe von Gründen widerrufen, mit der Schaltfläche „Vertrag hier widerrufen“ unter Profil → Abo oder mit einer eindeutigen Erklärung an unsere Adresse. Du hast verlangt, dass der Zugang sofort beginnt: Bei einem Widerruf zahlst du nur den bereits erbrachten Teil des Dienstes, den Rest erstatten wir innerhalb von 14 Tagen.",
+    garantie: "Während deines gesamten Abos gilt die gesetzliche Gewährleistung für digitale Dienste: Funktioniert der Dienst nicht wie beschrieben, schreib uns, wir stellen ihn kostenlos wieder her.",
+    conditions: (l) => `Die akzeptierten Bedingungen, mit dem Widerrufsformular: ${l}`,
+    mediation: (m) => m ? `Bei einem ungelösten Streit kannst du dich kostenlos an die Verbraucherschlichtungsstelle wenden: ${designationMediateur(m)}.` : "Bei einem ungelösten Streit kannst du dich kostenlos an eine Verbraucherschlichtungsstelle wenden.",
+    editeur: (s, a, t) => `Verkäufer: ${s}, ${a}, Frankreich — ${t}.`,
+    garde: "Bewahre diese E-Mail auf: Sie fasst deinen Vertrag zusammen.",
+    loi: "Diese Nachricht wird gemäß Artikel L221-13 des französischen Verbrauchergesetzbuchs versendet.",
+    mois: "jeden Monat", an: "jedes Jahr",
+  },
+  es: {
+    objet: "Confirmación de tu suscripción a Pacevo",
+    merci: (d, h) => `¡Gracias! Tu suscripción se contrató el ${d} a las ${h} (hora de París).`,
+    contrat: (f, p, r) => `Contrato: suscripción ${f}, ${p} ${r}, impuestos incluidos.`,
+    tva: "IVA no aplicable, artículo 293 B del Código General de Impuestos francés.",
+    remise: (p) => `Se aplica un descuento de ${p} según las condiciones de la oferta utilizada.`,
+    essai: (d, r) => `No se cobra nada durante tu prueba. Primer cobro el ${d}, y luego automáticamente ${r}.`,
+    immediat: (r, d) => `Primer cobro hoy, y luego automáticamente ${r}${d ? ` (próximo vencimiento el ${d})` : ""}.`,
+    reconduction: (l) => `La suscripción se renueva en cada vencimiento. Puedes cancelarla en cualquier momento, en línea, desde Perfil → Suscripción: ${l}`,
+    retractation: "Derecho de desistimiento: puedes desistir del contrato durante 14 días a partir de hoy, sin justificación, con el botón «Desistir del contrato aquí» de Perfil → Suscripción o con una declaración clara enviada a nuestra dirección. Pediste que el acceso empezara de inmediato: si desistes, solo pagas la parte del servicio ya prestada y te devolvemos el resto en 14 días.",
+    garantie: "Durante toda tu suscripción te beneficias de la garantía legal de conformidad de los servicios digitales: si el servicio no funciona como se describe, escríbenos y lo pondremos en conformidad sin coste.",
+    conditions: (l) => `Las condiciones que aceptaste, con el formulario de desistimiento: ${l}`,
+    mediation: (m) => m ? `Si un litigio con nosotros no se resuelve, puedes acudir gratuitamente al mediador de consumo: ${designationMediateur(m)}.` : "Si un litigio con nosotros no se resuelve, puedes acudir gratuitamente a un mediador de consumo.",
+    editeur: (s, a, t) => `Vendedor: ${s}, ${a}, Francia — ${t}.`,
+    garde: "Conserva este correo: resume tu contrato.",
+    loi: "Este mensaje se envía en aplicación del artículo L221-13 del Código de Consumo francés.",
+    mois: "cada mes", an: "cada año",
+  },
+  pt: {
+    objet: "Confirmação da tua subscrição Pacevo",
+    merci: (d, h) => `Obrigado! A tua subscrição foi feita em ${d} às ${h} (hora de Paris).`,
+    contrat: (f, p, r) => `Contrato: subscrição ${f}, ${p} ${r}, impostos incluídos.`,
+    tva: "IVA não aplicável, artigo 293 B do Código Geral dos Impostos francês.",
+    remise: (p) => `Aplica-se um desconto de ${p} segundo as condições da oferta utilizada.`,
+    essai: (d, r) => `Nada é cobrado durante o teu teste. Primeira cobrança em ${d}, depois automaticamente ${r}.`,
+    immediat: (r, d) => `Primeira cobrança hoje, depois automaticamente ${r}${d ? ` (próximo vencimento em ${d})` : ""}.`,
+    reconduction: (l) => `A subscrição renova-se em cada vencimento. Podes cancelá-la a qualquer momento, online, em Perfil → Subscrição: ${l}`,
+    retractation: "Direito de livre resolução: podes desistir do contrato durante 14 dias a contar de hoje, sem justificação, com o botão «Retratar-me do contrato aqui» em Perfil → Subscrição ou com uma declaração clara enviada para o nosso endereço. Pediste que o acesso começasse de imediato: se desistires, pagas apenas a parte do serviço já prestada e reembolsamos o resto em 14 dias.",
+    garantie: "Durante toda a subscrição beneficias da garantia legal de conformidade dos serviços digitais: se o serviço não funcionar como descrito, escreve-nos e repomos a conformidade sem custos.",
+    conditions: (l) => `As condições que aceitaste, com o formulário de livre resolução: ${l}`,
+    mediation: (m) => m ? `Se um litígio connosco não for resolvido, podes recorrer gratuitamente ao mediador de consumo: ${designationMediateur(m)}.` : "Se um litígio connosco não for resolvido, podes recorrer gratuitamente a um mediador de consumo.",
+    editeur: (s, a, t) => `Vendedor: ${s}, ${a}, França — ${t}.`,
+    garde: "Guarda este e-mail: resume o teu contrato.",
+    loi: "Esta mensagem é enviada nos termos do artigo L221-13 do Código do Consumo francês.",
+    mois: "todos os meses", an: "todos os anos",
+  },
+};
+
+export function emailConfirmationAbonnement(i: ConfirmationAbonnement): { objet: string; texte: string; html: string } {
+  const lang = normLang(i.lang);
+  const t = CONFIRMATION[lang];
+  const rythme = i.periode === "an" ? t.an : t.mois;
+  const prix = [t.contrat(nomFormule(i.formule), montant(i.prixCentimes, lang), rythme), t.tva];
+  if (i.remisePct) prix.push(t.remise(`${i.remisePct} %`));
+  else if (i.remiseCentimes) prix.push(t.remise(montant(i.remiseCentimes, lang)));
+  const paragraphes = [
+    t.merci(date(i.souscritLe, lang), heure(i.souscritLe, lang)),
+    prix.join("\n"),
+    i.finEssai ? t.essai(dateCivile(i.finEssai, lang), rythme) : t.immediat(rythme, i.prochaineEcheance ? dateCivile(i.prochaineEcheance, lang) : null),
+    t.reconduction(i.lien),
+    t.retractation,
+    t.garantie,
+    t.conditions(i.lienConditions),
+    t.mediation(i.mediateur),
+    t.editeur(i.statut, EDITEUR.adresse, `${EDITEUR.email}, ${EDITEUR.telephone}`),
+    t.garde,
+    t.loi,
+    signature,
+  ];
+  return { objet: t.objet, texte: paragraphes.join("\n\n"), html: enHtml({ lang, objet: t.objet, paragraphes, mentions: 3, lien: i.lien }) };
 }

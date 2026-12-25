@@ -146,11 +146,13 @@ export const ACTIVITE_MIN_MINUTES = 15;
 export const PROTECTION_DOULEUR_JOURS = 2;
 
 /**
- * Seuil de surcharge — RIGOUREUSEMENT celui de `loadRisk().deload`
- * (`src/lib/running/fitness.ts`). La série ne peut donc pas reprocher un jour de
- * repos à un athlète à qui le tableau de bord affiche, le même jour, « Déload
- * recommandé ». Deux seuils auraient fini par diverger, et l'app se serait
- * contredite d'une carte à l'autre.
+ * Seuil de surcharge : celui de `loadRisk().deload` (`src/lib/running/fitness.ts`). La série ne
+ * peut donc pas reprocher un jour de repos à un athlète à qui le tableau de bord affiche, le même
+ * jour, « Semaine à surveiller ». Deux seuils auraient fini par diverger.
+ *
+ * ⚠️ UN SEUL ÉCART, VOULU (21/12/2026) : après un arrêt, `loadRisk` se tait (`peuLisible`), la série
+ * protège quand même. Un repos pris pendant une reprise n'a pas à casser une série : elle excuse un
+ * peu plus que le bandeau n'alerte, jamais l'inverse (figé dans tests/nuit-interface.test.ts).
  */
 export const SEUIL_SURCHARGE_ACWR = 1.5;
 
@@ -223,8 +225,8 @@ const txt = (v: unknown) => String(v ?? "");
 /** Journée de repos prescrite. Les types du plan sont en français canonique. */
 export const estRepos = (type?: string | null): boolean => /repos|\brest\b/i.test(txt(type));
 /**
- * LA SÉANCE QUI PROPOSE ELLE-MÊME LE REPOS. Constaté le 06/11/2026 : le 27/10, à J+2 du
- * marathon de Lille, « Récupération… Ou repos complet si tu le sens mieux » — repos pris,
+ * LA SÉANCE QUI PROPOSE ELLE-MÊME LE REPOS. Constaté le 06/11/2026 : le 27/10, à J+2 d'un
+ * marathon, « Récupération… Ou repos complet si tu le sens mieux » — repos pris,
  * journée comptée « manqué » : la série punissait l'option que le coach offrait.
  * ⚠️ PAS LE TYPE « Récup » : la veille et l'avant-veille de course en sont aussi, et ne
  * proposent pas le repos (c'est le déblocage). On lit ce que la séance DIT.
@@ -359,7 +361,7 @@ export function computeStreak(input: StreakInput): StreakResult {
    * ratio aigu:chronique de 1,82 : elle allait être protégée, pas rompue. On
    * annonçait une casse qui n'aurait jamais eu lieu.
    */
-  // ⚠️ LE LENDEMAIN D'UNE COURSE (Cyprien, 30/10/2026). Le marathon de Lille couru le 25/10,
+  // ⚠️ LE LENDEMAIN D'UNE COURSE (cas réel, 30/10/2026). Un marathon couru le 25/10,
   // le plan publié le 26 prévoyait 25 min de récupération ; il s'est reposé, la série est
   // tombée à 0 (« manqué »). Se reposer le lendemain d'une course est la bonne décision.
   // « Courue » = une sortie d'au moins la moitié de la distance ce jour-là, la même règle
@@ -446,7 +448,7 @@ export function computeStreak(input: StreakInput): StreakResult {
     }
 
     // 6. Douleur déclarée, ou surcharge ce jour-là : ne pas courir était la bonne
-    //    décision. Le seuil de surcharge est celui qui déclenche « Déload recommandé »
+    //    décision. Le seuil de surcharge est celui qui déclenche « Semaine à surveiller »
     //    sur le tableau de bord — on ne peut pas afficher « récupère » d'un côté et
     //    casser la série de l'autre pour avoir obéi.
     const excuse = protectionDe(d);

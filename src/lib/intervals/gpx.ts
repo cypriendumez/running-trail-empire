@@ -2,8 +2,8 @@
  * IMPORT D'UN FICHIER GPX — ce qui décide qu'une activité importée COMPTE.
  *
  * ⚠️ UNE COURSE IMPORTÉE N'ENTRAIT PAS DANS LES RECORDS. La route écrivait la séance sans
- * `sport` ; or la carte « Records personnels » ne lit que `sport = run`. Cas réel : Cyprien
- * veut retrouver son semi en 1 h 15 de 2024, absent d'intervals.icu (dont l'historique
+ * `sport` ; or la carte « Records personnels » ne lit que `sport = run`. Cas réel : un coureur
+ * veut retrouver un semi de 2024, absent d'intervals.icu (dont l'historique
  * Garmin commence le 26/04/2025) — le seul chemin était d'exporter le GPX de Garmin
  * Connect et de l'importer… pour une séance qui serait restée invisible. Relevé le
  * 28/09/2026.

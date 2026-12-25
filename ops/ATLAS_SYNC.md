@@ -4,6 +4,77 @@
 demande. Fichier PUBLIC : aucune donnée personnelle, aucun chiffre non sourcé, aucune faille non corrigée.
 Ce qui est privé est désigné par son dossier dans `~/Desktop/Pacevo/`, jamais recopié.*
 
+## Semaine du 18/12/2026 au 25/12/2026
+
+Passage de `@Atlas` dans la routine Direction du vendredi 25/12. Verdict d'ensemble : **RENVOYÉ**.
+- **Visas** : 90 PR créées depuis le passage du 18/12 (#218 à #307), dont 88 fusionnées, #228 ouverte et #275 fermée (remplacée par #301). Aucune ne porte un visa de directeur au format ; certaines nomment un directeur, au mieux avec un visa résumé sans grille.
+- **Fusionnées sans relecture de la dernière version**, selon leur propre texte : #281 (« [Sans visa] », décision de Cyprien) et au moins #264, #273, #280, #301, #302, #304, #305 et #307 pour leurs dernières retouches.
+- **Correction 17** : 17 PR fusionnées écrivent un nom d'agent avec un arobase nu : #218, #220, #229, #233, #238, #239, #248, #252, #256, #259, #261, #284, #285, #287, #288, #289, #298. Rechute de la leçon du 18/12.
+- **Sécurité et confidentialité** : 2 points : détail dans le compte-rendu privé.
+- **Production** : pacevo.fr sert `96e34780`, la fusion de #307. Pas de retard de code.
+
+Sources : API REST GitHub (corps des PR, commentaires de #195, #196 et #275, passages d'Actions) ; https://pacevo.fr/version.json relu le 25/12 ; `ops/STATE.md`, relevé du 25/12.
+
+### PR de la semaine
+
+Classement par fichiers touchés et recherche dans les corps ; les diffs n'ont pas été relus un à un.
+
+| PR | Pôle | Directeur | Visa au format | Verdict / remarque |
+|---|---|---|---|---|
+| #228 (ouverte) | E | `@Maestro` | NON (résumé) | Gazette du 21/12 : RENVOYÉ puis VISA ACCORDÉ ; date passée |
+| #281 | C | `@HeadCoach` | NON (« [Sans visa] ») | Dernière version non relue ; fusion décidée par Cyprien |
+| #246, #249, #265, #267, #270 à #273, #278, #286, #287, #293, #301 | C | `@HeadCoach` | NON (résumé, ou aucun) | Volume, sortie longue, absences, reprise |
+| #297 à #300, #302, #303 | C / D | `@HeadCoach`, `@Architect` | NON | Test VMA et kiné ; avis médical attendu : écrans, envois, montre |
+| #304, #306 | D / H | `@Architect`, `@Trésorier` | NON | Liaison Polar directe ; textes de confidentialité modifiés |
+| #221 à #223, #254, #258, #260, #262, #269, #276 | H | `@Trésorier` | NON | Vente, CGV, médiateur, résiliation ; la vente n'ouvre plus seule le 1er janvier |
+| #264 | H | `@Trésorier` | NON | RENVOYÉ puis corrigée ; version finale non relue |
+| #224, #225, #239 | I | `@Oracle`, `@Trésorier` | NON | Courses partenaires ; VTT de la Haute-Loire |
+| #218, #268 | J / E | `@Conductor`, `@Maestro` | NON | Appli iPhone et règles d'Apple |
+| #290, #292 | A | `@Strategos` | NON | #290 modifie `CLAUDE.md` ; #292 passe quatre routines en Sonnet 5.6 |
+| Autres PR de #218 à #307 | surtout E, C, D | `@Maestro`, `@HeadCoach`, `@Architect` | NON | Interface, langues, hors ligne, course au téléphone, inscription |
+
+**PR ouvertes (11)** : #65 (32 j), #66 (31 j), #73 (27 j, porte ce passage), #112 (25 j), #146 (20 j), #182 (18 j), #195, #196 et #197 (10 j), #207 (10 j), #228 (4 j). Dix attendent depuis plus de 7 jours.
+
+### Renvoyé à un pôle
+
+- **Pôle A (`@PostMortem`, visa `@Strategos`)** : RENVOYÉ sur trois leçons et sur la proposition de `@Dossard`, résumée sans sa condition. Corrigé, visa non redemandé. Deux leçons de `@Cartographe` restent à inscrire une fois leur cause vérifiée : dates des jeux moissonnés, adresse de Lunel en 404.
+- **Pôle H (`@Greffier`, visa `@Trésorier`)** : RENVOYÉ sur `ops/greffier/API-MONTRES.md`. Ses quatre corrections ont été recopiées telles quelles, ce qui vaut VISA ACCORDÉ selon lui. Calendrier : PASSE.
+- **Pôle H (`@Trésorier`, `@Themis`)** : version finale de #264 à relire.
+- **Pôle C (`@HeadCoach`)** : dernière version de #281 à relire, bien qu'en ligne.
+- **Pôle I (`@Dossard`, visa `@Oracle`)** : boucle Sas Départ. `sasdepartReleve.ts:110` et `tickrace.ts:223` gardent dès 3 km, l'audit refuse sous 4 km (`auditCatalogue.ts:271`). Reprendre la règle entière, exception du kilomètre vertical comprise.
+- **Pôle I (`@Cartographe`)** : #196 est en conflit avec `main`, selon son bilan du 23/12.
+
+### Dépendances entre pôles
+
+- **Accord Polar (`@Themis`, `@Architect`, `@Conductor`)** : contrôler la permission du coureur avant toute transmission à un tiers, IA comprise (3.1.1), et la mention de la source (3.1.5). Non vérifié à ce jour.
+- **Textes périmés par Polar** : `CLAUDE.md` (« tout passe par intervals.icu ») et la correction 6 de la constitution. À modifier par une PR que Cyprien fusionne.
+- **Montre (`@Architect`)**, **langues (`@Maestro`)**, **textes légaux et facturation (`@Trésorier`)**, **courses partenaires (`@Oracle` et `@Trésorier`)** : des PR de la semaine y touchent, aucun visa au format.
+- **#195 et le correctif Sas Départ** : même fichier (`auditCatalogue.ts`), risque de conflit.
+
+### Passages de routines
+
+- **Prouvés** : Gazette le 20/12 (#228) ; Cartographe le 23/12 (BLOQUÉ pour l'import) ; Dossard le 24/12 (FAIT en partie).
+- **Sans trace** : Coach, Bugs et Blog depuis le 18/12. Ni prouvé ni infirmé : journaux illisibles depuis le cloud.
+- **GitHub Actions** (24 workflows) : le dernier passage de chacun a réussi. Deux échecs, relancés avec succès : NextRun (19/12) et Haute-Loire (21/12).
+- **Tâches du Mac** (`@Concierge`, `@TimeMachine`) : invisibles depuis le cloud.
+
+### À RATTRAPER et BLOQUÉES
+
+- **À RATTRAPER** : journaux de Coach, Bugs et Blog ; deux leçons de `@Cartographe` ; plan de la semaine toujours sans second créneau.
+- **BLOQUÉES** : import de `@Cartographe` (réseau, et #196 ouverte) ; contrôle de l'audit des courses (artefact GitHub refusé) ; relevé COROS (HTTP 403) et intervals.icu (hôte refusé) ; trajet Strava, intervals.icu, Gemini non vérifié ; `@Dossard` et `@Themis` sans correction écrite dans la constitution.
+
+### Ce qui attend le GO de Cyprien
+
+1. **Sécurité et confidentialité** : lire le compte-rendu privé.
+2. **PR #195** : la fusionner ou la fermer, et dire si le correctif Sas Départ part dans une PR `fix/` ouverte en session à sa demande.
+3. **Autres PR ouvertes** : #196 (conflit), #197 ou #207 (une seule), #66, #73, #146. Fermeture proposée, date passée : #65, #112, #182, #228.
+4. **Proposition de `@Cartographe`** : quand la plus ancienne source est injoignable, relire la plus ancienne joignable.
+5. **Corps de PR** : mettre les noms d'agents entre accents graves dans les 17 PR citées.
+6. **SQL** : confirmer 055, 056, 057, 059 (#218), 060 (#224) et le nettoyage des raisons d'absence (#286). La 058 et la 061 sont dites exécutées dans #205 et #304.
+7. **Visas des PR de session** : les exiger ou non (question ouverte depuis le 13/11).
+8. **Plan de la semaine** : second créneau ou tolérance de retard (envoi aux coureurs, Niveau 3).
+9. **Réseau des routines** : Géoplateforme, Overpass, portails de producteurs, artefacts GitHub.
+
 ## Semaine du 14/12/2026 au 18/12/2026
 
 Passage de `@Atlas` dans la routine Direction du vendredi 18/12. Verdict d'ensemble : **RENVOYÉ**.

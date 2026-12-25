@@ -67,3 +67,16 @@ export function qualitesTenablesAvecFooting(o: SemaineChiffree): number {
   const reste = o.targetKm - o.longRunKm - (o.reserveKm ?? 0);
   return Math.max(0, Math.floor((reste - footingMinKm(o.easyPace)) / coutQualiteKm(o.easyPace, o.warmMin, o.coolMin)));
 }
+
+/**
+ * COMBIEN DE SÉANCES DE QUALITÉ SANS PERDRE UNE SORTIE : toutes les autres gardent leur plus petit footing. Pour le RETOUR au
+ * volume d'avant (22/12/2026) : à 22 km en quatre sorties, une VMA et un footing « tenaient », mais la VMA prenait la place
+ * de deux footings. Un seuil en part du volume d'avant (80 %) ne convenait pas : un coureur à 70 km, qui a la place à 44 km,
+ * restait douze semaines sans séance dure ni retour.
+ */
+export function qualitesSansPerdreDeSortie(o: SemaineChiffree & { sorties: number }): number {
+  // Sans sortie longue, toutes les sorties sont des footings : en retirer une laissait passer un seuil qui en coûtait une (23/12/2026).
+  const footing = footingMinKm(o.easyPace), reste = o.targetKm - o.longRunKm - (o.reserveKm ?? 0) - (o.sorties - (o.longRunKm > 0 ? 1 : 0)) * footing;
+  const enPlus = coutQualiteKm(o.easyPace, o.warmMin, o.coolMin) - footing;
+  return Math.max(0, Math.min(qualitesTenablesAvecFooting(o), enPlus > 0 ? Math.floor(reste / enPlus) : Infinity));
+}

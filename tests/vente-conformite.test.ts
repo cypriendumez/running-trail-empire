@@ -24,8 +24,8 @@ import { emailConfirmationResiliation as mailResil, emailRappelReconduction as m
 import { fraisDeFacture } from "../src/lib/compta/fraisStripe";
 import { ecrituresDeLEvenement } from "../src/lib/compta/stripe";
 import { finPeriodeStripe, abonnementDeFacture } from "../src/lib/billing/periodeStripe";
-import { etatVente, raisonVenteFermee, messagePaiement } from "../src/lib/billing/vente";
-import { sirenEditeur } from "../src/lib/brand/statutEditeur";
+import { etatVente as etatVenteReel, OUVERTURE_VENTE, raisonVenteFermee, messagePaiement } from "../src/lib/billing/vente";
+import { sirenEditeur, statutEditeurPourLangue } from "../src/lib/brand/statutEditeur";
 import { DEBUT_ACTIVITE } from "../src/lib/brand/editeur";
 import { traiterEvenementStore } from "../src/lib/billing/revenuecat";
 import { PRODUITS_STORES } from "../src/lib/billing/stores";
@@ -36,6 +36,9 @@ import { LANDING } from "../src/components/landing/landingI18n";
 import { CHROME, LIEN_RESILIATION } from "../src/components/layout/chromeI18n";
 import { cheminSur } from "../src/lib/social/amisLiens";
 import { LEGAL } from "../src/app/legalI18n";
+import { emailConfirmationAbonnement } from "../src/lib/billing/emailsAbonnement";
+import { confirmerAbonnement, naissanceDuContrat, TYPE_ABONNEMENT_CONFIRME } from "../src/lib/billing/confirmationAbonnement";
+import { HEBERGEUR_APP } from "../src/lib/brand/editeur";
 
 let ok = 0, ko = 0;
 async function t(nom: string, f: () => void | Promise<void>) {
@@ -58,6 +61,10 @@ const ENV_COMPLET = {
 const APRES = new Date("2027-01-04T10:00:00Z");
 const AVANT = new Date("2026-12-15T10:00:00Z");
 
+// Les cas du SIREN, du médiateur et du début d'activité se jugent avec une ouverture déjà
+// décidée et passée : la décision elle-même (`OUVERTURE_VENTE`) a son propre test, plus bas.
+const etatVente = (env: Record<string, string | undefined>, maintenant: Date) => etatVenteReel(env, maintenant, "2026-12-01");
+
 async function main() {
   // ── B1. LE VERROU UNIQUE ──────────────────────────────────────────────────────
   await t("le SIREN ne se lit que s'il est annoncé et plausible", () => {
@@ -76,6 +83,20 @@ async function main() {
     assert.match(raisonVenteFermee(sansSiren), /SIREN/, "[A07] le journal ne dit pas que c'est le SIREN qui manque");
     assert.deepEqual(etatVente({ EDITEUR_STATUT: ENV_COMPLET.EDITEUR_STATUT }, APRES).manques, ["mediateur"], "[A08] la vente s'ouvre sans médiateur");
     assert.deepEqual(etatVente(ENV_COMPLET, AVANT).manques, ["debut_activite"], "[A09] la vente s'ouvre avant le début d'activité");
+  });
+
+  await t("pouvoir vendre n'est pas décider de vendre : sans date de Cyprien, la vente reste fermée (22/12/2026)", () => {
+    assert.deepEqual(etatVenteReel(ENV_COMPLET, APRES, null), { ouverte: false, manques: ["ouverture"] }, "[A09a] la vente s'ouvre seule le jour du début d'activité");
+    assert.match(raisonVenteFermee(etatVenteReel(ENV_COMPLET, APRES, null)), /OUVERTURE_VENTE/, "[A09b] le journal ne dit pas où ouvrir la vente");
+    assert.equal(etatVenteReel(ENV_COMPLET, new Date("2027-03-14T22:30:00Z"), "2027-03-15").ouverte, false, "[A09c] 23 h 30 à Paris la veille : déjà ouverte");
+    assert.equal(etatVenteReel(ENV_COMPLET, new Date("2027-03-14T23:30:00Z"), "2027-03-15").ouverte, true, "[A09d] 0 h 30 à Paris le jour choisi : encore fermée");
+    assert.equal(etatVenteReel(ENV_COMPLET, APRES, "15/03/2027").ouverte, false, "[A09e] une date mal écrite ouvre la vente");
+    assert.equal(etatVenteReel(ENV_COMPLET, APRES, "2027-00-00").ouverte, false, "[A09j] un jour qui n'existe pas ouvre la vente");
+    assert.equal(etatVenteReel(ENV_COMPLET, AVANT, "2026-12-01").ouverte, false, "[A09f] une date choisie avant le début d'activité ouvre la vente");
+    // La valeur par défaut, celle que lisent le site et l'appli, est bien la décision écrite dans le code.
+    assert.deepEqual(etatVenteReel(ENV_COMPLET, APRES), etatVenteReel(ENV_COMPLET, APRES, OUVERTURE_VENTE), "[A09g] le site n'applique pas OUVERTURE_VENTE");
+    assert.match(code("src/lib/billing/vente.ts"), /ouverture: string \| null = OUVERTURE_VENTE,/, "[A09h] la date par défaut n'est plus celle de Cyprien");
+    assert.ok(OUVERTURE_VENTE === null || /^\d{4}-\d{2}-\d{2}$/.test(OUVERTURE_VENTE), "[A09i] OUVERTURE_VENTE n'est ni null ni une date AAAA-MM-JJ");
   });
 
   await t("le début d'activité se juge au jour de Paris", () => {
@@ -286,13 +307,13 @@ async function main() {
   await t("l'accusé de résiliation part une fois, sa trace posée AVANT l'envoi ; son échec est journalisé et réessayé", async () => {
     const sauve = { ...process.env };
     const vraiFetch = globalThis.fetch;
-    let resend = 0, resendRefuse = false;
+    let resend = 0, resendRefuse = false, statutRefusResil = 429;
     const journalBase: string[] = [];
     globalThis.fetch = (async (u: unknown, init?: RequestInit) => {
       const url = String(u);
       if (url.includes("api.resend.com")) {
         resend++;
-        return resendRefuse ? new Response("rate limit", { status: 429 }) : new Response(JSON.stringify({ id: "e1" }), { status: 200 });
+        return resendRefuse ? new Response(statutRefusResil === 429 ? "rate limit" : "invalid to address", { status: statutRefusResil }) : new Response(JSON.stringify({ id: "e1" }), { status: 200 });
       }
       if (url.includes("/rest/v1/error_logs")) { journalBase.push(String(init?.body ?? "")); return new Response("[]", { status: 201 }); }
       return new Response("[]", { status: 200 });
@@ -324,6 +345,14 @@ async function main() {
       assert.ok(panne.ops.some((o) => o.table === "notifications" && o.action === "delete"), "[A67] le verrou reste posé : l'accusé ne repartira jamais");
       assert.ok(panne.ops.some((o) => o.table === "error_logs" && o.action === "insert" && /Accusé de résiliation non envoyé/.test(String((o.valeur as { message?: string }).message))),
         "[A68] la résiliation ne dit pas, dans le journal, que l'accusé est à renvoyer");
+
+      // 4. Refus DÉFINITIF (adresse invalide : 422) : pas de réémission de Stripe pendant trois
+      //    jours pour le même refus ; le journal dit qu'il faut l'envoyer à la main (18/12/2026).
+      statutRefusResil = 422;
+      const refusDefinitif = scenario();
+      const r4 = await confirmerResiliation(refusDefinitif.client, DEMANDE);
+      assert.deepEqual([r4.envoye, r4.reessayer ?? false], [false, false], "[A173] un refus définitif de l'accusé de résiliation fait réémettre Stripe");
+      assert.ok(refusDefinitif.ops.some((o) => o.table === "error_logs" && /à envoyer à la main/.test(JSON.stringify(o.valeur ?? ""))), "[A174] un accusé refusé n'est pas signalé comme à envoyer à la main");
     } finally {
       globalThis.fetch = vraiFetch;
       for (const k of Object.keys(process.env)) if (!(k in sauve)) delete process.env[k];
@@ -364,7 +393,7 @@ async function main() {
     // et `next` doit survivre à `cheminSur` (la page de connexion le relit ainsi), requête comprise.
     const u = new URL(LIEN_RESILIATION, "https://pacevo.fr");
     assert.equal(u.pathname, "/login", "[A83] le lien ne passe plus par la connexion : sans session, la destination se perd");
-    assert.equal(cheminSur(u.searchParams.get("next")), "/dashboard/profile?onglet=abonnement", "[A84] la destination ou l'onglet se perd à la connexion");
+    assert.equal(cheminSur(u.searchParams.get("next")), "/dashboard/profile?onglet=resilier", "[A84] la destination ou l'onglet se perd à la connexion");
     const login = code("src/app/(auth)/login/page.tsx");
     assert.match(login, /if \(demande\) \{\s*const \{ data \} = await supabase\.auth\.getUser\(\);\s*if \(data\.user\) router\.replace\(cheminSur\(demande\)\);/,
       "[A85] un coureur déjà connecté n'est pas envoyé, par cheminSur, vers l'onglet Abonnement");
@@ -517,6 +546,139 @@ async function main() {
     assert.match(m.html, /color:#475569">Ton coach de course à pied et de trail/, "[A131] la devise sous le nom a disparu, ou son gris est trop clair (contraste sous 4,5:1)");
     assert.equal(m.html.split("contact@pacevo.fr").length - 1, 1, "[A132] l'adresse de contact est écrite deux fois (signature + pied)");
     assert.match(m.html, /Tu reçois cet e-mail parce que tu as souscrit un abonnement Pacevo\./, "[A133] le pied ne dit plus pourquoi on reçoit l'e-mail");
+  });
+
+  await t("mentions légales : le statut bilingue ne s'affiche que dans la langue de la page (audit du 18/12)", () => {
+    const env = { EDITEUR_STATUT: `Entrepreneur individuel (EI) — SIREN ${SIREN_OK} / Sole trader (EI) — SIREN ${SIREN_OK}` };
+    assert.equal(statutEditeurPourLangue("fr", env), `Entrepreneur individuel (EI) — SIREN ${SIREN_OK}`, "[A134] la page française affiche aussi la moitié anglaise du statut");
+    assert.equal(statutEditeurPourLangue("de", env), `Sole trader (EI) — SIREN ${SIREN_OK}`, "[A135] les autres langues n'ont pas la moitié anglaise");
+    assert.equal(statutEditeurPourLangue("fr", { EDITEUR_STATUT: `EI, SIREN ${SIREN_OK}` }), `EI, SIREN ${SIREN_OK}`, "[A136] un statut sans « / » est coupé");
+    assert.equal(sirenEditeur(env), "123456782", "[A137] la vente ne lit plus le SIREN du statut bilingue");
+    const legal = readFileSync("src/app/legalI18n.ts", "utf8");
+    assert.equal((legal.match(/statutEditeurPourLangue\("(fr|en|de|es|pt)"\)/g) ?? []).length, 5, "[A138] une des cinq pages légales n'affiche pas le statut dans sa langue");
+    assert.doesNotMatch(legal, /statutEditeur\(\)/, "[A139] une page légale affiche encore le statut entier");
+  });
+
+  // ── AVANT LE PREMIER CLIENT (audit du 18/12/2026) ─────────────────────────────────
+  const BASE_CONF = {
+    formule: "premium", periode: "an" as const, prixCentimes: 9990, remisePct: null, souscritLe: new Date("2027-01-04T10:00:00Z"),
+    finEssai: null, prochaineEcheance: "2028-01-04", statut: "Entrepreneur individuel (EI) — SIREN 133 644 112",
+    mediateur: { nom: "Médiateur Exemple", site: "https://mediateur.example.fr" },
+    lien: "https://pacevo.fr/dashboard/profile?onglet=abonnement", lienConditions: "https://pacevo.fr/terms",
+  };
+
+  await t("la confirmation du contrat dit tout ce que L221-13 exige, dans les cinq langues", () => {
+    const fr = emailConfirmationAbonnement({ ...BASE_CONF, lang: "fr" });
+    assert.match(fr.texte, /abonnement Premium, 99,90\s€ chaque année, toutes taxes comprises/, "[A140] le contrat ne dit pas la formule, le prix TTC et le rythme");
+    assert.match(fr.texte, /TVA non applicable, article 293 B du code général des impôts/, "[A141] la mention de franchise de TVA manque");
+    assert.match(fr.texte, /renoncer au contrat pendant 14 jours/, "[A142] le droit de rétractation n'est pas rappelé");
+    assert.match(fr.texte, /tu paies seulement la part du service déjà fournie/, "[A143] le coût d'une rétractation après accès immédiat n'est pas dit");
+    assert.match(fr.texte, /garantie légale de conformité/, "[A144] la garantie légale n'est pas rappelée");
+    assert.match(fr.texte, /Médiateur Exemple — https:\/\/mediateur\.example\.fr/, "[A145] le médiateur n'est pas nommé");
+    assert.match(fr.texte, /SIREN 133 644 112, 28 avenue Pasteur, 59130 Lambersart, France/, "[A146] le vendeur n'est pas identifié");
+    assert.match(fr.texte, /https:\/\/pacevo\.fr\/terms/, "[A147] les conditions acceptées ne sont pas jointes par un lien");
+    assert.match(fr.texte, /prochaine échéance le 4 janvier 2028/, "[A148] la prochaine échéance n'est pas datée");
+    const essai = emailConfirmationAbonnement({ ...BASE_CONF, lang: "fr", finEssai: "2027-01-08", prochaineEcheance: null });
+    assert.match(essai.texte, /Premier prélèvement le 8 janvier 2027/, "[A149] pendant un essai, la date du premier prélèvement n'est pas dite");
+    assert.match(emailConfirmationAbonnement({ ...BASE_CONF, lang: "fr", remisePct: 30 }).texte, /remise de 30 %/, "[A150] une remise appliquée n'est pas dite");
+    for (const lang of LANGUES) {
+      const m = emailConfirmationAbonnement({ ...BASE_CONF, lang });
+      assert.match(m.texte, /293 B/, `[A151] ${lang} : la mention de TVA manque`);
+      const avecAdresse = emailConfirmationAbonnement({ ...BASE_CONF, lang, mediateur: { ...BASE_CONF.mediateur, adresse: "5 rue de l'Exemple 12000 Rodez" } });
+      assert.ok(avecAdresse.texte.includes("Médiateur Exemple, 5 rue de l'Exemple 12000 Rodez — https://mediateur.example.fr"), `[A151b] ${lang} : l'adresse du médiateur manque`);
+      assert.match(m.texte, /L221-13/, `[A152] ${lang} : l'article de loi manque`);
+      if (lang !== "fr") assert.notEqual(m.objet, fr.objet, `[A153] ${lang} : l'e-mail n'est pas traduit`);
+    }
+  });
+
+  await t("la confirmation part une fois par abonnement, trace AVANT l'envoi, échec réessayé", async () => {
+    const sauve = { ...process.env };
+    const vraiFetch = globalThis.fetch;
+    let resend = 0, refuse = false, statutRefus = 429;
+    globalThis.fetch = (async (u: unknown) => {
+      if (String(u).includes("api.resend.com")) { resend++; return refuse ? new Response("refus", { status: statutRefus }) : new Response(JSON.stringify({ id: "e1" }), { status: 200 }); }
+      return new Response("[]", { status: 200 });
+    }) as typeof fetch;
+    Object.assign(process.env, { RESEND_API_KEY: "re_test_factice", NEXT_PUBLIC_SUPABASE_URL: "https://faux.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "cle-factice" });
+    const NOUVEL = { userId: "u1", abonnement: "sub_9", formule: "premium", periode: "an" as const, prixCentimes: 9990, remisePct: null, souscritLe: new Date("2027-01-04T10:00:00Z"), finEssai: null, prochaineEcheance: "2028-01-04" };
+    try {
+      const normal = scenario();
+      const r1 = await confirmerAbonnement(normal.client, NOUVEL);
+      assert.deepEqual([r1.envoye, resend], [true, 1], "[A154] la confirmation d'abonnement n'est pas partie, une fois");
+      const trace = normal.ops.find((o) => o.table === "notifications" && o.action === "insert")?.valeur as { type?: string; data?: { abonnement?: string } } | undefined;
+      assert.deepEqual([trace?.type, trace?.data?.abonnement], [TYPE_ABONNEMENT_CONFIRME, "sub_9"], "[A155] aucune trace de la confirmation n'est posée");
+      resend = 0;
+      const r2 = await confirmerAbonnement(scenario({ deja: true }).client, NOUVEL);
+      assert.deepEqual([r2.deja, resend], [true, 0], "[A156] la confirmation repart quand Stripe réémet");
+      resend = 0; refuse = true;
+      const panne = scenario();
+      const r3 = await confirmerAbonnement(panne.client, NOUVEL);
+      assert.deepEqual([r3.envoye, r3.reessayer], [false, true], "[A157] une confirmation refusée par Resend n'est pas réessayée");
+      assert.ok(panne.ops.some((o) => o.table === "notifications" && o.action === "delete"), "[A158] le verrou reste posé : la confirmation ne repartira jamais");
+      // Un refus DÉFINITIF (adresse invalide : 422) ne fait pas réémettre Stripe pendant des jours.
+      statutRefus = 422;
+      const refusDefinitif = scenario();
+      const r4 = await confirmerAbonnement(refusDefinitif.client, NOUVEL);
+      assert.deepEqual([r4.envoye, r4.reessayer ?? false], [false, false], "[A167] un refus définitif de Resend fait réémettre Stripe (endpoint désactivé au bout)");
+      assert.ok(refusDefinitif.ops.some((o) => o.table === "error_logs" && /à envoyer à la main/.test(JSON.stringify(o.valeur ?? ""))), "[A168] un refus définitif n'est pas signalé comme à envoyer à la main");
+    } finally {
+      globalThis.fetch = vraiFetch;
+      for (const k of Object.keys(process.env)) if (!(k in sauve)) delete process.env[k];
+      Object.assign(process.env, sauve);
+    }
+  });
+
+  await t("le webhook confirme le contrat à la création de l'abonnement, et fait réémettre en cas d'échec", () => {
+    const src = code("src/app/api/stripe/webhook/route.ts");
+    assert.match(src, /if \(naissanceDuContrat\(event\.type, sub\.status, \(event\.data as \{ previous_attributes\?: Record<string, unknown> \}\)\.previous_attributes\)\) \{/, "[A159] le webhook n'envoie pas la confirmation à la naissance du contrat");
+    assert.equal(naissanceDuContrat("customer.subscription.created", "active", undefined), true, "[A169] un abonnement créé actif n'est pas confirmé");
+    assert.equal(naissanceDuContrat("customer.subscription.created", "incomplete", undefined), false, "[A170] un abonnement encore impayé est confirmé");
+    assert.equal(naissanceDuContrat("customer.subscription.updated", "active", { status: "incomplete" }), true, "[A171] un paiement SEPA validé plus tard ne confirme jamais le contrat");
+    assert.equal(naissanceDuContrat("customer.subscription.updated", "active", { cancel_at_period_end: false }), false, "[A172] chaque mise à jour renvoie une confirmation");
+    assert.match(src, /const issue = await confirmerAbonnement\(admin, \{[\s\S]*?\}\);\s*if \(issue\.reessayer\) echecs\.push\(`confirmation d'abonnement/, "[A160] une confirmation non envoyée ne fait pas réémettre l'événement");
+  });
+
+  await t("conditions, mentions et tarifs : garanties, tribunal, téléphone de l'hébergeur, TTC et TVA (audit du 18/12)", () => {
+    for (const lg of LANGUES) {
+      const terms = JSON.stringify(LEGAL[lg].terms);
+      assert.match(terms, /L224-25-12/, `[A161] ${lg} : la garantie légale de conformité n'est pas détaillée`);
+      assert.match(terms, /R631-3/, `[A162] ${lg} : le tribunal compétent n'est pas dit`);
+      assert.ok(JSON.stringify(LEGAL[lg]).includes(HEBERGEUR_APP.telephone), `[A163] ${lg} : le téléphone de l'hébergeur manque aux mentions`);
+      assert.match(LANDING[lg].pricing.taxes, /293 B/, `[A164] ${lg} : la page tarifs ne dit pas « TVA non applicable »`);
+    }
+    assert.match(HEBERGEUR_APP.telephone, /^\+1 \d{3} \d{3} \d{4}$/, "[A165] le téléphone de l'hébergeur est vide ou mal formé");
+    assert.match(code("src/app/pricing/page.tsx"), /\{P\.taxes\}/, "[A166] la page tarifs n'affiche pas la mention TTC et TVA");
+  });
+
+  // ── 21/12/2026 : résilier sans chercher ─────────────────────────────────────────────
+  await t("la résiliation se trouve sans chercher : raccourci, adresse directe, pied du tableau de bord, liens des stores", () => {
+    const src = code("src/components/profile/ProfileSettings.tsx");
+    assert.equal((src.match(/id="resilier"/g) ?? []).length, 2, "[A175] un des deux blocs de résiliation a perdu son ancre");
+    assert.match(src, /if \(o === "resilier"\) \{\s*setTab\("subscription"\);\s*vaResilier\.current = true;/, "[A176] `?onglet=resilier` n'ouvre plus l'onglet Abonnement");
+    assert.match(src, /\{peutResilier && \(\s*<button[\s\S]{0,120}onClick=\{allerAResilier\}/, "[A177] la carte de l'abonnement n'a plus le raccourci « Résilier »");
+    // 22/12/2026 : le texte seul faisait 16 px de haut, difficile à toucher au doigt.
+    assert.match(src, /onClick=\{allerAResilier\}\s*className="[^"]*\bmin-h-11\b[^"]*"/, "[A191] le raccourci « Résilier » a perdu sa zone à toucher de 44 px");
+    assert.match(src, /if \(resilWeb\) setResil\("recap"\);/, "[A178] le raccourci n'ouvre plus le récapitulatif d'un abonnement web");
+    assert.match(src, /const resilWeb = retr !== "fait" && /, "[A179] le raccourci ouvre une résiliation après une rétractation");
+    // Le bloc de résiliation passe AVANT la rétractation et la gestion : plus de défilement.
+    assert.ok(src.indexOf('tr("resil.title")') < src.indexOf('tr("retr.title")'), "[A180] la résiliation est redescendue sous la rétractation");
+    assert.match(src, /href=\{GESTION_ABONNEMENTS\.ios\}/, "[A181] le site ne donne plus le lien Apple");
+    assert.match(src, /href=\{GESTION_ABONNEMENTS\.android\}/, "[A182] le site ne donne plus le lien Google Play");
+    for (const cle of ["resil.raccourci", "resil.apple", "resil.google"]) {
+      assert.equal([...src.matchAll(new RegExp(`"${cle.replace(".", "\\.")}": "`, "g"))].length, 5, `[A183] « ${cle} » manque dans une langue`);
+    }
+    assert.match(code("src/components/layout/MedicalDisclaimer.tsx"), /href="\/dashboard\/profile\?onglet=resilier"[^>]*>\{resilier\}<\/a>/, "[A184] le pied du tableau de bord n'a plus le lien de résiliation");
+  });
+
+  // ── 22/12/2026 : l'onglet Abonnement dit la formule RÉELLE ─────────────────────────
+  await t("l'onglet Abonnement montre la vraie formule et le contenu de /pricing, plus le tableau « Gratuit / Pro »", () => {
+    const src = code("src/components/profile/ProfileSettings.tsx");
+    assert.ok(!/"feat\.(dash|journal|plans3|ghost|shop|leagues)"/.test(src), "[A185] l'ancien tableau Gratuit / Pro (Journal NLP, Shopping Hub…) est revenu");
+    assert.ok(!/"sub\.pro":/.test(src), "[A186] le libellé « Pro », palier qui n'existe plus, est revenu");
+    assert.match(src, /const etatFormule = accesDe\(/, "[A187] la formule affichée ne vient plus de `accesDe`");
+    assert.match(src, /\(LANDING\[lang as Lang\] \?\? LANDING\.fr\)\.pricing\.plans/, "[A188] le contenu de la formule ne vient plus de la carte de /pricing");
+    assert.match(src, /etatFormule === "essai" \? "premium" : etatFormule/, "[A189] l'essai ne montre plus la carte Premium");
+    assert.match(src, /tr\("sub\.plan", \{ tier: formuleAffichee\.name \}\)/, "[A190] le titre affiche encore le nom brut de `subscription_tier`");
   });
 
   console.log(`vente-conformite : ${ok} réussi(s), ${ko} échec(s)`);

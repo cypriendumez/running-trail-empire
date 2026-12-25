@@ -240,6 +240,26 @@ test("un sujet de la une cite le nombre d'autres médias, dans les cinq langues"
   assert.doesNotMatch(seul.texte, /autre/, "un article seul se dit repris par d'autres médias");
 });
 
+test("mise en page : la date en tête, la devise au pied, un sujet d'ouverture, le calendrier public", () => {
+  const art = (n: number) => ({ title: `Sujet ${n}`, source: "Le Monde", link: `https://exemple.fr/${n}`, resume: null });
+  const course = { nom: "Corrida", date: "2026-12-24", ville: "Aureilhan", distance: 10.8, url: null };
+  for (const lg of LANGS) {
+    const { html } = construireEmail(lg, [{ cle: "une", articles: [art(1), art(2)] }, { cle: "trail", articles: [art(3)] }], [course], "https://exemple.fr/d", "https://exemple.fr");
+    const h1 = html.indexOf("<h1"), carte = html.indexOf("border-radius:18px");
+    assert.ok(h1 > 0 && carte > 0, `${lg} : repères introuvables`);
+    assert.match(html.slice(0, carte), /<td align="right"[^>]*>[^<]+<\/td>/, `${lg} : la semaine n'est plus en tête`);
+    const devise = { fr: "Ton coach de course", en: "Your running and trail coach", de: "Dein Lauf", es: "Tu entrenador", pt: "O teu treinador" }[lg];
+    assert.equal(html.split(devise).length - 1, 1, `${lg} : la devise manque ou se répète`);
+    assert.ok(html.indexOf(devise) > h1, `${lg} : la devise est revenue en tête de la lettre`);
+    assert.equal(html.split("font-size:22px").length - 1, 1, `${lg} : il faut UN sujet d'ouverture`);
+    assert.match(html, /font-size:22px[^>]*>Sujet 1</, `${lg} : le sujet d'ouverture n'est pas le premier`);
+    assert.match(html, /href="https:\/\/exemple\.fr\/courses"/, `${lg} : le bouton ne mène plus au calendrier public`);
+    assert.doesNotMatch(html, /dashboard\/races/, `${lg} : le calendrier exige une connexion`);
+    assert.doesNotMatch(html, /#a1a1aa|\drem\b/, `${lg} : gris illisible, ou unité qu'Outlook ignore`);
+    assert.match(html, lg === "en" ? /10\.8 km/ : /10,8 km/, `${lg} : séparateur décimal`);
+  }
+});
+
 test("l'aperçu construit la lettre sans lire les abonnés ni rien envoyer", () => {
   const route = codeLettre();
   // Le secret d'abord : l'aperçu n'est pas une porte ouverte sur les résumés et le quota.
@@ -482,7 +502,7 @@ test("le lundi d'envoi : le jour même si c'est lundi, sinon le prochain", () =>
 
 test("la lettre lit l'édition et la passe à la sélection ; la sélection l'applique à la une et aux rubriques", () => {
   const route = sansCommentaires("src/app/api/newsletter/weekly/route.ts");
-  assert.match(route, /const lecture = await lireEdition\(aujourdhui\("Europe\/Paris"\)\);/);
+  assert.match(route, /const lecture = editionFournie \?\? await lireEdition\(aujourdhui\("Europe\/Paris"\)\);/);
   assert.match(route, /await preparerSelection\(\{ base: BASE, edition: lecture\.edition \}\)/, "l'édition est lue mais pas appliquée");
   assert.match(route, /edition: lecture\.edition \? \{ pour: lecture\.edition\.pour, appliquee: true \} : \{ appliquee: false, raison: lecture\.raison \}/, "la réponse ne dit plus si l'édition a servi");
   const sel = sansCommentaires("src/lib/newsletter/selection.ts");
@@ -641,6 +661,17 @@ async function avecReseau<T>(flux: () => Response, fn: () => Promise<T>): Promis
     const calme = await selectionAvec(filSain, () => rss(["Un article du mois dernier"], ilYaUnMois));
     assert.deepEqual(calme.pannes, []);
     assert.equal(calme.echecSemaine, null);
+  });
+
+  test("dépôt privé : l'action envoie l'édition de @Gazette, la route la valide comme en ligne (18/12/2026)", () => {
+    const wf = readFileSync(".github/workflows/newsletter-weekly.yml", "utf8");
+    assert.match(wf, /uses: actions\/checkout@v4[\s\S]*?sparse-checkout: ops\/gazette/, "l'action ne récupère plus l'édition dans le dépôt");
+    assert.match(wf, /if \[ -s ops\/gazette\/edition\.json \]; then[\s\S]*?-X POST[\s\S]*?--data-binary @ops\/gazette\/edition\.json/, "l'édition n'est plus envoyée dans le corps");
+    const route = sansCommentaires("src/app/api/newsletter/weekly/route.ts");
+    // Le POST est gardé par le même secret que le GET, AVANT de lire le corps.
+    assert.match(route, /export async function POST\(req: Request\) \{\s*if \(!autorise\(req\)\) return NextResponse\.json\(\{ error: "Unauthorized" \}, \{ status: 401 \}\);\s*const brut = await req\.text\(\);/, "le POST lit le corps sans vérifier le secret");
+    assert.match(route, /validerEdition\(json, aujourdhui\("Europe\/Paris"\)\)/, "l'édition envoyée échappe à la validation");
+    assert.match(route, /const lecture = editionFournie \?\? await lireEdition\(/, "l'édition envoyée n'est pas utilisée");
   });
 
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

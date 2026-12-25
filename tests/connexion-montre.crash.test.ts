@@ -59,18 +59,19 @@ async function main() {
   };
   /** Tout ce que l'étape affiche pour une marque — dans l'ordre de l'écran. */
   const textesDe = (m: Marque, tr: ReturnType<typeof trDe>): string[] => {
-    const communs = ["mQ", "mQAide", "mAutre", "mAutreEx", "mAucune", "wStep1", "m0Desc", "w0Create", "w0Have", "w0Tip",
-      "mEtape3OAuth", "mOAuthIntro", "mOAuthBouton", "mOAuthEnCours", "mOAuthNote", "mOAuthIndispo", "mOAuthChargement",
-      "tSaveError", "wFinish", "wSkip2", "wDone", "wRedo"].map((k) => tr(k));
+    const communs = ["mQ", "mQAide", "mAutre", "mAutreEx", "mAucune",
+      "mEtape3OAuth", "mOAuthIntro", "mPasDeCompte", "mOAuthBouton", "mOAuthEnCours", "mAutorise", "mDejaReliee", "mCherche", "mOAuthIndispo", "mOAuthChargement",
+      "tSaveError", "wFinish", "wSkip2"].map((k) => tr(k));
     if (m.chemin === "aucun") return [...communs, tr("mAucuneTxt")];
     if (m.chemin === "companion") {
       return [...communs, tr("mEtape2Apple"), ...["mAppleIntro", "mAppleStore", "mAppleQr", "mAppleQrLabel", "mAppleDans",
         "mApple1", "mApple2", "mApple3", "mApple4", "mAppleEnvoiTitre", "mAppleEnvoiTxt", "mAuto1", "mAuto2", "mAuto3", "mAuto4",
-        "mAppleApres", "w1Done"].map((k) => tr(k))];
+        "mAppleApres", "mEnsuiteApple", "w1Done"].map((k) => tr(k))];
     }
     const n = m.nom;
     return [...communs,
       n ? tr("mEtape2Lien", { m: n }) : tr("wStep2"),
+      n ? tr("mEnsuite", { m: n }) : tr("mEnsuiteAutre"),
       n ? tr("mLienOuvre", { m: n }) : tr("mLienOuvreAutre"),
       n ? tr("mCompteMarque", { m: n }) : tr("mCompteAutre"),
       n ? tr("mCoche", { m: n }) : tr("mCocheAutre"),
@@ -89,7 +90,7 @@ async function main() {
       }
       if (m.nom && m.chemin === "connexion") {
         const tr = trDe(lang);
-        for (const k of ["mEtape2Lien", "mLienOuvre", "mCompteMarque", "mCoche"]) {
+        for (const k of ["mEtape2Lien", "mEnsuite", "mLienOuvre", "mCompteMarque", "mCoche"]) {
           assert.ok(tr(k, { m: m.nom }).includes(m.nom), `${lang}/${m.id} : « ${k} » ne nomme pas la marque`);
         }
         // « ton compte {m} » cite DEUX fois la marque : les deux sont remplacées.

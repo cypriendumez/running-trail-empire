@@ -479,13 +479,17 @@ test("questionnaire : le conseil existe dans les 5 langues, et dit ce qui se pas
 
 test("Sync Montre : le conseil dans le guide Apple Watch ET quand la série est en SDNN", () => {
   const i18n = readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8");
-  for (const cle of ["s1.appleVfc", "well.sdnn"]) {
+  for (const cle of ["well.sdnn"]) {
     const textes = occurrences(i18n, cle);
     assert.equal(textes.length, 5, `« ${cle} » manque à une langue`);
     for (const t of textes) assert.match(t, /Sleeping HRV \(rMSSD\)/, `${cle} : réglage absent`);
   }
   const page = code("src/app/dashboard/sync/page.tsx");
-  assert.match(page, /d\["s1\.appleVfc"\]/, "le conseil n'est pas rendu dans le guide");
+  // 25/12/2026 : le guide de la page a laissé la place à la carte par marque. Le conseil est celui du
+  // questionnaire (`mApple4`, test précédent), rendu dans les gestes Apple Watch, que la page rouvre
+  // une fois la montre reliée (onglet « Ma montre »).
+  assert.match(code("src/components/intervals/GestesMontre.tsx"), /<p [^>]*>\{tr\("mApple4"\)\}<\/p>/, "le conseil n'est pas rendu dans les gestes Apple Watch");
+  assert.match(page, /autreMontre\s*\? <CarteRelierMontre lang=\{lang\} marque=\{marqueAutre\} onMarque=\{setMarqueAutre\} autre \/>/, "montre reliée : le conseil n'est plus accessible depuis Sync Montre");
   assert.match(page, /metriqueVfc === "sdnn" && \(\s*<p[^>]*>\{d\["well\.sdnn"\]\}/, "le bandeau SDNN n'est pas rendu");
   assert.doesNotMatch(page, /w\.hrv > (80|55)/, "la page colore encore la VFC sur des seuils absolus");
 });

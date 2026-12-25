@@ -1,11 +1,14 @@
 export const dynamic = "force-dynamic";
+import { lireLigneAptitude, sansChronoDe } from "@/lib/health/testVmaAEviter";
 import { getEffectiveVma } from "@/lib/ai/coachContext";
 import { estCoupureReseau, fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
-import { montreDe } from "@/lib/watch/intervals";
+import { idDefi, lireFcMaxMontre, montreDe } from "@/lib/watch/intervals";
+import { etapeCardio, fenetreValide } from "@/lib/coach/fcCible";
+import { pilotageSensation } from "@/lib/health/effortMaximal";
 import { causeStable, journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
@@ -31,6 +34,7 @@ const fmtClock = (sec: number): string => {
 /**
  * POST /api/watch/push
  * Body: { distanceKm, targetSeconds, name?, date? (YYYY-MM-DD), elevationM? }
+ *    ou { targetType: "hr", durationMin, hrZone, fcLo, fcHi } : la fenêtre AFFICHÉE, en battements
  * Construit une séance structurée à l'allure objectif et l'envoie dans le calendrier
  * intervals.icu de l'athlète → qui la pousse vers la montre (Garmin / Coros / Wahoo).
  */
@@ -67,12 +71,30 @@ export async function POST(req: Request) {
   // profil absent reste « non relié », pas une panne.
   const { data: profile, error: eProfil } = await supabase
     .from("profiles")
-    .select("intervals_athlete_id, intervals_api_key")
+    .select("intervals_athlete_id, intervals_api_key, health_conditions")
     .eq("id", user.id)
     .maybeSingle();
   if (eProfil) {
     await journaliserEchecUneFois(null, { source: "montre-envoi", userId: user.id, url: "/api/watch/push", message: `Identifiants de montre illisibles : ${eProfil.code ?? "?"} ${causeStable(eProfil)}` });
     return NextResponse.json({ ok: false, inconnu: true, error: "Profil illisible pour le moment. Réessaie dans une minute." }, { status: 503, headers: { "Retry-After": "60" } });
+  }
+  // ⚠️ À LA SENSATION : NI ALLURE, NI FC, RIEN SUR LA MONTRE (décision de Cyprien, 20/11/2026). Le coach et les
+  // envois de l'éditeur tenaient la règle ; cette route envoyait quand même une zone, puis une fenêtre de
+  // 10 bpm tirée d'une FC que le catalogue santé dit faussée (23/12/2026). L'écran n'a plus le bouton : ce
+  // refus couvre une page restée ouverte ou une appli pas encore mise à jour. L'antécédent n'est pas nommé.
+  if (pilotageSensation((profile as { health_conditions?: unknown } | null)?.health_conditions)) {
+    return NextResponse.json({ ok: false, sensation: true, error: "Ton plan se court à la sensation : aucune cible n'est envoyée à ta montre." }, { status: 200 });
+  }
+  // ⚠️ AVIS D'UN MÉDECIN ATTENDU : RIEN SUR LA MONTRE (24/12/2026). Le coach retire toute séance et l'écran n'a plus de
+  // cible ; ce refus couvre une page restée ouverte. Questionnaire illisible : on ne sait pas, donc on n'envoie pas (503).
+  const aptitude = await lireLigneAptitude(supabase, user.id);
+  const sansChrono = sansChronoDe(aptitude, { data: profile });
+  if (sansChrono === "illisible") {
+    await journaliserEchecUneFois(null, { source: "montre-envoi", userId: user.id, url: "/api/watch/push", message: `Questionnaire de santé illisible, rien n'est envoyé : ${causeStable(aptitude.error)}` });
+    return NextResponse.json({ ok: false, inconnu: true, sansChrono, error: "Informations de santé illisibles pour le moment. Réessaie dans une minute." }, { status: 503, headers: { "Retry-After": "60" } });
+  }
+  if (sansChrono) {
+    return NextResponse.json({ ok: false, sansChrono, error: "En attendant l'avis d'un médecin, aucune cible n'est envoyée à ta montre." }, { status: 200 });
   }
   // ⚠️ AUCUN REPLI SUR LES VARIABLES D'ENVIRONNEMENT — voir `lib/intervals/identifiants`.
   // Le `|| process.env.INTERVALS_ICU_*` qui était ici donnait le compte de l'ÉDITEUR à
@@ -130,15 +152,24 @@ export async function POST(req: Request) {
   let description: string;
   let eventName: string;
   let summary: string;
+  // « zone » : la montre suivra SA zone. `raison` dit pourquoi, sans accuser le réglage du coureur à tort.
+  let cible: "allure" | "bpm" | "zone" = "allure";
+  let raison: "reglage" | "lecture" | null = null;
 
   if (targetType === "hr") {
     const zl = HR_ZONE_LABEL[hrZone] ?? `Z${hrZone}`;
     eventName = `❤️ ${name}`.slice(0, 90);
-    // Syntaxe intervals.icu : « <durée>m Z<zone> HR » → cible de fréquence cardiaque envoyée à la montre.
+    // LA fenêtre que l'écran affiche (elle suit le coach), en % de la FC max réglée dans intervals.icu ; sans elle, sa zone.
+    const fenetre = fenetreValide(body.fcLo, body.fcHi);
+    const reglage = fenetre ? await lireFcMaxMontre({ athleteId: ATHLETE_ID, apiKey: API_KEY }) : null;
+    const { etape, enBattements } = etapeCardio(durationMin, hrZone, fenetre, reglage?.max ?? null);
+    cible = enBattements ? "bpm" : "zone";
+    raison = enBattements || !reglage ? null : reglage.lue ? "reglage" : "lecture";
+    const battements = enBattements && fenetre ? `, ${fenetre.lo}-${fenetre.hi} bpm` : "";
     description = [
-      `❤️ ${name} — ${durationMin} min en ${zl} (fréquence cardiaque)`,
+      `❤️ ${name} — ${durationMin} min en ${zl} (fréquence cardiaque${battements})`,
       "",
-      `- ${durationMin}m Z${hrZone} HR`,
+      etape,
     ].join("\n");
     summary = `${durationMin} min en ${zl}`;
   } else {
@@ -163,7 +194,7 @@ export async function POST(req: Request) {
     type: "Run",
     name: eventName,
     description,
-    external_id: `rte-objective-${user.id}-${date}`,
+    external_id: idDefi(user.id, date),
   };
 
   // Remplace une éventuelle séance déjà envoyée pour cette date (évite les doublons).
@@ -245,5 +276,7 @@ export async function POST(req: Request) {
     summary,
     name,
     marque,
+    cible,
+    raison,
   });
 }

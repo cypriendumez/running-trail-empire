@@ -10,6 +10,7 @@ import { TYPE_AVIS, litAvis } from "@/lib/avis/store";
 import { AvisForm } from "@/components/avis/AvisForm";
 import { AvisListe } from "@/components/avis/AvisListe";
 import type { Lang } from "@/lib/i18n/translations";
+import { metaPublique } from "@/lib/i18n/metaPubliques";
 
 /**
  * LA PAGE AVIS, VIDÉE DE SES FAUX AVIS — 21/08/2026.
@@ -98,11 +99,8 @@ export const dynamic = "force-dynamic";
 // ⚠️ SANS DESCRIPTION NI CANONIQUE, la page reprenait celles de l'accueil (constaté le
 // 08/11/2026 dans le HTML servi) : deux pages avec la même description, c'est une de trop
 // pour un moteur qui cherche encore à quoi correspond le nom « Pacevo ».
-export const metadata = {
-  title: "Avis",
-  description: "Les avis laissés par les coureurs qui utilisent Pacevo, coach de running et de trail.",
-  alternates: { canonical: "/avis" },
-};
+// Titre et description dans la langue du visiteur (18/12/2026, `lib/i18n/metaPubliques`).
+export const generateMetadata = metaPublique("avis", "/avis");
 
 export default async function AvisPage() {
   const lang = await getPublicLang();
@@ -112,13 +110,14 @@ export default async function AvisPage() {
   // les deux filtres qui comptent tournent avant (compte réel exigé par l'API,
   // grossièretés refusées à l'écriture). La modération sert donc à DÉPUBLIER après coup
   // et à répondre — jamais à écarter une mauvaise note (directive UE 2019/2161).
-  let publies: { note: number; texte: string; auteur: string; at: string; reponse?: string; reponseAt?: string }[] = [];
+  // `id` : la ligne de l'avis, pour le bouton « Signaler » (Apple 1.2, 17/12/2026).
+  let publies: { id: string; note: number; texte: string; auteur: string; at: string; reponse?: string; reponseAt?: string }[] = [];
   try {
     const { data } = await createAdminClient()
-      .from("notifications").select("data, created_at")
+      .from("notifications").select("id, data, created_at")
       .eq("type", TYPE_AVIS).order("created_at", { ascending: false }).limit(60);
     publies = (data ?? [])
-      .map((r) => litAvis(r.data))
+      .map((r) => { const a = litAvis(r.data); return a ? { ...a, id: String(r.id) } : null; })
       .filter((a): a is NonNullable<typeof a> => Boolean(a?.publie));
   } catch { publies = []; }
 

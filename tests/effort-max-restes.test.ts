@@ -27,6 +27,7 @@ import { JOURJ_T } from "../src/lib/coach/jourJI18n";
 import { aLaSensation } from "../src/lib/coach/sensation";
 import { pilotageSensation } from "../src/lib/health/effortMaximal";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
+import { avecAvisMedecin } from "./fixtures/avisMedecin";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -40,6 +41,7 @@ const codeNu = (p: string) => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//
 type Ligne = Record<string, unknown>;
 /** Faux client PostgREST : eq, gte, lte, gt, lt, in, order, limit, single, maybeSingle. Aucune écriture. */
 function fauxClient(tables: Record<string, Ligne[]>) {
+  tables = avecAvisMedecin(tables); // cardiaque, hypertension : après l'avis du médecin (tests/fixtures/avisMedecin)
   const requete = (toutes: Ligne[]) => {
     let lignes = [...toutes]; let tri: [string, boolean] | null = null; let lim: number | null = null;
     const q: Record<string, unknown> = {};
@@ -260,7 +262,7 @@ async function main() {
     }
     assert.equal(semaines, 112);
     // Le vélo « en FC Z2 » d'un seul tenant (relecteur G) : ni « en à la sensation », ni FC, dans les cinq langues.
-    for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const brut of [PLAN_T[l].sansImpactDetail("45 min"), PLAN_T[l].veloLongDetail(10, "1h30", "")]) {
+    for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const brut of [PLAN_T[l].sansImpactDetail("45 min"), PLAN_T[l].veloLongDetail(10, "1h30", 10, "")]) {
       assert.match(brut, /\b(?:FC|HR|HF) Z\d/, `précondition (${l}) : le vélo n'est plus en zone de FC`);
       const t = aLaSensation(brut, l);
       assert.doesNotMatch(t, /\b(?:en|in|em|at|a)\s+(?:à la sensation|by feel|nach Gefühl|por sensaciones|pela sensação)/, `${l} : « ${t.slice(0, 120)} »`);
@@ -279,7 +281,7 @@ async function main() {
     assert.deepEqual(g.min, cj.min, `grossesse sous « 40 min au plus » : ${g.min.join(", ")} min, sa jumelle cardiaque ${cj.min.join(", ")} min`);
     // Le coach refait la sensation après sa seconde passe de consignes et après les conseils du coach avancé.
     const coach = codeNu("src/lib/ai/autoCoach.ts");
-    assert.match(coach, /const week = planALaSensation\(ctx, avecCourseCEcartee\(ctx, consignesSurPlan\(ctx, ajuste\.week, jourPlan\), jourPlan\)\);/, "le coach ne refait plus la sensation après sa seconde passe de consignes");
+    assert.match(coach, /const semaineBatie = planALaSensation\(ctx, avecCourseCEcartee\(ctx, consignesSurPlan\(ctx, ajuste\.week, jourPlan\), jourPlan\)\);/, "le coach ne refait plus la sensation après sa seconde passe de consignes");
     assert.match(coach, /\? planALaSensation\(ctx, avecCourseCEcartee\(ctx, appliquerConseils\(week, relecture\.conseils\), jourPlan\)\)/, "le coach ne refait plus la sensation après les conseils");
   });
 
@@ -362,7 +364,7 @@ async function main() {
     assert.equal(pilotageSensation(["grossesse"]), true);
     assert.equal(pilotageSensation(["cardiaque"]), false);
     assert.equal(pilotageSensation([["grossesse"]]), false, "une liste imbriquée passe pour une grossesse");
-    assert.match(codeNu("src/lib/ai/autoCoach.ts"), /const built = ctx\.pilotageSensation \? null : buildWorkoutDescription\(/, "le coach envoie à la montre d'une coureuse à la sensation");
+    assert.match(codeNu("src/lib/ai/autoCoach.ts"), /const built = ctx\.pilotageSensation \? null : (?:d\.type === "Test" \? \{ name: d\.title, description: TEST_VMA_MONTRE, sport: "Run" as const \}\s*: )?buildWorkoutDescription\(/, "le coach envoie à la montre d'une coureuse à la sensation");
     assert.match(codeNu("src/lib/ai/autoCoach.ts"), /if \(!built\) \{\s*(?:const s = )?await supprimerIntervalsWorkout\(/, "le coach ne retire plus la séance d'un jour sans séance montre");
     for (const r of ["assign-session", "publish-plan", "repush-watch"])
       assert.match(codeNu(`src/app/api/admin/${r}/route.ts`), /const built = pilotageSensation\(\(prof as Record<string, unknown> \| null\)\?\.health_conditions\) \? null : buildWorkoutDescription\(/, `${r} envoie à la montre d'une coureuse à la sensation`);

@@ -126,7 +126,7 @@ test("les chiffres publiés sont ceux de la source", () => {
   assert.ok(annonce > 0 && annonce <= Object.keys(catalogue).length);
 
   assert.equal(CHIFFRES_LANDING.length, 4);
-  assert.equal(CHIFFRES_AUTH.length, 3);
+  assert.equal(CHIFFRES_AUTH.length, 1); // l'autre, les courses à venir, est compté en base ; « 7 j » retiré le 23/12/2026
   for (const v of [...CHIFFRES_LANDING, ...CHIFFRES_AUTH]) {
     assert.ok(Object.values(CHIFFRES).includes(v as never), `« ${v} » ne vient pas de CHIFFRES`);
     void 0;
@@ -594,8 +594,8 @@ test("la newsletter n'explique plus sa politique éditoriale à ses abonnés", (
   }
 });
 test("les graphiques du tableau de bord occupent la hauteur que la grille leur donne", () => {
-  // ⚠️ MESURÉ DANS LE NAVIGATEUR, PAS SUPPOSÉ, le 31/08/2026 sur les vraies données de
-  // Cyprien. La grille étire toutes les cartes d'une rangée à la hauteur de la plus
+  // ⚠️ MESURÉ DANS LE NAVIGATEUR, PAS SUPPOSÉ, le 31/08/2026 sur de vraies données.
+  // La grille étire toutes les cartes d'une rangée à la hauteur de la plus
   // grande. Deux graphiques étaient figés en pixels — 80 px pour la VFC, 140 pour
   // l'activité — et laissaient respectivement 51 et 36 px de blanc sous eux. Une courbe
   // de VFC sur quatorze jours haute de 80 px n'est pas lisible, et c'est pourtant le seul
@@ -1200,7 +1200,7 @@ test("ce que la page des tarifs promet, le verrou l'accorde vraiment", () => {
 
   // L'EXCLUSIVITÉ PREMIUM (23/10/2026) : « Un avis sur ma semaine », verrouillé par
   // `plan_ia` dans `ai/ajustement`. Annoncée dans Premium, jamais dans Starter qui la refuse.
-  const AVIS = /avis du coach|view on your week|Einschätzung des KI-Coachs|opinión del coach|opinião do coach/i;
+  const AVIS = /avis de l'IA sur ta semaine|view on your week|Einschätzung der KI zu deiner Woche|opinión de la IA sobre tu semana|opinião da IA sobre a tua semana/i;
   assert.equal(avec("premium", AVIS), 5, "l'avis sur la semaine n'est pas annoncé dans Premium dans les 5 langues");
   assert.equal(avec("starter", AVIS), 0, "Starter annonce l'avis sur la semaine, que sa formule refuse");
   assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/api/ai/ajustement/route.ts"), "utf8")),
@@ -1651,10 +1651,6 @@ test("aucun nombre de courses n'est annoncé tant que le calendrier n'est pas re
   }
 });
 
-test("le nombre de langues annoncé est celui de l'interface", () => {
-  assert.equal(CHIFFRES.langues, String(LANGS.length), `le site annonce ${CHIFFRES.langues} langues, l'interface en a ${LANGS.length}`);
-});
-
 test("le nombre de parcours annoncé recompte le catalogue servi en production", () => {
   // ⚠️ LE SITE A ANNONCÉ « 15 700 PARCOURS » JUSQU'AU 29/11/2026 alors que le catalogue
   // en comptait 39 000 : l'import national (PR 89) puis les sources de @Cartographe
@@ -1679,15 +1675,14 @@ test("chaque chiffre des pages de connexion porte le libellé de ce qu'il compte
   // « replanification » sur les pages de connexion et d'inscription, dans les 5 langues :
   // la valeur avait été remplacée le 02/09/2026, le libellé était resté. On confronte
   // donc chaque libellé d'auth à celui de l'accueil pour la MÊME valeur.
-  assert.equal(CHIFFRES_AUTH[0], CHIFFRES.parcours);
-  assert.equal(CHIFFRES_AUTH[1], CHIFFRES.plan);
-  assert.equal(CHIFFRES_AUTH[2], CHIFFRES.langues);
+  // Depuis le 23/12/2026, le panneau ne garde qu'UN chiffre fixe, les parcours (« 7 j de plan
+  // glissant » décrivait une fonction) : un seul libellé par langue, celui de l'accueil.
+  assert.deepEqual([...CHIFFRES_AUTH], [CHIFFRES.parcours]);
   for (const lg of Object.keys(LANDING) as (keyof typeof LANDING)[]) {
-    const [, plan, langues] = AUTH[lg].shell.stats;
-    assert.equal(plan.toLowerCase(), LANDING[lg].stats.plan.toLowerCase(),
-      `${lg} : « ${CHIFFRES.plan} » s'affiche sous « ${plan} » à la connexion`);
-    assert.equal(langues.toLowerCase(), LANDING[lg].stats.langs.toLowerCase(),
-      `${lg} : « ${CHIFFRES.langues} » s'affiche sous « ${langues} » à la connexion`);
+    assert.equal(AUTH[lg].shell.stats.length, CHIFFRES_AUTH.length, `${lg} : autant de libellés que de chiffres`);
+    const [parcours] = AUTH[lg].shell.stats;
+    assert.equal(parcours.toLowerCase(), LANDING[lg].stats.routes.toLowerCase(),
+      `${lg} : « ${CHIFFRES.parcours} » s'affiche sous « ${parcours} » à la connexion`);
   }
 });
 

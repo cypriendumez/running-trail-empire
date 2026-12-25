@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { sansChronoDe } from "@/lib/health/testVmaAEviter";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { aujourdhui, fuseauOuDefaut, repereDuJourCoureur } from "@/lib/time/fuseau";
@@ -15,6 +16,8 @@ import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { lecturesSante, testVmaAEviterDe, modeRemesureDe } from "@/lib/health/testVmaAEviter";
+import { choixSansObjectif } from "@/lib/coach/joursBloques";
+import { TYPE_TEST_VMA_DEMANDE, jourDeLaDemande, jourVouluDe } from "@/lib/coach/testVmaDemande";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const generateMetadata = metadataTitre("monProfil");
@@ -50,7 +53,7 @@ export default async function ProfilePage() {
     { data: shoes },
     { data: seancesLues, error: eSeances },
     { data: goals, error: eObjectifs },
-    { data: recentWk, error: eRecentWk, blessureAu },
+    { data: recentWk, error: eRecentWk, blessureAu, blessureNonGuerieAu },
     { data: ligneAbo },
     fcMaxCommune,
   ] = await Promise.all([
@@ -90,20 +93,44 @@ export default async function ProfilePage() {
   // ne sert qu'à dire POURQUOI (« un nouveau test te sera proposé quand la douleur sera passée »). Lecture en
   // panne : journalisée, et aucune invitation (on ne suppose pas « pas de douleur »).
   const lectSante = await lecturesSante(supabase, user!.id);
-  const testVmaExclu = testVmaAEviterDe(...lectSante);
+  const testVmaExclu = testVmaAEviterDe(...lectSante, { jour });
   const douleur = lectSante[3];
+  if (lectSante[0].error) await signalerLectures("profil", user!.id, [["aptitude", { error: lectSante[0].error as never }]]);
+  // Demander un test : la course proche n'interdit que le jour du test, pas la demande (21/12/2026).
+  const testDemandeExclu = testVmaAEviterDe(...lectSante, { course: false, jour });
   if (douleur.error) await signalerLectures("profil", user!.id, [["donnees", { error: douleur.error as never }]]);
+  if (lectSante[4].error) await signalerLectures("profil", user!.id, [["consignes-kine", { error: lectSante[4].error as never }]]);
   const douleurActive = douleur.active || douleur.error != null;
   // LA VMA du coach et de chaque écran (`vmaAffichee`, 16/12/2026 : reprise, effort confirmé), HORS test : le
   // composant lit le test lui-même (il peut être saisi ici sans recharger), mais ne le retient que s'il n'est
   // pas périmé (`testPerime`, même règle que `effectiveVma`).
-  const horsTest = vmaAffichee({ seances: rw as never, baseline: null, profil: profile as Parameters<typeof vmaAffichee>[0]["profil"], fcMax: fcMaxCommune, blessureAu });
+  const horsTest = vmaAffichee({ seances: rw as never, baseline: null, profil: profile as Parameters<typeof vmaAffichee>[0]["profil"], fcMax: fcMaxCommune, blessureAu, blessureNonGuerieAu });
   const estimatedVma = horsTest.vma || null;
-  const vmaSource = horsTest.source?.type === "seances" || horsTest.source?.type === "estimee" ? "séances" as const
+  const vmaSource = horsTest.source?.type === "seances" || horsTest.source?.type === "estimee" || horsTest.source?.type === "avantReprise" ? "séances" as const
     : horsTest.source?.type === "courbe" ? "courbe" as const : horsTest.source?.type === "vo2max" ? "vo2max" as const : null;
   const testPerime = Number((baseline as { vma_kmh?: number } | null)?.vma_kmh) > 0
     ? testValable((baseline as { tested_at?: string | null } | null)?.tested_at, repereDuJourCoureur(), horsTest.reprise) : null;
   const aRemesurer = horsTest.source?.type === "aRemesurer";
+  // Le test VMA redemandé (`lib/coach/testVmaDemande`, 20/12/2026) et le jour où le coach l'a posé. Lecture en
+  // panne : signalée, et le bloc montre le bouton comme sans demande (le serveur remplace une demande existante).
+  // Le jour posé avant aujourd'hui (`passeLe`) : le coach n'en repose pas d'autre, la demande attend la saisie.
+  const demandeRes = await supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", TYPE_TEST_VMA_DEMANDE).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const demandeLe = jourDeLaDemande(demandeRes.data as { data?: unknown } | null);
+  const testsRes = demandeLe
+    ? await supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", "coach_session").eq("data->>sessionType", "Test").gte("data->>date", demandeLe).order("data->>date", { ascending: true }).limit(5)
+    : { data: [], error: null };
+  if (demandeRes.error || testsRes.error) await signalerLectures("profil", user!.id, [["donnees", { error: (demandeRes.error ?? testsRes.error) as never }]]);
+  // Ce qu'il veut sans objectif. En panne : question masquée, jamais « le coach décide » affiché à sa place.
+  const reglagesRes = await supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", "user_settings").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (reglagesRes.error) await signalerLectures("profil", user!.id, [["donnees", { error: reglagesRes.error as never }]]);
+  const joursTest = ((testsRes.data ?? []) as { data?: { date?: string } }[]).map((l) => String(l.data?.date ?? "").slice(0, 10)).filter(Boolean);
+  const testDemande = {
+    demandeLe,
+    jourVoulu: jourVouluDe(demandeRes.data as { data?: unknown } | null),
+    aujourdhui: jour,
+    prevuLe: joursTest.find((d) => d >= jour) ?? null,
+    passeLe: joursTest.filter((d) => d < jour).pop() ?? null,
+  };
 
   // ── STATISTIQUES : course mise en avant, répartition par sport, série (`lib/profile/statsProfil`).
   const seances = seancesLues ?? [];
@@ -123,8 +150,9 @@ export default async function ProfilePage() {
       shoes={shoes ?? []}
       goals={objectifs}
       stats={stats}
-      fitness={{ estimatedVma, vmaSource, testVmaExclu, testPerime, aRemesurer, douleurActive, remesure: modeRemesureDe(...lectSante), fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
+      fitness={{ estimatedVma, vmaSource, testVmaExclu, testDemandeExclu, testDemande, testPerime, aRemesurer, douleurActive, remesure: modeRemesureDe(...lectSante, { jour }), sansChrono: sansChronoDe(lectSante[0], lectSante[2]), fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
       userId={user!.id}
+      sansObjectif={reglagesRes.error ? "illisible" : choixSansObjectif(reglagesRes.data?.data)}
       catalogue={indexLeger()}
       etatAbo={litEtatAbo((ligneAbo as { data?: unknown } | null)?.data ?? null)}
     />

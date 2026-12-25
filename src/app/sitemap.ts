@@ -1,5 +1,7 @@
+import { dateFrancaise } from "@/lib/time/dateFrancaise";
 import type { MetadataRoute } from "next";
 import { sansCoursesExclues } from "@/lib/races/chronometrageLien";
+import { sansCoursesNextrunExclues } from "@/lib/races/nextrunLien";
 import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { jourFrance } from "@/lib/races/jourFrance";
@@ -62,12 +64,12 @@ const adressesCourses = unstable_cache(async (): Promise<{ datees: string[]; san
   const parcourir = async (datee: boolean): Promise<Ligne[]> => {
     const filtre = <T extends { gte: (c: string, v: string) => T; lt: (c: string, v: string) => T }>(q: T) =>
       datee ? q.gte("date", auj).lt("date", DATE_INCONNUE) : q.gte("date", DATE_INCONNUE);
-    const { count, error: eCompte } = await filtre(sansCoursesExclues(sb.from("races").select("id", { count: "exact", head: true })).not("registration_url", "is", null));
+    const { count, error: eCompte } = await filtre(sansCoursesNextrunExclues(sansCoursesExclues(sb.from("races").select("id", { count: "exact", head: true }))).not("registration_url", "is", null));
     if (eCompte) throw new Error(eCompte.message);
     if (!count) return [];
     const debuts = Array.from({ length: Math.ceil(Math.min(count, MAX_SITEMAP) / PAS) }, (_, i) => i * PAS);
     const lots = await Promise.all(debuts.map(async (debut) => {
-      const { data, error } = await filtre(sansCoursesExclues(sb.from("races").select("id,name,city,distance_km,region,date"))
+      const { data, error } = await filtre(sansCoursesNextrunExclues(sansCoursesExclues(sb.from("races").select("id,name,city,distance_km,region,date")))
         .not("registration_url", "is", null)
         .order("date", { ascending: true }).order("id", { ascending: true })
         .range(debut, debut + PAS - 1));
@@ -98,15 +100,20 @@ const adressesCourses = unstable_cache(async (): Promise<{ datees: string[]; san
 }, ["sitemap-courses-v1"], { revalidate: 3600 });
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
-  const entries: { path: string; freq: MetadataRoute.Sitemap[number]["changeFrequency"]; priority: number }[] = [
+  /**
+   * ⚠️ PLUS DE `lastModified` = L'INSTANT DE LA DEMANDE (audit du 18/12/2026). Chaque adresse
+   * se disait « modifiée à l'instant » à chaque lecture : une date fausse, que les moteurs
+   * apprennent à ignorer pour tout le site. On ne date plus que ce dont on connaît la vraie
+   * date (la révision d'un article) ; ailleurs, le champ est absent plutôt que faux.
+   */
+  const entries: { path: string; freq: MetadataRoute.Sitemap[number]["changeFrequency"]; priority: number; maj?: Date }[] = [
     { path: "", freq: "weekly", priority: 1.0 },
     { path: "/blog", freq: "weekly", priority: 0.8 },
     // ⚠️ LES ARTICLES EUX-MÊMES, PAS SEULEMENT L'INDEX. Onze articles sourcés étaient en
     // ligne depuis le 21/08/2026 sans qu'aucune de leurs URL ne soit déclarée : les moteurs
     // ne les découvraient qu'en suivant les cartes. La liste vient de `ARTICLES`, donc un
     // article ajouté (à la main ou par la routine bimensuelle) est déclaré sans y penser.
-    ...ARTICLES.map((a) => ({ path: `/blog/${a.slug}`, freq: "monthly" as const, priority: 0.6 })),
+    ...ARTICLES.map((a) => ({ path: `/blog/${a.slug}`, freq: "monthly" as const, priority: 0.6, maj: dateFrancaise(a.maj) ?? undefined })),
     { path: "/avis", freq: "weekly", priority: 0.7 },
     // ⚠️ LES DEUX PAGES QUI DISENT CE QU'EST PACEVO N'ÉTAIENT PAS DÉCLARÉES (08/11/2026) :
     // « Notre histoire » (d'où vient le produit, qui le fait) et les tarifs, alors que
@@ -125,7 +132,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
   const fixes: MetadataRoute.Sitemap = entries.map(e => ({
     url: `${BASE}${e.path}`,
-    lastModified: now,
+    ...(e.maj ? { lastModified: e.maj } : {}),
     changeFrequency: e.freq,
     priority: e.priority,
   }));
@@ -138,13 +145,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     courses = [
       ...a.datees.map((slug) => ({
         url: `${BASE}/courses/${slug}`,
-        lastModified: now,
         changeFrequency: "monthly" as const,
         priority: 0.6,
       })),
       ...a.sansDate.map((slug) => ({
         url: `${BASE}/courses/${slug}`,
-        lastModified: now,
         // Hebdomadaire : c'est précisément la page qui change le jour où l'organisateur
         // annonce sa date.
         changeFrequency: "weekly" as const,
@@ -156,8 +161,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       // page à chaque visite (2,45 s de TTFB mesurés) ; l'ancienne forme redirige
       // désormais vers celle-ci, qui est engendrée une fois pour toutes.
       url: `${BASE}/courses/region/${r}`,
-      lastModified: now,
-      changeFrequency: "weekly" as const,
+        changeFrequency: "weekly" as const,
       priority: 0.7,
     }));
   } catch {
@@ -174,15 +178,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // échouer, contrairement aux courses qui dépendent de la base.
   const chaussures = CATALOGUE.map((m) => ({
     url: `${BASE}/chaussures/${m.slug}`,
-    lastModified: now,
     changeFrequency: "monthly" as const,
     priority: 0.6,
   }));
 
   return [
     ...fixes,
-    { url: `${BASE}/courses`, lastModified: now, changeFrequency: "daily" as const, priority: 0.9 },
-    { url: `${BASE}/chaussures`, lastModified: now, changeFrequency: "weekly" as const, priority: 0.8 },
+    { url: `${BASE}/courses`, changeFrequency: "daily" as const, priority: 0.9 },
+    { url: `${BASE}/chaussures`, changeFrequency: "weekly" as const, priority: 0.8 },
     ...regions,
     ...courses,
     ...chaussures,

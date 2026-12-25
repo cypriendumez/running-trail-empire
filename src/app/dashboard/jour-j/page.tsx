@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
+import { TYPE_APTITUDE, avisAttenduAvecProfil, lireAptitude } from "@/lib/health/aptitude";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
@@ -16,7 +17,7 @@ import { isRun } from "@/lib/intervals/sport";
 import { previsionsServeur } from "@/lib/weather/meteoServeur";
 import { packJourJ } from "@/lib/coach/jourJ";
 import { JOURJ_T } from "@/lib/coach/jourJI18n";
-import { PackJourJVue, VerrouJourJ, SansObjectifJourJ } from "@/components/jourJ/PackJourJVue";
+import { AttenteAvisJourJ, PackJourJVue, VerrouJourJ, SansObjectifJourJ } from "@/components/jourJ/PackJourJVue";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { getPublicLang } from "@/lib/i18n/serverLang";
@@ -59,22 +60,29 @@ export default async function PageJourJ() {
   const jour = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
   // ⚠️ Les colonnes de FC du profil sont lues À PART (12/11/2026) : ajoutées à la lecture qui porte
   // la porte d'accès, une panne aurait fermé la page entière. Leur erreur est lue plus bas.
-  const [objRes, seancesRes, baseRes, fcProfilRes, blessureRes] = await Promise.all([
+  const [objRes, seancesRes, baseRes, fcProfilRes, blessureRes, aptRes] = await Promise.all([
     sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("workouts").select(COLS).eq("user_id", user.id).gte("date", decaleJour(jour, -182)).order("date", { ascending: false }),
     sb.from("performance_baselines").select("vma_kmh,max_hr,lt_hr,tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("profiles").select("max_hr, garmin_metrics").eq("id", user.id).maybeSingle(),
     // La dernière blessure déclarée borne la VMA (16/12/2026), comme sur chaque écran.
     lireDerniereBlessure(sb, user.id),
+    // Le questionnaire de santé : l'avis d'un médecin est-il attendu ? (23/12/2026)
+    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", TYPE_APTITUDE).order("created_at", { ascending: false }).limit(1),
   ]);
   // Toutes les lectures de la page, journalisées dans error_logs (12/11/2026) — AVANT le retour « sans
   // objectif » : une panne de l'objectif n'est pas « aucun objectif ». « Aucune ligne » n'est pas une panne.
   const pannes = await signalerLectures("jour-j", user.id, [["objectif", objRes], ["seances", seancesRes],
-    ["repere", baseRes], ["fc-profil", fcProfilRes], ["seances", blessureRes]]);
+    ["repere", baseRes], ["fc-profil", fcProfilRes], ["seances", blessureRes], ["aptitude", aptRes]]);
   type Obj = { race: string; raceDate: string; distanceKm: number; targetSeconds: number; officielle?: boolean };
   const objectif = objectifEnCours(objRes.data?.data as Obj | null, jour);
   // Objectif illisible : on le DIT, au lieu d'inviter à en fixer un qu'il a peut-être déjà (12/11/2026).
   if (pannes.includes("objectif")) return <div className="mx-auto max-w-2xl"><BandeauPanne lectures={pannes} lang={lang} seul /></div>;
+  // ⚠️ PAS DE CHRONO TANT QUE L'AVIS D'UN MÉDECIN EST ATTENDU (23/12/2026) : le coach retire toute course, et cette page
+  // donnait encore un chrono visé et des allures à quelqu'un qui déclare une hypertension. Même règle que le coach, sur le
+  // profil et le questionnaire. Questionnaire illisible : ni pack, ni « avis attendu » ; la page dit la panne.
+  if (aptRes.error) return <div className="mx-auto max-w-2xl"><BandeauPanne lectures={["aptitude"]} lang={lang} seul /></div>;
+  if (avisAttenduAvecProfil(lireAptitude(((aptRes.data ?? []) as { data?: unknown }[])[0]?.data), p?.health_conditions)) return <AttenteAvisJourJ t={t} />;
   if (!objectif || !(Number(objectif.distanceKm) > 0) || !(Number(objectif.targetSeconds) > 0)) return <SansObjectifJourJ t={t} />;
 
   const seances = (seancesRes.data ?? []) as unknown as { date: string; sport?: string | null; distance_km?: number | null; duration_seconds?: number | null; avg_hr?: number | null; max_hr?: number | null }[];
@@ -101,7 +109,7 @@ export default async function PageJourJ() {
     seances: seances as Parameters<typeof vmaAffichee>[0]["seances"],
     baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
     profil: p as Parameters<typeof vmaAffichee>[0]["profil"],
-    fcMax: ePanneFc ? undefined : fcMax, blessureAu: blessureRes.blessureAu,
+    fcMax: ePanneFc ? undefined : fcMax, blessureAu: blessureRes.blessureAu, blessureNonGuerieAu: blessureRes.blessureNonGuerieAu,
   });
 
   // La course dans le catalogue — nom ET date exacts, sinon rien n'est supposé.

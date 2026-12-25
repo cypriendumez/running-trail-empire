@@ -9,6 +9,7 @@ import { Logo } from "@/components/brand/Logo";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { AUTH } from "@/components/auth/authI18n";
+import { SupprimerInscription } from "@/components/auth/SupprimerInscription";
 import { CasesAccord } from "@/components/auth/CasesAccord";
 import { createClient } from "@/lib/supabase/client";
 import { cheminSur } from "@/lib/social/amisLiens";
@@ -67,7 +68,7 @@ export default function ConsentementPage() {
   return (
     <AuthShell>
       <div className="text-center mb-8">
-        <div className="inline-flex items-center gap-2.5 mb-6">
+        <div className="inline-flex items-center gap-2.5 mb-6 lg:hidden">
           <Logo size={40} />
           <Wordmark className="text-xl" />
         </div>
@@ -93,6 +94,7 @@ export default function ConsentementPage() {
           {L.logout}
         </button>
       </p>
+      <SupprimerInscription lang={lang} />
     </AuthShell>
   );
 }

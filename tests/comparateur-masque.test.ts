@@ -114,9 +114,10 @@ test("fiche publique : ni prix conseillé, ni promesse du verdict du comparateur
 
 test("accueil : la carte et la ligne « Comparateur » sont retirées, au bon rang dans les 5 langues", () => {
   const src = code("src/app/page.tsx");
-  assert.match(src, /const RANG_COMPARATEUR = 7;/);
+  assert.match(code("src/lib/shop/fonctionsFormule.ts"), /RANG_COMPARATEUR = 7;/);
   assert.match(src, /if \(!COMPARATEUR_ACTIF && i === RANG_COMPARATEUR\) return null;/, "la carte du comparateur n'est plus masquée");
-  assert.match(src, /plan\.features\.filter\(\(f\) => COMPARATEUR_ACTIF \|\| f !== L\.features\.items\[RANG_COMPARATEUR\]\.title\)/,
+  // Une seule règle pour les trois pages qui listent les formules (22/12/2026) : `fonctionsVisibles`.
+  assert.match(src, /fonctionsVisibles\(plan\.features, L\.features\.items\)/,
     "la ligne du palier gratuit n'est plus masquée");
   // Le masquage vise un RANG : si une carte est insérée avant, il masquerait la mauvaise.
   for (const [lg, d] of Object.entries(LANDING)) {

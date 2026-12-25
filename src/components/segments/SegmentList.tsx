@@ -93,8 +93,9 @@ export function SegmentList({ segments }: { segments: SegmentVue[] }) {
                 <div className="text-xl font-semibold text-emerald-600">
                   {s.monTemps != null ? chrono(s.monTemps) : <span className="text-sm font-medium text-zinc-400">—</span>}
                 </div>
-                {s.monRang != null && (
-                  <div className="text-[11px] text-zinc-400">{t("seg.rank", { n: s.monRang, total: s.coureurs })}</div>
+                {/* « 1ᵉ sur 1 » n'est pas un classement (22/12/2026) : seul sur le segment, on se tait. */}
+                {s.monRang != null && s.coureurs > 1 && (
+                  <div className="text-[11px] text-zinc-400">{t(s.monRang === 1 ? "seg.rank1" : "seg.rank", { n: s.monRang, total: s.coureurs })}</div>
                 )}
               </div>
             </div>

@@ -1,9 +1,9 @@
 /**
  * LES BATTEMENTS SUR LA MONTRE, ET LE FOOTING COURU TROP VITE (07/11/2026).
  *
- * Cyprien : « pour la fréquence cardiaque, fais de même : ajuste s'il y a des différences trop
- * majeures lors des séances ». Mesuré sur son compte (FC max réellement atteinte 212, repos
- * 49 d'après sa Garmin) : des « Footing en endurance » courus à 164, 166 et 170 bpm, comptés
+ * La demande : « pour la fréquence cardiaque, fais de même : ajuste s'il y a des différences trop
+ * majeures lors des séances ». Mesuré sur un compte réel (FC max réellement atteinte 212, repos
+ * 49 d'après la montre) : des « Footing en endurance » courus à 164, 166 et 170 bpm, comptés
  * faciles par le plan (seuil « dur » à 85 % de la FC max = 180 bpm), et une montre qui ne
  * recevait que « Z1 HR / Z2 HR », les zones larges d'intervals.icu.
  *
@@ -36,7 +36,7 @@ const MONTRE = avecFcMaxMontre(CIBLES, 212)!;
 
 console.log("\nLES CIBLES — mesurées, personnelles, larges de 10 battements");
 
-test("le compte de Cyprien : footing 143-153, récup 133-143, footing « dur » dès 167 bpm", () => {
+test("un compte réel : footing 143-153, récup 133-143, footing « dur » dès 167 bpm", () => {
   assert.deepEqual(plageFc("endurance", REFS), { lo: 152, hi: 162 }, "endurance théorique (réserve 66 %)");
   assert.deepEqual(CIBLES.endurance, { lo: 143, hi: 153 }, "la cible suit ses footings faciles, plus bas que la théorie");
   assert.deepEqual(CIBLES.recup, { lo: 133, hi: 143 }, "la récupération reste sous l'endurance");
@@ -168,7 +168,7 @@ test("la synchro garde la FC max de la montre ; coach et envois lisent 6 mois et
   assert.match(c, /\.filter\(w => now - new Date\(String\(w\.date\)\.slice\(0, 10\) \+ "T12:00:00Z"\)\.getTime\(\) <= PIC_FC_JOURS \* 86400000\)/, "les 60 séances lues peuvent remonter au-delà de 6 mois");
   const srv = code("src/lib/coach/ciblesFcServeur.ts");
   assert.match(srv, /\.gte\("date", new Date\(maintenant - PIC_FC_JOURS \* 86400000\)/);
-  assert.match(srv, /maxDeclaree: maxDeReference\(num\(b\?\.max_hr\) \?\? num\(p\?\.max_hr\), garmin\?\.maxHR\)/);
+  assert.match(code("src/lib/coach/fcCible.ts"), /maxDeclaree: maxDeReference\(n\(b\?\.max_hr\) \?\? n\(p\?\.max_hr\), garmin\?\.maxHR\)/, "les références communes ignorent la FC max de la montre");
 });
 
 console.log("\nLA FC MAX DE SAISON — l'hiver, on atteint moins haut");
@@ -208,8 +208,9 @@ test("le coach et les envois vers la montre appliquent la saison, sauf au palier
   assert.match(c, /ciblesFcAthlete\(\s*avecSaison\(referencesFc\(/, "le coach ignore la saison");
   assert.match(c, /\}\), picsDeSaison, /, "le coach ne passe plus les pics de saison");
   const srv = code("src/lib/coach/ciblesFcServeur.ts");
-  assert.match(srv, /const refs = avecSaison\(refs0, await picsSaison\(sb, userId, maintenant\), froid\);/);
-  assert.match(srv, /if \(recent\.error \|\| anDernier\.error\) return null;/, "un pic à moitié lu fabriquerait une saison");
+  assert.match(srv, /Promise\.all\(\[picsSaison\(sb, userId, o\.maintenant \?\? repereDuJourCoureur\(\)\), meteo\(\)\]\)/);
+  assert.match(srv, /const refs = avecSaison\(refs0, saison\.pics, saison\.froid\);/);
+  assert.match(srv, /if \(recent\.error \|\| anDernier\.error\) \{\s*await journaliserEchecUneFois\([\s\S]{0,220}?return null;/, "un pic à moitié lu fabriquerait une saison");
 });
 
 console.log("\nSANS HIVER ENREGISTRÉ : −5 bpm QUAND L'AIR EST FROID");
@@ -218,7 +219,7 @@ const semaine = (min: number, max: number) => Array.from({ length: 7 }, () => ({
 
 test("l'air froid se lit dans les prévisions (moyenne sous 8 °C), jamais sur le calendrier", () => {
   assert.equal(SEUIL_FROID_C, 8);
-  assert.equal(airFroid(semaine(1, 7)), true, "Lille en décembre : 4 °C de moyenne");
+  assert.equal(airFroid(semaine(1, 7)), true, "décembre dans le Nord : 4 °C de moyenne");
   assert.equal(airFroid(semaine(9, 16)), false, "Nice en décembre : 12,5 °C");
   assert.equal(airFroid(semaine(6, 10)), false, "8 °C pile n'est pas froid");
   assert.equal(airFroid([]), false, "sans prévisions, pas de baisse");
@@ -243,8 +244,9 @@ test("le coach et les envois lisent la météo de sa position, avant les cibles 
   assert.ok(c.indexOf("const forecast = weather.days;") > 0 && c.indexOf("const forecast = weather.days;") < c.indexOf("const ciblesFc: CiblesFc"), "les prévisions doivent être lues avant les cibles");
   const srv = code("src/lib/coach/ciblesFcServeur.ts");
   // 28/11/2026 : la météo passe par `previsionsServeur` (MET Norway, pannes journalisées).
-  assert.match(srv, /const froid = lat != null && lon != null \? airFroid\(\(await previsionsServeur\(lat, lon, \{ userId, url: "ciblesFc" \}\)\)\.days\) : false;/);
-  assert.match(srv, /const refs = avecSaison\(refs0, await picsSaison\(sb, userId, maintenant\), froid\);/);
+  assert.match(srv, /previsionsServeur\(ici\.lat, ici\.lon, \{ userId, url: o\.url \}\)\.then\(\(w\) => airFroid\(w\.days\)\)/);
+  assert.match(srv, /Promise\.all\(\[picsSaison\(sb, userId, o\.maintenant \?\? repereDuJourCoureur\(\)\), meteo\(\)\]\)/);
+  assert.match(srv, /const refs = avecSaison\(refs0, saison\.pics, saison\.froid\);/);
 });
 
 console.log("\nDÉFAUTS TROUVÉS PAR LE CRASH-TEST DU 07/11/2026");
@@ -282,17 +284,20 @@ test("UNE seule FC max : coach, zones, discipline, montre, Jour J, bilan, analys
       /\.not\("max_hr", "is", null\)\.gte\("date", new Date\(now - PIC_FC_JOURS \* 86400000\)/]],
     ["src/app/dashboard/jour-j/page.tsx", [/fcMaxConnue\(\{\s*declaree: Number\(base\?\.max_hr\) \|\| Number\(fcProfil\?\.max_hr\) \|\| null, montre: gm\?\.maxHR,\s*observee: picFcObserve\(seances, jour\), seuil: seuilMesure\(base\?\.lt_hr, gm\?\.lthr\)/]],
     ["src/lib/ai/bilanDonnees.ts", [/fcMaxConnue\(\{\s*declaree: Number\(base\?\.max_hr\) \|\| Number\(prof\?\.max_hr\) \|\| null, montre: gm\?\.maxHR,\s*observee: picFcObserve\(seances, jour\), seuil: seuilMesure\(base\?\.lt_hr, gm\?\.lthr\)/]],
-    ["src/app/api/ai/analyse-seance/route.ts", [/fcMaxConnue\(\{\s*declaree: Number\(baseFc\?\.max_hr\) \|\| Number\(profFc\?\.max_hr\) \|\| null, montre: profFc\?\.garmin_metrics\?\.maxHR,\s*observee: \(picRes\.data [^)]*\)\?\.max_hr, seuil: seuilMesure\(baseFc\?\.lt_hr, profFc\?\.garmin_metrics\?\.lthr\)/,
+    ["src/lib/ai/analyserSeance.ts", [/fcMaxConnue\(\{\s*declaree: Number\(baseFc\?\.max_hr\) \|\| Number\(profFc\?\.max_hr\) \|\| null, montre: profFc\?\.garmin_metrics\?\.maxHR,\s*observee: \(picRes\.data [^)]*\)\?\.max_hr, seuil: seuilMesure\(baseFc\?\.lt_hr, profFc\?\.garmin_metrics\?\.lthr\)/,
       /\.not\("max_hr", "is", null\)\s*\.gte\("date", new Date\(repereDuJourCoureur\(\) - PIC_FC_JOURS \* 86400000\)/]],
     ["src/app/dashboard/ghost-runner/page.tsx", [/\.gt\("max_hr", 150\)\s*\.gte\("date", new Date\(repereDuJourCoureur\(\) - PIC_FC_JOURS \* 86400000\)/,
-      /classifyRun\(w, fcMaxCommune\)/, /fcMaxConnue\(\{\s*declaree: Number\(bGr\?\.max_hr\) \|\| Number\(pGr\?\.max_hr\) \|\| null, montre: pGr\?\.garmin_metrics\?\.maxHR,\s*observee: fcMaxObservee, seuil: seuilMesure\(bGr\?\.lt_hr, pGr\?\.garmin_metrics\?\.lthr\)/]],
-    ["src/components/ghost-runner/GhostRunner.tsx", [/maxDeclaree: maxDeReference\([^\n]*, gm\?\.maxHR\),/, /seuil: seuilMesure\(\(baseline as unknown as \{ lt_hr\?: number \} \| null\)\?\.lt_hr, gm\?\.lthr\)/]],
-    ["src/lib/coach/ciblesFcServeur.ts", [/seuil: seuilMesure\(b\?\.lt_hr, garmin\?\.lthr\)/, /\.gte\("date", new Date\(maintenant - PIC_FC_JOURS \* 86400000\)/]],
+      // 23/12/2026 : ses footings viennent de la lecture commune, la page n'a plus de FC max à elle.
+      /lireFootingsFc\(supabase, user!\.id\)/, /fcDesFootings\(/, /referencesAthlete\(profileRes\.data, baselineRes\.data, fcMaxObservee\)/]],
+    // 23/12/2026 : l'écran ne calcule plus de référence, il reçoit celles de `referencesAthlete` (comme les envois).
+    ["src/lib/coach/fcCible.ts", [/maxDeclaree: maxDeReference\(n\(b\?\.max_hr\) \?\? n\(p\?\.max_hr\), garmin\?\.maxHR\),/, /repos: n\(b\?\.resting_hr\) \?\? n\(p\?\.resting_hr\) \?\? n\(garmin\?\.restingHR\),/, /seuil: seuilMesure\(b\?\.lt_hr, garmin\?\.lthr\)/]],
+    ["src/lib/coach/ciblesFcServeur.ts", [/referencesAthlete\(profil\.data, base\.data, /, /\.gte\("date", new Date\(maintenant - PIC_FC_JOURS \* 86400000\)/]],
   ];
   for (const [f, res] of sites) for (const re of res) assert.match(code(f), re, `${f} : la FC max ne reçoit plus les entrées communes (${re.source.slice(0, 60)}…)`);
   // Aucun site ne passe un seuil d'une autre source.
   for (const [f] of sites) {
-    const c = code(f);
+    // fcCible.ts porte aussi les DÉFINITIONS (types, `seuilMesure`) : on n'y juge que `referencesAthlete`.
+    const tout = code(f), c = f.endsWith("fcCible.ts") ? tout.slice(tout.indexOf("export function referencesAthlete("), tout.indexOf("export function fcMaxConnue(")) : tout;
     for (const m of c.matchAll(/\bseuil: ([^\n]+)/g)) assert.match(`seuil: ${m[1]}`, SEUIL, `${f} : seuil passé hors de seuilMesure (${m[1].slice(0, 60)})`);
   }
   // Les sélections lisent bien ce que la définition commune consomme.
@@ -302,7 +307,7 @@ test("UNE seule FC max : coach, zones, discipline, montre, Jour J, bilan, analys
   assert.match(code("src/app/dashboard/jour-j/page.tsx"), /sb\.from\("profiles"\)\.select\("max_hr, garmin_metrics"\)/, "Jour J ne lit plus la FC du profil à part (elle mettrait en jeu la porte d'accès)");
   assert.match(code("src/app/dashboard/jour-j/page.tsx"), /\["repere", baseRes\], \["fc-profil", fcProfilRes\]/, "Jour J ne lit plus l'erreur des lectures de FC");
   assert.match(code("src/app/dashboard/jour-j/page.tsx"), /const fcMax = ePanneFc \? null : fcMaxConnue/, "Jour J calcule une FC max sur une lecture en panne");
-  assert.match(code("src/app/api/ai/analyse-seance/route.ts"), /objRes\.error \?\? picRes\.error;/, "l'analyse ne lit plus l'erreur du pic de FC");
+  assert.match(code("src/lib/ai/analyserSeance.ts"), /objRes\.error \?\? picRes\.error;/, "l'analyse ne lit plus l'erreur du pic de FC");
   assert.match(code("src/app/dashboard/ghost-runner/page.tsx"), /await signalerLectures\("ghost-runner", user!\.id, \[\["pic", \{ error: ePic \}\], \["footings", \{ error: eRecentes \}\],( \["seances", \{ error: eSocle \}\],)?\s*\["profil", profileRes\], \["repere", baselineRes\](, \["parcours", \{ error: parcoursRes\.error( \?\? datesRes\.error)? \}\])?\]\);/, "le Ghost Runner ne lit plus l'erreur du pic, des footings, du profil ou du test de référence");
   // Le coach : zones et discipline des footings lisent la MÊME valeur ; le seuil des zones aussi.
   const c = code("src/lib/ai/coachContext.ts");
@@ -352,20 +357,20 @@ test("la VMA estimée trie ses efforts avec la FC max COMMUNE, partout (Cyprien,
   }
   const v = code("src/lib/dashboard/vmaAffichee.ts");
   assert.match(v, /const courses = lues\.filter\(\(w\) => isRun\(w\.sport\)\);\s*return meilleurEffort\(courses, fcMaxPourEfforts\(fcMax, courses\), JOURS_VMA, acclimatationDesSeances\(lues, maintenant\), maintenant, apresLe\);/, "effortDesSeances trie de nouveau avec son propre pic, lit d'autres sports ou oublie la chaleur");
-  assert.match(v, /const seancesVma = vmaDesSeances\(i\.seances, i\.fcMax, maintenant, reprise\);\s*const effort = seancesVma\?\.effort \?\? null;/, "vmaAffichee a de nouveau son propre calcul d'effort");
+  assert.match(v, /const seancesVma = vmaDesSeances\(i\.seances, i\.fcMax, maintenant, reprise, i\.blessureNonGuerieAu !== undefined \? i\.blessureNonGuerieAu : i\.blessureAu \?\? null\);\s*const effort = seancesVma\?\.effort \?\? null;/, "vmaAffichee a de nouveau son propre calcul d'effort");
   assert.doesNotMatch(v, /obsMaxHr/, "vmaAffichee recalcule son propre pic");
   // Chaque écran passe la FC max COMMUNE (lue par fcMaxDeLAthlete, ou déjà calculée par fcMaxConnue).
   const sites: [string, RegExp[]][] = [
     ["src/app/dashboard/layout.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /fcMax: fcMaxVma,/]],
     ["src/app/dashboard/page.tsx", [/fcMaxDeLAthlete\(supabase, user!\.id\),/, /fcMax: fcMaxVma,/, /seances: \(seancesVmaRes\.data \?\? \[\]\) as /, /lireSeancesVma\(supabase, user!\.id\),/]],
-    ["src/lib/indicateurs/donnees.ts", [/fcMaxDeLAthlete\(sb, userId\),/, /profil: p, fcMax: fcMaxVma, blessureAu: seancesVma\.blessureAu \}/, /vmaAffichee\(\{ seances: \(seancesVma\.data \?\? \[\]\) as /, /lireSeancesVma\(sb, userId\),/, /serieRessentis, seancesVma\]\.filter\(\(r\) => estUnePanne\(r\)\)/]],
+    ["src/lib/indicateurs/donnees.ts", [/fcMaxDeLAthlete\(sb, userId\),/, /profil: p, fcMax: fcMaxVma, blessureAu: seancesVma\.blessureAu, blessureNonGuerieAu: seancesVma\.blessureNonGuerieAu \}/, /vmaAffichee\(\{ seances: \(seancesVma\.data \?\? \[\]\) as /, /lireSeancesVma\(sb, userId\),/, /serieRessentis, seancesVma\]\.filter\(\(r\) => estUnePanne\(r\)\)/]],
     ["src/app/dashboard/jour-j/page.tsx", [/seances: seances as Parameters<typeof vmaAffichee>/]],
     ["src/lib/ai/bilanDonnees.ts", [/seances: seances as Parameters<typeof vmaAffichee>/]],
     ["src/app/dashboard/jour-j/page.tsx", [/fcMax: ePanneFc \? undefined : fcMax,/]],
-    ["src/lib/ai/bilanDonnees.ts", [/profil: profilRes\.data as [^\n]*,\s*fcMax, blessureAu: blessureRes\.blessureAu,\s*\}\);/]],
+    ["src/lib/ai/bilanDonnees.ts", [/profil: profilRes\.data as [^\n]*,\s*fcMax, blessureAu: blessureRes\.blessureAu, blessureNonGuerieAu: blessureRes\.blessureNonGuerieAu,\s*\}\);/]],
     // getEffectiveVma passe par `vmaAffichee` depuis le 16/12/2026 (test daté, reprise), FC max commune comprise.
     ["src/lib/ai/coachContext.ts", [/fcMax: await fcMaxDeLAthlete\(sb, userId\), blessureAu: woRes\.blessureAu,/,
-      /fromRuns: objectifSeul \? null : vmaDesSeances\(seancesVma as never, fcMaxEst, now, repriseDeLaVma\)\?\.vma \?\? null,/,
+      /const vmaDesSeancesCoach = objectifSeul \? null : vmaDesSeances\(seancesVma as never, fcMaxEst, now, repriseDeLaVma, blessureNonGuerieVma\);/, /fromRuns: vmaDesSeancesCoach\?\.vma \?\? null,/,
       /objectifSeul \? nonLu\(\) : lireSeancesVma\(sb, userId, now\),/, /lireSeancesVma\(sb, userId\),\s*sb\.from\("profiles"\)\.select\("\*"\)\.eq\("id", userId\)\.maybeSingle\(\),/,
       /const seancesVma = seancesVmaRes\.error \? workouts : /,
       /if \(seancesVmaRes\.error\) \{[\s\S]{0,300}await journaliserEchecUneFois\(null, \{ source: "coach-vma", userId,/, /const acclimVma = acclimatationDesSeances\(workouts as never, now\);/]],
@@ -375,7 +380,7 @@ test("la VMA estimée trie ses efforts avec la FC max COMMUNE, partout (Cyprien,
     ["src/app/dashboard/health/page.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /seances: \(seancesVmaRes\.data \?\? \[\]\) as never,[\s\S]{0,300}?fcMax: fcMaxVma, blessureAu: seancesVmaRes\.blessureAu,/, /lireSeancesVma\(supabase, user\.id\),/]],
     ["src/app/dashboard/shop/page.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /seances: \(seancesVmaRes\.data \?\? \[\]\) as never,[\s\S]{0,300}?fcMax: fcMaxVma, blessureAu: seancesVmaRes\.blessureAu,/, /lireSeancesVma\(supabase, user\.id\),/]],
     ["src/app/dashboard/shop/[slug]/page.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /seances: \(seancesVmaRes\.data \?\? \[\]\) as never,[\s\S]{0,300}?fcMax: fcMaxVma, blessureAu: seancesVmaRes\.blessureAu,/, /lireSeancesVma\(supabase, user\.id\),/]],
-    ["src/app/dashboard/profile/page.tsx", [/fcMaxDeLAthlete\(supabase, user!\.id\),/, /vmaAffichee\(\{ seances: rw as never, baseline: null, profil: [^\n]*, fcMax: fcMaxCommune, blessureAu \}\)/, /lireSeancesVma\(supabase, user!\.id\),/,
+    ["src/app/dashboard/profile/page.tsx", [/fcMaxDeLAthlete\(supabase, user!\.id\),/, /vmaAffichee\(\{ seances: rw as never, baseline: null, profil: [^\n]*, fcMax: fcMaxCommune, blessureAu, blessureNonGuerieAu \}\)/, /lireSeancesVma\(supabase, user!\.id\),/,
       /const fcMaxPanne = fcMaxCommune === undefined && fcMaxZones == null;/, /fcMax: fcMaxZones, fcMaxPanne,/,
       /const fcMaxZones = fcMaxCommune !== undefined \? fcMaxCommune : \(Number\(\(baseline as \{ max_hr\?: number \} \| null\)\?\.max_hr\) \|\| null\);/, /fcMax: fcMaxZones,/]],
     ["src/components/profile/ProfileSettings.tsx", [/const maxHr = fitness\?\.fcMax \?\? 0;/, /\{!zones && \([\s\S]{0,300}tr\(fitness\?\.fcMaxPanne \? "perf\.zonesPanne" : "perf\.zonesInconnues"\)/]],
@@ -401,7 +406,7 @@ test("chaque écran de VMA signale ses pannes dans error_logs : séances, test d
     ["src/app/dashboard/layout.tsx", "entete", ["profil", "seances", "repere"]],
     ["src/app/dashboard/page.tsx", "dashboard", ["profil", "seances", "vma", "repere"]],
     ["src/lib/indicateurs/donnees.ts", "indicateurs", ["profil", "seances", "repere", "vma"]],
-    ["src/app/dashboard/jour-j/page.tsx", "jour-j", ["objectif", "seances", "repere", "fc-profil"]],
+    ["src/app/dashboard/jour-j/page.tsx", "jour-j", ["objectif", "seances", "repere", "fc-profil", "aptitude"]],
     ["src/app/dashboard/plans/page.tsx", "plans", ["seances", "repere", "profil"]],
     ["src/app/dashboard/profile/page.tsx", "profil", ["seances", "profil", "repere"]],
     ["src/app/dashboard/health/page.tsx", "sante", ["seances", "repere", "profil"]],

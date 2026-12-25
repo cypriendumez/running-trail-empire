@@ -17,11 +17,11 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import {
   HAUTE_LOIRE_STRUCTURES, proprietaireDe, nomHauteLoire, distanceDuDepartement, empreinteTrace, validerListe, ErreurLectureHL,
-  etatsHL, modifiees, tourDeRole, semaineDe, arretSiTropDeMasques, seuilMasques, appliquerEtats, traceMasque, lireListe, lireChemins, estFicheHL, URL_LISTE,
+  etatsHL, modifiees, tourDeRole, semaineDe, arretSiTropDeMasques, seuilMasques, seuilDemande, appliquerEtats, traceMasque, lireListe, lireChemins, estFicheHL, URL_LISTE,
   type FicheHL, type ItineraireApi, type EtatLu,
 } from "../src/lib/parcours/hauteLoire";
 import { lireHauteLoire } from "../scripts/parcours-sources-ouvertes";
-import { champsHauteLoire, lireSource } from "../scripts/parcours-importer";
+import { champsHauteLoire, lireSource, aComparerAuDepart, dejaAuCatalogue } from "../scripts/parcours-importer";
 import { SOURCES_OUVERTES } from "../scripts/parcours-sources-ouvertes";
 import { planReprise } from "../scripts/parcours-haute-loire-reprendre";
 import { auditer } from "../scripts/parcours-auditer";
@@ -263,6 +263,18 @@ test("condition 3 : impraticable, retiré, dépublié, republié → masqué ; n
   assert.equal(e({ name: { fr: "T01 -  Suc de Chapteuil" } }).nom, null, "deux espaces dans l'API passent pour un nouveau nom");
 });
 
+test("reprise : deux itinéraires du Département au même parking ne sont pas des doublons (114 et 113, 21/12/2026)", () => {
+  const f = (cle_source: string, licence: string) => ({ cle_source, licence, lat: 45.13, lng: 3.98, distance_km: 23.16, sport: "VTT" });
+  const voisin = f("ouv-haute-loire-113", "CC BY-ND 4.0"), osm = f("osm-1", "ODbL");
+  const c = { cle: "ouv-haute-loire-114", hauteLoire: { proprietaire: "CAPEV", majSource: "", empreinte: "" } };
+  const m = { lat: 45.13, lng: 3.98, distance_km: 25.3, sport: "VTT" };
+  assert.equal(dejaAuCatalogue(m, aComparerAuDepart(c, [voisin])), false, "la 114 disparaît comme doublon de la 113");
+  assert.equal(dejaAuCatalogue(m, aComparerAuDepart(c, [osm])), true, "un doublon d'une autre source ne se voit plus");
+  assert.equal(dejaAuCatalogue(m, aComparerAuDepart({ ...c, cle: voisin.cle_source }, [voisin])), true, "la même fiche s'importerait deux fois");
+  assert.equal(aComparerAuDepart({ cle: "ouv-ain-1" }, [voisin]).length, 1, "une autre source n'est plus comparée à la Haute-Loire");
+  assert.match(nu("scripts/parcours-importer.ts"), /dejaAuCatalogue\(m, aComparerAuDepart\(c, actuel\)\)/, "l'importeur compare autrement");
+});
+
 test("condition 3 : au-delà du seuil, rien n'est écrit ; une lecture ratée n'écrit rien", () => {
   const etats = etatsHL(Array.from({ length: 30 }, (_, i) => fiche({ cle_source: `ouv-haute-loire-u${i}` })), [api({ uuid: "rien" })]);
   assert.equal(etats.filter((x) => x.masque).length, 30);
@@ -270,6 +282,14 @@ test("condition 3 : au-delà du seuil, rien n'est écrit ; une lecture ratée n'
   assert.equal(arretSiTropDeMasques(etats, 30), null, "égal au seuil : on écrit");
   assert.equal(seuilMasques(247), 25);
   assert.equal(seuilMasques(20), 10);
+  // 21/12/2026 : sans `?max=`, le seuil valait 0 (Number(null)) et 13 mises à jour légitimes arrêtaient la relecture.
+  assert.equal(seuilDemande(null, 247), 25, "sans ?max=, le seuil n'est plus celui par défaut");
+  assert.equal(seuilDemande("", 247), 25);
+  assert.equal(seuilDemande("abc", 247), 25);
+  assert.equal(seuilDemande("-1", 247), 25);
+  assert.equal(seuilDemande("0", 247), 0, "un ?max=0 demandé se respecte");
+  assert.equal(seuilDemande("40", 247), 40);
+  assert.match(nu("src/app/api/cron/parcours-haute-loire/route.ts"), /const max = seuilDemande\(new URL\(req\.url\)\.searchParams\.get\("max"\), fiches\.length\);/, "la route calcule le seuil autrement");
   // Le site d'appel : la route ne s'écrit qu'APRÈS une liste valide et le garde-fou, et lit l'erreur de l'écriture.
   const route = nu("src/app/api/cron/parcours-haute-loire/route.ts");
   const iListe = route.indexOf("liste = await lireListe(lire);"), iArret = route.search(/const arret = arretSiTropDeMasques\(etats, max\);\s*if \(arret\) return grave\(arret\);/), iEcrit = route.indexOf(".upsert(");

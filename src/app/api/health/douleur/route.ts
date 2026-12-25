@@ -13,7 +13,7 @@ import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
  * ⚠️ UNE DOULEUR DÉCLARÉE NE POUVAIT PAS ÊTRE RETIRÉE. Elle s'écrivait depuis le kiné IA
  * et ne s'éteignait QUE par péremption, au bout de 14 jours. Entre-temps elle retirait de
  * l'intensité à chaque replanification (`qualityBudget`) et le kiné la ressortait à chaque
- * consultation. Cyprien en avait déclaré une POUR TESTER l'application le 22/09/2026 :
+ * consultation. Un coureur en avait déclaré une POUR TESTER l'application le 22/09/2026 :
  * son plan a été allégé pendant deux semaines sur une douleur qui n'existait pas.
  *
  * ⚠️ ON N'ÉCRIT QUE SUR SES PROPRES LIGNES. Le filtre `user_id` n'est pas une optimisation :

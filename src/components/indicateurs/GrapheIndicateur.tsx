@@ -7,10 +7,9 @@
  * proche et une info-bulle donne la date et chaque valeur. Même parti pris que les mini
  * graphiques du tableau de bord : pas de recharts (≈ 500 kB) pour quelques dizaines de points.
  */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { LARGEUR_MAX, MARGES as M, indicesDates, tailleGraphe } from "@/lib/indicateurs/dessin";
 import type { Graphe } from "@/lib/indicateurs/types";
-
-const L = 640, H = 240, M = { haut: 16, droite: 14, bas: 28, gauche: 40 };
 
 function chemin(pts: { x: number; y: number }[]): string {
   if (!pts.length) return "";
@@ -28,13 +27,26 @@ function graduations(min: number, max: number, n = 4): number[] {
   const p = 10 ** Math.floor(Math.log10(brut));
   const pas = [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= brut) ?? brut;
   const out: number[] = [];
-  for (let v = Math.ceil(min / pas) * pas; v <= max + 1e-9; v += pas) out.push(Math.round(v * 100) / 100);
+  for (let v = Math.ceil(min / pas) * pas; v <= max + 1e-9; v += pas) out.push(Math.round(v * 100) / 100 || 0); // `|| 0` : jamais « -0 » sur l'axe
   return out;
 }
 
 export function GrapheIndicateur({ g, lang }: { g: Graphe; lang: string }) {
   const [survol, setSurvol] = useState<number | null>(null);
   const svg = useRef<SVGSVGElement>(null);
+  // Le dessin prend la largeur RÉELLE de l'écran (voir `tailleGraphe`) ; `min-h` réserve sa hauteur avant la mesure.
+  const boite = useRef<HTMLDivElement>(null);
+  const [largeur, setLargeur] = useState(LARGEUR_MAX);
+  const { L, H } = tailleGraphe(largeur);
+  useEffect(() => {
+    const el = boite.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const mesurer = () => { if (el.clientWidth > 0) setLargeur(el.clientWidth); };
+    mesurer();
+    const o = new ResizeObserver(mesurer);
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
   const n = Math.max(0, ...g.lignes.map((l) => l.points.length));
   const dates = g.lignes.find((l) => l.points.length === n)?.points.map((p) => p.date) ?? [];
 
@@ -53,7 +65,7 @@ export function GrapheIndicateur({ g, lang }: { g: Graphe; lang: string }) {
     const larg = L - M.gauche - M.droite;
     const xs = Array.from({ length: n }, (_, i) => g.barres ? M.gauche + ((i + 0.5) / n) * larg : M.gauche + (n > 1 ? (i / (n - 1)) * larg : larg / 2));
     return { echY, xs, ticks: ticks.filter((v) => v >= lo && v <= hi) };
-  }, [g, n]);
+  }, [g, n, L, H]);
 
   const fmt = (v: number) => v.toLocaleString(lang, { maximumFractionDigits: Math.abs(v) < 10 ? 1 : 0 });
   const surPointeur = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -65,13 +77,13 @@ export function GrapheIndicateur({ g, lang }: { g: Graphe; lang: string }) {
     setSurvol(meilleur);
   };
   if (!n) return null;
-  const pasEtiquettes = Math.max(1, Math.ceil(n / 7));
+  const datesVues = new Set(indicesDates(n, L));
   const largeurBarre = g.barres ? Math.max(3, ((L - M.gauche - M.droite) / n) * 0.62) : 0;
   const base = echY(g.barres ? 0 : ticks[0] ?? 0);
 
   return (
-    <div className="relative">
-      <svg ref={svg} viewBox={`0 0 ${L} ${H}`} className="h-auto w-full touch-pan-y select-none" role="img" aria-label={g.titre}
+    <div ref={boite} className="relative">
+      <svg ref={svg} viewBox={`0 0 ${L} ${H}`} className="h-auto min-h-[200px] w-full touch-pan-y select-none" role="img" aria-label={g.titre}
         onPointerMove={surPointeur} onPointerDown={surPointeur} onPointerLeave={() => setSurvol(null)}>
         {ticks.map((v) => (
           <g key={v}>
@@ -85,7 +97,6 @@ export function GrapheIndicateur({ g, lang }: { g: Graphe; lang: string }) {
         {g.repere && (
           <g>
             <line x1={M.gauche} x2={L - M.droite} y1={echY(g.repere.valeur)} y2={echY(g.repere.valeur)} stroke="#a1a1aa" strokeDasharray="4 4" strokeWidth={1.2} />
-            <text x={L - M.droite} y={echY(g.repere.valeur) - 6} textAnchor="end" paintOrder="stroke" stroke="#fff" strokeWidth={4} strokeLinejoin="round" className="fill-zinc-500 text-[10px] font-semibold">{g.repere.libelle} · {fmt(g.repere.valeur)}</text>
           </g>
         )}
         {g.lignes.map((ligne, li) => {
@@ -106,7 +117,11 @@ export function GrapheIndicateur({ g, lang }: { g: Graphe; lang: string }) {
             </g>
           );
         })}
-        {dates.map((dt, i) => (i % pasEtiquettes === 0 || i === n - 1) && (
+        {/* L'étiquette APRÈS les barres : dessinée avant, elle disparaissait dessous (22/12/2026). */}
+        {g.repere && (
+          <text x={L - M.droite} y={echY(g.repere.valeur) - 6} textAnchor="end" paintOrder="stroke" stroke="#fff" strokeWidth={4} strokeLinejoin="round" className="fill-zinc-500 text-[10px] font-semibold">{g.repere.libelle} · {fmt(g.repere.valeur)}</text>
+        )}
+        {dates.map((dt, i) => datesVues.has(i) && (
           <text key={i} x={xs[i]} y={H - 8} textAnchor="middle" className="fill-zinc-400 text-[10px] tabular-nums">{dt}</text>
         ))}
         {survol != null && (
@@ -119,8 +134,8 @@ export function GrapheIndicateur({ g, lang }: { g: Graphe; lang: string }) {
         )}
       </svg>
       {survol != null && (
-        <div className="pointer-events-none absolute top-1 rounded-xl bg-zinc-900/90 px-3 py-2 text-[11px] text-white shadow-lg backdrop-blur"
-          style={{ left: `${Math.min(78, Math.max(4, (xs[survol] / L) * 100 - 8))}%` }}>
+        <div className="pointer-events-none absolute top-1 whitespace-nowrap rounded-xl bg-zinc-900/90 px-3 py-2 text-[11px] text-white shadow-lg backdrop-blur"
+          style={{ left: `${(xs[survol] / L) * 100}%`, transform: `translateX(-${(xs[survol] / L) * 100}%)` }}>
           <div className="font-semibold text-white/70">{dates[survol]}</div>
           {g.lignes.map((l, li) => l.points[survol] && (
             <div key={li} className="mt-0.5 flex items-center gap-1.5 tabular-nums">

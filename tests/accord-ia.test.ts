@@ -44,7 +44,8 @@ test("l'accord IA ne vaut rien sans l'accord santé, et se donne, se refuse, se 
 });
 
 // Les routes qui envoient les données d'un coureur à Gemini, et l'appel qui le prouve.
-const ROUTES_COUREUR = ["session", "analyse-seance", "bilan", "cours", "ajustement"].map((r) => `src/app/api/ai/${r}/route.ts`);
+// L'analyse de séance vit dans `lib/ai/analyserSeance` depuis le 21/12/2026 : la route ET le serveur y passent.
+const ROUTES_COUREUR = [...["session", "bilan", "cours", "ajustement"].map((r) => `src/app/api/ai/${r}/route.ts`), "src/lib/ai/analyserSeance.ts"];
 
 test("chaque route de l'IA refuse sans les deux accords, AVANT d'appeler Gemini", () => {
   for (const f of ROUTES_COUREUR) {

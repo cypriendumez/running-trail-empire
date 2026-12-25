@@ -279,7 +279,8 @@ void (async () => {
     for (const lg of ["fr", "en", "de", "es", "pt"] as const) {
       const m = AUTH[lg].mdp as Record<string, string>;
       for (const [k, fr] of Object.entries(AUTH.fr.mdp)) assert.ok(m[k] && (lg === "fr" || m[k] !== fr), `${lg} : mdp.${k} absent ou non traduit`);
-      assert.ok(m.longueur.includes("12") && m.longueur.includes("16"), `${lg} : la règle affichée ne dit pas 12 / 16`);
+      // Depuis le 23/12/2026 : la consigne du champ vide dit 12, la règle des sortes de caractères dit 16.
+      assert.ok(m.resume.includes("12") && m.longueur.includes("12") && m.familles.includes("16"), `${lg} : la règle affichée ne dit pas 12 / 16`);
       assert.ok(!AUTH[lg].signup.passwordPh.includes("8"), `${lg} : le champ annonce encore 8 caractères`);
     }
     // Have I Been Pwned reçoit 5 caractères d'empreinte : un destinataire, déclaré dans la politique (relecture du 08/11).

@@ -1,6 +1,7 @@
 # Fiche Google Play de l'appli Pacevo (Android)
 
-Commencée le 03/12/2026, sur le modèle de `fiche-app-store.md`. Même coquille Capacitor
+Commencée le 03/12/2026, sur le modèle de `fiche-app-store.md`. Dernière revue : 18/12/2026
+(mentions « en ligne » vérifiées contre le commit servi par pacevo.fr, `716d8558`). Même coquille Capacitor
 (`appli/`), même site servi (`server.url`), donc mêmes fonctions et mêmes données : ce qui
 diffère, c'est le compte, le paiement (Google Play Billing), les notifications (Firebase Cloud
 Messaging, pas encore codé) et les formulaires de la Play Console.
@@ -23,7 +24,7 @@ se relit à la source le jour de la soumission : Google les change souvent.
      avant de le demander), et le profil marchand
      demande le nom légal de l'entreprise. La vente ne s'ouvre que quand `src/lib/billing/vente.ts`
      le dit (SIREN publié, médiateur nommé, début d'activité `DEBUT_ACTIVITE` de
-     `src/lib/brand/editeur.ts` atteint). Un compte personnel ouvert avant ce jour poserait la
+     `src/lib/brand/editeur.ts` atteint, jour choisi par Cyprien dans `OUVERTURE_VENTE`). Un compte personnel ouvert avant ce jour poserait la
      question de la déclaration de commerçant ; et le passage d'un compte personnel à un compte
      d'organisation n'est **pas vérifié** chez Google (la voie « particulier, puis conversion »
      d'Apple ne se transpose pas d'office). Poser la question au support de la Play Console
@@ -116,7 +117,7 @@ Pacevo is a running and trail running coach. It gives you a seven-day plan, rebu
 
 FREE, WITH NO TIME LIMIT
 • A seven-day plan built on your goal: your next race, a target time or a distance.
-• It takes into account what you tell it: your availability, your fitness test, a pain, how a session felt.
+• It takes into account what you tell it: your availability, your fitness test, any pain, how a session felt.
 • Your history, your personal bests, your streaks and your trophies.
 • The map and tens of thousands of routes in France, for running, trail running and hiking.
 • GPS recording of your runs.
@@ -145,18 +146,18 @@ Pacevo ist ein Coach für Laufen und Trailrunning. Er gibt dir einen Siebentagep
 
 KOSTENLOS, OHNE ZEITLIMIT
 • Ein Siebentageplan für dein Ziel: dein nächster Wettkampf, eine Zielzeit oder eine Distanz.
-• Er berücksichtigt, was du angibst: deine verfügbare Zeit, deinen Leistungstest, einen Schmerz, wie sich eine Einheit angefühlt hat.
+• Er berücksichtigt, was du angibst: deine verfügbare Zeit, deinen Leistungstest, Schmerzen, wie sich eine Einheit angefühlt hat.
 • Dein Verlauf, deine Bestzeiten, deine Serien und deine Trophäen.
-• Die Karte und Zehntausende Strecken in Frankreich, zum Laufen, für Trailrunning und Wandern.
+• Die Karte und Zehntausende Strecken in Frankreich, für Laufen, Trailrunning und Wandern.
 • GPS-Aufzeichnung deiner Läufe.
 
 MIT EINEM ABO (STARTER ODER PREMIUM)
 • Der adaptive Plan: Er liest deine tatsächlichen Einheiten, deine Herzfrequenz, deine Belastung und deinen Schlaf und berechnet sich nach jedem Lauf neu.
 • Deine Einheiten auf deiner Uhr, mit ihren Tempovorgaben. Über intervals.icu verbundene Uhren: Garmin, Suunto, COROS.
 • Die Analyse jeder Einheit: was geplant war und was du gemacht hast.
-• Premium: die vollständige Analyse (Herzfrequenzvariabilität, kardiale Drift, Laufstil), der Wochenrückblick, ein Rat zu deinem Plan, mit einem Fingertipp übernommen, und das Paket für den Wettkampftag (realistische Zielzeit, Marschtabelle, Verpflegung).
+• Premium: die vollständige Analyse (Herzfrequenzvariabilität, kardiale Drift, Laufstil), der Wochenrückblick, ein Rat zu deinem Plan, mit einem Fingertipp übernommen, und das Paket für den Wettkampftag (realistische Zielzeit, Zwischenzeitentabelle, Verpflegung).
 
-Sieben Tage lang die Premium-Funktionen testen, ab der Erstellung des Kontos, ohne Zahlungskarte.
+Sieben Tage lang die Premium-Funktionen testen, ab der Erstellung des Kontos, ohne Kreditkarte.
 
 WAS PACEVO NICHT IST
 Pacevo ist kein Medizinprodukt und ersetzt keinen ärztlichen Rat. Bei Schmerzen oder Zweifeln wende dich an eine medizinische Fachkraft. Die App ist nur für Erwachsene. Pacevo dient nicht der Diagnose, Behandlung, Heilung oder Vorbeugung von Krankheiten.
@@ -183,7 +184,7 @@ CON UNA SUSCRIPCIÓN (STARTER O PREMIUM)
 • El plan adaptativo: lee tus sesiones reales, tu frecuencia cardiaca, tu carga y tu sueño, y se recalcula después de cada salida.
 • Tus sesiones enviadas a tu reloj, con sus objetivos de ritmo. Relojes conectados mediante intervals.icu: Garmin, Suunto, COROS.
 • El análisis de cada sesión: lo que estaba previsto y lo que hiciste.
-• Premium: el análisis completo (variabilidad de la frecuencia cardiaca, deriva cardiaca, técnica de carrera), el balance de la semana, un consejo sobre tu plan aplicado con un toque y el pack del día de carrera (marca realista, tabla de paso, avituallamiento).
+• Premium: el análisis completo (variabilidad de la frecuencia cardiaca, deriva cardiaca, técnica de carrera), el balance de la semana, un consejo sobre tu plan aplicado con un toque y el pack del día de carrera (marca realista, tabla de tiempos de paso, avituallamiento).
 
 Siete días de prueba de las funciones Premium al crear tu cuenta, sin tarjeta de pago.
 
@@ -275,7 +276,7 @@ liste officielle des types de données de Google n'a pas encore été lue** : la
 d'aide « Data safety ») et corriger le nom d'une case s'il diffère, avant de remplir.
 
 **⚠️ À régler AVANT de remplir ce formulaire** (sinon une ligne serait fausse) :
-1. **Politique de confidentialité : complétée dans le code le 03/12/2026, À DÉPLOYER** (5 langues,
+1. **Politique de confidentialité : complétée le 03/12/2026, en ligne (vérifié le 18/12/2026, commit servi `716d8558`)** (5 langues,
    `src/app/legalI18n.ts`, contrôlée par `tests/legalite.test.ts`) : lieu d'entraînement (sortie
    importée de la montre), position arrondie, appariement des contacts, communauté, PPS et tests de
    lactate, recherches, journal d'erreurs (navigateur, appareil, détail technique), photo de profil,
@@ -294,15 +295,16 @@ d'aide « Data safety ») et corriger le nom d'une case s'il diffère, avant de 
    de l'éditeur, hors de tout service en ligne (sorties d'iCloud le 03/12/2026), au plus 3 mois après
    la suppression. §7 et §8 renvoient à la page de suppression du compte. §11 : le pseudonyme des
    visites dure tant que le compte existe et est effacé avec lui (plus de « sans identifiant
-   permanent »). Tant que ce n'est pas en ligne, la page publiée reste
-   l'ancienne : NE PAS remplir le formulaire avant.
-2. ~~BigDataCloud~~ **réglé dans le code le 03/12/2026, À DÉPLOYER** : la page l'appelait
+   permanent »). Compléments prêts, pas encore en ligne (branche `fix/appstore-18-12`) : parcours
+   gardés dans ce navigateur (effacés à la suppression du compte), suivi en direct décrit
+   exactement, demande d'effacement à RevenueCat (§7). Remplir le formulaire d'après la page
+   publiée le jour où on le remplit.
+2. ~~BigDataCloud~~ **réglé le 03/12/2026, en ligne (vérifié le 18/12/2026)** : la page l'appelait
    directement (position arrondie et adresse IP chez une société australienne) pour le nom de la
    ville. La ville vient maintenant de l'API Découpage administratif de l'État (DINUM), appelée
    par le serveur de Pacevo avec la position arrondie, sans adresse IP ni identifiant du coureur
-   (`src/lib/geo/commune.ts`) ; hors de France, la puce montre la température seule. Tant que
-   ce changement n'est pas en ligne, le site appelle encore BigDataCloud.
-3. ~~Page publique de suppression du compte~~ **créée le 03/12/2026, À DÉPLOYER** (section 2).
+   (`src/lib/geo/commune.ts`) ; hors de France, la puce montre la température seule.
+3. ~~Page publique de suppression du compte~~ **créée le 03/12/2026, en ligne (vérifié le 18/12/2026)** (section 2).
 4. **Formulaire organisateur** (`/courses/ajouter`, lié depuis le pied de page : nom, e-mail,
    téléphone d'un organisateur) : le masquer dans l'appli, ou le déclarer (ligne « numéro de
    téléphone »). Décision de l'éditeur.
@@ -372,13 +374,13 @@ Autres points :
 
 | Déclaration | Réponse prévue |
 |---|---|
-| Publicité | Non : aucune régie, aucune bannière, aucun SDK publicitaire. Le comparateur d'équipement a des liens d'affiliation vers des marchands : à déclarer si le formulaire de Google les compte comme de la publicité (même réserve que la fiche Apple ; à trancher avec @Trésorier en le remplissant) |
+| Publicité | **Non** : aucune régie, aucune bannière, aucun SDK publicitaire. Le comparateur de prix (offres et liens d'affiliation vers des marchands) est éteint depuis le 14/12/2026 (`COMPARATEUR_ACTIF = false`, `src/lib/shop/comparateurActif.ts`, en ligne) : aucun lien d'affiliation affiché. Réponse à revoir si on le rallume |
 | Accès à l'appli | Compte de démonstration (le même que pour Apple, section 10 de `fiche-app-store.md`), identifiants saisis dans la Play Console seulement, jamais dans le dépôt |
 | Classification du contenu (IARC) | Questionnaire : contenus générés par les utilisateurs (messagerie entre amis, avis), **position partagée** avec d'autres personnes (suivi en direct par lien, facultatif), **achats numériques** (abonnements), pas de violence ni de jeu d'argent |
 | Public cible | 18 ans et plus (l'appli est réservée aux majeurs), et activer le réglage « Restrict Minor Access » de la Play Console |
 | Applis de santé | Activité et remise en forme (fréquence cardiaque, VFC), et aussi, selon la synthèse, « Nutrition and Weight Management » pour le mode poids et « Sleep Management » pour le sommeil. Les cases « Medical » ou « Physical Therapy » se décident d'après les fonctions réelles (douleurs déclarées, consignes recopiées du kiné), pas d'après le type de compte qu'on veut garder : **décision de l'éditeur avec @Trésorier**. L'avertissement « n'est pas un dispositif médical » est dans la description |
 | Identifiant publicitaire | Non : la permission `AD_ID` est retirée du manifeste (`tools:node="remove"`), et le flux refuse un manifeste fusionné qui la contiendrait |
-| Contenus générés par IA | L'assistant d'aide et les analyses de séance rédigent du texte avec Gemini : la règle de Google sur les applis d'IA générative demande un moyen de signaler une réponse choquante sans quitter l'appli (synthèse de la règle, à relire à la source avant la soumission). **Fait dans le code le 03/12/2026, À DÉPLOYER** : un lien « Signaler cette réponse » sous chaque texte rédigé par l'IA (cours, analyse de séance, avis du coach, bilan de la semaine, assistant d'aide, séance du jour), motif + précisions, sans quitter l'appli ; l'éditeur reçoit un e-mail (sans le texte) et lit la file dans /admin/signalements. Figé par `tests/signalement-ia.test.ts`. **Il faut d'abord exécuter la migration 052** (table `signalements_ia`) : d'ici là, le bouton répond que le signalement n'est pas encore activé |
+| Contenus générés par IA | L'assistant d'aide et les analyses de séance rédigent du texte avec Gemini, seulement après l'accord séparé et facultatif « Textes rédigés par IA » (en ligne depuis le 06/12/2026, `src/lib/auth/consentement.ts`) : la règle de Google sur les applis d'IA générative demande un moyen de signaler une réponse choquante sans quitter l'appli (synthèse de la règle, à relire à la source avant la soumission). **Fait le 03/12/2026, en ligne (vérifié le 18/12/2026)** : un lien « Signaler cette réponse » sous chaque texte rédigé par l'IA (cours, analyse de séance, avis du coach, bilan de la semaine, assistant d'aide, séance du jour), motif + précisions, sans quitter l'appli ; l'éditeur reçoit un e-mail (sans le texte) et lit la file dans /admin/signalements. Figé par `tests/signalement-ia.test.ts`. La migration 052 (table `signalements_ia`) a été exécutée par Cyprien le 04/12/2026 |
 | Service de premier plan | Type « location » pour l'enregistrement d'une sortie écran éteint ; Google demande une **vidéo** qui montre la fonction et la notification permanente |
 | Localisation précise | Nouvelle déclaration (« suivi en temps réel ») exigée à partir du 27/01/2027 |
 | Localisation en arrière-plan | **Non demandée** : le service de premier plan suffit ; le flux GitHub refuse un manifeste qui contiendrait `ACCESS_BACKGROUND_LOCATION` |
@@ -430,7 +432,7 @@ Reste, dans cet ordre :
    `tests/push-natif.test.ts`) : l'appeler sans Firebase ferait planter l'appli.
 2. **Écran d'explication avant la demande de localisation** (exigé par Google : dire pourquoi,
    avant la fenêtre du système) ; demander la position précise et approximative ensemble.
-   **Fait le 03/12/2026 pour la météo du tableau de bord** (À DÉPLOYER) : sans autorisation déjà
+   **Fait le 03/12/2026 pour la météo du tableau de bord** (en ligne, vérifié le 18/12/2026) : sans autorisation déjà
    donnée, une puce « Météo près de toi » ouvre une explication (pourquoi, arrondi à 1 km, qui la
    reçoit, rien d'enregistré), et la fenêtre du système ne s'ouvre qu'après « Autoriser » ; un
    refus n'est plus redemandé. **Reste à décider** : l'écran Enregistrer demande la position dès

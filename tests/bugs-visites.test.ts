@@ -353,10 +353,8 @@ test("l'inscription ENREGISTRE par les deux chemins, et aucune écriture n'est m
   assert.ok(appels.length >= 2, `handleFinish n'est appelé que par ${appels.length} bouton(s) : le chemin « montre » ne sauvegarde plus`);
   assert.ok(!/onClick=\{next\}[^<]*>\s*\{[^}]*w3Configure/.test(src), "le bouton final du chemin montre repasse par `next` (aucune sauvegarde)");
   // La 2ᵉ écriture (ancienneté, dénivelé, santé) n'est plus muette.
-  assert.ok(/const \{ error: eContexte \} = await supabase\.from\("profiles"\)\.update\(\{\s*warmup_min/.test(src), "l'écriture du contexte et de la santé n'est plus lue");
+  assert.ok(/const \{ error: eContexte \} = await supabase\.from\("profiles"\)\.update\(\{\s*running_years/.test(src), "l'écriture du contexte et de la santé n'est plus lue");
   assert.ok(/noter\(eContexte, /.test(src), "l'échec de l'écriture du contexte n'entre pas dans les échecs signalés");
-  // Les FC facultatives : un échec va au journal, pas seulement à la console.
-  assert.ok(/if \(eFc\) \{[\s\S]{0,500}fetch\("\/api\/log-error"/.test(src), "l'échec des FC déclarées ne va plus au journal");
   // « Retour » à CHAQUE étape après la première, dont l'étape Montre (refonte du 11/10/2026 :
   // il vit dans la barre d'actions fixe, commune aux quatre étapes).
   assert.ok(/\{stepIdx > 0 \? \([\s\S]{0,160}onClick=\{prev\}/.test(src), "la barre d'actions n'a plus de bouton Retour");

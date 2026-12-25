@@ -1,18 +1,21 @@
 export const dynamic = "force-dynamic";
+import { lireLigneAptitude, sansChronoDe } from "@/lib/health/testVmaAEviter";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
-import { classifyRun } from "@/lib/ai/coachContext";
-import { fcMaxConnue, seuilMesure, PIC_FC_JOURS } from "@/lib/coach/fcCible";
+import { PIC_FC_JOURS, referencesAthlete } from "@/lib/coach/fcCible";
+import { avecSaison, fcDesFootings, lireFootingsFc, lireSaison } from "@/lib/coach/ciblesFcServeur";
 import { GhostRunner } from "@/components/ghost-runner/GhostRunner";
 import { stripProfileSecrets } from "@/lib/profile/safe";
 import { oneSessionPerSlot } from "@/lib/coach/sessions";
 import { getEffectiveVma } from "@/lib/ai/coachContext";
-import { aujourdhui, FUSEAU_DEFAUT, repereDuJourCoureur } from "@/lib/time/fuseau";
+import { aujourdhui, FUSEAU_DEFAUT, fuseauOuDefaut, repereDuJourCoureur } from "@/lib/time/fuseau";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { parcoursDates, MAX_PARCOURS } from "@/lib/courses/mesParcours";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
+import { pilotageSensation } from "@/lib/health/effortMaximal";
 import { socleDesSeances } from "@/lib/dashboard/forme";
 import { decaleJour } from "@/lib/streak/compute";
 import { metadataTitre } from "@/lib/i18n/titresPages";
@@ -27,7 +30,7 @@ export default async function GhostRunnerPage() {
   const { data: { user } } = await supabase.auth.getUser();
 
   const todayStr = aujourdhui(FUSEAU_DEFAUT);
-  const [profileRes, baselineRes, coachRes, effectiveVma, contactRes, traceRes, parcoursRes] = await Promise.all([
+  const [profileRes, baselineRes, coachRes, effectiveVma, contactRes, traceRes, parcoursRes, aptRes] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user!.id).single(),
     supabase
       .from("performance_baselines")
@@ -63,6 +66,8 @@ export default async function GhostRunnerPage() {
       .select("polyline, workout_id")
       .eq("user_id", user!.id).eq("has_gps", true).not("polyline", "is", null)
       .order("fetched_at", { ascending: false }).limit(MAX_PARCOURS),
+    // L'avis d'un médecin est-il attendu ? Le coach ne donne alors ni allure ni zone : cet écran non plus (24/12/2026).
+    lireLigneAptitude(supabase, user!.id),
   ]);
   // La date de chaque sortie (« 30 derniers jours »), lue à part : une jointure qui
   // échouerait ferait perdre TOUTES les traces ; ici, sans dates, elles restent dans « Toutes ».
@@ -107,17 +112,16 @@ export default async function GhostRunnerPage() {
   // écarte les séances où le capteur a décroché plutôt que battu un record.
   // Les deux lectures ci-dessous ne dépendent que de l'identifiant : en UNE vague, pas
   // deux attentes de plus avant le premier octet (22/09/2026).
-  const [{ data: fcRows, error: ePic }, { data: recentes, error: eRecentes }, { data: seancesSocle, error: eSocle }] = await Promise.all([
+  const [{ data: fcRows, error: ePic }, { data: recentes, error: eRecentes }, { data: seancesSocle, error: eSocle }, saison] = await Promise.all([
     // ⚠️ LES SIX DERNIERS MOIS (`PIC_FC_JOURS`, 12/11/2026), comme le coach : le pic de TOUT
     // l'historique relevait les zones d'un pic d'été vieux d'un an — des cibles trop hautes.
     supabase.from("workouts")
       .select("max_hr").eq("user_id", user!.id).gt("max_hr", 150)
       .gte("date", new Date(repereDuJourCoureur() - PIC_FC_JOURS * 86400000).toISOString().slice(0, 10))
       .order("max_hr", { ascending: false }).limit(1),
-    supabase.from("workouts")
-      .select("distance_km, duration_seconds, avg_hr, type")
-      .eq("user_id", user!.id).not("avg_hr", "is", null)
-      .order("date", { ascending: false }).limit(60),
+    // LA lecture du coach et de la montre : course seulement, 60 jours. L'écran dit « tes footings récents » :
+    // les 60 dernières séances tous sports comptaient un vélo ou une sortie de l'an dernier (23/12/2026).
+    lireFootingsFc(supabase, user!.id),
     // ⚠️ LE SOCLE D'ENDURANCE (06/12/2026) : les objectifs du haut sont SES temps prédits, par la
     // même prédiction que la carte « Vitesse & prédictions » (`predictRaceSec` avec ce socle).
     // Ils étaient écrits en dur (« sub 20 », « sub 3h30 ») : les mêmes pour tout le monde.
@@ -125,6 +129,8 @@ export default async function GhostRunnerPage() {
       .select("date, sport, distance_km, duration_seconds")
       .eq("user_id", user!.id).gte("date", decaleJour(todayStr, -182))
       .order("date", { ascending: false }),
+    // La saison (pics de FC, air froid), dans la même vague : la page n'attend pas un tour de plus.
+    lireSaison(supabase, user!.id, profileRes.data, { url: "/dashboard/ghost-runner", delaiMeteoMs: 3000 }),
   ]);
   // ⚠️ Une panne n'est pas « aucun pic » (relecture du 12/11/2026) : elle est journalisée. Sans le
   // pic, la FC max retombe sur la déclarée (ou rien) — plus basse, donc prudente, mais plus muette.
@@ -132,23 +138,24 @@ export default async function GhostRunnerPage() {
   // aussi. La porte commune (`signalerLectures`) écarte « aucun test » (PGRST116) et journalise une fois par jour.
   const pannes = await signalerLectures("ghost-runner", user!.id, [["pic", { error: ePic }], ["footings", { error: eRecentes }], ["seances", { error: eSocle }],
     ["profil", profileRes], ["repere", baselineRes], ["parcours", { error: parcoursRes.error ?? datesRes.error }]]);
+  if (aptRes.error) pannes.push(...await signalerLectures("ghost-runner", user!.id, [["aptitude", { error: aptRes.error as never }]]));
   const fcMaxObservee = (fcRows?.[0] as { max_hr?: number } | undefined)?.max_hr ?? null;
-  const pGr = profileRes.data as { max_hr?: number | null; garmin_metrics?: { maxHR?: number; lthr?: number } | null } | null;
-  const bGr = baselineRes.data as { max_hr?: number | null; lt_hr?: number | null } | null;
-  const fcMaxCommune = fcMaxConnue({
-    declaree: Number(bGr?.max_hr) || Number(pGr?.max_hr) || null, montre: pGr?.garmin_metrics?.maxHR,
-    observee: fcMaxObservee, seuil: seuilMesure(bGr?.lt_hr, pGr?.garmin_metrics?.lthr),
-  }).max;
 
   // FC de ses FOOTINGS réels : la cible d'endurance suit l'athlète quand il court plus
   // facile que la théorie (et seulement dans ce sens — voir `cibleEndurance`).
-  // ⚠️ On reclasse les séances au lieu de croire leur étiquette : les imports
-  // intervals.icu marquent presque tout en « easy », ce qui rendrait le tri inutile.
-  const fcFootings = ((recentes ?? []) as { distance_km: number | null; duration_seconds: number | null; avg_hr: number | null; type: string | null }[])
-    // Classés avec la FC max COMMUNE (`fcMaxConnue`), pas le seul pic : la déclarée compte aussi.
-    .filter((w) => /Footing|Endurance/.test(classifyRun(w, fcMaxCommune)))
-    .map((w) => w.avg_hr)
-    .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  const fcFootings = fcDesFootings((recentes ?? []) as Parameters<typeof fcDesFootings>[0]);
+
+  // Les MÊMES références que la montre, l'échelle des zones sur la vraie FC max, la cible à la saison (23/12/2026).
+  const refsFc = referencesAthlete(profileRes.data, baselineRes.data, fcMaxObservee);
+  const refsSaison = avecSaison(refsFc, saison.pics, saison.froid);
+  // ⚠️ UNE LECTURE EN PANNE NE DEVIENT PAS UNE CIBLE SUR LA MONTRE : footings illisibles, elle montait de 29 bpm ; pics de saison illisibles, de 9 en hiver.
+  // Comme `ciblesFcPour`, qui rend `null`. « Aucun test » (PGRST116) n'est pas une panne.
+  // À LA SENSATION (20/11/2026) : le plan ne donne ni allure ni FC et n'envoie rien à la montre ; Enregistrer
+  // affichait pourtant une cible cardiaque et l'envoyait (23/12/2026). L'écran part alors sans rien à tenir.
+  // Profil illisible : on ne sait pas. L'écran ne montre alors aucune cible (la route, elle, répond 503).
+  const sensation = profileRes.error ? "inconnu" as const : pilotageSensation((profileRes.data as { health_conditions?: unknown } | null)?.health_conditions);
+  const sansChrono = sansChronoDe(aptRes, profileRes);
+  const cibleFiable = !(ePic || eRecentes || !saison.pics || profileRes.error || (baselineRes.error && baselineRes.error.code !== "PGRST116"));
 
   /**
    * VMA INCONNUE : QUE MONTRER À LA PLACE DES ZONES ? (Cyprien, 29/11/2026)
@@ -175,7 +182,9 @@ export default async function GhostRunnerPage() {
   const testDejaFait = !!(baselineRes.data as { tested_at?: string | null } | null)?.tested_at;
   let proposerTestVma = false;
   if (!vmaConnue && montreReliee && !testDejaFait) {
-    proposerTestVma = !(await testVmaAEviter(supabase, user!.id).catch((e) => {
+    // Le jour du COUREUR (cookie du navigateur) : une consigne du kiné vaut jusqu'au soir de son dernier jour, chez lui.
+    const jourCoureur = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
+    proposerTestVma = !(await testVmaAEviter(supabase, user!.id, jourCoureur).catch((e) => {
       console.error("[ghost-runner] règle du test VMA illisible :", e instanceof Error ? e.message : String(e));
       return true; // dans le doute, on ne pousse pas un effort maximal
     }));
@@ -185,10 +194,10 @@ export default async function GhostRunnerPage() {
     <div className="max-w-4xl mx-auto">
       {/* Une panne est DITE au coureur (12/11/2026) : ses zones et allures en dépendent. */}
       <BandeauPanne lectures={pannes} lang={await langueEcran((profileRes.data as { preferred_language?: string } | null)?.preferred_language)} />
-      <GhostRunner contact={contact} centreInitial={centreInitial} profile={stripProfileSecrets(profileRes.data)} baseline={baselineRes.data} effectiveVma={effectiveVma}
-        fcMaxObservee={fcMaxObservee} fcFootings={fcFootings}
+      <GhostRunner contact={contact} centreInitial={centreInitial} profile={stripProfileSecrets(profileRes.data)} effectiveVma={effectiveVma}
+        refsFc={refsFc} refsSaison={refsSaison} cibleFiable={cibleFiable} fcFootings={eRecentes ? null : fcFootings}
         socle={eSocle ? null : socleDesSeances((seancesSocle ?? []) as Parameters<typeof socleDesSeances>[0], todayStr)} coachSessions={coachSessions} mesParcours={mesParcours}
-        proposerTestVma={proposerTestVma} />
+        proposerTestVma={proposerTestVma} sensation={sensation} sansChrono={sansChrono} />
     </div>
   );
 }

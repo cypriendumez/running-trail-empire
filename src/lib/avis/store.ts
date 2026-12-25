@@ -110,8 +110,10 @@ export function refusDe(note: unknown, texte: unknown): string | null {
   if (contientGrosMot(t)) {
     const fautif = premierGrosMot(t);
     return fautif
-      ? `Ton avis contient « ${fautif} » : reformule-le sans ce mot et il partira en relecture.`
-      : "Ton avis contient une grossièreté : reformule-le et il partira en relecture.";
+      // ⚠️ PLUS DE « RELECTURE » (17/12/2026, audit Apple 1.2) : l'avis paraît dès qu'il passe
+      // le filtre, aucune relecture n'a lieu avant. Annoncer l'inverse était faux.
+      ? `Ton avis contient « ${fautif} » : reformule-le sans ce mot pour le publier.`
+      : "Ton avis contient une grossièreté : reformule-le pour le publier.";
   }
   return null;
 }

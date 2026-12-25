@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { menuSelonDenivele, preferenceDenivele } from "../src/lib/coach/denivele";
 import { volumeAvecCible, volumeCible } from "../src/lib/coach/volumeCible";
-import { referencesFc } from "../src/lib/coach/fcCible";
+import { referencesAthlete, referencesFc } from "../src/lib/coach/fcCible";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -130,12 +130,19 @@ test("le moteur plafonne le volume par la cible, sur le volume réellement couru
   assert.ok(/volumeCible\(\(p as Record<string, unknown> \| null\)\?\.target_weekly_km\)/.test(src), "la cible n'est plus lue sur le profil");
 });
 
-test("l'inscription ENREGISTRE le volume visé, sans bloquer si la migration 035 manque", () => {
-  const src = code("src/app/onboarding/page.tsx");
-  assert.ok(/update\(\{ target_weekly_km: volume \}\)/.test(src), "le volume visé n'est plus écrit");
-  assert.ok(/if \(eVol\) journaliserFacultatif\(/.test(src), "l'échec d'écriture du volume est muet");
-  assert.ok(!/noter\(eVol/.test(src), "un échec du volume bloquerait « Terminer » (défaut du 14/09/2026)");
-  assert.ok(/useState<number \| null>\(null\)/.test(src), "un curseur jamais touché enregistrerait une cible");
+test("volume visé et FC déclarées se règlent dans le profil, et ne se demandent plus à l'inscription (22/12/2026)", () => {
+  const ob = code("src/app/onboarding/page.tsx");
+  for (const c of ["target_weekly_km", "max_hr", "resting_hr", "warmup_min", "cooldown_min", "long_run_mode"]) assert.ok(!ob.includes(c), `le questionnaire demande encore ${c}`);
+  assert.ok(/tr\("reglagesApres"\)/.test(ob), "le questionnaire ne dit plus où ces réglages se trouvent");
+  const src = code("src/components/profile/ProfileSettings.tsx");
+  for (const c of ["target_weekly_km", "max_hr", "resting_hr"]) {
+    assert.ok(new RegExp(`\\{ k: "${c}", l: "f\\.`).test(src), `${c} n'est plus réglable dans le profil`);
+    // Vide = pas de réponse : jamais une valeur par défaut affichée comme une mesure.
+    assert.ok(new RegExp(`${c}: profile\\?\\.${c} == null \\? "" :`).test(src), `${c} affiche une valeur que personne n'a donnée`);
+  }
+  assert.ok(/if \(valeur === facultatifsEnBase\.current\[c\.k\]\) continue;/.test(src), "les réglages réécrivent ces colonnes même sans changement");
+  assert.ok(/if \(eFac\) echecs\.push\(`\$\{c\.k\}: \$\{causeSansValeur\(eFac\)\}`\);/.test(src), "l'échec d'écriture est muet");
+  assert.ok(/warmup_min: form\.warmup_min/.test(src) && /long_run_mode: form\.long_run_mode/.test(src), "échauffement ou sortie longue ne se règlent plus nulle part");
 });
 
 test("le chronotype a disparu du questionnaire et de la consigne de l'IA", () => {
@@ -144,10 +151,12 @@ test("le chronotype a disparu du questionnaire et de la consigne de l'IA", () =>
 });
 
 test("Ghost Runner lit la FC max déclarée à l'inscription", () => {
-  const src = code("src/components/ghost-runner/GhostRunner.tsx");
-  // 12/11/2026 : enveloppée dans `maxDeReference` (la montre en repli), sans changer l'ordre test → profil.
-  assert.ok(/maxDeclaree: maxDeReference\(baseline\?\.max_hr \?\? \(profile as unknown as \{ max_hr\?: number \} \| null\)\?\.max_hr/.test(src),
-    "Ghost Runner ignore la FC max déclarée au profil");
+  // Le calcul, pas sa forme : test de référence, puis déclarée, puis montre (23/12/2026, `referencesAthlete`).
+  assert.equal(referencesAthlete({ max_hr: 201 }, null, null).max, 201, "Ghost Runner ignore la FC max déclarée au profil");
+  assert.equal(referencesAthlete({ max_hr: 201 }, { max_hr: 206 }, null).max, 206, "le test ne passe plus avant la déclarée");
+  assert.equal(referencesAthlete({ max_hr: 201, garmin_metrics: { maxHR: 190 } }, null, null).max, 201, "la montre passe avant la déclarée");
+  // Et c'est bien ce que la page calcule, puis donne à l'écran.
+  assert.match(code("src/app/dashboard/ghost-runner/page.tsx"), /const refsFc = referencesAthlete\(profileRes\.data, baselineRes\.data, fcMaxObservee\);[\s\S]*<GhostRunner[\s\S]*refsFc=\{refsFc\}/);
 });
 
 test("la migration 035 crée la colonne, bornée comme le curseur", () => {
@@ -161,7 +170,7 @@ console.log("\nAPPLE WATCH — le chemin existe là où on le cherche");
 test("l'étape Montre du questionnaire explique l'Apple Watch, avec le lien de l'app", () => {
   // Le 11/10/2026, Cyprien a cherché une carte Apple sur intervals.icu : il n'y en a pas.
   // Depuis le 12/10/2026, l'Apple Watch a SON chemin dans l'étape par marque (EtapeMontre).
-  const src = code("src/app/onboarding/EtapeMontre.tsx");
+  const src = code("src/components/intervals/GestesMontre.tsx");
   assert.ok(/m\.chemin === "companion"/.test(src) && /tr\("mAppleIntro"\)/.test(src), "l'étape Montre ne dit plus rien de l'Apple Watch");
   assert.ok(/href=\{APP_STORE_COMPANION\}/.test(src), "le lien vers Intervals Companion a disparu du questionnaire");
   assert.ok(/APP_STORE_COMPANION = "https:\/\/apps\.apple\.com\/app\/id6739638454"/.test(code("src/app/onboarding/marquesMontre.ts")),
@@ -172,9 +181,15 @@ test("l'étape Montre du questionnaire explique l'Apple Watch, avec le lien de l
 });
 
 test("la page Sync Montre donne le même lien direct", () => {
+  // 25/12/2026 : la page n'a plus SON pavé Apple Watch (un second texte, en petit gris, sous une étape générique).
+  // Elle rouvre la carte par marque, dont l'étape Apple Watch porte le lien (test précédent) : après
+  // l'autorisation, ET une fois la montre reliée, dans l'onglet « Ma montre ».
   const src = code("src/app/dashboard/sync/page.tsx");
-  assert.ok(/href="https:\/\/apps\.apple\.com\/app\/id6739638454"/.test(src), "le lien App Store manque sur la page Sync Montre");
-  assert.equal((readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8").match(/"s1\.appleLien": /g) ?? []).length, 5);
+  assert.ok(/\{carteMontre && <CarteRelierMontre lang=\{lang\} marque=\{marqueARelier\} onMarque=\{choisirMarque\} \/>\}/.test(src), "après l'autorisation, la page ne montre plus les gestes de la marque");
+  assert.ok(/autreMontre\s*\? <CarteRelierMontre lang=\{lang\} marque=\{marqueAutre\} onMarque=\{setMarqueAutre\} autre \/>/.test(src), "montre reliée : plus aucun chemin vers le lien App Store sur la page Sync Montre");
+  assert.ok(/onClick=\{\(\) => setAutreMontre\(true\)\}/.test(src), "le bouton qui rouvre les gestes par marque a disparu");
+  assert.ok(/\{m && etapes && <GestesMontre /.test(code("src/components/intervals/CarteRelierMontre.tsx")), "la carte n'affiche plus les gestes de la marque");
+  assert.ok(!/s1\.apple/.test(src + readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8")), "l'ancien pavé Apple Watch est revenu : deux versions du même conseil");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

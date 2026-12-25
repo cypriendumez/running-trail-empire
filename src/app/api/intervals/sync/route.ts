@@ -1,11 +1,13 @@
 export const dynamic = "force-dynamic";
+import { analyseAutoPermise, aAnalyserDOffice } from "@/lib/ai/analyseAuto";
+import { COLONNES_ACCES, type ProfilAcces } from "@/lib/billing/access";
 import { fetchIntervals, pauseRestante, PAUSE_PAR_DEFAUT_S, estCoupureReseau } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { buildWorkoutRow } from "@/lib/intervals/workoutRow";
+import { buildWorkoutRow, reservePolar, PREFIXE_POLAR } from "@/lib/intervals/workoutRow";
 import { ligneSommeil, ligneVfc, type IcuWellness } from "@/lib/intervals/wellnessRow";
-import { roleOf } from "@/lib/intervals/sport";
+import { roleOf, sportOf } from "@/lib/intervals/sport";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { temperaturesAir, positionHabituelle, enInterieur } from "@/lib/weather/temperatureSeances";
@@ -49,7 +51,7 @@ export async function GET(req: Request) {
   // Load credentials: user profile first, then global env vars
   const { data: profile, error: eProfil } = await supabase
     .from("profiles")
-    .select("intervals_athlete_id, intervals_api_key, last_loc_at, pace_curve")
+    .select(`intervals_athlete_id, intervals_api_key, last_loc_at, pace_curve, ${COLONNES_ACCES}`)
     .eq("id", user.id)
     .single();
   // ⚠️ UNE PANNE N'EST PAS « PAS DE MONTRE » (08/11/2026) : sans cette lecture, la suite
@@ -99,7 +101,7 @@ export async function GET(req: Request) {
     });
     return echec("serveur", "La synchronisation n'a pas abouti.", 500);
   }
-  const existingWorkoutsResult = await supabase.from("workouts").select("id, date, title, external_id")
+  const existingWorkoutsResult = await supabase.from("workouts").select("id, date, title, external_id, duration_seconds, sport, distance_km")
     .eq("user_id", user.id).gte("date", oldest).lte("date", newest);
 
   // 429 (reçu, ou rendu par `fetchIntervals` pendant une pause) : on transmet le délai au
@@ -144,6 +146,8 @@ export async function GET(req: Request) {
   if (!wellnessRes.ok) syncErrors.push(`Bien-être intervals.icu : HTTP ${wellnessRes.status}`);
   else if (!wellnessLu) syncErrors.push("Bien-être intervals.icu : réponse illisible");
   let freshWorkouts = 0;   // insertions uniquement (cf. plus bas)
+  // Les séances insérées à ce passage : l'analyse Premium part d'office sur elles (lib/ai/analyseAuto).
+  const inserees: { id: unknown; sport?: string | null; date?: string | null }[] = [];
 
   // ── Sync activities → workouts ──────────────────────────────
   const validActivities = activities.filter(a => a.type && a.start_date_local);
@@ -168,8 +172,13 @@ export async function GET(req: Request) {
     const existingMap = new Map<string, string>();
     for (const w of existingRows as { id: string; date: string; title: string; external_id?: string | null }[]) {
       if (w.external_id) byExt.set(w.external_id, w.id);
-      existingMap.set(`${w.date}__${w.title}`, w.id);
+      // Une ligne Polar ne s'apparie JAMAIS par son titre (« Course à pied ») : seulement par
+      // `reservePolar`, qui ne la cède qu'une fois. Sinon deux activités écrivaient la même ligne.
+      if (!w.external_id?.startsWith(PREFIXE_POLAR)) existingMap.set(`${w.date}__${w.title}`, w.id);
     }
+    // Une séance déjà lue en direct chez Polar est REPRISE par l'activité d'intervals.icu de même
+    // jour et de même durée, au lieu d'être comptée deux fois (`reservePolar`).
+    const polarDirect = reservePolar(existingRows as Parameters<typeof reservePolar>[0]);
 
     // Migration 054 (montre) peut-être pas encore passée : sans la colonne, on ne l'écrit pas.
     const hasAppareil = !(await supabase.from("workouts").select("appareil").limit(1)).error;
@@ -192,7 +201,7 @@ export async function GET(req: Request) {
       // Construction PARTAGÉE et testée : voir lib/intervals/workoutRow.
       const payload = buildWorkoutRow(act, { userId: user.id, type: workoutType, hasAppareil, tempAir: tempsAir.get(String(act.id)) ?? null });
 
-      const existingId = byExt.get(String(act.id)) ?? existingMap.get(`${date}__${title}`);
+      const existingId = byExt.get(String(act.id)) ?? existingMap.get(`${date}__${title}`) ?? polarDirect(date, { durees: [act.moving_time, act.elapsed_time], sport: sportOf(act.type), km: act.distance ? act.distance / 1000 : null });
       if (existingId) toUpdate.push({ id: existingId, payload });
       else toInsert.push(payload);
     }
@@ -216,13 +225,15 @@ export async function GET(req: Request) {
 
     // Batch insert
     if (toInsert.length > 0) {
-      const { error } = await supabase.from("workouts").insert(toInsert);
+      const { data: lignesInserees, error } = await supabase.from("workouts").insert(toInsert).select("id, sport, date");
       if (!error) {
+        inserees.push(...((lignesInserees ?? []) as typeof inserees));
         synced.workouts += toInsert.length;
       } else {
         // Le lot est repris séance par séance : c'est la cause de CHAQUE refus qui compte.
         for (const p of toInsert) {
-          const { error: eInsert } = await supabase.from("workouts").insert(p);
+          const { data: ligneInseree, error: eInsert } = await supabase.from("workouts").insert(p).select("id, sport, date");
+          if (!eInsert) inserees.push(...((ligneInseree ?? []) as typeof inserees));
           let e2: { code?: string; message: string } | null = eInsert;
           // ⚠️ 23505 : la séance EXISTE déjà (index unique user_id, external_id). Deux
           // synchronisations se sont croisées — double clic sur « Synchroniser », la page et
@@ -439,6 +450,8 @@ export async function GET(req: Request) {
     tracks,
     replanned,
     replanSkipped: skipped,
+    // Premium et essai, avec l'accord IA : AutoSync demande l'analyse de ces séances sans attendre un geste.
+    aAnalyser: analyseAutoPermise(profile as ProfilAcces, user.app_metadata) ? aAnalyserDOffice(inserees) : [],
     period: { oldest, newest },
     fetched: { activities: activities.length, wellness: wellness.length },
     valid_activities: validActivities.length,
@@ -450,7 +463,7 @@ export async function GET(req: Request) {
 
 // L'état physiologique ne se tranche plus ici. `derivePhysiologicalState` le décidait sur
 // des seuils ABSOLUS (< 50 ms ou SDNN < 40 → récupération, > 80 → compétition) — et une
-// SDNN à `null` passait pour « < 40 » : 14 des 16 jours « récupération » de Cyprien
+// SDNN à `null` passait pour « < 40 » : 14 des 16 jours « récupération » d'un coureur
 // dépassaient 50 ms, jusqu'à 106. L'état se calcule à la lecture, face à la base de
 // l'athlète dans SA mesure : voir `lib/health/vfc`.
 

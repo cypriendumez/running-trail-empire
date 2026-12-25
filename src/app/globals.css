@@ -56,6 +56,8 @@
     scrollbar-width: thin;
     scrollbar-color: theme("colors.zinc.400") transparent;
   }
+  /* Un texte d'aide trop long finit par « … », pas par une lettre coupée (téléphone, 23/12/2026). */
+  input:placeholder-shown { text-overflow: ellipsis; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-track { @apply bg-transparent; }
   /* La bordure transparente + `background-clip` amincissent le pouce sans réduire
@@ -307,6 +309,10 @@ html[data-lancement-vu] #lancement { display: none; }
    coquille), ce qui porte `data-hors-appli` ne s'affiche pas : connexion Google, espace de
    facturation du site. `!important` : la règle doit gagner sur `flex`, `grid`, `inline-flex`. */
 html[data-appli] [data-hors-appli] { display: none !important; }
+/* L'inverse (17/12/2026) : ce qui porte `data-seul-appli` n'existe que dans l'appli (le lien
+   « Retour au tableau de bord » qui remplace l'en-tête du site, les prix du store). Posé par le
+   serveur lui aussi : aucun prix du site ne s'affiche dans l'appli, même avant le JavaScript. */
+html:not([data-appli]) [data-seul-appli] { display: none !important; }
 .lancement-fond {
   background:
     radial-gradient(60% 45% at 50% 38%, rgba(52, 211, 153, .22) 0%, transparent 70%),
@@ -332,3 +338,9 @@ html[data-appli] [data-hors-appli] { display: none !important; }
   .lancement-logo, .lancement-nom, .lancement-slogan, .lancement-route, .lancement-anneau, .lancement-trace, .lancement-halo, .lancement-relief { animation: none; }
   #lancement, .lancement-contenu { transition: none; }
 }
+
+/* Sans réseau (components/pwa/SansReseau) : ce qui exige Internet s'estompe. Les trois pages gardées
+   restent franches ; la liste est celle de lib/pwa/pagesGardees. */
+html[data-sans-reseau] [data-reseau]:not(form),
+html[data-sans-reseau] form[data-reseau] [type="submit"],
+html[data-sans-reseau] [data-tableau-de-bord] a[href^="/"]:not([href="/dashboard"]):not([href="/dashboard/calendrier"]):not([href="/dashboard/ghost-runner"]) { opacity: .45; }

@@ -21,13 +21,14 @@ import { JOURS_TEST_VMA, type TestPerime } from "@/lib/running/fitness";
 import { REMESURE_T, type ModeRemesure } from "@/lib/coach/remesureVma";
 
 type Raison = TestPerime["raison"];
-export type TestVmaPermis = "propose" | "apres-reprise" | "apres-douleur" | "non";
+export type TestVmaPermis = "propose" | "apres-reprise" | "apres-douleur" | "apres-course" | "non";
 type Textes = {
   raison: Record<Raison, string>;
   perime: (date: string, raison: string) => string;
   refais: string;
   apresReprise: string;
   apresDouleur: string;
+  apresCourse: string;
   aRemesurer: string;
 };
 
@@ -40,6 +41,7 @@ export const VMA_T: Record<Lang, Textes> = {
     refais: " : refais un test VMA pour les recaler",
     apresReprise: " : un nouveau test te sera proposé une fois la reprise passée",
     apresDouleur: " : un nouveau test te sera proposé quand la douleur sera passée",
+    apresCourse: " : un nouveau test te sera proposé une fois passés ta course et les jours qui la suivent",
     aRemesurer: "VMA à remesurer depuis ta reprise : aucune allure n'est chiffrée",
   },
   en: {
@@ -48,6 +50,7 @@ export const VMA_T: Record<Lang, Textes> = {
     refais: ": take a new MAS test to reset them",
     apresReprise: ": a new test will be offered once your comeback is over",
     apresDouleur: ": a new test will be offered once the pain has gone",
+    apresCourse: ": a new test will be offered once your race and the days after it are over",
     aRemesurer: "MAS to be measured again since your comeback: no pace is set",
   },
   de: {
@@ -56,6 +59,7 @@ export const VMA_T: Record<Lang, Textes> = {
     refais: ": mach einen neuen vVO2max-Test, um sie neu einzustellen",
     apresReprise: ": ein neuer Test wird dir nach dem Wiedereinstieg vorgeschlagen",
     apresDouleur: ": ein neuer Test wird dir vorgeschlagen, sobald der Schmerz vorbei ist",
+    apresCourse: ": ein neuer Test wird dir vorgeschlagen, sobald dein Wettkampf und die Tage danach vorbei sind",
     aRemesurer: "vVO2max seit deinem Wiedereinstieg neu zu messen: kein Tempo wird beziffert",
   },
   es: {
@@ -64,6 +68,7 @@ export const VMA_T: Record<Lang, Textes> = {
     refais: ": haz un nuevo test de VAM para ajustarlos",
     apresReprise: ": se te propondrá un nuevo test cuando termine la vuelta",
     apresDouleur: ": se te propondrá un nuevo test cuando el dolor haya pasado",
+    apresCourse: ": se te propondrá un nuevo test cuando hayan pasado tu carrera y los días siguientes",
     aRemesurer: "VAM por volver a medir desde tu vuelta: ningún ritmo se cifra",
   },
   pt: {
@@ -72,26 +77,29 @@ export const VMA_T: Record<Lang, Textes> = {
     refais: ": faz um novo teste de VAM para os acertar",
     apresReprise: ": um novo teste ser-te-á proposto quando o regresso terminar",
     apresDouleur: ": um novo teste ser-te-á proposto quando a dor tiver passado",
+    apresCourse: ": um novo teste ser-te-á proposto quando a tua prova e os dias seguintes tiverem passado",
     aRemesurer: "VAM por voltar a medir desde o teu regresso: nenhum ritmo é cifrado",
   },
 };
 
 /** Ce que le coureur lit après « ne règle plus tes allures » / « à remesurer », selon ce qui est permis. */
 function suite(l: Lang, test: TestVmaPermis): string {
-  return test === "propose" ? VMA_T[l].refais : test === "apres-reprise" ? VMA_T[l].apresReprise : test === "apres-douleur" ? VMA_T[l].apresDouleur : "";
+  return test === "propose" ? VMA_T[l].refais : test === "apres-reprise" ? VMA_T[l].apresReprise : test === "apres-douleur" ? VMA_T[l].apresDouleur : test === "apres-course" ? VMA_T[l].apresCourse : "";
 }
 
 /**
  * Ce qui est permis pour le test VMA (6 minutes à fond), dans cet ordre : pas permis du tout (effort maximal
- * interdit, marche-course, avis médical attendu), une douleur ACTIVE, une reprise en cours, sinon proposé.
+ * interdit, marche-course, avis médical attendu), une douleur ACTIVE, une reprise en cours, une COURSE proche
+ * ou tout juste courue (`testVmaAttendLaCourse`, 17/12/2026 : le motif disait « refais un test VMA » deux jours
+ * avant une course), sinon proposé.
  */
-export function testVmaPermis(i: { interdit: boolean; douleurActive: boolean; enReprise: boolean }): TestVmaPermis {
-  return i.interdit ? "non" : i.douleurActive ? "apres-douleur" : i.enReprise ? "apres-reprise" : "propose";
+export function testVmaPermis(i: { interdit: boolean; douleurActive: boolean; enReprise: boolean; courseProche?: boolean }): TestVmaPermis {
+  return i.interdit ? "non" : i.douleurActive ? "apres-douleur" : i.enReprise ? "apres-reprise" : i.courseProche ? "apres-course" : "propose";
 }
 
 /** Le motif du plan, ou `null`. */
 /** Sans mode explicite (appelants qui n'en savent pas plus), il se déduit du seul `test` — jamais un effort décrit à qui le test n'est pas permis. */
-const MODE_PAR_TEST: Record<TestVmaPermis, ModeRemesure> = { propose: "effort-test", "apres-reprise": "reprise", "apres-douleur": "douleur", non: "plus-tard" };
+const MODE_PAR_TEST: Record<TestVmaPermis, ModeRemesure> = { propose: "effort-test", "apres-reprise": "reprise", "apres-douleur": "douleur", "apres-course": "course", non: "plus-tard" };
 
 export function motifVma(i: { testPerime: TestPerime | null; aRemesurer: boolean; test: TestVmaPermis; remesure?: ModeRemesure }): I18nText | null {
   const morceaux: ((l: Lang) => string)[] = [];

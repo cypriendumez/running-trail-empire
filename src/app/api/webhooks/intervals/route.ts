@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse, after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { synchroniser, poursuivre } from "@/lib/intervals/syncAndCoach";
+import { analyserSeancesArrivees } from "@/lib/ai/analyseServeur";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { sansAdresse } from "@/lib/journal/sansAdresse";
@@ -53,6 +54,7 @@ export function GET() {
  * Le format, ses pièges et la règle de réponse sont dans `lib/intervals/webhook`.
  */
 export async function POST(req: Request) {
+  const debut = Date.now();
   const attendu = secretAttendu();
   if (!attendu) {
     // Sans secret, rien ne s'authentifie. 503 et non 401 : intervals.icu renverra l'alerte,
@@ -172,6 +174,12 @@ export async function POST(req: Request) {
           console.error(`[webhook/intervals] suite ${x.athleteId} en échec :`, cause);
           await journaliser(x.userId ?? null, `Suite d'une alerte en échec (traces, replanification, montre) : ${cause}`, { athlete: x.athleteId });
         }
+      }
+      // L'analyse Premium de la séance qui vient d'arriver, APRÈS le plan (il passe d'abord), dans ce
+      // qu'il reste des 60 s de la fonction. Pas le temps : le balayage la rattrape (lib/ai/analyseServeur).
+      for (const x of suites) {
+        const n = await analyserSeancesArrivees(admin, { userId: x.userId, nouvelles: x.fresh > 0, jusquA: debut + 52_000 });
+        if (n) console.log(`[webhook/intervals] ${n} analyse(s) écrite(s)`);
       }
     });
   }

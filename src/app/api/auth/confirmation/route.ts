@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { emailInscription } from "@/lib/auth/emailConfirmation";
+import { estAppliNativeUA } from "@/lib/natif/appli";
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { domaineRecoitDuCourrier, suggestionDomaine } from "@/lib/auth/domaineCourrier";
 import { statutCompte } from "@/lib/auth/statutCompte";
@@ -11,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { verifierRegles } from "@/lib/auth/reglesMotDePasse";
 import { controlerNouveauMotDePasse } from "@/lib/auth/motDePasseFuite";
 import { controlerCaptcha } from "@/lib/auth/turnstile";
+import { dispenseAppli } from "@/lib/auth/antiRobotAppli";
 import { sansAdresse } from "@/lib/journal/sansAdresse";
 import { verdictGrossierete } from "@/lib/social/moderation";
 
@@ -60,6 +62,9 @@ export async function POST(req: Request) {
   const { email, password, fullName, lang, domaineConfirme, renvoi, motDePasseConnu, captcha } = corps;
   const adresse = String(email ?? "").trim().toLowerCase();
   const langue = String(lang ?? "fr");
+  // Le lien du mail s'ouvre dans le navigateur : l'écran d'arrivée ne dit « reviens dans l'appli »
+  // qu'à qui a fait sa demande depuis l'appli (signature de l'agent utilisateur, comme la dispense de case).
+  const depuisAppli = estAppliNativeUA(req.headers.get("user-agent"));
   if (!adresse || !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(adresse)) {
     return NextResponse.json({ ok: false, error: "adresse_invalide" }, { status: 400 });
   }
@@ -82,7 +87,7 @@ export async function POST(req: Request) {
     // Ni nom ni mot de passe reçus : le compte existe. Si la personne ne connaît PAS le mot
     // de passe posé à l'inscription (la connexion vient de le refuser), le lien ne doit pas
     // le confirmer : c'est exactement la pré-inscription (voir l'en-tête).
-    return envoyerConfirmation(adresse, null, null, langue, BASE, FROM, statut.methodes, motDePasseConnu === false ? "conteste" : "renvoi", debut);
+    return envoyerConfirmation(adresse, null, null, langue, BASE, FROM, statut.methodes, motDePasseConnu === false ? "conteste" : "renvoi", debut, depuisAppli);
   }
 
   // ⚠️ LES RÈGLES DU MOT DE PASSE : refusé avant tout, sans réseau (`lib/auth/reglesMotDePasse`).
@@ -101,6 +106,8 @@ export async function POST(req: Request) {
   // CAPTCHA les appels faits avec la clé d'administration (`generateLink`) : activer la protection
   // chez Supabase ne protège PAS cette inscription. Avant le DNS et Have I Been Pwned : un robot
   // s'arrête avant tout appel réseau coûteux.
+  // L'appli des stores n'affiche pas la case : comptée à part, puis ramenée au contrôle normal.
+  if (!(await dispenseAppli(req, captcha, limiteurAdmin, "confirmation")))
   if ((await controlerCaptcha(captcha, ipDe(req), "/api/auth/confirmation")) === "refuse") {
     return NextResponse.json({ ok: false, error: "captcha_refuse" }, { status: 400 });
   }
@@ -153,7 +160,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "grossierete" }, { status: 422 });
   }
   return envoyerConfirmation(adresse, mdp, nom, langue, BASE, FROM, statut?.methodes,
-    statut?.compte === "a_confirmer" ? "conteste" : "nouveau", debut);
+    statut?.compte === "a_confirmer" ? "conteste" : "nouveau", debut, depuisAppli);
 }
 
 /**
@@ -167,6 +174,8 @@ export async function POST(req: Request) {
 async function envoyerConfirmation(
   adresse: string, mdp: string | null, nom: string | null, lang: string, BASE: string, FROM: string,
   methodes: string[] | undefined, mode: "nouveau" | "conteste" | "renvoi", debut: number,
+  /** Demande faite depuis l'appli des stores : le lien le dit à l'écran d'arrivée. */
+  depuisAppli: boolean,
 ): Promise<NextResponse> {
   // ⚠️ 3 E-MAILS PAR TRANCHE DE 10 MINUTES AU PLUS POUR UNE MÊME ADRESSE, quelle que soit l'IP :
   // compté ici, au seul endroit qui envoie, pour qu'un refus (mot de passe faible, domaine douteux)
@@ -235,7 +244,7 @@ async function envoyerConfirmation(
       if (e) await journaliser(`Accord de ${adresse} non enregistré — ${e.message}`, { lang });
     }
 
-    const lien = `${BASE}/auth/confirm?token_hash=${encodeURIComponent(String(jetonDe(data)))}&type=signup&next=/onboarding`;
+    const lien = `${BASE}/auth/confirm?token_hash=${encodeURIComponent(String(jetonDe(data)))}&type=signup&next=/onboarding${depuisAppli ? "&appli=1" : ""}`;
     const { objet, html, texte } = emailInscription(lang, BASE, lien);
     const envoi = await envoyerEmail("confirmation", { from: FROM, to: [adresse], subject: objet, text: texte, html },
       { url: "/api/auth/confirmation", meta: { lang } });

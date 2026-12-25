@@ -248,16 +248,18 @@ export function AdminDashboard({ users }: { users: User[] }) {
           {/* KPI cards */}
           <div className="grid grid-cols-3 md:grid-cols-6 gap-4 mb-8">
             {[
-              { label: "Utilisateurs", value: stats.total, icon: Users, color: "violet" },
-              { label: "Onboardés", value: stats.onboarded, icon: UserCheck, color: "emerald" },
-              { label: "Avec montre", value: stats.withWatch, icon: Watch, color: "blue" },
-              { label: "Actifs", value: stats.active, icon: Activity, color: "green" },
-              { label: "Elite", value: stats.elite, icon: Crown, color: "amber" },
-              { label: "Activités total", value: stats.totalWorkouts, icon: TrendingUp, color: "rose" },
-            ].map(({ label, value, icon: Icon, color }) => (
+              { label: "Utilisateurs", value: stats.total, icon: Users, fond: "bg-violet-50", teinte: "text-violet-500" },
+              { label: "Onboardés", value: stats.onboarded, icon: UserCheck, fond: "bg-emerald-50", teinte: "text-emerald-500" },
+              { label: "Avec montre", value: stats.withWatch, icon: Watch, fond: "bg-blue-50", teinte: "text-blue-500" },
+              { label: "Actifs", value: stats.active, icon: Activity, fond: "bg-green-50", teinte: "text-green-500" },
+              { label: "Elite", value: stats.elite, icon: Crown, fond: "bg-amber-50", teinte: "text-amber-500" },
+              { label: "Activités total", value: stats.totalWorkouts, icon: TrendingUp, fond: "bg-rose-50", teinte: "text-rose-500" },
+            ].map(({ label, value, icon: Icon, fond, teinte }) => (
               <div key={label} className="bg-white border border-zinc-100 rounded-2xl p-5 shadow-sm">
-                <div className={`w-8 h-8 rounded-xl flex items-center justify-center mb-3 bg-${color}-50`}>
-                  <Icon className={`w-4 h-4 text-${color}-500`} />
+                {/* Classes écrites EN TOUTES LETTRES : Tailwind ne génère pas un nom fabriqué au vol (« bg-${color}-50 ») ;
+                    la carte « Actifs » s'affichait sans couleur (constaté le 21/12/2026). */}
+                <div className={`w-8 h-8 rounded-xl flex items-center justify-center mb-3 ${fond}`}>
+                  <Icon className={`w-4 h-4 ${teinte}`} />
                 </div>
                 <div className="text-2xl font-semibold text-zinc-900">{value}</div>
                 <div className="text-xs text-zinc-400 mt-0.5">{label}</div>

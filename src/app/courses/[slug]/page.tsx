@@ -1,5 +1,6 @@
 import { notFound, permanentRedirect } from "next/navigation";
 import { ligneChronometrageExclue } from "@/lib/races/chronometrageLien";
+import { ligneNextrunExclue } from "@/lib/races/nextrunLien";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -20,6 +21,7 @@ import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
 import { lienTopChrono } from "@/lib/races/topchrono";
 import { mentionTickRace, estLienTickRacePacevo } from "@/lib/races/tickrace";
 import { mentionChronometrage, SOURCE_CHRONOMETRAGE } from "@/lib/races/chronometrage";
+import { mentionNextrun, SOURCE_NEXTRUN } from "@/lib/races/nextrun";
 import { sourceCreditee } from "@/lib/races/sourcesSuivies";
 import { CompteurVueSource } from "@/components/races/CompteurVueSource";
 import {
@@ -73,6 +75,8 @@ async function lire(slug: string): Promise<CoursePublique | null> {
   if (error || !data || data.length !== 1) return null;
   // Course retirée à la demande de Chronométrage.com, encore en base : pas de page (404).
   if (ligneChronometrageExclue(data[0] as { source_id?: unknown })) return null;
+  // Course retirée à la demande de NextRun, encore en base : pas de page non plus.
+  if (ligneNextrunExclue(data[0] as { source_id?: unknown })) return null;
   return basculeALaLecture(data[0] as CoursePublique, jourFrance());
 }
 
@@ -96,9 +100,10 @@ async function jumelleDe(slug: string): Promise<string | null> {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const c = await lire((await params).slug);
-  if (!c || !publiable(c)) return { title: texteCourses(await getPublicLang(), "introuvable") };
+  const lang = await getPublicLang();
+  if (!c || !publiable(c)) return { title: texteCourses(lang, "introuvable") };
   const titre = titrePage(c);
-  const description = descriptionPage(c);
+  const description = descriptionPage(c, lang);
   return {
     title: titre,
     description,
@@ -153,6 +158,9 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   // Course reprise de Chronométrage.com, OU dont le bouton d'inscription mène chez eux (course enrichie de
   // leur lien) : mention « Source : Chronométrage.com » et lien promis (accord du 14/12/2026).
   const chronometrage = mentionChronometrage(c as Parameters<typeof mentionChronometrage>[0]);
+  // Course reprise de NextRun, OU dont le bouton d'inscription mène chez eux : mention « Source : NextRun »
+  // et lien vers leur site, promis dans leur accord du 17/12/2026 (lib/races/nextrun).
+  const nextrun = mentionNextrun(c as Parameters<typeof mentionNextrun>[0]);
   // Source PARTENAIRE : on compte les vues de la fiche et les clics vers son site, sans aucune donnée
   // personnelle (bilan promis à Top Chrono, migration 055) — SEULEMENT si sa mention ci-dessus est
   // affichée (mêmes valeurs ; deux mentions : celle chez qui mène le bouton, `sourceCreditee`).
@@ -162,6 +170,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   // une inscription. La mention « Source : … » garde aussi son lien direct (condition des accords).
   const suivie = sourceCreditee({
     topchrono: !!topchrono, sasdepart: !!(sasdepart && releveSas), tickrace: !!tickrace, chronometrage: !!chronometrage,
+    nextrun: !!nextrun,
   }, insc?.url) ? String(c.id) : null;
   const classement = lienClassement(c, c);
   const editions = editionsAAfficher((c as { resultats_editions?: unknown }).resultats_editions, classement?.direct ? classement : null, c);
@@ -225,7 +234,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         {/* ⚠️ JAMAIS DE DATE INVENTÉE. « 2099-01-01 » est le repère interne de
             « prochaine édition non annoncée » : l'écrire tel quel donnerait
             « 1 janvier 2099 », et le taire laisserait croire à un oubli. */}
-        {aUneDate(c) ? dateEnClair(String(c.date)) : t("sansDate.liste")}{lieu && ` · ${lieu}`}
+        {aUneDate(c) ? dateEnClair(String(c.date), lang) : t("sansDate.liste")}{lieu && ` · ${lieu}`}
       </p>
 
       <dl className="mt-8 rounded-2xl border border-zinc-200 bg-white p-5">
@@ -278,6 +287,13 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         <p className="mt-6 text-xs text-zinc-500" data-source="chronometrage">
           {t("chronometrage.source")}{" "}
           <a href={chronometrage} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">{SOURCE_CHRONOMETRAGE}</a>
+        </p>
+      )}
+
+      {nextrun && (
+        <p className="mt-6 text-xs text-zinc-500" data-source="nextrun">
+          {t("nextrun.source")}{" "}
+          <a href={nextrun} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">{SOURCE_NEXTRUN}</a>
         </p>
       )}
 
@@ -339,7 +355,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
       {/* CGU DATAtourisme art. 65 : le CRÉATEUR de la fiche et sa DATE de mise à jour (migration 046),
           aussi quand seule la date de la course vient de DATAtourisme. */}
       {(() => {
-        const m = mentionDATAtourisme(c as { organization?: string | null; source_createur?: string | null; source_date_maj?: string | null });
+        const m = mentionDATAtourisme(c as { organization?: string | null; source_createur?: string | null; source_date_maj?: string | null; source_id?: string | null });
         if (!m) return null;
         return <p className="mt-1 text-xs text-zinc-400">{m.createur ? t("source.datatourismeDetail", { c: m.createur, d: m.maj ?? "—" }) : t("source.datatourisme")}</p>;
       })()}

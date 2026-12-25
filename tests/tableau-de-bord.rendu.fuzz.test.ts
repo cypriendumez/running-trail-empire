@@ -185,5 +185,16 @@ test("tous les profils de compte ont été tirés", () => {
   assert.ok(vus.rendus >= RAPIDE * 5 * 0.99, `${vus.rendus} rendus seulement`);
 });
 
+// Le coureur part demain : rien à courir d'ici là. L'accueil écrivait « Cible de la semaine : 50 km », sa capacité démontrée (24/12/2026).
+test("un départ ne laisse rien à courir : aucun objectif de volume, dans les cinq langues", () => {
+  const props = { ...compte(3), volumeDemontreKm: 50 };
+  for (const lang of LANGS) {
+    const dit = (o: Record<string, unknown>) => { const t = (T as Record<string, Record<string, string>>)[lang], lignes = lisible(rendre({ ...props, ...o }, lang)).split("\n"); return lignes.find((l) => l.includes(t["dash.volume.goal"]) && l !== t["dash.volume.goal"]) ?? ""; };
+    const aucun = (T as Record<string, Record<string, string>>)[lang]["dash.volume.goalNone"];
+    assert.ok(dit({ cibleVolumeKm: 0, semaineCoupee: true }).includes(aucun), `${lang} : ${dit({ cibleVolumeKm: 0, semaineCoupee: true })}`);
+    assert.match(dit({ cibleVolumeKm: 0 }), /50 km/, lang); assert.match(dit({ cibleVolumeKm: 21, semaineCoupee: true }), /21 km/, lang);
+  }
+});
+
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s) — ${vus.rendus} rendus`);
 if (fails.length) { for (const f of fails) console.log("  ✗ " + f.slice(0, 3000)); process.exit(1); }

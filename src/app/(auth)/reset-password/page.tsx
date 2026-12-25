@@ -68,7 +68,9 @@ export default function ResetPasswordPage() {
     // `deconnexion()` et pas `signOut()` seul : elle vide aussi ce que l'appareil garde
     // (brouillons, courses en attente, dernière position de la carte…).
     await deconnexion();
-    router.push("/login");
+    // `?mdp=change` : la page de connexion le redit, et rappelle que l'appli attend ce nouveau mot
+    // de passe — ce lien s'ouvre dans le navigateur, même demandé depuis l'appli (17/12/2026).
+    router.push("/login?mdp=change");
   }
 
   const pwInput = "w-full px-4 py-3 pr-12 rounded-xl border border-zinc-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent placeholder:text-zinc-400 transition-shadow";
@@ -76,7 +78,7 @@ export default function ResetPasswordPage() {
   return (
     <AuthShell>
         <div className="text-center mb-10">
-          <div className="inline-flex items-center gap-2.5 mb-6">
+          <div className="mb-6 inline-flex items-center gap-2.5 lg:hidden">
             <Logo size={40} />
             <Wordmark className="text-xl" />
           </div>
@@ -110,7 +112,7 @@ export default function ResetPasswordPage() {
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPwd(!showPwd)}
+                  onClick={() => setShowPwd(!showPwd)} aria-label={(AUTH[lang] ?? AUTH.fr).shell.voirMdp} aria-pressed={showPwd}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
                 >
                   {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}

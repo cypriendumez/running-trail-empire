@@ -6,23 +6,27 @@
  * annoncer un autre chiffre que la carte qui y mène. L'historique long (`historique`,
  * `vfc`) ne sert qu'aux graphiques. Aucun texte n'est inventé : tout découle des chiffres.
  */
+import { niveauFraicheur, TSB_ALLEGE } from "@/lib/coach/seuilsCharge";
 import type { Lang } from "@/lib/i18n/translations";
 import { compteARebours } from "@/lib/i18n/compteARebours";
 import type { HRVData, Workout } from "@/types";
 import { TEXTES } from "./textes";
+import { JOURJ_T } from "@/lib/coach/jourJI18n";
 import type { CleIndicateur, Composante, Fiche, Point, Ton } from "./types";
 import { computeDiscipline, etatPhysiologique, statsVfc, isQualityWorkout } from "@/lib/dashboard/discipline";
 import { NOM_METRIQUE, ZONE_NORMALE_VFC, type MetriqueVfc } from "@/lib/health/vfc";
-import { computeForme, socleDesSeances } from "@/lib/dashboard/forme";
+import { computeForme, socleDesSeances, type VolumeLu } from "@/lib/dashboard/forme";
 import { computeLoad, type SeanceCharge } from "@/lib/dashboard/charge";
+import { decaleJour } from "@/lib/streak/compute";
 import { computeHrZones } from "@/lib/dashboard/zones";
-import { computeWeeklyTrend } from "@/lib/dashboard/semaines";
+import { computeWeeklyTrend, volumeDemontre, volumePourLaCarte } from "@/lib/dashboard/semaines";
 import { ageJours, dansFenetre } from "@/lib/dashboard/fenetre";
 import { loadRisk, chargesQuotidiennes, predictRaceSec, raceProjection, fmtTime, fmtPaceSec } from "@/lib/running/fitness";
 import { vdotDeVma, preparationLongue, facteurSocle } from "@/lib/running/vdot";
-import { robustWeeklyKm, demonstratedWeeklyKm } from "@/lib/running/volume";
+import { robustWeeklyKm } from "@/lib/running/volume";
 import { isRun } from "@/lib/intervals/sport";
 import { cleanActivityName } from "@/lib/utils/activityName";
+import { T as DICO, fill } from "@/lib/i18n/translations";
 import type { SourceVma } from "@/lib/dashboard/vmaAffichee";
 
 export type DonneesFiche = {
@@ -50,6 +54,19 @@ export type DonneesFiche = {
   /** Une séance de qualité n'est pas à suggérer (`qualiteAEviterDe` : test VMA à éviter, ou plan du coach
    *  sans qualité cette semaine) : la fiche VFC ne dit plus « bon jour pour la qualité » (audit santé, 30/11/2026). */
   qualiteExclue?: boolean;
+  /** Pas de chrono sur la fiche Objectif (23/12/2026) : l'avis d'un médecin est attendu, ou la santé est illisible. */
+  sansChrono?: "attente" | "illisible" | null;
+  /** Antécédent qui interdit l'effort maximal (`lib/health/effortMaximal`), ou profil illisible : aucune séance de VMA conseillée. */
+  effortMaxInterdit?: boolean;
+  /** Coureur guidé à la sensation (`pilotageSensation`) : ni allure ni cible cardiaque dans son plan. */
+  sensation?: boolean;
+  /** Antécédent qui interdit TOUTE intensité (`intensiteInterdite`), ou profil illisible : pas de très longue sortie conseillée non plus. */
+  sansIntensite?: boolean;
+  /** Le cadre de santé DU MOMENT écarte tout effort dur (`effortDurExcluPour` : avis médical attendu, douleur active,
+   *  marche-course, reprise après un arrêt, consignes du kiné, lecture en panne) : ni séance dure, ni « fais mieux », ni longue sortie conseillées. */
+  effortDurExclu?: boolean;
+  /** Les antécédents n'ont pas pu être lus : même prudence, mais aucune fiche n'affirme un antécédent (23/12/2026). */
+  profilIllisible?: boolean;
   objectif: { race: string; distanceKm: number; raceDate: string; targetSeconds: number; targetTime: string } | null;
   plan: { start_date?: string | null; created_at?: string | null; race_date?: string | null } | null;
   fcRepos: number | null;
@@ -74,6 +91,18 @@ export const ecartTemps = (sec: number) => {
 };
 const tonScore = (n: number): Ton => (n >= 80 ? "excellent" : n >= 60 ? "bon" : n >= 40 ? "moyen" : "alerte");
 const dansPlage = (v: number, de: number, a: number) => v >= de && v <= a;
+/** Aucun effort dur à conseiller : l'antécédent (ou le profil illisible), ou le cadre de santé du moment. */
+const horsEffortDur = (d: DonneesFiche) => !!d.effortMaxInterdit || !!d.effortDurExclu || !!d.sansChrono;
+/** Aucune séance de qualité à SUGGÉRER : la règle des fiches VFC et Charge (`qualiteAEviterDe`), ou le cadre de santé. */
+const sansQualite = (d: DonneesFiche) => !!d.qualiteExclue || horsEffortDur(d);
+/** Aucune sortie à ALLONGER : à la sensation, sans intensité permise, ou cadre de santé du moment. L'effort maximal interdit
+ *  SEUL ne l'écarte pas (le coach y garde la sortie longue : « ni VMA ni test, une séance au seuil bas au plus »). */
+const sansLongue = (d: DonneesFiche) => !!d.sensation || !!d.sansIntensite || !!d.effortDurExclu;
+/** Les conseils, sans doublon (plusieurs conseils écartés deviennent le même « suis ton plan »). */
+const uniques = (l: string[]) => l.filter((c, i) => l.indexOf(c) === i);
+
+/** Le volume que reçoit la carte de l'accueil : les mêmes séances (dix semaines) et le même volume démontré. */
+const volumeLuDe = (d: DonneesFiche): VolumeLu => ({ seances: volumePourLaCarte(d.historique, d.aujourdhui), demontreKm: volumeDemontre(d.historique, d.aujourdhui) });
 
 /** Ce que la carte calcule, rassemblé une fois : sommeil frais, discipline, forme, VFC. */
 function contexte(d: DonneesFiche) {
@@ -91,7 +120,7 @@ function contexte(d: DonneesFiche) {
   // La série (ce que le coach a prescrit) : l'assiduité la lit, comme sur la carte.
   const disc = computeDiscipline(d.seances, d.vfc.slice(0, 14) as HRVData[], sommeilFrais, etat, { aujourdhui: d.aujourdhui, serie: d.serie ?? null });
   const forme = computeForme(d.seances, d.vma.vma, disc.recovery, disc.consistency,
-    d.objectif ? { distanceKm: d.objectif.distanceKm ?? null, targetSeconds: d.objectif.targetSeconds ?? null } : null, d.aujourdhui);
+    d.objectif ? { distanceKm: d.objectif.distanceKm ?? null, targetSeconds: d.objectif.targetSeconds ?? null } : null, d.aujourdhui, volumeLuDe(d));
   const vfc = statsVfc(d.vfc, maintenant, d.aujourdhui);
   return { maintenant, sommeilFrais, disc, forme, vfc };
 }
@@ -107,11 +136,13 @@ function forme(d: DonneesFiche): Fiche {
   const base: Fiche = { cle: "forme", titre: t.titre, mesure: t.mesure, valeur: "—", verdict: "", calcul: [], conseils: [], pourquoi: t.pourquoi };
   if (!f.hasData) return { ...base, vide: T.commun.vide };
   const x = f.details;
+  // Le score reste ; le chrono visé et le prédit ne sont pas cités tant que l'avis d'un médecin est attendu (23/12/2026).
+  const sansChrono = d.sansChrono ? DICO[L][d.sansChrono === "attente" ? "obj.sansChronoAttente" : "obj.sansChronoIllisible"] + "." : null;
   const comps = [
     { cle: "endurance", libelle: t.endurance, val: f.endurance, detail: t.dEndurance(nb(L, x.plusLongueKm, 1), nb(L, x.refLongueKm), nb(L, x.volumeMoyenKm, 1), nb(L, x.refVolumeKm)) },
     { cle: "vitesse", libelle: t.vitesse, val: f.speed, detail: f.speed == null ? t.dVitesseInconnue
       : x.modeVitesse === "objectif" && x.chronoPreditSec && d.objectif
-      ? t.dVitesseObjectif(fmtTime(x.chronoPreditSec), d.objectif.targetTime) : t.dVitesseVma(nb(L, d.vma.vma, 1)) },
+      ? sansChrono ?? t.dVitesseObjectif(fmtTime(x.chronoPreditSec), d.objectif.targetTime) : t.dVitesseVma(nb(L, d.vma.vma, 1)) },
     { cle: "recuperation", libelle: t.recuperation, val: f.recovery, detail: t.dRecup(disc.details.sommeil != null ? nb(L, disc.details.sommeil) : null, disc.details.signalVfc != null ? nb(L, disc.details.signalVfc) : null) },
     { cle: "regularite", libelle: t.regularite, val: f.regularity, detail: t.dRegularite(disc.details.tenues, disc.details.jugees) },
   ];
@@ -125,15 +156,22 @@ function forme(d: DonneesFiche): Fiche {
   // Le conseil vise TOUJOURS le point faible que le verdict désigne (sinon la page dirait
   // « à travailler : endurance » puis « profil équilibré »), puis le suivant s'il est sous 80.
   const aTravailler = tries.slice().reverse().filter((c, i) => i === 0 || c.val < 80).slice(0, 2);
-  if (plat) conseils.push(t.conseilEquilibre);
+  // « En attendant son avis, ne cours pas » : ni séance de qualité, ni sortie longue conseillée à côté.
+  if (sansChrono) conseils.push(sansChrono);
+  else if (plat) conseils.push(t.conseilEquilibre);
   else for (const c of aTravailler) {
-    if (c.cle === "endurance") conseils.push(jours != null && jours >= 0 && jours <= 21 ? t.conseilEnduranceAffutage : t.conseilEndurance(nb(L, x.refLongueKm)));
-    if (c.cle === "vitesse") conseils.push(t.conseilVitesse);
+    // Ni « allonge ta sortie longue » à qui elle n'est pas à allonger, ni « garde un peu d'allure spécifique » ou « une
+    // séance de qualité par semaine » à qui la qualité n'est pas à suggérer (23/12/2026) : son plan, tel qu'il est.
+    if (c.cle === "endurance") conseils.push(jours != null && jours >= 0 && jours <= 21
+      ? (sansQualite(d) ? T.charge.conseilSuisPlan : t.conseilEnduranceAffutage)
+      : (sansLongue(d) ? T.charge.conseilSuisPlan : t.conseilEndurance(nb(L, x.refLongueKm))));
+    if (c.cle === "vitesse") conseils.push(sansQualite(d) ? T.charge.conseilSuisPlan : t.conseilVitesse);
     if (c.cle === "recuperation") conseils.push(t.conseilRecuperation);
-    if (c.cle === "regularite") conseils.push(t.conseilRegularite);
+    if (c.cle === "regularite") conseils.push(d.effortDurExclu ? T.charge.conseilSuisPlan : t.conseilRegularite);
   }
   if (!conseils.length) conseils.push(t.conseilEquilibre);
-  const nRuns = d.seances.filter((w) => isRun(w.sport) && dansFenetre(w.date, 42)).length;
+  const lues = volumeLuDe(d).seances;
+  const nRuns = (lues.length ? lues : d.seances).filter((w) => isRun(w.sport) && dansFenetre(w.date, 42, d.aujourdhui)).length;
   return {
     ...base,
     valeur: String(f.total), unite: "/100",
@@ -148,13 +186,13 @@ function forme(d: DonneesFiche): Fiche {
       t.cEndurance(nb(L, x.plusLongueKm, 1), nb(L, x.refLongueKm), nb(L, x.volumeMoyenKm, 1), nb(L, x.refVolumeKm), String(f.endurance)),
       f.speed == null ? t.dVitesseInconnue
         : x.modeVitesse === "objectif" && x.chronoPreditSec && d.objectif
-        ? t.cVitesseObjectif(d.objectif.targetTime, fmtTime(x.chronoPreditSec), String(f.speed))
+        ? (sansChrono ? `${t.vitesse} : ${f.speed} %. ${sansChrono}` : t.cVitesseObjectif(d.objectif.targetTime, fmtTime(x.chronoPreditSec), String(f.speed)))
         : t.cVitesseVma(nb(L, d.vma.vma, 1), String(f.speed)),
       t.cRecup(String(f.recovery ?? "—")),
       t.cRegularite(disc.details.tenues, disc.details.jugees, String(f.regularity ?? "—")),
     ],
     reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["excellent", "bon", "moyen", "alerte"], f.total >= 80 ? 0 : f.total >= 60 ? 1 : f.total >= 40 ? 2 : 3) },
-    conseils,
+    conseils: uniques(conseils),
     liens: [{ libelle: T.commun.voirPlan, href: "/dashboard/calendrier" }, { libelle: T.commun.voirCours, href: "/dashboard/cours" }],
   };
 }
@@ -173,7 +211,7 @@ function vfc(d: DonneesFiche): Fiche {
   const statut = { ancienne: { libelle: t.ancienne, ton: "neutre" as Ton }, auDessus: { libelle: t.auDessus, ton: "excellent" as Ton }, normale: { libelle: t.normale, ton: "bon" as Ton }, sous: { libelle: t.sous, ton: "alerte" as Ton } }[etat];
   const v = nb(L, s.dernier), b = nb(L, s.base), e = nb(L, Math.abs(ecart));
   const verdict = etat === "ancienne" ? t.verdictAncienne(v, s.jours ?? 0)
-    : etat === "auDessus" ? (d.qualiteExclue ? t.verdictAuDessusSansQualite(v, e, b) : t.verdictAuDessus(v, e, b)) : etat === "normale" ? t.verdictNormale(v, e, b) : t.verdictSous(v, e, b);
+    : etat === "auDessus" ? (sansQualite(d) ? t.verdictAuDessusSansQualite(v, e, b) : t.verdictAuDessus(v, e, b)) : etat === "normale" ? t.verdictNormale(v, e, b) : t.verdictSous(v, e, b);
   // Le graphe : jusqu'à 60 mesures, et la moyenne glissante de 7 mesures.
   const mesures = d.vfc.slice(0, 60).filter((h) => h.hrv_ms != null).reverse();
   const points: Point[] = mesures.map((h) => ({ date: dateMini(L, h.date), valeur: Number(h.hrv_ms) }));
@@ -207,7 +245,7 @@ function vfc(d: DonneesFiche): Fiche {
     reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes(b, nb(L, seuil)), ["excellent", "bon", "alerte"], etat === "auDessus" ? 0 : etat === "normale" ? 1 : etat === "sous" ? 2 : -1) },
     conseils: [
       // Plan sans qualité ou cadre de santé : « suis ton plan », jamais « bon jour pour la qualité ».
-      etat === "ancienne" ? t.conseilAncienne : etat === "auDessus" ? (d.qualiteExclue ? t.conseilNormale : t.conseilAuDessus) : etat === "normale" ? t.conseilNormale : t.conseilSous,
+      etat === "ancienne" ? t.conseilAncienne : etat === "auDessus" ? (sansQualite(d) ? t.conseilNormale : t.conseilAuDessus) : etat === "normale" ? t.conseilNormale : t.conseilSous,
       // Apple Watch en réglages par défaut : le réglage qui donne une VFC de nuit.
       ...(d.metriqueVfc === "sdnn" ? [t.conseilSdnn] : []),
       t.conseilGeneral,
@@ -229,9 +267,19 @@ function vitesse(d: DonneesFiche): Fiche {
   const libelleSource = src?.type === "seances" && src.date ? t.srcSeances(dateCourte(L, src.date), nb(L, src.km ?? 0, 1))
     : src?.type === "test" && src.date ? t.srcTest(dateCourte(L, src.date))
     : src?.type === "estimee" ? t.srcEstimee
+    // « À confirmer par un effort à fond » ne se dit qu'à qui le test peut être conseillé (23/12/2026).
+    : src?.type === "avantReprise" && src.date ? (d.testVmaExclu || horsEffortDur(d) ? t.srcAvantRepriseSansEffort : t.srcAvantReprise)(dateCourte(L, src.date), nb(L, src.km ?? 0, 1))
     : src?.type === "courbe" ? t.srcCourbe : src?.type === "vo2max" ? t.srcVo2 : t.srcAucune;
   const vdot = vdotDeVma(vma) ?? 0;
-  const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos);
+  // En milieu de phrase, la source perd sa majuscule — sauf un sigle (« MAS-Test »).
+  const verdict = t.verdict(nb(L, vma, 1), /^[A-ZÀ-Ý](?![A-ZÀ-Ý])/.test(libelleSource) ? libelleSource[0].toLowerCase() + libelleSource.slice(1) : libelleSource, nb(L, vdot, 1));
+  // Avis d'un médecin attendu, ou santé illisible (23/12/2026) : la VMA mesurée reste ; ni chrono, ni allure, ni test à fond conseillé.
+  if (d.sansChrono) return {
+    ...base, valeur: nb(L, vma, 1), unite: "km/h", statut: { libelle: libelleSource, ton: "neutre" }, verdict,
+    calcul: [t.cVma], conseils: [`${DICO[L][d.sansChrono === "attente" ? "obj.sansChronoAttente" : "obj.sansChronoIllisible"]}.`],
+    liens: d.sansChrono === "attente" ? [{ libelle: JOURJ_T[L].attenteCta, href: "/dashboard/health" }] : [],
+  };
+  const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos, volumeLuDe(d));
   const pret = Math.round(preparationLongue(socle) * 100);
   const penalite = (facteurSocle(42.195, socle) - 1) * 100;
   const lignesPred = DISTANCES.map(({ l, km }) => {
@@ -245,8 +293,7 @@ function vitesse(d: DonneesFiche): Fiche {
     ...base,
     valeur: nb(L, vma, 1), unite: "km/h",
     statut: { libelle: libelleSource, ton: src?.type === "test" ? "excellent" : "neutre" },
-    // En milieu de phrase, la source perd sa majuscule — sauf un sigle (« MAS-Test »).
-    verdict: t.verdict(nb(L, vma, 1), /^[A-ZÀ-Ý](?![A-ZÀ-Ý])/.test(libelleSource) ? libelleSource[0].toLowerCase() + libelleSource.slice(1) : libelleSource, nb(L, vdot, 1)),
+    verdict,
     composantes: [
       { libelle: "VDOT", valeur: nb(L, vdot, 1), ton: "neutre", detail: t.cVdot(nb(L, vdot, 1)) },
       { libelle: t.allureMarathon, valeur: fmtPaceSec(marathonSec / 42.195), unite: "/km", ton: "neutre", detail: fmtTime(marathonSec) },
@@ -271,8 +318,12 @@ function vitesse(d: DonneesFiche): Fiche {
     // Pourquoi le chiffre ne bouge pas, et comment le faire évoluer (Cyprien, 15/12/2026 : « c'est normal
     // que les prédictions ne bougent plus ? ») : meilleur effort des 120 jours → jusqu'à quand ; test → le refaire.
     conseils: [
-      ...(src?.type === "seances" && src.jusquAu ? [((src.efforts ?? 1) >= 2 ? t.conseilFige2 : t.conseilFige)(dateCourte(L, src.jusquAu))] : src?.type === "test" && src.date && !d.testVmaExclu ? [t.conseilRetest] : []),
-      ...(src?.type !== "test" && src?.type !== "estimee" && !d.testVmaExclu ? [t.conseilTest] : []), t.conseilProgres, ...(pret < 100 ? [t.conseilLong] : [])],
+      ...(src?.type === "seances" && src.jusquAu ? [((src.efforts ?? 1) >= 2 ? (horsEffortDur(d) ? t.conseilFige2SansEffort : t.conseilFige2) : (horsEffortDur(d) ? t.conseilFigeSansEffort : t.conseilFige))(dateCourte(L, src.jusquAu))] : src?.type === "test" && src.date && !d.testVmaExclu && !horsEffortDur(d) ? [t.conseilRetest] : []),
+      ...(src?.type !== "test" && src?.type !== "estimee" && !d.testVmaExclu && !horsEffortDur(d) ? [t.conseilTest] : []),
+      // Ni séance de VMA ni « fais mieux » à qui l'effort maximal est interdit, attend l'avis d'un médecin, a une douleur
+      // active, marche-court ou reprend ; ni sorties de 30 km à qui se guide à la sensation, n'a droit à aucune intensité
+      // ou vit l'un de ces cadres (23/12/2026). Sur le CADRE DE SANTÉ, pas sur `testVmaExclu`, qu'une course proche allume.
+      ...(sansQualite(d) ? [] : [t.conseilProgres]), ...(pret < 100 && !sansLongue(d) ? [t.conseilLong] : [])],
     liens: [{ libelle: T.commun.voirPlan, href: "/dashboard/calendrier" }, { libelle: T.commun.voirCours, href: "/dashboard/cours" }],
   };
 }
@@ -298,7 +349,8 @@ function discipline(d: DonneesFiche): Fiche {
   const recentes = d.seances.filter((w) => maintenant - new Date(w.date).getTime() <= 14 * 86400000);
   const conseils: string[] = [];
   for (const c of [...mesurees].sort((a, b) => a.val - b.val).filter((c) => c.val < 80)) {
-    if (c.cle === "precision") conseils.push(x.seances && x.faciles / x.seances < 0.8 ? t.conseilPrecisionDur : t.conseilPrecisionFacile);
+    // « Ajoute du seuil ou de la VMA » ne se dit pas à qui la séance de qualité n'est pas à suggérer (23/12/2026).
+    if (c.cle === "precision") conseils.push(x.seances && x.faciles / x.seances < 0.8 ? t.conseilPrecisionDur : sansQualite(d) ? T.charge.conseilSuisPlan : t.conseilPrecisionFacile);
     if (c.cle === "assiduite") conseils.push(t.conseilAssiduite);
     if (c.cle === "recuperation") conseils.push(t.conseilRecup);
   }
@@ -329,9 +381,17 @@ function objectif(d: DonneesFiche): Fiche {
   const o = d.objectif;
   const jours = o ? joursEntre(d.aujourdhui, o.raceDate) : null;
   if (!o || jours == null || jours < 0) return { ...base, vide: t.vide, liens: [{ libelle: T.commun.definirObjectif, href: "/dashboard" }] };
+  // ⚠️ AVIS D'UN MÉDECIN ATTENDU : ni chrono visé, ni prédit, ni conseil d'allure, comme la page Jour J (23/12/2026). Santé
+  // illisible : même silence, mais la fiche dit la panne, sans parler de médecin.
+  if (d.sansChrono === "attente") return { ...base, vide: `${JOURJ_T[L].attente} ${JOURJ_T[L].attenteUrgence}`, liens: [{ libelle: JOURJ_T[L].attenteCta, href: "/dashboard/health" }] };
+  if (d.sansChrono === "illisible") return { ...base, vide: fill(DICO[L]["dash.incomplet.seul"], { quoi: DICO[L]["dash.inc.sante"] }) };
   const vma = d.vma.vma;
-  const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos);
-  const p = vma > 0 ? raceProjection(vma, o.distanceKm, o.targetSeconds, jours / 7, null, socle) : null;
+  const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos, volumeLuDe(d));
+  // ⚠️ À EFFORT CONTRÔLÉ (antécédent qui interdit l'effort maximal, ou profil illisible) : la MÊME règle que le pack
+  // Jour J (`effortControle`, lib/coach/jourJ) — ni projection, ni chrono visé, ni allure. La fiche annonçait un verdict,
+  // un chrono prédit et « accélère au dernier quart » à qui la page Jour J écrit « pas de chrono à viser » (23/12/2026).
+  const controle = !!d.effortMaxInterdit;
+  const p = !controle && vma > 0 ? raceProjection(vma, o.distanceKm, o.targetSeconds, jours / 7, null, socle) : null;
   const statut = p ? { acquis: { libelle: t.acquis, ton: "excellent" as Ton }, atteignable: { libelle: t.atteignable, ton: "bon" as Ton }, ambitieux: { libelle: t.ambitieux, ton: "moyen" as Ton }, irrealiste: { libelle: t.irrealiste, ton: "alerte" as Ton } }[p.verdict] : undefined;
   const phase = jours <= 21 ? t.phaseAffutage : jours <= 56 ? t.phaseSpecifique : t.phaseFoncier;
   // Début de préparation : même règle que la carte (plan, sinon 16 semaines avant la course).
@@ -339,7 +399,7 @@ function objectif(d: DonneesFiche): Fiche {
     : d.plan?.created_at ? String(d.plan.created_at).slice(0, 10) : decale(o.raceDate, -112);
   const total = joursEntre(debut, o.raceDate), faits = joursEntre(debut, d.aujourdhui);
   const progression = total > 0 ? Math.max(0, Math.min(100, Math.round((faits / total) * 100))) : 0;
-  const composantes: Composante[] = [
+  const composantes: Composante[] = controle ? [] : [
     { libelle: t.vise, valeur: o.targetTime, ton: "neutre", detail: t.dVise(fmtPaceSec(o.targetSeconds / o.distanceKm)) },
   ];
   if (p) {
@@ -353,16 +413,21 @@ function objectif(d: DonneesFiche): Fiche {
     );
   }
   composantes.push({ libelle: t.preparation, valeur: String(progression), unite: "%", part: progression, ton: "neutre", detail: `${phase} · ${t.dPreparation(dateCourte(L, debut))}` });
-  const conseils = [jours <= 21 ? t.conseilAffutage : jours <= 56 ? t.conseilSpecifique : t.conseilFoncier];
-  if (p && (p.verdict === "ambitieux" || p.verdict === "irrealiste")) conseils.push(t.conseilAmbitieux);
+  // « Rappels à allure course », « séance à l'allure visée », « une séance de qualité par semaine » : jamais à qui la
+  // séance de qualité n'est pas à suggérer. À effort contrôlé, la consigne du Jour J passe en premier, mot pour mot.
+  const conseils = [...(controle && !d.profilIllisible ? [JOURJ_T[L].controle] : []),
+    sansQualite(d) ? T.charge.conseilSuisPlan : jours <= 21 ? t.conseilAffutage : jours <= 56 ? t.conseilSpecifique : t.conseilFoncier];
+  // « Pars sur l'allure prédite et accélère au dernier quart » : pas pendant un cadre de santé qui écarte l'effort dur.
+  if (p && (p.verdict === "ambitieux" || p.verdict === "irrealiste") && !horsEffortDur(d)) conseils.push(t.conseilAmbitieux);
   if (jours <= 42) conseils.push(t.conseilNutrition);
   return {
     ...base,
     valeur: compteARebours(jours, L),
     statut,
-    verdict: t.verdict(o.race, dateLongue(L, o.raceDate), jours, o.targetTime, p ? fmtTime(p.nowSec) : "—"),
+    ...(controle ? { mesure: t.mesureControle, ...(d.profilIllisible ? {} : { pourquoi: t.pourquoiControle }) } : {}),
+    verdict: controle ? t.verdictControle(o.race, dateLongue(L, o.raceDate), jours) : t.verdict(o.race, dateLongue(L, o.raceDate), jours, o.targetTime, p ? fmtTime(p.nowSec) : "—"),
     composantes,
-    calcul: [t.cPrediction, t.cProjection, t.cVerdict],
+    calcul: controle ? [] : [t.cPrediction, t.cProjection, t.cVerdict],
     conseils,
     liens: [{ libelle: T.commun.voirPlan, href: "/dashboard/calendrier" }, { libelle: T.commun.voirNutrition, href: "/dashboard/health?onglet=nutrition" }, { libelle: T.commun.voirPps, href: "/dashboard/pps" }],
   };
@@ -373,20 +438,38 @@ function charge(d: DonneesFiche): Fiche {
   const T = TEXTES[d.lang], t = T.charge, L = d.lang;
   const base: Fiche = { cle: "charge", titre: t.titre, mesure: t.mesure, valeur: "—", verdict: "", calcul: [], conseils: [], pourquoi: t.pourquoi,
     sources: ["Banister E. W. et al. — A systems model of training for athletic performance, Aust J Sports Med, 1975.", "Allen H. & Coggan A. — Training and Racing with a Power Meter (CTL / ATL / TSB)."] };
-  if (!d.charge.length) return { ...base, vide: T.commun.vide };
-  const { ctl, atl, tsb, history, estimees } = computeLoad(d.charge, d.aujourdhui);
-  // Mêmes seuils que la carte (TaperingWidget).
-  const statut = tsb >= 10 ? { libelle: t.optimal, ton: "excellent" as Ton } : tsb >= 0 ? { libelle: t.montee, ton: "bon" as Ton }
-    : tsb >= -10 ? { libelle: t.equilibre, ton: "moyen" as Ton } : { libelle: t.surcharge, ton: "alerte" as Ton };
+  // Rien depuis un an : une page vide, pas des zéros (la lecture n'a plus de borne de date).
+  const debut = decaleJour(d.aujourdhui, -365);
+  if (!d.charge.some((w) => String(w.date).slice(0, 10) >= debut)) return { ...base, vide: T.commun.vide };
+  const { ctl, atl, tsb, history, estimees, ratio } = computeLoad(d.charge, d.aujourdhui);
+  // Mêmes seuils que la carte (TaperingWidget) et que le coach : `seuilsCharge.ts`.
+  const niveau = niveauFraicheur(tsb);
+  // Le coach peut alléger sur le ratio bien avant −25 : ni « équilibrée » ni « normal en préparation » dans ce cas.
+  const recente = ratio.eleve && ratio.fiable;
+  const statut = recente && niveau !== "haute" ? { libelle: t.recente, ton: "moyen" as Ton } : ({
+    frais: { libelle: t.optimal, ton: "excellent" }, montee: { libelle: t.montee, ton: "bon" }, equilibre: { libelle: t.equilibre, ton: "moyen" },
+    pleine: { libelle: t.pleine, ton: "moyen" }, haute: { libelle: t.haute, ton: "alerte" },
+  } satisfies Record<typeof niveau, { libelle: string; ton: Ton }>)[niveau];
   const course = d.objectif?.raceDate ?? d.plan?.race_date ?? null;
   const jours = course ? joursEntre(d.aujourdhui, course) : null;
   const dates = history.map((_, i) => dateMini(L, decale(d.aujourdhui, -(history.length - 1 - i))));
-  const conseils: string[] = [tsb < -10 ? t.conseilSurcharge : tsb < 0 ? t.conseilConstruction : t.conseilFrais];
-  if (jours != null && jours > 0 && jours <= 21) conseils.push(t.conseilCourse);
+  const affutage = jours != null && jours > 0 && jours <= 21;
+  const conseils: string[] = [];
+  // `qualiteExclue` = ne pas SUGGÉRER de séance dure (cadre de santé, course à moins de dix jours…). Le plan peut
+  // en contenir : on ne dit jamais qu'il n'y en a pas, seulement de le suivre. Même prudence sans assez de recul.
+  // « Le coach peut retirer une séance » se décide sur SES chiffres : la fraîcheur affichée, partie de zéro, passe
+  // sous −25 pendant six semaines chez un nouvel inscrit régulier à qui il ne retire rien.
+  const coachAllege = ratio.eleve || ratio.tsb < TSB_ALLEGE;
+  if (coachAllege && (ratio.fiable || niveau === "haute")) conseils.push(sansQualite(d) ? t.conseilHauteSansQualite : t.conseilHaute);
+  else if (sansQualite(d) || coachAllege || niveau === "haute") conseils.push(t.conseilSuisPlan);
+  else if (tsb >= 0) conseils.push(t.conseilFrais);
+  // À trois semaines d'une course, une fraîcheur basse n'est plus « normale en préparation » : on allège.
+  else if (!affutage) conseils.push(t.conseilConstruction);
+  if (affutage) conseils.push(t.conseilCourse);
   return {
     ...base,
     valeur: signe(L, Math.round(tsb)), statut,
-    verdict: t.verdict(signe(L, Math.round(tsb)), statut.libelle) + (jours != null && jours > 0 && jours <= 21 ? t.verdictCourse(jours, "+10 / +25") : ""),
+    verdict: t.verdict(signe(L, Math.round(tsb)), statut.libelle) + (affutage ? t.verdictCourse(jours, "+10 / +25") : ""),
     composantes: [
       { libelle: t.ctl, valeur: nb(L, Math.round(ctl)), ton: "neutre", detail: t.dCtl },
       { libelle: t.atl, valeur: nb(L, Math.round(atl)), ton: "neutre", detail: t.dAtl },
@@ -399,8 +482,8 @@ function charge(d: DonneesFiche): Fiche {
         { libelle: t.atl, couleur: "#ea580c", points: history.map((h, i) => ({ date: dates[i], valeur: Math.round(h.atl * 10) / 10 })) },
       ],
     },
-    calcul: [t.cEwma, t.cTsb(nb(L, Math.round(ctl)), nb(L, Math.round(atl)), signe(L, Math.round(tsb))), ...(estimees ? [t.cEstimees(estimees)] : [])],
-    reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["excellent", "bon", "moyen", "alerte"], tsb >= 10 ? 0 : tsb >= 0 ? 1 : tsb >= -10 ? 2 : 3) },
+    calcul: [t.cEwma, t.cTsb(nb(L, Math.round(ctl)), nb(L, Math.round(atl)), signe(L, Math.round(tsb))), ...(recente ? [t.cRatio(nb(L, ratio.valeur, 2))] : []), ...(estimees ? [t.cEstimees(estimees)] : [])],
+    reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["excellent", "bon", "moyen", "moyen", "alerte"], ["frais", "montee", "equilibre", "pleine", "haute"].indexOf(niveau)) },
     conseils,
     liens: [{ libelle: T.commun.voirPlan, href: "/dashboard/calendrier" }],
   };
@@ -410,19 +493,23 @@ function charge(d: DonneesFiche): Fiche {
 function acwr(d: DonneesFiche): Fiche {
   const T = TEXTES[d.lang], t = T.acwr, L = d.lang;
   const base: Fiche = { cle: "acwr", titre: t.titre, mesure: t.mesure, valeur: "—", verdict: "", calcul: [], conseils: [], pourquoi: t.pourquoi,
-    sources: ["Gabbett T. J. — The training–injury prevention paradox, Br J Sports Med, 2016.", "Foster C. — Monitoring training in athletes with reference to overtraining syndrome, Med Sci Sports Exerc, 1998."] };
-  const r = loadRisk(d.seances, d.aujourdhui);
+    sources: ["Gabbett T. J. — The training–injury prevention paradox, Br J Sports Med, 2016.", "Nakaoka G. et al. — The Association Between the Acute:Chronic Workload Ratio and Running-Related Injuries in Dutch Runners, Sports Med, 2021.", "Toresdahl B. G. et al. — Training patterns associated with injury in New York City Marathon runners, Br J Sports Med, 2023.", "Schuster Brandt Frandsen J. et al. — How much running is too much?, Br J Sports Med, 2025.", "Foster C. — Monitoring training in athletes with reference to overtraining syndrome, Med Sci Sports Exerc, 1998."] };
+  // La lecture longue, celle de la carte : les 40 dernières séances coupaient la fenêtre d'un
+  // coureur à deux séances par jour, et les jours manquants auraient passé pour un arrêt.
+  const r = loadRisk(d.charge, d.aujourdhui);
   // Sans base chronique, pas de ratio ; AVEC base mais sans course depuis 7 jours, 0,00 est une
   // vraie sous-charge — la même lecture que la carte du tableau de bord (audit du 09/11/2026).
   if (!(r.acwr > 0) && !r.base) return { ...base, vide: T.commun.vide };
-  const q = chargesQuotidiennes(d.seances, 28, d.aujourdhui);
+  const q = chargesQuotidiennes(d.charge, 28, d.aujourdhui);
   const sept = q.slice(0, 7).reduce((a, b) => a + b, 0), moyenne = q.reduce((a, b) => a + b, 0) / 4;
   const z = r.acwr < 0.8 ? 0 : r.acwr <= 1.3 ? 1 : r.acwr <= 1.5 ? 2 : 3;
-  const zones = [{ l: t.sous, ton: "moyen" as Ton }, { l: t.optimal, ton: "excellent" as Ton }, { l: t.vigilance, ton: "moyen" as Ton }, { l: t.risque, ton: "alerte" as Ton }];
+  const zones = [{ l: t.sous, ton: "moyen" as Ton }, { l: t.optimal, ton: "excellent" as Ton }, { l: t.vigilance, ton: "moyen" as Ton }, { l: t.risque, ton: "moyen" as Ton }];
+  // Ratio gonflé par un arrêt récent : on le dit, sans couleur d'alerte ni consigne d'alerte.
+  const lecture = r.peuLisible ? { l: t.peuLisible, ton: "neutre" as Ton } : zones[z];
   return {
     ...base,
-    valeur: nb(L, r.acwr, 2), statut: { libelle: zones[z].l, ton: zones[z].ton },
-    verdict: t.verdict(nb(L, r.acwr, 2), zones[z].l, nb(L, r.acwr * 100)),
+    valeur: nb(L, r.acwr, 2), statut: { libelle: lecture.l, ton: lecture.ton },
+    verdict: t.verdict(nb(L, r.acwr, 2), lecture.l, nb(L, r.acwr * 100)),
     composantes: [
       { libelle: t.sept, valeur: nb(L, Math.round(sept)), unite: "TSS", ton: "neutre", detail: t.dSept },
       { libelle: t.moyenne, valeur: nb(L, Math.round(moyenne)), unite: "TSS", ton: "neutre", detail: t.dMoyenne },
@@ -430,8 +517,9 @@ function acwr(d: DonneesFiche): Fiche {
     ],
     graphe: { titre: t.graphe, unite: "TSS", barres: true, lignes: [{ libelle: "TSS", couleur: "#059669", points: q.slice().reverse().map((v, i) => ({ date: dateMini(L, decale(d.aujourdhui, -(27 - i))), valeur: Math.round(v) })) }] },
     calcul: [t.cRatio(nb(L, Math.round(sept)), nb(L, Math.round(moyenne)), nb(L, r.acwr, 2)), t.cTss],
-    reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["moyen", "excellent", "moyen", "alerte"], z) },
-    conseils: [[t.conseilSous, t.conseilOptimal, t.conseilVigilance, t.conseilRisque][z]],
+    reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["moyen", "excellent", "moyen", "moyen"], r.peuLisible ? -1 : z) },
+    // « Reprends progressivement » et « si tu augmentes » : jamais à qui rien n'est à augmenter ; les mises en garde restent.
+    conseils: [r.peuLisible ? t.conseilPeuLisible : z <= 1 && sansLongue(d) ? T.charge.conseilSuisPlan : [t.conseilSous, t.conseilOptimal, t.conseilVigilance, t.conseilRisque][z]],
   };
 }
 
@@ -440,16 +528,19 @@ function volume(d: DonneesFiche): Fiche {
   const T = TEXTES[d.lang], t = T.volume, L = d.lang;
   const base: Fiche = { cle: "volume", titre: t.titre, mesure: t.mesure, valeur: "—", verdict: "", calcul: [], conseils: [], pourquoi: t.pourquoi };
   const runs = d.seances.filter((w) => isRun(w.sport));
-  if (!runs.length) return { ...base, vide: T.commun.vide };
-  const maintenant = d.maintenant ?? Date.now();
-  // Mêmes définitions que la carte : semaine de calendrier, médiane 8 semaines, volume démontré.
-  const semaine = runs.filter((w) => dansFenetre(w.date, 7));
+  // L'historique long, comme le coach : 40 séances ne couvrent ni 8 semaines ni 6 mois. En panne, les séances récentes.
+  const longues = d.historique.filter((w) => isRun(w.sport));
+  const courses = longues.length ? longues : runs;
+  if (!courses.length) return { ...base, vide: T.commun.vide };
+  // Mêmes définitions que la carte, au jour de l'athlète : 7 jours glissants, médiane 8 semaines, volume démontré.
+  const midi = Date.parse(`${d.aujourdhui}T12:00:00Z`);
+  const semaine = courses.filter((w) => dansFenetre(w.date, 7, d.aujourdhui));
   const km = semaine.reduce((s, w) => s + (w.distance_km ?? 0), 0);
-  const ref = robustWeeklyKm(runs, maintenant - 7 * 86400000, 8);
-  const demontre = demonstratedWeeklyKm(runs.map((w) => ({ date: w.date, distance_km: w.distance_km ?? 0 })));
-  const tendance = computeWeeklyTrend(d.historique.length ? d.historique : d.seances, 12);
+  const ref = robustWeeklyKm(courses, midi - 7 * 86400000, 8);
+  const demontre = volumeDemontre(courses, d.aujourdhui);
+  const tendance = computeWeeklyTrend(courses, 12, d.aujourdhui);
   const diff = ref ? km - ref.km : null;
-  const conseils = [t.conseilRampe, ...(ref && km > ref.km * 1.2 ? [t.conseilHausse] : [])];
+  const conseils = [sansLongue(d) ? T.charge.conseilSuisPlan : t.conseilRampe, ...(ref && km > ref.km * 1.2 ? [t.conseilHausse] : [])];
   return {
     ...base,
     valeur: nb(L, km, 1), unite: "km",
@@ -477,27 +568,32 @@ function zones(d: DonneesFiche): Fiche {
   const T = TEXTES[d.lang], t = T.zones, L = d.lang;
   const base: Fiche = { cle: "zones", titre: t.titre, mesure: t.mesure, valeur: "—", verdict: "", calcul: [], conseils: [], pourquoi: t.pourquoi,
     sources: ["Seiler S. — What is best practice for training intensity and duration distribution in endurance athletes? IJSPP, 2010.", "Stöggl T. & Sperlich B. — Polarized training has greater impact on key endurance variables, Frontiers in Physiology, 2014."] };
-  const z = computeHrZones(d.seances);
+  const z = computeHrZones(d.seances, d.aujourdhui);
   if (!(z.total > 0)) return { ...base, vide: T.commun.vide };
   const part = (s: number) => (s / z.total) * 100;
   const facile = Math.round(part(z.secs[0] + z.secs[1]));
   const etat = facile < 75 ? 0 : facile <= 90 ? 1 : 2;
-  const statut = [{ libelle: t.tropDur, ton: "alerte" as Ton }, { libelle: t.polarise, ton: "excellent" as Ton }, { libelle: t.tropFacile, ton: "moyen" as Ton }][etat];
+  // « Pas assez d'intensité » n'est ni un état ni un repère pour qui le cadre de santé écarte l'effort dur : son plan est
+  // tout en endurance, exprès. Le pourcentage reste affiché, sans jugement ; le conseil devient « suis ton plan » (23/12/2026).
+  // Même « bien réparti, garde-la » (15 % d'intensité) ne se dit pas à qui n'en a droit à aucune ; « trop d'intensité » reste
+  // dit à tous. Ni cible de 80 %, ni « pas assez de stimulation », ni dose de seuil et de VMA dans ses textes.
+  const cadre = horsEffortDur(d), sansJugement = etat >= 1 && cadre;
+  const statut = sansJugement ? undefined : [{ libelle: t.tropDur, ton: "alerte" as Ton }, { libelle: t.polarise, ton: "excellent" as Ton }, { libelle: t.tropFacile, ton: "moyen" as Ton }][etat];
   const min = (s: number) => `${nb(L, Math.round(s / 60))} min`;
   return {
     ...base,
     valeur: String(facile), unite: "%", statut,
-    verdict: t.verdict(String(facile)),
+    verdict: cadre ? t.verdictSansCible(String(facile)) : t.verdict(String(facile)),
     base: t.cMesure(z.seances, z.ecartees),
     composantes: [
-      { libelle: t.facile, valeur: String(facile), unite: "%", part: facile, ton: etat === 1 ? "excellent" : "moyen", detail: t.dFacile },
-      { libelle: t.modere, valeur: nb(L, part(z.secs[2])), unite: "%", part: part(z.secs[2]), ton: "neutre", detail: t.dModere },
-      { libelle: t.dur, valeur: nb(L, part(z.secs[3] + z.secs[4])), unite: "%", part: part(z.secs[3] + z.secs[4]), ton: "neutre", detail: t.dDur },
+      { libelle: t.facile, valeur: String(facile), unite: "%", part: facile, ton: sansJugement ? "neutre" : etat === 1 ? "excellent" : "moyen", detail: t.dFacile },
+      { libelle: t.modere, valeur: nb(L, part(z.secs[2])), unite: "%", part: part(z.secs[2]), ton: "neutre", detail: cadre ? t.dModereNeutre : t.dModere },
+      { libelle: t.dur, valeur: nb(L, part(z.secs[3] + z.secs[4])), unite: "%", part: part(z.secs[3] + z.secs[4]), ton: "neutre", detail: sansQualite(d) ? t.dDurNeutre : t.dDur },
     ],
     tableaux: [{ titre: t.tZones, colonnes: [t.cZone, t.cTemps, t.cPart], lignes: z.secs.map((s, i) => ({ cellules: [t.noms[i], min(s), `${nb(L, part(s))} %`], actif: i <= 1 })) }],
-    calcul: [t.cMesure(z.seances, z.ecartees), t.cRegle],
-    reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["alerte", "excellent", "moyen"], etat) },
-    conseils: [[t.conseilDur, t.conseilBien, t.conseilFacile][etat]],
+    calcul: [t.cMesure(z.seances, z.ecartees), ...(cadre ? [] : [t.cRegle])],
+    reperes: cadre ? undefined : { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["alerte", "excellent", "moyen"], etat) },
+    conseils: [etat >= 1 && sansQualite(d) ? T.charge.conseilSuisPlan : [t.conseilDur, t.conseilBien, t.conseilFacile][etat]],
     liens: [{ libelle: T.commun.voirCours, href: "/dashboard/cours" }],
   };
 }

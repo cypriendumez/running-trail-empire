@@ -87,7 +87,7 @@ test("le serveur : la distance vient de la SÉANCE, la paire de l'ATHLÈTE, une 
 
 test("l'écran : la séance nommée, « 1 sur 3 », « Plus tard », et le Garage exigé", () => {
   const src = code("src/components/dashboard/SessionFeedback.tsx");
-  assert.ok(/t\("fb\.of", \{ i: index \+ 1, n: seances\.length \}\)/.test(src), "plus de repère « séance 1 sur 3 »");
+  assert.ok(/t\("fb\.of", \{ i: traitees\.length \+ 1, n: traitees\.length \+ restantes\.length \}\)/.test(src), "plus de repère « séance 1 sur 3 »");
   assert.ok(/\[seance\.titre\] \?\? seance\.titre\}/.test(src) && /seance\.distanceKm/.test(src) && /duree\(seance\.dureeSec\)/.test(src), "la séance n'est plus nommée");
   assert.ok(/body: JSON\.stringify\(\{ workout_id: seance\.id,/.test(src), "la réponse n'est plus rattachée à la séance");
   // Sans paire au Garage : aucune case à cocher, seulement le chemin du Garage.
@@ -99,7 +99,7 @@ test("l'écran : la séance nommée, « 1 sur 3 », « Plus tard », et le Garag
   assert.ok(/get\("onglet"\) === "garage"\) setTab\("shoes"\)/.test(code("src/components/profile/ProfileSettings.tsx")));
 });
 
-test("« Aucune douleur » n'est pas une douleur dans l'e-mail du ressenti (Cyprien, 24-25/10 : « ⚠️ · douleur »)", () => {
+test("« Aucune douleur » n'est pas une douleur dans l'e-mail du ressenti (24-25/10 : « ⚠️ · douleur »)", () => {
   assert.deepEqual(douleursDeclarees([AUCUNE_DOULEUR]), [], "« Aucune douleur » comptée comme une douleur");
   assert.deepEqual(douleursDeclarees(["Genou"]), ["Genou"]);
   assert.deepEqual(douleursDeclarees([AUCUNE_DOULEUR, "Mollet", ""]), ["Mollet"]);
@@ -107,6 +107,26 @@ test("« Aucune douleur » n'est pas une douleur dans l'e-mail du ressenti (Cypr
   // La valeur stockée est celle du formulaire : si elle change, ce test doit le voir.
   assert.match(code("src/components/dashboard/SessionFeedback.tsx"), /v: "Aucune douleur"/, "le formulaire n'enregistre plus « Aucune douleur »");
   assert.match(code("src/app/api/feedback/route.ts"), /const douleurs = douleursDeclarees\(pain\);/, "l'e-mail compte de nouveau « Aucune douleur » comme une douleur");
+});
+
+test("ressenti validé, page actualisée : la séance ne revient pas (Cyprien, 20/12/2026)", () => {
+  const src = code("src/components/dashboard/SessionFeedback.tsx");
+  // 1. Chaque réponse enregistrée vide la page gardée 30 s par le routeur (`staleTimes` de next.config.ts).
+  assert.match(src, /suivante\(seance\.id, true\);\s*router\.refresh\(\);/, "une réponse enregistrée ne rafraîchit plus la page : le routeur ressort le questionnaire d'avant");
+  assert.match(code("next.config.ts"), /staleTimes: \{ dynamic: 30/, "le cache du routeur a changé : revoir si le rafraîchissement suffit");
+  // 2. La séance en cours se repère par son IDENTIFIANT, pas par sa position dans la liste du serveur.
+  assert.match(src, /const restantes = seances\.filter\(\(s\) => !traitees\.includes\(s\.id\)\);\s*const seance = restantes\[0\];/, "la séance en cours dépend de nouveau de sa position");
+  assert.doesNotMatch(src, /seances\[index\]/, "la position est de retour : un rafraîchissement viserait la mauvaise séance");
+  assert.match(src, /onClick=\{\(\) => suivante\(seance\.id, false\)\}/, "« Plus tard » ne retient plus la séance repoussée");
+});
+
+test("ressentis illisibles : le questionnaire se tait, la panne est signalée ; la carte « merci » survit au rafraîchissement", () => {
+  const page = code("src/app/dashboard/page.tsx");
+  assert.match(page, /const seancesRessenti = feedbackRes\.error \? \[\] : seancesSansRessenti\(/, "une lecture en panne redemande chaque séance déjà notée");
+  assert.match(page, /\["seances", feedbackRes\]/, "la panne des ressentis n'est plus signalée");
+  // Le rafraîchissement d'après la dernière réponse ne doit pas démonter le questionnaire : `ressenti` jamais null.
+  assert.match(page, /const ressenti = \{\s*seances: seancesRessenti,/, "`ressenti` redevient null sans séance : la carte « merci » disparaît au rafraîchissement");
+  assert.match(code("src/components/dashboard/SessionFeedback.tsx"), /if \(!seance\) \{\s*if \(repondues === 0\) return null;/, "sans séance ni réponse, le questionnaire s'affiche vide");
 });
 
 console.log(`\n${passed} test(s) du ressenti passé(s), ${fails.length} échec(s)`);

@@ -1,3 +1,5 @@
+import { recalageDuJour } from "@/lib/coach/planDuMatin";
+import { courbePourObjectif, TYPE_COURBE_OBJECTIF } from "@/lib/coach/courbeObjectif";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { fuseauOuDefaut } from "@/lib/time/fuseau";
@@ -6,7 +8,8 @@ import { createClient } from "@/lib/supabase/server";
 import type { AnalyseMemorisee } from "@/lib/dashboard/derniereAnalyse";
 import { BentoDashboard } from "@/components/dashboard/BentoDashboard";
 import { TYPE_APTITUDE } from "@/lib/health/aptitude";
-import { testVmaAEviterDe, avisMedicalEnAttenteDe, modeRemesureDe } from "@/lib/health/testVmaAEviter";
+import { remesureSelonCadre } from "@/lib/coach/remesureVma";
+import { testVmaAEviterDe, avisMedicalEnAttenteDe, santeIllisibleDe, modeRemesureDe, effortDurExcluPour, lireConsignesKine } from "@/lib/health/testVmaAEviter";
 import { lireDouleurActive } from "@/lib/health/douleurActive";
 import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
 import { InviteAvis } from "@/components/dashboard/InviteAvis";
@@ -21,10 +24,13 @@ import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { validerRecordDeclare, type RecordDeclare } from "@/lib/dashboard/records";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { seancesSansRessenti } from "@/lib/dashboard/ressenti";
+import { chargePourLaCarte } from "@/lib/dashboard/charge";
+import { volumeDemontre, volumePourLaCarte, type SeanceKm } from "@/lib/dashboard/semaines";
 import { computeStreak, coursesDeLObjectif, jourLocal, decaleJour, type StreakWorkout, type StreakPrescription } from "@/lib/streak/compute";
 import { accesDe, peut } from "@/lib/billing/access";
 import { estAdmin } from "@/lib/admin/acces";
 import { serieVfc } from "@/lib/health/vfc";
+import { mesuresArretees } from "@/lib/health/mesureArretee";
 import type { HRVData } from "@/types";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
@@ -58,7 +64,7 @@ export default async function DashboardPage() {
   // séance de demain s'affichait comme « Séance du jour ». Le même jour que la série.
   const today = streakToday;
 
-  const [profileRes, hrvRes, workoutsRes, planRes, sleepRes, coachRes, feedbackRes, objRes, baseRes, prRes, chargeRes, streakWkRes, streakPlanRes, avisRes, nbSeancesRes, premiereRes, declaresRes, garageRes, etatCoachRes, analysesRes, fcMaxVma, seancesVmaRes] = await Promise.all([
+  const [profileRes, hrvRes, workoutsRes, planRes, sleepRes, coachRes, feedbackRes, objRes, baseRes, prRes, chargeRes, streakWkRes, streakPlanRes, avisRes, nbSeancesRes, premiereRes, declaresRes, garageRes, etatCoachRes, analysesRes, fcMaxVma, seancesVmaRes, courbeRes, nuitsRes] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user!.id).single(),
     supabase.from("hrv_data").select("*").eq("user_id", user!.id).order("date", { ascending: false }).limit(14),
     supabase.from("workouts").select("*").eq("user_id", user!.id).order("date", { ascending: false }).limit(40),
@@ -88,7 +94,7 @@ export default async function DashboardPage() {
       .eq("user_id", user!.id).eq("sport", "run").gt("duration_seconds", 0)
       .or("and(distance_km.gte.4.7,distance_km.lte.5.4),and(distance_km.gte.9.4,distance_km.lte.10.6),and(distance_km.gte.20,distance_km.lte.22),and(distance_km.gte.40.5,distance_km.lte.43.5)")
       .order("duration_seconds", { ascending: true }).limit(400),
-    // ── CHARGE (CTL/ATL/TSB) — requête DÉDIÉE, une année de mise en route ─────────
+    // ── CHARGE (CTL/ATL/TSB) — requête DÉDIÉE, au moins une année de mise en route
     // Le modèle est une moyenne mobile exponentielle de constante 42 jours. Alimentée
     // sur 42 jours seulement et amorcée à une valeur arbitraire, elle N'A PAS CONVERGÉ :
     // l'amorce pèse encore (1−1/42)^42 ≈ 36 % du résultat. Mesuré sur ce compte, les
@@ -96,10 +102,10 @@ export default async function DashboardPage() {
     // et la « Fraîcheur » sortait à −3,6 au lieu de −10,8 — assez pour faire basculer
     // le verdict de « charge lourde » à « charge équilibrée ».
     // Une année d'historique rend l'amorce négligeable : (1−1/42)^365 ≈ 0,015 %.
+    // Sans borne de date, comme le coach : les séances d'avant un long arrêt disent que ce coureur reprend (22/12/2026).
     // Tous sports confondus, volontairement : un tour de vélo fatigue aussi.
-    supabase.from("workouts").select("date,tss,type,duration_seconds")
-      .eq("user_id", user!.id).gte("date", decaleJour(streakToday, -365))
-      .order("date", { ascending: false }).limit(1000),
+    supabase.from("workouts").select("date,tss,type,duration_seconds,sport,distance_km")
+      .eq("user_id", user!.id).order("date", { ascending: false }).limit(1000),
     supabase.from("workouts").select("date,sport,type,duration_seconds,distance_km,tss,training_effect")
       .eq("user_id", user!.id).gte("date", streakFrom).order("date", { ascending: false }).limit(500),
     // Trié par created_at DÉCROISSANT : `oneSessionPerSlot` garde la première vue de
@@ -115,8 +121,8 @@ export default async function DashboardPage() {
     supabase.from("workouts").select("id", { count: "exact", head: true }).eq("user_id", user!.id),
     // ⚠️ LA PROFONDEUR RÉELLE DE L'HISTORIQUE. « Record personnel » sous-entend « de
     // toujours » : sans cette date, la carte affirme un record sur une base dont
-    // personne ne connaît le début. Celle de Cyprien commence le 03/07/2025, et son
-    // semi de 2024 n'y est pas — d'où « 1h19 » là où il sait avoir fait 1h15.
+    // personne ne connaît le début. Celle d'un coureur commençait le 03/07/2025, et son
+    // semi de 2024 n'y était pas : la carte affichait un record plus lent que le vrai.
     supabase.from("workouts").select("date")
       .eq("user_id", user!.id).order("date", { ascending: true }).limit(1).maybeSingle(),
     // Records DÉCLARÉS par l'athlète — ce qu'il a couru avant l'historique de sa montre
@@ -134,7 +140,14 @@ export default async function DashboardPage() {
     fcMaxDeLAthlete(supabase, user!.id),
     // Les séances de LA VMA : la lecture unique du coach et des écrans (120 jours, 13/11/2026).
     lireSeancesVma(supabase, user!.id),
+    // La courbe du chrono prédit (Premium, lib/coach/courbeObjectif) : écrite par le coach, lue ici.
+    supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", TYPE_COURBE_OBJECTIF).maybeSingle(),
+    // Les dates des dernières nuits : la montre a-t-elle cessé d'envoyer le sommeil ? (lib/health/mesureArretee)
+    supabase.from("sleep_data").select("date").eq("user_id", user!.id).not("total_sleep_min", "is", null).order("date", { ascending: false }).limit(14),
   ]);
+  // Illisible : pas de carte (jamais une courbe vide présentée comme « rien noté »).
+  if (courbeRes.error) console.error("[accueil] courbe de l'objectif illisible :", courbeRes.error.message);
+  if (nuitsRes.error) console.error("[accueil] dates des nuits illisibles :", nuitsRes.error.message);
   if (garageRes.error) console.error("[accueil] garage illisible :", garageRes.error.message);
   if (declaresRes.error) console.error("[accueil] records déclarés illisibles :", declaresRes.error.message);
   const recordsDeclares = ((declaresRes.data ?? []) as { data: unknown }[])
@@ -162,8 +175,8 @@ export default async function DashboardPage() {
     today: streakToday,
   });
 
-  // ⚠️ UNE COURSE PASSÉE N'EST PLUS L'OBJECTIF. Cinq jours après le marathon de Lille, la
-  // carte proposait « Modifier mon objectif » prérempli avec Lille, 2 h 40 et le 25/10, et
+  // ⚠️ UNE COURSE PASSÉE N'EST PLUS L'OBJECTIF. Cinq jours après un marathon, la
+  // carte proposait « Modifier mon objectif » prérempli avec la course, son chrono et sa date, et
   // la carte de forme jugeait encore la vitesse contre ce chrono. La course passée reste
   // nommée — « c'est derrière toi » — mais le formulaire s'ouvre vide, sur la suivante.
   // Jour de l'ATHLÈTE (cookie de fuseau), le même que celui de la série.
@@ -177,6 +190,11 @@ export default async function DashboardPage() {
   // le coach n'en prescrit pas tant que l'athlète ne court pas 30 minutes d'affilée.
   const enMarcheCourse = typeof etatCoach?.marcheCourse?.etape === "number";
   const recupCoach = etatCoach?.recuperation;
+  // Le plan du matin (Premium) : ce que la nuit a changé à la journée, aujourd'hui seulement.
+  const nuitRecalee = recalageDuJour(etatCoach, streakToday);
+  // Premium et essai seulement : hors formule, le coach ne note plus de point, et une courbe figée
+  // passerait pour une prédiction à jour (relecture du 21/12/2026).
+  const courbeObjectif = courbeRes.error || !peut(acces.etat, "plan_ia") ? null : courbePourObjectif(courbeRes.data?.data, objective);
   const planCoach = etatCoach ? {
     qBudget: typeof etatCoach.qBudget === "number" ? etatCoach.qBudget : null,
     recuperation: recupCoach && typeof recupCoach.course === "string" && typeof recupCoach.reprise === "string" && recupCoach.reprise > streakToday
@@ -194,9 +212,9 @@ export default async function DashboardPage() {
     seances: (seancesVmaRes.data ?? []) as Parameters<typeof vmaAffichee>[0]["seances"],
     baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
     profil: profileRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
-    fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu,
+    fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu, blessureNonGuerieAu: seancesVmaRes.blessureNonGuerieAu,
   });
-  // Sur l'historique de charge d'UN AN (pas les 40 dernières séances) et au jour de
+  // Sur l'historique de charge des 1 000 dernières séances (pas les 40 dernières séances) et au jour de
   // l'athlète (pas celui de Paris) : la même série que la carte Charge & affûtage.
   const risk = loadRisk((chargeRes.data ?? []) as { date: string; type?: string | null; duration_seconds?: number | null; tss?: number | null }[], streakToday);
 
@@ -217,16 +235,21 @@ export default async function DashboardPage() {
   // Ressenti demandé pour CHAQUE séance récente (≤ 4 j) qui n'en a pas — désignée par son
   // identifiant, jamais par sa seule date (lib/dashboard/ressenti).
   const fourDaysAgo = new Date(Date.now() - 4 * 86400000).toISOString().split("T")[0];
-  const seancesRessenti = seancesSansRessenti(
+  // ⚠️ RESSENTIS ILLISIBLES = AUCUNE QUESTION (relecture du 20/12/2026) : `?? []` les aurait lus comme « jamais
+  // donnés », et le questionnaire aurait redemandé chaque séance déjà notée. La panne est signalée plus bas.
+  const seancesRessenti = feedbackRes.error ? [] : seancesSansRessenti(
     (workoutsRes.data ?? []) as Record<string, unknown>[],
     ((feedbackRes.data ?? []) as { data: { date?: string; workout_id?: string } | null }[]).map((r) => r.data),
     fourDaysAgo,
   );
-  const ressenti = seancesRessenti.length ? {
+  // ⚠️ TOUJOURS UN OBJET, même sans séance à noter (20/12/2026) : le questionnaire rafraîchit la page après
+  // chaque réponse. Rendre `null` ici démontait le composant à ce rafraîchissement, et la carte « merci »
+  // disparaissait aussitôt. Sans séance ni réponse, le composant ne rend rien.
+  const ressenti = {
     seances: seancesRessenti,
     chaussures: ((garageRes.data ?? []) as { id: string; brand: string; model: string; current_km: number | null; max_km: number | null }[])
       .map((c) => ({ id: c.id, nom: `${c.brand} ${c.model}`.trim(), km: Number(c.current_km) || 0, maxKm: Number(c.max_km) || 0 })),
-  } : null;
+  };
 
   /**
    * ⚠️ UNE LECTURE EN PANNE NE DOIT PAS SE LIRE COMME « TU N'AS RIEN COURU ».
@@ -252,6 +275,8 @@ export default async function DashboardPage() {
     ["profil", profileRes], ["seances", workoutsRes],
     ["charge", chargeRes], ["records", prRes],
     ["vma", seancesVmaRes], ["repere", baseRes],
+    // Les ressentis déjà donnés : en panne, le questionnaire se tait (voir `seancesRessenti`).
+    ["seances", feedbackRes],
   ]);
 
   // VMA MESURÉE ? = une ligne performance_baselines avec vma_kmh > 0 (même signal que le
@@ -272,12 +297,18 @@ export default async function DashboardPage() {
   // Une douleur ACTIVE l'écarte aussi (16/12/2026), lue avec les règles du coach ; en panne, pas d'invitation.
   const douleurRes = await lireDouleurActive(supabase, user!.id).catch((e: unknown) => ({ active: true, error: e }));
   if (douleurRes.error) await signalerLectures("dashboard", user!.id, [["donnees", { error: douleurRes.error as never }]]);
-  const sansTestVma = testVmaAEviterDe({ data: lignesApt, error: eApt }, etatCoachRes, profileRes, douleurRes);
+  // Les consignes du kiné (« sans intensité », durée maximale) aussi (23/12/2026), au jour du coureur.
+  const consignesRes = await lireConsignesKine(supabase, user!.id);
+  if (consignesRes.error) await signalerLectures("dashboard", user!.id, [["consignes-kine", consignesRes as { error: never }]]);
+  const sansTestVma = testVmaAEviterDe({ data: lignesApt, error: eApt }, etatCoachRes, profileRes, douleurRes, consignesRes, { jour: streakToday });
   // Ce que la tuile VMA dit de la remesure suit la même décision (lib/coach/remesureVma, 16/12/2026).
-  const remesureVma = modeRemesureDe({ data: lignesApt, error: eApt }, etatCoachRes, profileRes, douleurRes);
+  // « Sauf si tu fais mieux » ne se dit pas à qui un cadre de santé écarte l'effort dur : la règle des fiches (23/12/2026).
+  // Profil illisible : les antécédents aussi, donc la même prudence que les fiches.
+  const effortDurExclu = !!profileRes.error || effortDurExcluPour({ data: lignesApt, error: eApt }, etatCoachRes, douleurRes, consignesRes, streakToday, profileRes);
+  const remesureVma = remesureSelonCadre(modeRemesureDe({ data: lignesApt, error: eApt }, etatCoachRes, profileRes, douleurRes, consignesRes, { jour: streakToday }), effortDurExclu);
   // ⚠️ « PAS DE COURSE » N'EST PAS « PAS DE TEST » : la carte « Avis médical attendu » ne vaut que pour
   // l'avis d'un médecin (ou un questionnaire illisible). Un coureur en marche-course court, en alternance.
-  const avisMedicalAttendu = avisMedicalEnAttenteDe({ data: lignesApt, error: eApt });
+  const avisMedicalAttendu = avisMedicalEnAttenteDe({ data: lignesApt, error: eApt }, profileRes);
 
   /**
    * INVITER À DONNER SON AVIS — et seulement quand c'est mérité.
@@ -322,25 +353,34 @@ export default async function DashboardPage() {
       prWorkouts={prRes.data ?? []}
       premiereSeance={(premiereRes.data as { date?: string } | null)?.date ?? null}
       recordsDeclares={recordsDeclares}
-      chargeHistory={chargeRes.data ?? []}
+      volumeHistory={volumePourLaCarte((chargeRes.data ?? []) as SeanceKm[], streakToday)}
+      volumeDemontreKm={volumeDemontre((chargeRes.data ?? []) as SeanceKm[], streakToday)}
+      chargeHistory={chargePourLaCarte(chargeRes.data ?? [], streakToday).map(({ date, tss, type, duration_seconds }) => ({ date, tss, type, duration_seconds }))}
       sleep={sleepRes.data ?? null}
       coachSession={coachSession}
       ressenti={ressenti}
       objective={objective}
       derniereCourse={derniereCourse}
       planCoach={planCoach}
+      nuitRecalee={nuitRecalee}
+      courbeObjectif={courbeObjectif}
       cibleVolumeKm={typeof (etatCoach as { targetKm?: unknown } | null)?.targetKm === "number" ? (etatCoach as { targetKm: number }).targetKm : null}
+      semaineCoupee={(etatCoach as { semaineCoupee?: unknown } | null)?.semaineCoupee === true}
       analyses={(analysesRes.data ?? []) as AnalyseMemorisee[]}
+      mesureArretee={hrvRes.error || nuitsRes.error ? null : mesuresArretees(
+        ((hrvRes.data ?? []) as { date?: string }[]).map((h) => h.date), ((nuitsRes.data ?? []) as { date?: string }[]).map((n) => n.date), streakToday)}
       montreReliee={!!(profileRes.data as { intervals_api_key?: string | null } | null)?.intervals_api_key && !cleApiCoupee((profileRes.data as { intervals_api_key?: string | null } | null)?.intervals_api_key, jourCoupure())}
       currentVma={currentVma}
       sourceVma={sourceVma}
       testVmaPerime={testVmaPerime ? { date: testVmaPerime.date, raison: testVmaPerime.raison } : null}
       remesureVma={remesureVma}
+      effortDurExclu={effortDurExclu}
       loadRisk={risk}
       streak={streak}
       acces={acces}
       jourAujourdhui={streakToday}
       sansCourse={avisMedicalAttendu}
+      santeIllisible={santeIllisibleDe({ data: lignesApt, error: eApt }, profileRes)}
     />
     {/* L'accord « textes rédigés par IA », demandé UNE fois à qui n'a jamais répondu (06/12/2026) :
         sous la séance du jour, jamais avant. Sans réponse, aucun texte n'est rédigé par IA. Pas à un compte

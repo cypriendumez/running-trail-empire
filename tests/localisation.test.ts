@@ -108,7 +108,7 @@ test("chaque appareil a ses trois étapes, dans les 5 langues", () => {
 
 test("« j'ai galéré » (Cyprien, Mac, 29/11) : le verrou du SYSTÈME est une étape, pas une note grise", () => {
   // pacevo.fr était autorisé dans Safari ; le service de localisation du Mac, coupé pour Safari, bloquait.
-  const systeme: Record<Exclude<Appareil, "autre">, RegExp> = {
+  const systeme: Record<Exclude<Appareil, "autre" | "appli-ios" | "appli-android">, RegExp> = {
     "mac-safari": /Réglages Système › Confidentialité et sécurité › Service de localisation[^|]*Safari/,
     "mac-autre": /Réglages Système › Confidentialité et sécurité › Service de localisation[^|]*navigateur/,
     "ios": /Réglages › Confidentialité et sécurité › Service de localisation[^|]*Sites web Safari/,

@@ -70,21 +70,61 @@ export function lienSuivi(origine: string, id: string): string {
   return `${origine.replace(/\/+$/, "")}/suivre/${id}`;
 }
 
+/** L'alphabet des identifiants de partage : 36 signes ; 252 = 7 × 36 (voir `idPartage`). */
+export const ALPHABET_PARTAGE = "abcdefghijklmnopqrstuvwxyz0123456789";
+/** 22 signes sur 36 ≈ 113 bits : impossible à deviner, même en essayant des millions de liens. */
+export const LONGUEUR_PARTAGE = 22;
+
 /**
- * Un identifiant de session de partage : court, aléatoire, sans information sur l'athlète.
- * ⚠️ Il figure dans un lien qui ouvre la position en direct SANS compte : il doit être
- * imprévisible. `crypto.getRandomValues` quand il existe, `Math.random` en dernier
- * recours (vieux navigateur) — jamais l'identifiant de l'athlète, ni l'horodatage seul.
+ * Un identifiant de session de partage : aléatoire, sans information sur l'athlète.
+ * ⚠️ Il figure dans un lien qui ouvre la position en direct SANS compte : c'est le SEUL secret.
+ *
+ * Audit App Store / vie privée du 17/12/2026 : 9 signes (≈ 46 bits) tirés par `Uint32 % 36`
+ * (léger biais), et `Math.random` en repli. Désormais : 22 signes, tirés d'octets de
+ * `crypto.getRandomValues` en REJETANT ceux ≥ 252 (sans quoi les 4 premiers signes sortiraient
+ * plus souvent), et AUCUN repli : sans générateur sûr, pas de lien (`null`), l'écran le dit.
+ * Les anciens liens à 9 signes restent lisibles par la page /suivre/<id> (elle écoute le canal
+ * qu'on lui donne) ; ils ne valaient de toute façon que le temps d'un partage.
  */
-export function idPartage(rnd: Crypto | null = typeof crypto !== "undefined" ? crypto : null): string {
-  const n = 9;
-  const abc = "abcdefghijklmnopqrstuvwxyz0123456789";
-  if (rnd?.getRandomValues) {
-    const buf = new Uint32Array(n);
-    rnd.getRandomValues(buf);
-    return [...buf].map((v) => abc[v % abc.length]).join("");
+export function idPartage(rnd: Crypto | null = typeof crypto !== "undefined" ? crypto : null): string | null {
+  if (!rnd?.getRandomValues) return null;
+  let id = "";
+  for (let tour = 0; tour < 16 && id.length < LONGUEUR_PARTAGE; tour++) {
+    const octets = new Uint8Array(32);
+    rnd.getRandomValues(octets);
+    for (const o of octets) {
+      if (o >= 252) continue;
+      id += ALPHABET_PARTAGE[o % 36];
+      if (id.length === LONGUEUR_PARTAGE) break;
+    }
   }
-  return Array.from({ length: n }, () => abc[Math.floor(Math.random() * abc.length)]).join("");
+  return id.length === LONGUEUR_PARTAGE ? id : null;
+}
+
+/** Rayon autour du départ jamais renvoyé au spectateur qui demande le tracé (≈ le domicile). */
+export const RAYON_DEPART_MASQUE_M = 200;
+
+const distM = (a: { lat: number; lng: number }, b: { lat: number; lng: number }): number => {
+  const R = 6371000, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+};
+
+/**
+ * CE QUE LE SPECTATEUR REÇOIT QUAND IL DEMANDE LE TRACÉ (événement `req`, audit du 17/12/2026).
+ *
+ * Avant : le parcours PRÉVU en entier (y compris là où le coureur n'est pas encore passé) et, en
+ * tête, son point de départ — souvent la porte de chez lui. Désormais : seulement les points
+ * RÉELLEMENT parcourus depuis le début du partage, en [lng, lat], sans ceux qui sont à moins de
+ * `RAYON_DEPART_MASQUE_M` du premier point. La position EN DIRECT (événement `pos`), elle, part
+ * telle quelle : c'est l'objet même du partage.
+ */
+export function traceADiffuser(parcourus: readonly { lat: number; lng: number }[], rayonM = RAYON_DEPART_MASQUE_M): [number, number][] {
+  const valides = parcourus.filter((p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lng));
+  if (!valides.length) return [];
+  const depart = valides[0];
+  return valides.filter((p) => distM(depart, p) >= rayonM).map((p) => [p.lng, p.lat] as [number, number]);
 }
 
 /**

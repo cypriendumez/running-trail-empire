@@ -188,8 +188,8 @@ test("le Ghost Runner n'utilise plus une FC max générique", () => {
   const src = codeOf("src/components/ghost-runner/GhostRunner.tsx");
   assert.doesNotMatch(src, /baseline\?\.max_hr \?\? 190/,
     "le 190 par défaut est revenu : les zones d'un athlète sans test seraient fausses");
-  assert.match(src, /referencesFc\(\{/, "les références mesurées ne sont plus lues");
-  assert.match(src, /plageFc\(intensite, refsFc\)/, "la cible n'est plus calculée");
+  assert.match(codeOf("src/app/dashboard/ghost-runner/page.tsx"), /referencesAthlete\(/, "les références mesurées ne sont plus lues");
+  assert.match(src, /cibleGuidee\(zone, refsFc, fcFootings \?\? \[\], refsSaison\)/, "la cible n'est plus calculée");
   // …et elle doit PILOTER les bornes : calculer la cible sans s'en servir ne change rien.
   // ⚠️ DEPUIS LA COURSE LIBRE (23/09/2026), la fourchette choisie par l'athlète passe
   // DEVANT la cible calculée — mais seulement en libre. Hors libre, c'est toujours la
@@ -285,14 +285,13 @@ test("les valeurs impossibles sont écartées avant tout calcul", () => {
 
 test("seule l'ENDURANCE s'ajuste — pas le seuil ni la VMA", () => {
   const src = codeOf("src/components/ghost-runner/GhostRunner.tsx");
-  assert.match(src, /intensite === "endurance" \? cibleEndurance\(refsFc, fcFootings\) : plageFc\(intensite, refsFc\)/,
-    "l'ajustement déborde sur des zones définies par une MESURE, pas par une habitude");
+  assert.match(src, /const cibleDeZone = \(zone: number\) => cibleGuidee\(zone, refsFc, fcFootings \?\? \[\], refsSaison\);/, "Enregistrer calcule de nouveau sa cible à sa façon");
+  assert.doesNotMatch(src, /\b(cibleEndurance|plageFc)\(/, "une deuxième formule de cible est revenue dans l'écran");
   const page = codeOf("src/app/dashboard/ghost-runner/page.tsx");
-  // Les imports intervals.icu étiquettent presque tout en « easy » : croire l'étiquette
-  // rendrait le tri inutile, il faut RECLASSER.
-  // 12/11/2026 : reclassées avec la FC max COMMUNE (déclarée, pic des 6 mois, seuil), pas le seul pic.
-  assert.match(page, /classifyRun\(w, fcMaxCommune\)/, "les séances ne sont plus reclassées avant le tri");
-  assert.match(page, /fcFootings=\{fcFootings\}/, "les footings réels ne sont plus transmis");
+  // 23/12/2026 : LA lecture du coach et de la montre (course, 60 jours), pas un tri à part qui comptait le vélo.
+  assert.match(page, /lireFootingsFc\(supabase, user!\.id\)/, "Enregistrer lit de nouveau ses footings à sa façon");
+  assert.match(page, /const fcFootings = fcDesFootings\(/, "Enregistrer trie de nouveau ses footings à sa façon");
+  assert.match(page, /fcFootings=\{eRecentes \? null : fcFootings\}/, "les footings réels ne sont plus transmis");
 });
 
 console.log("\nLE VOLUME DE RÉFÉRENCE — « robuste » doit vouloir dire STABLE");
@@ -423,7 +422,7 @@ test("les seuils sont ceux annoncés", () => {
 
 test("le nombre observé vient bien du contexte", () => {
   const src = codeOf("src/lib/ai/coachContext.ts");
-  assert.match(src, /seancesRecentes: runs\.filter/, "le budget ne reçoit plus le nombre de séances vues");
+  assert.match(src, /seancesRecentes: courses\.filter/, "le budget ne reçoit plus le nombre de séances vues");
   assert.match(src, /28 \* 86400000/, "la fenêtre d'observation a changé sans être annoncée");
 });
 
@@ -471,7 +470,7 @@ test("les kilomètres prescrits ne se LISENT PAS dans la prose", () => {
     "les kilomètres sont de nouveau extraits du texte des séances");
   assert.match(src, /const prescrits = \(longIdx >= 0 \? longRunKm : 0\)/,
     "le total ne s'appuie plus sur les distances réellement posées");
-  assert.match(src, /raceIdx >= 0 \|\| !\(prescrits > 0\) \? null/,
+  assert.match(src, /raceIdx >= 0 \|\| (?:ctx\.joursBloques\?\.length \|\| )?(?:ctx\.coupeeParDepart \|\| )?!\(prescrits > 0\) \? null/,
     "une semaine de course, ou un total nul, doivent faire TAIRE le constat");
 });
 
@@ -481,7 +480,7 @@ test("le constat nomme la BONNE cause", () => {
   // rabote aussi les footings (plafonnés à 85 % d'elle). Accuser le mauvais coupable
   // aurait poussé l'athlète à ajouter un jour au lieu de récupérer.
   const src = codeOf("src/lib/ai/autoPlan.ts");
-  assert.match(src, /const allegee = ctx\.volume\.longRunEased \|\| ctx\.weekPlan\.eased \|\| ctx\.cycle\.taper \|\| ctx\.readiness\.level !== "vert"/,
+  assert.match(src, /const allegee = longueRaccourcie \|\| ctx\.weekPlan\.eased \|\| ctx\.cycle\.taper \|\| ctx\.readiness\.level !== "vert"/,
     "les deux causes ne sont plus distinguées");
   assert.match(src, /manqueVolumeAllege\(/, "le message « semaine allégée » a disparu");
   // La composition a grandi : `menagerArticulations` s'intercale pour convertir une part

@@ -45,6 +45,7 @@ import { buildWeightPlan } from "../src/lib/weight/energy";
 import { dureeSeance } from "../src/lib/coach/consignesPlan";
 import { MALAISE_T } from "../src/lib/health/effortMaximal";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
+import { avecAvisMedecin } from "./fixtures/avisMedecin";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -61,6 +62,7 @@ const codeNu = (p: string) => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//
 type Ligne = Record<string, unknown>;
 /** Faux client PostgREST (lectures) : eq, gte, lte, gt, lt, in, order, limit, single, maybeSingle. */
 function fauxClient(tables: Record<string, Ligne[]>) {
+  tables = avecAvisMedecin(tables); // cardiaque, hypertension : après l'avis du médecin (tests/fixtures/avisMedecin)
   const requete = (toutes: Ligne[]) => {
     let lignes = [...toutes]; let tri: [string, boolean] | null = null; let lim: number | null = null;
     const q: Record<string, unknown> = {};

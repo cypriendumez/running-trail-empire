@@ -35,7 +35,7 @@ test("analyse de séance : un identifiant qui n'est pas un UUID est refusé (400
   const src = code("src/app/api/ai/analyse-seance/route.ts");
   const i = src.search(/return NextResponse\.json\(\{ error: "workoutId invalide" \}, \{ status: 400 \}\)/);
   assert.ok(i > 0, "un identifiant invalide part encore en requête et répond 500");
-  assert.ok(i < src.indexOf('.from("notifications")'), "l'identifiant est contrôlé après la première requête");
+  assert.ok(i < src.lastIndexOf("analyserSeance({"), "l'identifiant est contrôlé après la première requête");
 });
 
 console.log(`\n${passed} test(s) d'entrées invalides passé(s), ${fails.length} échec(s)`);

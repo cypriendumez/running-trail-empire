@@ -7,6 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { testVmaPermis } from "../src/lib/coach/vmaMotif";
 import { sansAllureInconnue } from "../src/lib/coach/allureInconnue";
 import { QUALITE_T } from "../src/lib/ai/qualityI18n";
 import { ALL_LANGS } from "../src/lib/i18n/multi";
@@ -48,8 +49,21 @@ test("une vraie question n'est jamais touchée ; une vraie allure non plus", () 
 
 test("le coach passe chaque séance de qualité par ce filtre", () => {
   const c = readFileSync("src/lib/ai/coachContext.ts", "utf8");
-  assert.match(c, /const descAll = tr\(\(l\) => sansAllureInconnue\(gabarit\(l\), l(?:, noMaxEffort)?\)\);/);
+  // Depuis le 17/12/2026 : l'ÉTAT RÉEL du test (`testVma !== "propose"` : effort maximal interdit, douleur, reprise,
+  // course proche), plus le seul antécédent (`noMaxEffort`) — « à chiffrer avec un test VMA » se lisait à J-2.
+  assert.match(c, /const descAll = tr\(\(l\) => sansAllureInconnue\(gabarit\(l\), l, testVma !== "propose"\)\);/);
+  assert.match(c, /matin: tr\(\(l\) => sansAllureInconnue\(seanceDoubleSeuil\("matin", sPace, l, doseDS\.matin\), l, testVma !== "propose"\)\)/);
   assert.match(c, /matin: tr\(\(l\) => sansAllureInconnue\(seanceDoubleSeuil\("matin"/);
+});
+
+test("effort maximal interdit : le test n'est pas proposé, la séance ne mentionne aucun test", () => {
+  const sansTest = testVmaPermis({ interdit: true, douleurActive: false, enReprise: false }) !== "propose";
+  assert.equal(sansTest, true);
+  for (const l of ALL_LANGS) {
+    const t = sansAllureInconnue("3×8 min à ~?/km", l, sansTest);
+    assert.doesNotMatch(t, /test|Test/, `${l} : ${t}`);
+    assert.match(sansAllureInconnue("3×8 min à ~?/km", l, false), /test|Test/, `précondition ${l} : sans empêchement, le test est mentionné`);
+  }
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

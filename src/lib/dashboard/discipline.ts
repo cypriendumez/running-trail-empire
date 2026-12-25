@@ -50,15 +50,15 @@ export type PhraseDuJour = {
 /**
  * LA PHRASE DU JOUR SUIT LA DÉCISION DU COACH.
  *
- * ⚠️ Elle ne lisait que la VFC et le sommeil. Cas réel (Cyprien, 30/10/2026, J+5 du
- * marathon de Lille) : « Tu es frais — bon jour pour une séance de qualité » en tête du
+ * ⚠️ Elle ne lisait que la VFC et le sommeil. Cas réel (30/10/2026, J+5 d'un
+ * marathon) : « Tu es frais — bon jour pour une séance de qualité » en tête du
  * tableau de bord, pendant que le calendrier disait « footings seulement, pas d'intensité
  * avant le 21 novembre ». Le corps peut être frais ; c'est le plan qui décide de la séance.
  * La phrase ne promet donc plus une qualité que le plan ne contient pas. Les signaux de
  * fatigue gardent leur propre message : il dit déjà « facile ».
  *
- * ⚠️ L'ABSENCE DE MESURE NE PASSE PLUS DEVANT LA RÉCUPÉRATION. Cas réel (Cyprien,
- * 05/11/2026, J+11 du marathon) : plus de VFC depuis le 30/10, et l'en-tête affichait
+ * ⚠️ L'ABSENCE DE MESURE NE PASSE PLUS DEVANT LA RÉCUPÉRATION. Cas réel
+ * (05/11/2026, J+11 d'un marathon) : plus de VFC depuis le 30/10, et l'en-tête affichait
  * « Connecte ta montre pour une lecture de ta forme du jour » — rien sur la récupération
  * en cours, alors que c'est la seule consigne qui vaille ce jour-là, et qu'elle ne dépend
  * d'aucune mesure.
@@ -197,7 +197,7 @@ export const PART_Z3_QUALITE = 0.30;
 
 /**
  * ⚠️ LES ZONES MESURÉES PRIMENT SUR LE TYPE DÉCLARÉ (04/10/2026). La montre (via intervals.icu)
- * type « easy » presque toutes les sorties : relevé sur le compte de Cyprien, ses 10 séances
+ * type « easy » presque toutes les sorties : relevé sur un compte réel, ses 10 séances
  * des 14 derniers jours étaient toutes « faciles », y compris 23,7 km à 3'45/km et 181 bpm
  * de moyenne. Le score discipline lui reprochait donc de manquer d'intensité. Quand la
  * montre a mesuré le temps passé dans chaque zone, c'est cette mesure qui décide.

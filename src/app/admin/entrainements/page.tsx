@@ -96,12 +96,12 @@ const CATALOG: Cat[] = [
   },
   {
     title: "Force & trail", icon: Dumbbell, from: "#7c3aed", to: "#9333ea",
-    intro: "Prévention des blessures, puissance, économie de course et spécificité trail.",
+    intro: "Limiter le risque de blessure, puissance, économie de course et spécificité trail.",
     workouts: [
       { name: "Côtes longues", tag: "Z4 · puissance", objective: "Force spécifique + seuil, sans impact à plat.", structure: "4-6 × 2-3 min en côte à 85-90 % FC max, récup descente.", zone: "Z4", profil: "Tous · trail" },
       { name: "Côtes moyennes", tag: "Z5 · 1-2 min", objective: "VO2max + force.", structure: "6-8 × 1-2 min en montée soutenue.", zone: "Z5", profil: "Trail · 10k" },
       { name: "Côtes sprint (force max)", tag: "explosif", objective: "Force maximale, puissance.", structure: "8-10 × 10-15 s en montée raide à fond, récup complète.", zone: "Z5+", profil: "Confirmé" },
-      { name: "Renforcement musculaire (Renfo)", tag: "force · 2×/sem", objective: "Prévenir les blessures, stabiliser le bassin, gagner en puissance.", structure: "Gainage, fentes, squats, ponts fessiers, mollets, proprio (20-30 min).", zone: "—", profil: "Tous · indispensable" },
+      { name: "Renforcement musculaire (Renfo)", tag: "force · 2×/sem", objective: "Limiter le risque de blessure, stabiliser le bassin, gagner en puissance.", structure: "Gainage, fentes, squats, ponts fessiers, mollets, proprio (20-30 min).", zone: "—", profil: "Tous · indispensable" },
       { name: "Pliométrie", tag: "raideur élastique", objective: "Économie de course, réactivité.", structure: "Sauts, bondissements, montées de marche dynamiques.", zone: "—", profil: "Intermédiaire +" },
       { name: "PPG / circuit training", tag: "force générale", objective: "Préparation physique générale du coureur.", structure: "Circuit gainage + bas du corps + mobilité enchaîné.", zone: "—", profil: "Tous" },
       { name: "Travail de descente (trail)", tag: "excentrique", objective: "Renforcer les quadriceps, encaisser les descentes.", structure: "Répétitions de descente technique à allure contrôlée.", zone: "Z2-Z3", profil: "Trail · ultra" },
@@ -163,7 +163,7 @@ export default function EntrainementsPage() {
             <span className="text-[11px] font-semibold text-amber-50 first-letter:uppercase">Bibliothèque coach · {total} entraînements</span>
           </div>
           <h1 className="mt-3 text-2xl sm:text-3xl font-semibold tracking-tight">Tous les entraînements</h1>
-          <p className="mt-1.5 max-w-2xl text-[15px] leading-relaxed text-white/85">Le répertoire complet dans lequel l'IA pioche pour bâtir des plans <b>personnalisés</b> — selon le profil, l'objectif, l'historique, le sommeil et la forme de chaque coureur. Allures calculées depuis sa VMA. Pour progresser, sans se blesser.</p>
+          <p className="mt-1.5 max-w-2xl text-[15px] leading-relaxed text-white/85">Le répertoire complet dans lequel l'IA pioche pour bâtir des plans <b>personnalisés</b> — selon le profil, l'objectif, l'historique, le sommeil et la forme de chaque coureur. Allures calculées depuis sa VMA. Pour progresser en limitant le risque de blessure.</p>
         </div>
       </div>
 

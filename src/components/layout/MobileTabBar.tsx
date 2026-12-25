@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Home, Map, CalendarDays, LayoutGrid, X, User, Settings, LogOut, ShieldCheck, LifeBuoy, CircleDot, ChevronRight } from "lucide-react";
+import { Home, Map, CalendarDays, LayoutGrid, X, User, Settings, LogOut, ShieldCheck, LifeBuoy, CircleDot, ChevronRight, Trash2 } from "lucide-react";
 import { EVENEMENT_AIDE } from "@/components/support/evenement";
 import { deconnexion } from "@/lib/auth/deconnexion";
 import { cn } from "@/lib/utils/cn";
@@ -28,12 +28,12 @@ import { NAV_GROUPES, ONGLETS_MOBILE, resteMobile, estActive } from "./navigatio
  *
  * Elle est `md:hidden` : à partir de `md`, la barre latérale reprend le service.
  */
-const T: Record<string, { accueil: string; carte: string; enregistrer: string; calendrier: string; plus: string; tout: string; fermer: string; aide: string }> = {
-  fr: { accueil: "Accueil", carte: "Carte", enregistrer: "Enregistrer", calendrier: "Calendrier", plus: "Plus", tout: "Tout Pacevo", fermer: "Fermer", aide: "Assistant" },
-  en: { accueil: "Home", carte: "Map", enregistrer: "Record", calendrier: "Calendar", plus: "More", tout: "All of Pacevo", fermer: "Close", aide: "Assistant" },
-  de: { accueil: "Start", carte: "Karte", enregistrer: "Aufzeichnen", calendrier: "Kalender", plus: "Mehr", tout: "Ganz Pacevo", fermer: "Schließen", aide: "Assistent" },
-  es: { accueil: "Inicio", carte: "Mapa", enregistrer: "Grabar", calendrier: "Calendario", plus: "Más", tout: "Todo Pacevo", fermer: "Cerrar", aide: "Asistente" },
-  pt: { accueil: "Início", carte: "Mapa", enregistrer: "Gravar", calendrier: "Calendário", plus: "Mais", tout: "Toda a Pacevo", fermer: "Fechar", aide: "Assistente" },
+const T: Record<string, { accueil: string; carte: string; enregistrer: string; calendrier: string; plus: string; tout: string; fermer: string; aide: string; supprimer: string }> = {
+  fr: { accueil: "Accueil", carte: "Carte", enregistrer: "Enregistrer", calendrier: "Calendrier", plus: "Plus", tout: "Tout Pacevo", fermer: "Fermer", aide: "Assistant", supprimer: "Supprimer mon compte" },
+  en: { accueil: "Home", carte: "Map", enregistrer: "Record", calendrier: "Calendar", plus: "More", tout: "All of Pacevo", fermer: "Close", aide: "Assistant", supprimer: "Delete my account" },
+  de: { accueil: "Start", carte: "Karte", enregistrer: "Aufzeichnen", calendrier: "Kalender", plus: "Mehr", tout: "Ganz Pacevo", fermer: "Schließen", aide: "Assistent", supprimer: "Konto löschen" },
+  es: { accueil: "Inicio", carte: "Mapa", enregistrer: "Grabar", calendrier: "Calendario", plus: "Más", tout: "Todo Pacevo", fermer: "Cerrar", aide: "Asistente", supprimer: "Eliminar mi cuenta" },
+  pt: { accueil: "Início", carte: "Mapa", enregistrer: "Gravar", calendrier: "Calendário", plus: "Mais", tout: "Toda a Pacevo", fermer: "Fechar", aide: "Assistente", supprimer: "Eliminar a minha conta" },
 };
 
 /** Hauteur de la barre (sans la zone de sécurité) — partagée avec la cale qui la réserve. */
@@ -178,14 +178,20 @@ export function MobileTabBar({ unreadMessages = 0, estEditeur, avertissement }: 
               <Link href="/dashboard/settings" className={cn(LIGNE, "text-zinc-800 active:bg-zinc-100")}>
                 <Settings className="h-5 w-5 shrink-0 text-zinc-500" /><span className="flex-1">{t("nav.settings")}</span><ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
               </Link>
+              {/* SUPPRIMER SON COMPTE, À DEUX GESTES (17/12/2026, règle 5.1.1(v) d'Apple) : la zone
+                  vivait au bas de Réglages › Compte, que rien ne signalait sur téléphone. Le lien
+                  ouvre l'onglet et y amène la zone (`#supprimer-compte`, SettingsView). */}
+              <Link href="/dashboard/settings?onglet=compte#supprimer-compte" onClick={() => setOuvert(false)} className={cn(LIGNE, "text-zinc-800 active:bg-red-50 active:text-red-600")}>
+                <Trash2 className="h-5 w-5 shrink-0 text-zinc-500" /><span className="flex-1">{d.supprimer}</span><ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
+              </Link>
               {/* ⚠️ L'ASSISTANT VIT ICI SUR TÉLÉPHONE, pas en bulle flottante : elle se posait
                   sur le contenu et sur l'onglet « Plus » (demande de Cyprien, 21/09/2026).
                   La ligne referme la page et réveille le panneau par un événement DOM :
                   les deux composants ne partagent aucun état, et n'ont pas à le faire. */}
-              <button type="button" onClick={() => { setOuvert(false); window.dispatchEvent(new CustomEvent(EVENEMENT_AIDE)); }} className={cn(LIGNE, "w-full text-left text-zinc-800 active:bg-zinc-100")}>
+              <button type="button" data-reseau onClick={() => { setOuvert(false); window.dispatchEvent(new CustomEvent(EVENEMENT_AIDE)); }} className={cn(LIGNE, "w-full text-left text-zinc-800 active:bg-zinc-100")}>
                 <LifeBuoy className="h-5 w-5 shrink-0 text-zinc-500" /><span className="flex-1">{d.aide}</span><ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
               </button>
-              <button type="button" onClick={signOut} className={cn(LIGNE, "w-full text-left text-zinc-800 active:bg-red-50 active:text-red-600")}>
+              <button type="button" data-reseau onClick={signOut} className={cn(LIGNE, "w-full text-left text-zinc-800 active:bg-red-50 active:text-red-600")}>
                 <LogOut className="h-5 w-5 shrink-0 text-zinc-500" /><span className="flex-1">{t("nav.logout")}</span>
               </button>
             </div>

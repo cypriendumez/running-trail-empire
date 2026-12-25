@@ -312,7 +312,7 @@ test("le vélo se lit en km/h, la course en allure — dans le fil ET dans la fi
 });
 
 test("à vélo, les meilleurs efforts et le découpage au kilomètre se lisent aussi en km/h", () => {
-  // Cyprien, 24/10/2026 : « oui passe en kilomètre/heure ». La moyenne était passée en km/h,
+  // 24/10/2026 : « oui passe en kilomètre/heure ». La moyenne était passée en km/h,
   // mais les meilleurs efforts et le découpage de la même fiche restaient en min/km.
   assert.equal(kmhDepuisAllure(187)?.toFixed(1), "19.3", "3:07 /km ne donne plus 19,3 km/h");
   assert.equal(kmhDepuisAllure(0), null, "une allure nulle devient une vitesse infinie");

@@ -1,16 +1,16 @@
 /**
  * LA PROCHAINE COURSE — une seule réponse, quelle que soit la partie de l'application.
  *
- * ⚠️ IL Y AVAIT DEUX SOURCES, ET ELLES SE CONTREDISAIENT. Mesuré le 23/09/2026 sur le
- * compte de Cyprien :
- *   · `race_objective` (une ligne, l'objectif DÉCLARÉ) → « Marathon International de
- *     Lille, 25/10/2026 » — c'est ce que montre le tableau de bord et ce autour de quoi
+ * ⚠️ IL Y AVAIT DEUX SOURCES, ET ELLES SE CONTREDISAIENT. Mesuré le 23/09/2026 sur un
+ * compte réel :
+ *   · `race_objective` (une ligne, l'objectif DÉCLARÉ) → un marathon le
+ *     25/10/2026 — c'est ce que montre le tableau de bord et ce autour de quoi
  *     le plan est construit ;
- *   · `planned_race` (les courses ajoutées au calendrier) → « Foulées de Bondues,
- *     23/05/2027 », et Lille N'Y FIGURE PAS.
+ *   · `planned_race` (les courses ajoutées au calendrier) → une course locale le
+ *     23/05/2027, et le marathon N'Y FIGURE PAS.
  *
- * Le kiné IA et le cours lisaient UNIQUEMENT `planned_race`. Le kiné parlait donc des
- * Foulées de Bondues à quelqu'un qui prépare le marathon de Lille dans un mois — avec
+ * Le kiné IA et le cours lisaient UNIQUEMENT `planned_race`. Le kiné parlait donc de
+ * cette course locale à quelqu'un qui prépare un marathon dans un mois — avec
  * des conseils de reprise calés sur une échéance située huit mois trop loin.
  *
  * Ici, les deux sources se rejoignent : on garde ce qui est à venir, on dédoublonne, on
@@ -96,9 +96,9 @@ export function joursAvant(course: CourseAVenir, aujourdhui: string): number {
  * L'objectif DÉCLARÉ tant qu'il est devant l'athlète, `null` à partir du lendemain.
  *
  * ⚠️ `race_objective` EST UNE LIGNE UNIQUE QUE RIEN N'EFFACE APRÈS LA COURSE. Cas réel
- * (Cyprien, marathon de Lille couru le 25/10/2026) : cinq jours plus tard, le tableau de
- * bord lui proposait encore de « Modifier mon objectif » prérempli avec Lille, 2 h 40 et
- * le 25/10, la carte de forme jugeait sa vitesse contre ce chrono, et le coach se croyait
+ * (un marathon couru le 25/10/2026) : cinq jours plus tard, le tableau de
+ * bord lui proposait encore de « Modifier mon objectif » prérempli avec la course passée, son chrono et
+ * sa date, la carte de forme jugeait sa vitesse contre ce chrono, et le coach se croyait
  * en affûtage. Chaque lecteur qui sert le PRÉSENT passe donc par ici ; ceux qui regardent
  * en arrière exprès (l'e-mail « tes résultats sont en ligne ») lisent la ligne brute.
  *
@@ -113,7 +113,7 @@ export function objectifEnCours<T extends { raceDate?: unknown }>(objectif: T | 
 /**
  * Une course OFFICIELLE : dossard, classement publié, Pass Prévention Santé, règlement
  * fédéral des distances par âge. Un défi personnel (« sub 16 min sur 5 km, mi-décembre »,
- * Cyprien, 30/10/2026) n'a rien de tout ça : pas de classement à envoyer, pas d'heure de
+ * 30/10/2026) n'a rien de tout ça : pas de classement à envoyer, pas d'heure de
  * départ à chercher chez un organisateur, pas de pass à présenter.
  *
  * Tout objectif enregistré avant l'option l'est sans le champ : il reste officiel.

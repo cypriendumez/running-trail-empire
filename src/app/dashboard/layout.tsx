@@ -11,6 +11,7 @@ import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { FileAttenteCourses } from "@/components/courses/FileAttenteCourses";
 import { MedicalDisclaimer } from "@/components/layout/MedicalDisclaimer";
 import { AutoSync } from "@/components/AutoSync";
+import { AutoSyncPolar } from "@/components/polar/AutoSyncPolar";
 import { ReprendreInvitation } from "@/components/social/ReprendreInvitation";
 import { MessageNotifier } from "@/components/messages/MessageNotifier";
 import { SupportBubble } from "@/components/support/SupportBubble";
@@ -22,6 +23,7 @@ import { redirect } from "next/navigation";
 import { AttributionGarmin } from "@/components/legal/AttributionGarmin";
 import { estAdmin } from "@/lib/admin/acces";
 import { EcranLancement } from "@/components/layout/EcranLancement";
+import { SansReseau } from "@/components/pwa/SansReseau";
 import { MiseAJour } from "@/components/layout/MiseAJour";
 import PushNatif from "@/components/natif/PushNatif";
 import RetourAndroid from "@/components/natif/RetourAndroid";
@@ -45,7 +47,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // deux machines ne sont pas le même jour.
   const fuseau = decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "");
 
-  const [{ data: profile, error: eProfil }, { count: unreadMessages }, { data: settingsRow }, { data: seancesVma, error: eSeancesVma, blessureAu }, { data: testVma, error: eTestVma }, fcMaxVma] = await Promise.all([
+  const [{ data: profile, error: eProfil }, { count: unreadMessages }, { data: settingsRow }, { data: seancesVma, error: eSeancesVma, blessureAu, blessureNonGuerieAu }, { data: testVma, error: eTestVma }, fcMaxVma] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).single(),
     supabase.from("notifications").select("id", { count: "exact", head: true })
       // La pastille compte AUSSI les messages d'athlètes : un message qu'on ne voit pas
@@ -68,7 +70,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     seances: (seancesVma ?? []) as Parameters<typeof vmaAffichee>[0]["seances"],
     baseline: testVma,
     profil: profile as Parameters<typeof vmaAffichee>[0]["profil"],
-    fcMax: fcMaxVma, blessureAu,
+    fcMax: fcMaxVma, blessureAu, blessureNonGuerieAu,
   }).vma);
   const avatarColor = String(((settingsRow?.data ?? {}) as Record<string, unknown>).avatarColor ?? "emerald");
   const brutMasquees = ((settingsRow?.data ?? {}) as Record<string, unknown>).notifsMasquees;
@@ -76,6 +78,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   if (profile && !profile.onboarding_completed) redirect("/onboarding");
   const langue = normLang(String(profile?.preferred_language ?? "fr"));
+  // L'heure de ce rendu : sans réseau, la page gardée dit de quand datent ses données.
+  const renduA = Date.now();
 
   return (
     <LanguageProvider initialLang={langue} dict={T[langue]} userId={user.id}>
@@ -98,6 +102,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         {/* L'application installée n'a pas ce geste (iPhone, Android) : il est refait ici. */}
         <TirerPourActualiser />
         <AutoSync />
+        <AutoSyncPolar />
         {/* Un QR code scanné avant l'inscription : ouvre le profil de celui qui a invité. */}
         <ReprendreInvitation moi={user.id} />
         {/* Un onglet resté ouvert pendant une mise en ligne passe à la nouvelle version. */}
@@ -113,6 +118,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <div className="flex-1 flex flex-col min-w-0">
           <TopBar profile={stripProfileSecrets(profile)} avatarColor={avatarColor} notifsMasquees={notifsMasquees} niveau={niveau} />
           <main className="flex-1 p-3 md:p-6">
+            {/* Sans 4G : garde trois pages sur le téléphone, le dit, et bloque ce qui exige Internet. */}
+            <SansReseau compte={user.id} renduA={renduA} />
             {children}
             {/* ⚠️ EN FIN DE CONTENU, PLUS FIXÉ SOUS L'ÉCRAN (30/09/2026). Cyprien : « ce qu'il y
                 a en bas, on perd trop de place ». Fixé hors de la zone qui défile, ce pied

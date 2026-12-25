@@ -1,6 +1,6 @@
 /**
- * LA MÊME SÉANCE, QUATRE MATINS DE SUITE — relevé le 28/09/2026 sur le compte réel de
- * Cyprien, à quatre semaines du marathon de Lille.
+ * LA MÊME SÉANCE, QUATRE MATINS DE SUITE — relevé le 28/09/2026 sur un compte réel,
+ * à quatre semaines d'un marathon.
  *
  * ── 1. LA SÉANCE MANQUÉE REVENAIT CHAQUE MATIN ───────────────────────────────
  * « Séance au seuil » le 21, le 22, le 23 et le 24/09. Le plan repart d'aujourd'hui chaque
@@ -137,7 +137,7 @@ test("fenêtre glissante : une qualité hier, budget 1 → rien avant six jours"
 
 console.log("\n=== LE PLAN, MATIN APRÈS MATIN ===\n");
 
-test("séance non faite : elle ne revient PAS chaque matin (le 21→24/09 de Cyprien)", () => {
+test("séance non faite : elle ne revient PAS chaque matin (le 21→24/09, cas réel)", () => {
   const q = septMatins(false);
   assert.ok(q.length <= 1, `qualité prescrite ${q.length} fois en 7 matins : ${q.join(", ")}`);
 });
@@ -195,7 +195,8 @@ test("coachContext : la phase s'applique au menu APRÈS le facteur limitant, AVA
 
 test("coachContext : le plan reçoit les jours de qualité, séances dures courues comprises", () => {
   const src = codeNu("src/lib/ai/coachContext.ts");
-  assert.match(src, /qualiteDesSeptJours\(\s*coachSessions,\s*workouts\.filter\(w => isHardWk\(w\)\)/);
+  assert.match(src, /qualiteDesSeptJours\(\s*coachSessions,\s*workouts\.filter\(w => isHardWk\(w\) && !\(longuesABloc\.has\([^\n]*\) && !dureParFc\(w\)\)\)/);
+  // La seule exception (21/12/2026) : la longue à bloc prescrite, dure par sa seule zone 4. Elle espace, sans prendre de place.
   assert.match(src, /lastHardDaysAgo,\s*qualiteRecente,/, "le champ n'est plus transmis au plan");
 });
 

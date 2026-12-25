@@ -5,7 +5,7 @@
  *
  *  1. il crée son compte intervals.icu et y relie sa montre, revient sur le questionnaire…
  *     qui lui repose « Créer mon compte / J'ai déjà un compte », comme si rien ne s'était
- *     passé. L'étape avance maintenant seule au retour d'intervals.icu ;
+ *     passé. Depuis le 22/12/2026, Pacevo s'autorise d'abord ; relier la montre se fait au retour ;
  *  2. arrivé dans l'application, la liste de ses séances est vide : il doit trouver le
  *     bouton « Synchroniser ». La synchronisation automatique ne tirait que 3 jours, et la
  *     liste ne se relisait jamais. L'historique s'importe maintenant seul, en le disant.
@@ -14,7 +14,6 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { etapeAuRetour } from "../src/lib/intervals/connexionMontre";
 import {
   CLE_PREMIER_IMPORT, ESSAIS_RAPPROCHES, MARQUE_DEMANDEE, PAUSE_LONGUE_MS, decisionPremierImport,
   demanderPremierImport, lireMarque, marqueApres, marqueAuLancement, premierImportDu,
@@ -34,37 +33,39 @@ const MIN = 60_000, H = 3_600_000, JOUR = 86_400_000;
 // Un instant FIGÉ, passé aux fonctions : le test ne dépend pas du jour où il tourne.
 const T0 = Date.parse("2026-11-09T21:30:00Z");
 
-console.log("\nL'ÉTAPE MONTRE AVANCE SEULE AU RETOUR D'intervals.icu");
+console.log("\nLA MONTRE SE RELIE APRÈS L'AUTORISATION : L'IMPORT EST REDEMANDÉ");
 
-test("revenu de « Créer mon compte », on ouvre l'étape 2 ; revenu des Connexions, l'étape 3", () => {
-  assert.equal(etapeAuRetour(0, 0), 1);
-  assert.equal(etapeAuRetour(1, 1), 2);
+test("montre reliée après cinq imports vides : on n'attend pas six heures", () => {
+  const vide: Marque = { dernier: T0 - 2 * MIN, essais: ESSAIS_RAPPROCHES, enCours: false };
+  assert.equal(decisionPremierImport(true, vide, T0).lancer, false, "sans nouvelle demande, on attend");
+  const ecrit: Record<string, string> = {};
+  demanderPremierImport({ setItem: (k, v) => { ecrit[k] = v; } });
+  assert.deepEqual(decisionPremierImport(true, lireMarque(ecrit[CLE_PREMIER_IMPORT]), T0), { lancer: true, annoncer: true });
 });
 
-test("si l'athlète a changé d'étape entre-temps, on ne le déplace pas", () => {
-  assert.equal(etapeAuRetour(2, 1), 2, "revenu des Connexions alors qu'il est déjà à l'étape 3");
-  assert.equal(etapeAuRetour(1, 0), 1, "revenu de la création de compte alors qu'il est déjà à l'étape 2");
-  assert.equal(etapeAuRetour(0, 1), 0, "« Revoir » l'étape 1 pendant l'absence : on y reste");
+test("la carte relance l'import au retour d'intervals.icu ET sur « C'est fait », et AutoSync l'entend", () => {
+  const src = code("src/components/intervals/CarteRelierMontre.tsx");
+  assert.ok(/function relancerImport\(\) \{\s*demanderPremierImport\(window\.localStorage\);\s*window\.dispatchEvent\(new Event\(EVENEMENT_IMPORT_DEMANDE\)\);/.test(src), "la demande n'est plus notée avant d'être annoncée");
+  assert.ok(/onFait=\{\(\) => \{ relancerImport\(\);/.test(src), "« C'est fait » ne relance plus l'import");
+  assert.ok(/const chercher = \(\) => \{ relancerImport\(\);/.test(src) && /if \(!absent\) return;[\s\S]{0,120}chercher\(\);/.test(src), "le retour sur l'onglet ne relance plus l'import");
+  // Un onglet ouvert en arrière-plan n'est pas un départ : il faut avoir quitté la page par le bouton.
+  assert.ok(/=== "hidden"\) \{ absent = parti\.current; return; \}/.test(src), "tout retour sur l'onglet relancerait l'import");
+  const auto = code("src/components/AutoSync.tsx");
+  assert.ok(/addEventListener\(EVENEMENT_IMPORT_DEMANDE, surDemande\)/.test(auto) && /removeEventListener\(EVENEMENT_IMPORT_DEMANDE, surDemande\)/.test(auto), "AutoSync n'entend plus la demande");
+  assert.ok(/if \(busy\.current\) demandeEnAttente = true; else void trigger\(\);/.test(auto) && /if \(demandeEnAttente && !stopped && premier\.current !== false\) \{ demandeEnAttente = false; demanderPremierImport\(localStorage\); void trigger\(\); \}/.test(auto), "une demande faite pendant un import est perdue");
 });
 
-test("la troisième étape EST la connexion : aucun retour ne la passe", () => {
-  assert.equal(etapeAuRetour(2, 2), 2);
-  for (const [s, e] of [[0, -1], [0, 3], [0, Number.NaN], [Number.NaN, 0], [0.5, 0]] as const) {
-    assert.equal(Object.is(etapeAuRetour(s, e), s), true, `etapeAuRetour(${s}, ${e}) a bougé`);
-  }
-});
-
-test("l'écran arme le retour sur ses deux liens intervals.icu, pas sur celui de l'App Store", () => {
-  const src = code("src/app/onboarding/EtapeMontre.tsx");
-  assert.ok(/href="https:\/\/intervals\.icu\/signup"[^>]*onClick=\{\(\) => partir\(0\)\}/.test(src), "« Créer mon compte » n'arme plus le retour");
-  assert.ok(/href="https:\/\/intervals\.icu\/settings\/connections"[^>]*onClick=\{\(\) => partir\(1\)\}/.test(src), "« Ouvrir les Connexions » n'arme plus le retour");
-  // Apple Watch : ses réglages se lisent sur Pacevo PENDANT qu'on les fait dans l'app.
-  assert.equal((src.match(/partir\(\d\)/g) ?? []).length, 2, "un autre lien fait avancer l'étape au retour");
-  assert.ok(!/href=\{APP_STORE_COMPANION\}[^>]*partir\(/.test(src), "le lien de l'App Store fait avancer l'étape");
-  assert.ok(/setSous\(\(s\) => etapeAuRetour\(s, p\.etape\)\)/.test(src), "le retour ne passe plus par etapeAuRetour");
-  // Un onglet ouvert en arrière-plan n'est pas un départ : il faut avoir quitté la page.
-  assert.ok(/if \(!p \|\| !p\.absent\) return;/.test(src), "l'étape avance sans que l'athlète soit parti");
-  assert.ok(/addEventListener\("visibilitychange", visibilite\)/.test(src) && /addEventListener\("focus", retour\)/.test(src), "le retour sur l'onglet n'est plus écouté");
+test("la page Sync Montre montre la carte tant qu'aucune séance n'est arrivée, et ne dit pas « reliée » avant", () => {
+  const src = code("src/app/dashboard/sync/page.tsx");
+  assert.ok(/const carteMontre = derniereSeance === null && configured === true && accesActivites;/.test(src) && /\{carteMontre && <CarteRelierMontre/.test(src), "la carte ne s'affiche plus, ou s'affiche trop");
+  // Vu à l'écran : « Fais une sortie, elle arrivera ici toute seule » au-dessus de « Relie ta montre ».
+  assert.ok(/\{configured === true && !carteMontre && \(/.test(src) && src.indexOf("<CarteRelierMontre lang") < src.indexOf('e["st.noSeance"]'), "la page promet des séances avant que la montre soit reliée, ou cache le geste sous le reste");
+  assert.ok(/retourOAuth && !\(retourOAuth\.statut === "ok" && montreARelier\) && \(/.test(src), "« Ta montre est reliée » s'affiche avant qu'elle le soit");
+  // Relecture du 22/12 : autorisé depuis Sync Montre ou onglet fermé, la marque est inconnue. La carte reste, et la demande.
+  assert.ok(/const montreARelier = derniereSeance == null;/.test(src), "la carte et le bandeau dépendent de nouveau de la marque");
+  const carte = code("src/components/intervals/CarteRelierMontre.tsx");
+  assert.ok(/useState\(marque === null\)/.test(carte) && /\{grille\s*\? <div[^>]*><GrilleMarques [^>]*onMarque=\{onMarque\} sansAucune \/>/.test(carte) && !/return null/.test(carte), "sans marque connue, la carte ne la demande pas");
+  assert.ok(/const surSynchro = \(\) => \{ checkStatus\(\); \};\s*window\.addEventListener\(EVENEMENT_SYNCHRO, surSynchro\)/.test(src), "la carte reste après la première séance");
 });
 
 console.log("\nCE QUE DIT LE SERVEUR : UN IMPORT EST-IL DÛ ?");
@@ -251,7 +252,7 @@ test("une réponse « je ne sais pas » du serveur n'est pas retenue comme « ri
 
 test("des séances inédites : l'écran se relit, la liste de Sync Montre aussi, et le plan est refait", () => {
   const src = code("src/components/AutoSync.tsx");
-  assert.ok(/const seancesInedites = \(\) => \{\s*router\.refresh\(\);\s*window\.dispatchEvent\(new Event\(EVENEMENT_SYNCHRO\)\);/.test(src), "AutoSync ne prévient plus les listes chargées par le navigateur");
+  assert.ok(/const seancesInedites = \(\) => \{\s*relire\(\);\s*window\.dispatchEvent\(new Event\(EVENEMENT_SYNCHRO\)\);/.test(src), "AutoSync ne prévient plus les listes chargées par le navigateur");
   assert.ok(/if \(n > 0\) seancesInedites\(\);/.test(src), "l'écran ne se remplit plus tranche après tranche");
   // Le plan a été construit AVANT la montre : sans cet appel, il ignore l'historique jusqu'à la nuit.
   assert.ok(/if \(inedites > 0\) \{[\s\S]{0,200}void replanifier\(false\);/.test(src), "le plan n'est plus refait après l'import");

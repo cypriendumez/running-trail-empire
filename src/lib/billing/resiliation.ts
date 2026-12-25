@@ -22,6 +22,7 @@ import { emailConfirmationResiliation } from "@/lib/billing/emailsAbonnement";
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { EDITEUR } from "@/lib/brand/editeur";
 import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
 export const TYPE_RESILIATION = "resiliation";
 
@@ -104,6 +105,14 @@ export async function confirmerResiliation(admin: SupabaseClient, d: DemandeResi
       const { error: eRetrait } = await admin.from("notifications").delete().eq("id", (trace as { id: string }).id);
       if (eRetrait) {
         await journal(`Accusé de résiliation NON ENVOYÉ et verrou resté posé : à renvoyer à la main (${d.abonnement}) — ${eRetrait.message}`);
+        return { envoye: false, erreur: r.erreur };
+      }
+      // ⚠️ UN REFUS DÉFINITIF NE SE RÉESSAIE PAS (18/12/2026). Adresse refusée, domaine non
+      // vérifié, clé invalide : Stripe réémettrait l'événement pendant trois jours pour le même
+      // refus. Seul un échec passager (408, 429, 5xx, réseau) mérite la réémission ; le reste
+      // va au journal pour un envoi à la main. Même règle que `confirmationAbonnement`.
+      if (!estErreurTransitoire(r.erreur, r.statut ?? null)) {
+        await journal(`Accusé de résiliation REFUSÉ (${d.abonnement}), à envoyer à la main : ${r.erreur}`);
         return { envoye: false, erreur: r.erreur };
       }
       await journal(`Accusé de résiliation non envoyé (${d.abonnement}), Stripe réémettra : ${r.erreur}`);

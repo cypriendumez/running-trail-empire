@@ -1,4 +1,6 @@
 import { coquilleEmail, ech } from "@/lib/newsletter/gabarit";
+import { bouton } from "@/lib/notify/gabarit";
+import { normLang } from "@/lib/i18n/base";
 
 /**
  * L'E-MAIL DE CONFIRMATION D'INSCRIPTION — le nôtre, pas celui de Supabase.
@@ -25,48 +27,48 @@ type Bloc = { objet: string; titre: string; p1: string; bouton: string; p2: stri
 
 const T: Record<string, Bloc> = {
   fr: {
-    objet: "Confirme ton adresse — Pacevo",
-    titre: "Plus qu'un clic",
-    p1: "Confirme ton adresse et ton compte Pacevo est ouvert. Ta montre se synchronise, ton plan se construit sur tes données.",
+    objet: "Confirme ton adresse e-mail pour Pacevo",
+    titre: "Confirme ton adresse e-mail",
+    p1: "Clique sur le bouton pour activer ton compte Pacevo. Tu répondras ensuite à quelques questions pour préparer ton plan.",
     bouton: "Confirmer mon adresse",
-    p2: "Ce lien expire dans 24 heures et ne sert qu'une fois.",
-    secours: "Si le bouton ne fonctionne pas, copie cette adresse dans ton navigateur :",
+    p2: "Ce lien ne sert qu'une fois. S'il ne marche plus, connecte-toi sur pacevo.fr\u00a0: tu pourras en demander un autre.",
+    secours: "Si le bouton ne fonctionne pas, copie ce lien dans ton navigateur :",
     pied: "Tu reçois ce message parce qu'un compte Pacevo vient d'être créé avec cette adresse. Si ce n'est pas toi, ignore-le : sans confirmation, le compte reste inutilisable.",
   },
   en: {
-    objet: "Confirm your address — Pacevo",
-    titre: "One click away",
-    p1: "Confirm your address and your Pacevo account is open. Your watch syncs, your plan is built on your own data.",
+    objet: "Confirm your email address for Pacevo",
+    titre: "Confirm your email address",
+    p1: "Click the button to activate your Pacevo account. You'll then answer a few questions to prepare your plan.",
     bouton: "Confirm my address",
-    p2: "This link expires in 24 hours and works once.",
-    secours: "If the button doesn't work, copy this address into your browser:",
+    p2: "This link works only once. If it no longer works, log in at pacevo.fr and you can ask for a new one.",
+    secours: "If the button doesn't work, copy this link into your browser:",
     pied: "You're getting this because a Pacevo account was just created with this address. If it wasn't you, ignore it: without confirmation the account stays unusable.",
   },
   de: {
-    objet: "Bestätige deine Adresse — Pacevo",
-    titre: "Nur noch ein Klick",
-    p1: "Bestätige deine Adresse und dein Pacevo-Konto ist offen. Deine Uhr synchronisiert, dein Plan entsteht aus deinen Daten.",
+    objet: "Bestätige deine E-Mail-Adresse für Pacevo",
+    titre: "Bestätige deine E-Mail-Adresse",
+    p1: "Klicke auf den Button, um dein Pacevo-Konto zu aktivieren. Danach beantwortest du ein paar Fragen, damit dein Plan erstellt werden kann.",
     bouton: "Adresse bestätigen",
-    p2: "Dieser Link läuft in 24 Stunden ab und funktioniert einmal.",
-    secours: "Wenn der Button nicht funktioniert, kopiere diese Adresse in deinen Browser:",
+    p2: "Dieser Link funktioniert nur einmal. Geht er nicht mehr, melde dich auf pacevo.fr an: Dort kannst du einen neuen anfordern.",
+    secours: "Wenn der Button nicht funktioniert, kopiere diesen Link in deinen Browser:",
     pied: "Du erhältst diese Nachricht, weil gerade ein Pacevo-Konto mit dieser Adresse erstellt wurde. Warst du das nicht, ignoriere sie: Ohne Bestätigung bleibt das Konto unbrauchbar.",
   },
   es: {
-    objet: "Confirma tu dirección — Pacevo",
-    titre: "Solo un clic",
-    p1: "Confirma tu dirección y tu cuenta Pacevo queda abierta. Tu reloj se sincroniza, tu plan se construye con tus datos.",
+    objet: "Confirma tu dirección de correo para Pacevo",
+    titre: "Confirma tu dirección de correo",
+    p1: "Haz clic en el botón para activar tu cuenta Pacevo. Después responderás a unas preguntas para preparar tu plan.",
     bouton: "Confirmar mi dirección",
-    p2: "Este enlace caduca en 24 horas y sirve una sola vez.",
-    secours: "Si el botón no funciona, copia esta dirección en tu navegador:",
+    p2: "Este enlace sirve una sola vez. Si ya no funciona, inicia sesión en pacevo.fr y podrás pedir otro.",
+    secours: "Si el botón no funciona, copia este enlace en tu navegador:",
     pied: "Recibes este mensaje porque se acaba de crear una cuenta Pacevo con esta dirección. Si no has sido tú, ignóralo: sin confirmación la cuenta queda inutilizable.",
   },
   pt: {
-    objet: "Confirma o teu endereço — Pacevo",
-    titre: "Falta um clique",
-    p1: "Confirma o teu endereço e a tua conta Pacevo fica aberta. O teu relógio sincroniza, o teu plano constrói-se com os teus dados.",
+    objet: "Confirma o teu endereço de e-mail para o Pacevo",
+    titre: "Confirma o teu endereço de e-mail",
+    p1: "Clica no botão para ativar a tua conta Pacevo. Depois respondes a algumas perguntas para preparar o teu plano.",
     bouton: "Confirmar o meu endereço",
-    p2: "Esta ligação expira em 24 horas e serve uma única vez.",
-    secours: "Se o botão não funcionar, copia este endereço para o teu navegador:",
+    p2: "Este link serve uma única vez. Se já não funcionar, inicia sessão em pacevo.fr e poderás pedir outro.",
+    secours: "Se o botão não funcionar, copia este link para o teu navegador:",
     pied: "Recebes esta mensagem porque acabou de ser criada uma conta Pacevo com este endereço. Se não foste tu, ignora-a: sem confirmação a conta fica inutilizável.",
   },
 };
@@ -184,29 +186,48 @@ const P: Record<string, Bloc> = {
   },
 };
 
-/** Rendu commun aux deux e-mails d'authentification : un bouton, un lien de secours. */
-function rendreEmailLien(t: Bloc, base: string, lien: string): { objet: string; html: string; texte: string } {
+/**
+ * Sur un téléphone, le titre se coupait « Confirme ton adresse e- / mail ». Un mot composé COURT
+ * reste entier ; un long (« Zwei-Faktor-Authentifizierung ») garde ses coupures, sinon il déborde.
+ */
+function titreInsecable(titre: string): string {
+  return ech(titre).replace(/[^\s<>&;]+-[^\s<>&;]+/g, (mot) => (mot.length <= 14 ? `<span style="white-space:nowrap">${mot}</span>` : mot));
+}
+
+/**
+ * Rendu commun aux e-mails d'authentification : un bouton, un lien de secours.
+ *
+ * ⚠️ LA LANGUE VA JUSQU'À L'HABILLAGE (23/12/2026). Elle ne servait qu'à choisir les phrases :
+ * un coureur allemand recevait « Bestätige deine E-Mail-Adresse » sous la devise « Ton coach de
+ * course à pied et de trail », dans un document déclaré `lang="fr"` (les lecteurs d'écran le
+ * lisaient avec la voix française). L'objet et la première phrase y vont aussi : c'est la ligne
+ * lue dans la LISTE des messages, restée vide.
+ *
+ * Le bouton est celui de tous les mails de Pacevo (`bouton`, une cellule de tableau) : le lien
+ * stylé d'avant perdait son fond et ses marges dans Outlook pour Windows.
+ */
+function rendreEmailLien(t: Bloc, base: string, lien: string, lang: string): { objet: string; html: string; texte: string } {
   const corps = `
-      <h1 style="margin:0 0 12px;font-size:24px;line-height:1.25;color:#18181b;font-weight:800">${ech(t.titre)}</h1>
-      <p style="margin:0 0 24px;font-size:15px;line-height:1.7;color:#52525b">${ech(t.p1)}</p>
+      <h1 style="margin:0 0 12px;font-size:24px;line-height:1.25;color:#18181b;font-weight:800">${titreInsecable(t.titre)}</h1>
+      <p style="margin:0;font-size:15px;line-height:1.7;color:#52525b">${ech(t.p1)}</p>
 
-      <a href="${ech(lien)}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;padding:14px 26px;border-radius:999px">${ech(t.bouton)}</a>
+      ${bouton(lien, t.bouton)}
 
-      <p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#a1a1aa">${ech(t.p2)}</p>
+      <p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#71717a">${ech(t.p2)}</p>
 
       <div style="margin-top:22px;padding-top:18px;border-top:1px solid #f4f4f5">
-        <p style="margin:0 0 6px;font-size:12px;color:#a1a1aa">${ech(t.secours)}</p>
+        <p style="margin:0 0 6px;font-size:12px;color:#71717a">${ech(t.secours)}</p>
         <p style="margin:0;font-size:12px;line-height:1.5;color:#71717a;word-break:break-all">${ech(lien)}</p>
       </div>`;
   return {
     objet: t.objet,
-    html: coquilleEmail({ base, corps, pied: `<p style="margin:0">${ech(t.pied)}</p>` }),
+    html: coquilleEmail({ base, corps, pied: `<p style="margin:0">${ech(t.pied)}</p>`, lang: normLang(lang), sujet: t.objet, apercu: t.p1 }),
     texte: `${t.titre}\n\n${t.p1}\n\n${t.bouton} : ${lien}\n\n${t.p2}\n\n${t.pied}`,
   };
 }
 
 export function emailInscription(lang: string, base: string, lien: string): { objet: string; html: string; texte: string } {
-  return rendreEmailLien(T[lang] ?? T.fr, base, lien);
+  return rendreEmailLien(T[lang] ?? T.fr, base, lien, lang);
 }
 
 /**
@@ -217,10 +238,10 @@ export function emailInscription(lang: string, base: string, lien: string): { ob
 export function emailReinitialisation(
   lang: string, base: string, lien: string, premier: "google" | "apple" | null = null,
 ): { objet: string; html: string; texte: string } {
-  if (!premier) return rendreEmailLien(R[lang] ?? R.fr, base, lien);
+  if (!premier) return rendreEmailLien(R[lang] ?? R.fr, base, lien, lang);
   const t = P[lang] ?? P.fr;
   const nom = premier === "apple" ? "Apple" : "Google";
-  return rendreEmailLien({ ...t, p1: t.p1.replaceAll("{fournisseur}", nom) }, base, lien);
+  return rendreEmailLien({ ...t, p1: t.p1.replaceAll("{fournisseur}", nom) }, base, lien, lang);
 }
 
 /**
@@ -375,13 +396,13 @@ const A: Record<string, Bloc> = {
 };
 
 export function emailDeuxFacteursActivee(lang: string, base: string): { objet: string; html: string; texte: string } {
-  return rendreEmailLien(A[lang] ?? A.fr, base, `${base}/dashboard/settings`);
+  return rendreEmailLien(A[lang] ?? A.fr, base, `${base}/dashboard/settings`, lang);
 }
 
 export function emailRetraitDeuxFacteurs(lang: string, base: string, lien: string): { objet: string; html: string; texte: string } {
-  return rendreEmailLien(D[lang] ?? D.fr, base, lien);
+  return rendreEmailLien(D[lang] ?? D.fr, base, lien, lang);
 }
 
 export function emailDeuxFacteursRetiree(lang: string, base: string): { objet: string; html: string; texte: string } {
-  return rendreEmailLien(N[lang] ?? N.fr, base, `${base}/dashboard/settings`);
+  return rendreEmailLien(N[lang] ?? N.fr, base, `${base}/dashboard/settings`, lang);
 }

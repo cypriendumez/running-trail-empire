@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState , useId} from "react";
-import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, exigerCaptchaAppli, type TurnstileRef } from "@/components/auth/Turnstile";
+import { JETON_APPLI } from "@/lib/auth/jetonAppli";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -50,12 +51,26 @@ export default function LoginPage() {
   const A = (AUTH[lang] ?? AUTH.fr).aide;
   const C = (AUTH[lang] ?? AUTH.fr).captcha;
 
-  // Surface une erreur renvoyée par /auth/callback ou /auth/confirm
+  // Ce qui vient de se passer AILLEURS (17/12/2026) : compte supprimé (Réglages), mot de passe
+  // changé (lien du mail, ouvert dans le navigateur). Lu après le montage : pas d'écart d'hydratation.
+  const [annonce, setAnnonce] = useState<string | null>(null);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const err = params.get("error");
-    if (err === "confirm") toast.error(L.errConfirm);
+    const p = new URLSearchParams(window.location.search);
+    setAnnonce(p.get("compte") === "supprime" ? L.compteSupprime : p.get("mdp") === "change" ? L.mdpChange : null);
+  }, [L]);
+
+  // Surface une erreur renvoyée par /auth/callback ou /auth/confirm.
+  // Un lien d'e-mail qui ne marche plus (`confirm`, `lien`) s'explique dans la page et y RESTE :
+  // la personne arrive d'un autre onglet, un message de quatre secondes était déjà parti (23/12/2026).
+  const [lienMort, setLienMort] = useState<string | null>(null);
+  const texteLienMort = (err: string | null) =>
+    err === "confirm" ? L.errConfirm : err === "lien" ? L.errLien : err === "passager" ? L.errPassager : null;
+  useEffect(() => {
+    const err = new URLSearchParams(window.location.search).get("error");
+    const dit = texteLienMort(err);
+    if (dit) setLienMort(dit);
     else if (err) toast.error(L.errGeneric);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [L]);
 
   // L'adresse tapée sur l'inscription ou « mot de passe oublié » suit la personne ici.
@@ -78,6 +93,10 @@ export default function LoginPage() {
       const supabase = createClient();
       const demande = new URLSearchParams(window.location.search).get("next");
       if (await secondFacteurAttendu(supabase)) {
+        // L'encadré du lien mort disparaît avec cette page : le message suit la personne sur
+        // l'écran du code (celle qui a perdu son téléphone y retombait sans explication).
+        const dit = texteLienMort(new URLSearchParams(window.location.search).get("error"));
+        if (dit) toast.error(dit, { duration: 10000 });
         router.replace(`/verification-2fa?next=${encodeURIComponent(cheminSur(demande))}`);
         return;
       }
@@ -100,10 +119,20 @@ export default function LoginPage() {
     const brut = message.toLowerCase();
     if (brut.includes("not confirmed")) return { cas: "a_confirmer" };
     if (brut.includes("invalid")) {
+      // ⚠️ UN JETON CAPTCHA NEUF (17/12/2026) : la route l'exige (énumération des comptes), et celui
+      // de la connexion vient d'être consommé par GoTrue. Sans jeton : le message générique, rien de plus.
+      const jeton = CLE_TURNSTILE ? await jetonPourEnvoi(widget, null, C) : null;
+      if (CLE_TURNSTILE && !jeton) return { cas: "message", texte: messageErreurConnexion(message, L) };
+      // L'appli n'a pas de vrai jeton, et `/api/auth/statut` en exige un : message générique. (Sous
+      // dispense, l'inscription et « mot de passe oublié » disent encore si une adresse a un compte,
+      // dans la limite de `E_MAILS_JOUR` réponses par jour.)
+      // L'appli n'affiche pas de bouton Google : son message ne le conseille pas.
+      if (jeton === JETON_APPLI) return { cas: "message", texte: L.errBadCredentialsAppli };
       const r = await fetch("/api/auth/statut", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, ...(jeton ? { captcha: jeton } : {}) }),
       }).catch(() => null);
+      widget.current?.reinitialiser();
       if (r?.status === 429) return { cas: "message", texte: L.errRate };
       const s = r?.ok ? ((await r.json().catch(() => null)) as StatutCompte | null) : null;
       if (s?.compte === "aucun") return { cas: "aucun_compte" };
@@ -115,6 +144,17 @@ export default function LoginPage() {
     return { cas: "message", texte: messageErreurConnexion(message, L) };
   }
 
+  /** Dans l'appli, sans case Cloudflare : la connexion passe par notre serveur, qui compte les essais. */
+  async function connexionAppli(adresse: string, motDePasse: string): Promise<{ error: { message: string; code?: string } | null }> {
+    const r = await fetch("/api/auth/connexion-appli", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: adresse, password: motDePasse, captcha: JETON_APPLI }),
+    }).catch(() => null);
+    const j = (r ? await r.json().catch(() => null) : null) as { ok?: boolean; error?: string; message?: string } | null;
+    if (r?.ok && j?.ok) return { error: null };
+    return { error: { message: j?.message || (r ? "" : "Failed to fetch"), code: j?.error === "captcha_refuse" ? "captcha_failed" : j?.error } };
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     // CAPTCHA (en sommeil sans clé, voir `components/auth/Turnstile`) : GoTrue vérifie lui-même le
@@ -122,14 +162,16 @@ export default function LoginPage() {
     // Le jeton n'est pas encore là (clic juste après le remplissage par le trousseau) : on l'ATTEND.
     setLoading(true);
     setAide(null);
+    setLienMort(null);
     const jeton = CLE_TURNSTILE ? await jetonPourEnvoi(widget, captcha, C) : null;
     if (CLE_TURNSTILE && !jeton) { setLoading(false); return; }
     const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({ email, password, ...(CLE_TURNSTILE ? { options: { captchaToken: jeton ?? undefined } } : {}) });
+    const { error } = jeton === JETON_APPLI ? await connexionAppli(email, password) : await supabase.auth.signInWithPassword({ email, password, ...(CLE_TURNSTILE ? { options: { captchaToken: jeton ?? undefined } } : {}) });
     // Un jeton ne sert qu'une fois : on en redemande un pour l'essai suivant, réussi ou non.
     widget.current?.reinitialiser();
     if (error && (error as { code?: string }).code === "captcha_failed") {
-      setAide({ cas: "message", texte: C.refuse });
+      exigerCaptchaAppli();
+      setAide({ cas: "message", texte: messageCaptcha(C, "refuse") });
       setLoading(false);
       return;
     }
@@ -171,13 +213,20 @@ export default function LoginPage() {
     <AuthShell>
         {/* Logo */}
         <div className="text-center mb-10">
-          <Link href="/" className="inline-flex items-center gap-2.5 mb-6">
+          <Link href="/" className="mb-6 inline-flex items-center gap-2.5 lg:hidden">
             <Logo size={40} />
             <Wordmark className="text-xl" />
           </Link>
           <h1 className="text-2xl font-semibold text-zinc-900">{L.title}</h1>
           <p className="text-zinc-500 text-sm mt-1">{L.subtitle}</p>
         </div>
+
+        {annonce && (
+          <p role="status" className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{annonce}</p>
+        )}
+        {lienMort && (
+          <p role="alert" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{lienMort}</p>
+        )}
 
         {/* Les mêmes boutons que sur l'inscription (composant partagé). */}
         <BoutonsOAuth lang={lang} separateur />
@@ -219,7 +268,7 @@ export default function LoginPage() {
               />
               <button
                 type="button"
-                onClick={() => setShowPwd(!showPwd)}
+                onClick={() => setShowPwd(!showPwd)} aria-label={(AUTH[lang] ?? AUTH.fr).shell.voirMdp} aria-pressed={showPwd}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
               >
                 {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}

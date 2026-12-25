@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import type { Lang } from "@/lib/i18n/base";
+import { estAppliNative } from "@/lib/natif/appli";
 import { categorieDe } from "@/lib/news/categorie";
 import { Newspaper, RefreshCw, Mail } from "lucide-react";
 import { NewsletterSignup } from "@/components/NewsletterSignup";
@@ -226,11 +227,15 @@ const frais = (k: Cle) => { const m = memoire.get(k); return !!m && Date.now() -
  */
 const SECOURS_MAX_MS = 24 * 3600 * 1000;
 const secours = (k: Cle): Item[] => { const m = memoire.get(k); return m && Date.now() - m.at < SECOURS_MAX_MS ? m.items : []; };
+const porteGoogle = (l: Item[]) => l.some((i) => /^https?:\/\/news\.google\.com\//.test(i.link));
 function lireRubrique(c: Cat, l: Lang, forcer = false): Promise<Item[]> {
   const k = cleDe(c, l);
   if (!forcer && frais(k)) return Promise.resolve(memoire.get(k)!.items);
   if (enVol.has(k)) return enVol.get(k)!;
-  const p = fetch(`/api/community/news?cat=${c}&lang=${l}`)
+  // Dans l'appli des stores, un fil sans Google Actualités (voir `collecterFilAppli`).
+  const p = (estAppliNative()
+    ? fetch(`/api/community/news?cat=${c}&lang=${l}&appli=1`)
+    : fetch(`/api/community/news?cat=${c}&lang=${l}`))
     .then((r) => r.json())
     .then((j) => {
       const items: Item[] = Array.isArray(j.items) ? j.items : [];
@@ -254,7 +259,10 @@ export function CommunityFeed({ initial, initialAt, langueInitiale = "fr" }: { i
   // Le fil du serveur remplace une mémoire qui n'est plus fraîche. Il est daté de SA collecte
   // (`initialAt`, 16/12/2026) : le serveur sert désormais tout de suite un fil de moins de
   // 24 heures ; s'il a plus de dix minutes, le navigateur le redemande aussitôt, en arrière-plan.
-  if (initial?.length && !frais(cleDe("all", langueInitiale))) memoire.set(cleDe("all", langueInitiale), { items: initial, at: initialAt ?? Date.now() });
+  // ⚠️ Le service worker refait la navigation lui-même : sur certains Android, la signature de
+  // l'appli peut s'y perdre, et le serveur rendre le fil du site. Un fil qui porte du Google
+  // n'entre donc jamais dans la mémoire de l'appli : elle redemande aussitôt le sien.
+  if (initial?.length && !(estAppliNative() && porteGoogle(initial)) && !frais(cleDe("all", langueInitiale))) memoire.set(cleDe("all", langueInitiale), { items: initial, at: initialAt ?? Date.now() });
   const [cat, setCat] = useState<Cat>("all");
   // ⚠️ Au rendu serveur, `memoire` (niveau du module) est partagée entre les requêtes : la lire
   // donnerait un HTML qui diffère de la première image du navigateur (erreur React #418).
@@ -382,7 +390,7 @@ export function CommunityFeed({ initial, initialAt, langueInitiale = "fr" }: { i
 
       {/* Lettre d'information : APRÈS le fil. On vient ici pour lire l'actualité ; l'encart
           d'inscription en tête repoussait le premier article sous la ligne de flottaison. */}
-      <div className="mt-6 overflow-hidden rounded-2xl border border-emerald-100 bg-white p-4 sm:flex sm:items-center sm:justify-between sm:gap-6 sm:p-5">
+      <div data-hors-appli className="mt-6 overflow-hidden rounded-2xl border border-emerald-100 bg-white p-4 sm:flex sm:items-center sm:justify-between sm:gap-6 sm:p-5">
         <div className="mb-3 flex items-start gap-3 sm:mb-0">
           <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl bg-emerald-100"><Mail className="h-4 w-4 text-emerald-600" /></span>
           <div>

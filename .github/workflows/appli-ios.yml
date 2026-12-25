@@ -13,7 +13,11 @@
 #  DEUX TÂCHES
 #   • « Contrôle » : aucun secret. Compile l'appli pour le simulateur, la lance, vérifie
 #     qu'elle tourne encore une minute plus tard et garde trois captures d'écran (en bas
-#     de la page du passage, « Artifacts »). Tourne à chaque pull request qui touche
+#     de la page du passage, « Artifacts »). Puis construit l'archive Release sans signature
+#     et la signe « ad hoc » EXACTEMENT comme l'envoi (`appli/scripts/signer-archive.sh`,
+#     depuis le 17/12/2026) : un défaut de signature ou de contenu (manifeste de
+#     confidentialité, demande de position « Toujours ») apparaît dès la pull request, et non
+#     au premier envoi à Apple. Tourne à chaque pull request qui touche
 #     appli/, ou à la main : onglet Actions → « Appli iPhone » → Run workflow. Le lancement
 #     à la main (et donc l'envoi TestFlight) n'existe qu'une fois ce fichier fusionné dans
 #     main : GitHub ne le propose que pour un flux de la branche par défaut.
@@ -74,7 +78,7 @@ jobs:
   controle:
     name: Contrôle (compilation et lancement)
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -93,7 +97,14 @@ jobs:
       - name: Synchroniser le projet iPhone
         working-directory: appli
         run: |
+          # Le crochet `capacitor:update:before` (scripts/gps-pendant-utilisation.cjs) corrige le
+          # module GPS pour qu'il ne demande que « Pendant l'utilisation » ; il fait échouer la
+          # synchro s'il ne reconnaît pas le module. Relu ici quand même.
           npx cap sync ios
+          if grep -q "requestAlwaysAuthorization" node_modules/@capacitor-community/background-geolocation/ios/Plugin/Swift/Plugin.swift; then
+            echo "::error::Le module GPS demande encore la position « Toujours » : le crochet gps-pendant-utilisation.cjs n'a pas tourné."
+            exit 1
+          fi
           # Ce que Capacitor régénère doit rester ce que git suit : sinon l'appli construite
           # ici n'est plus celle du dépôt, sans que rien ne le dise.
           derive=$(git status --porcelain -- .)
@@ -193,7 +204,35 @@ jobs:
             echo "- Captures d'écran : artefact « appli-iphone-controle », en bas de cette page"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Garder les captures et le journal de compilation
+      - name: Archiver en Release et signer comme l'envoi (sans secret)
+        working-directory: appli/ios/App
+        run: |
+          # La même archive que l'envoi TestFlight (Release, appareil, sans signature), puis la
+          # même signature ad hoc et les mêmes contrôles : seuls l'export et l'envoi à Apple,
+          # qui demandent la clé d'API, restent propres à la tâche d'envoi.
+          if ! xcodebuild archive \
+              -project App.xcodeproj -scheme App -configuration Release \
+              -destination 'generic/platform=iOS' \
+              -archivePath "$RUNNER_TEMP/Controle.xcarchive" \
+              -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+              CODE_SIGNING_ALLOWED=NO \
+              CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+              > "$RUNNER_TEMP/archive.log" 2>&1; then
+            echo "::error::L'archive Release a échoué : l'envoi TestFlight échouerait aussi."
+            grep -nE "error:|fatal error|ARCHIVE FAILED" "$RUNNER_TEMP/archive.log" | head -n 80 || true
+            echo "──── fin du journal ────"
+            tail -n 60 "$RUNNER_TEMP/archive.log"
+            echo "- Archive Release : ÉCHEC" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          APP="$RUNNER_TEMP/Controle.xcarchive/Products/Applications/App.app"
+          if ! bash ../../scripts/signer-archive.sh "$APP" App/App.entitlements; then
+            echo "- Signature ad hoc de l'archive : ÉCHEC (l'envoi TestFlight échouerait au même endroit)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "- Archive Release signée ad hoc : réussie (manifeste de confidentialité présent, aucune demande de position « Toujours »)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Garder les captures et les journaux de compilation
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
@@ -201,6 +240,7 @@ jobs:
           path: |
             ${{ runner.temp }}/captures/
             ${{ runner.temp }}/compilation.log
+            ${{ runner.temp }}/archive.log
           retention-days: 14
           if-no-files-found: warn
 
@@ -241,7 +281,12 @@ jobs:
 
       - name: Synchroniser le projet iPhone
         working-directory: appli
-        run: npx cap sync ios
+        run: |
+          npx cap sync ios
+          if grep -q "requestAlwaysAuthorization" node_modules/@capacitor-community/background-geolocation/ios/Plugin/Swift/Plugin.swift; then
+            echo "::error::Le module GPS demande encore la position « Toujours » : le crochet gps-pendant-utilisation.cjs n'a pas tourné."
+            exit 1
+          fi
 
       - name: Archiver (sans signature)
         working-directory: appli/ios/App
@@ -269,12 +314,11 @@ jobs:
           # remplace ensuite par la vraie signature en gardant ces droits. Méthode relevée sur les
           # forums développeurs d'Apple, pas dans sa documentation : à confirmer au premier envoi
           # (les notifications arrivent-elles sur l'iPhone de test ?).
+          # Depuis le 17/12/2026 : chaque cadre embarqué (Capacitor, Cordova…) est signé AVANT
+          # l'appli, comme le fait Xcode ; signer l'appli seule échouait. Même script, mêmes
+          # contrôles que la tâche de contrôle des pull requests.
           APP="$RUNNER_TEMP/Pacevo.xcarchive/Products/Applications/App.app"
-          codesign --force --sign - --entitlements App/App.entitlements "$APP"
-          if ! codesign -d --entitlements - "$APP" 2>/dev/null | grep -q "aps-environment"; then
-            echo "::error::L'archive n'a pas le droit aps-environment : les notifications ne marcheraient pas."
-            exit 1
-          fi
+          bash ../../scripts/signer-archive.sh "$APP" App/App.entitlements
 
       - name: Signer et envoyer à App Store Connect
         working-directory: appli/ios/App

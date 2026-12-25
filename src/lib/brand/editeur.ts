@@ -88,6 +88,13 @@ export const DEBUT_ACTIVITE = "2027-01-01";
 export const HEBERGEUR_APP = {
   nom: "Vercel Inc.",
   adresse: "440 N Barranca Avenue #4133, Covina, CA 91723",
+  /**
+   * Le téléphone que la loi exige pour l'hébergeur (LCEN, art. 6, III). Vercel n'en publie
+   * aucun sur ses pages légales : celui-ci est celui que Vercel déclare au registre ARIN
+   * (contacts administratif et abus, https://rdap.arin.net/registry/entity/ZEITI, lu le
+   * 18/12/2026). À relire si ce registre change.
+   */
+  telephone: "+1 415 980 8007",
   site: "vercel.com",
   region: "fra1",
   ville: { fr: "Francfort", en: "Frankfurt", de: "Frankfurt", es: "Fráncfort", pt: "Frankfurt" } as Record<Lang, string>,

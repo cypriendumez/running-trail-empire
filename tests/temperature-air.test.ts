@@ -1,9 +1,9 @@
 /**
  * LA VRAIE TEMPÉRATURE DE L'AIR, JAMAIS CELLE DE LA MONTRE (07/11/2026).
  *
- * Cyprien : « ne prends surtout pas la température Garmin ou Coros, elle est au moins 12 degrés
- * au-dessus ; prends la vraie météo de la personne à l'endroit où elle court ». Relevé sur son
- * compte : 11 à 21 °C le matin de séances de janvier à Lille, 15-16 °C de moyenne en hiver.
+ * La demande : « ne prends surtout pas la température Garmin ou Coros, elle est au moins 12 degrés
+ * au-dessus ; prends la vraie météo de la personne à l'endroit où elle court ». Relevé sur un
+ * compte réel : 11 à 21 °C le matin de séances de janvier, 15-16 °C de moyenne en hiver.
  *
  *   npx tsx tests/temperature-air.test.ts
  */

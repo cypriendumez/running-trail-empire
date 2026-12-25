@@ -34,6 +34,8 @@ export function coquilleEmail(opts: {
   sujet?: string;
   /** Ligne lue dans la LISTE des messages, invisible une fois ouvert. */
   apercu?: string;
+  /** En-tête de publication : la date à droite du nom, la devise au pied (voir `coquille`). */
+  repere?: string;
 }): string {
   const { base, surtitre, corps, pied } = opts;
   const contenu = `${surtitre ? `<div style="font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#059669">${surtitre}</div>` : ""}
@@ -45,6 +47,7 @@ export function coquilleEmail(opts: {
     contenu,
     appUrl: base.replace(/\/+$/, ""),
     pied,
+    repere: opts.repere,
   });
 }
 

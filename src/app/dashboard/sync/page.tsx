@@ -1,12 +1,18 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { motion } from "framer-motion";
-import { Watch, RefreshCw, CheckCircle2, Activity, Zap, Heart, Moon, Battery, AlertCircle, ChevronRight, Upload, Info, WifiOff, Clock, Trash2, ExternalLink, MousePointerClick, Settings2, Link2, Footprints, Mountain, Bike, Waves, XCircle, HeartPulse, Droplet, BarChart3, Trophy, type LucideIcon, Smartphone } from "lucide-react";
+import { Watch, RefreshCw, CheckCircle2, Activity, Heart, Moon, Battery, AlertCircle, Upload, Clock, Link2, Footprints, Mountain, Bike, Waves, XCircle, type LucideIcon } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { marqueConnue, type MarqueId } from "@/app/onboarding/marquesMontre";
+import { CLE_MARQUE_A_RELIER } from "@/lib/intervals/premierImport";
 import { DonneesDemandees } from "@/components/intervals/DonneesDemandees";
+import { CompteRelie } from "@/components/intervals/CompteRelie";
+import { CartePolar, type EtatPolar } from "@/components/polar/CartePolar";
+import { POLAR_I18N } from "@/components/polar/polarI18n";
 import { EVENEMENT_SYNCHRO, demanderPremierImport } from "@/lib/intervals/premierImport";
-import { SY, SY_NODES, SY_ETAT, fillY } from "./syncI18n";
+import { SY, SY_ETAT, fillY } from "./syncI18n";
 import { actionPour, codeDeReponse, type CodeEchecSynchro } from "@/lib/intervals/echecSynchro";
 import { avecUnite, nombre } from "@/lib/intervals/affichageSeance";
 import { formatDateCivile } from "@/lib/time/fuseau";
@@ -86,14 +92,21 @@ function activityIcon(type?: string): LucideIcon {
  */
 const STATUTS_OAUTH = ["ok", "partiel", "refuse", "invalide", "erreur", "indisponible"] as const;
 const FAMILLES_OAUTH = ["activity", "wellness", "calendar", "settings"] as const;
-type RetourOAuth = { statut: (typeof STATUTS_OAUTH)[number]; manque: string[]; inscription: boolean };
+/** Chargée seulement tant qu'aucune séance n'est arrivée : ses textes n'alourdissent pas la page des autres. */
+const CarteRelierMontre = dynamic(() => import("@/components/intervals/CarteRelierMontre").then((m) => m.CarteRelierMontre), { ssr: false });
+/** Chargée seulement tant que rien n'est relié : elle reprend les phrases de l'étape Montre du questionnaire. */
+const CarteAutoriser = dynamic(() => import("@/components/intervals/CarteAutoriser").then((m) => m.CarteAutoriser), { ssr: false });
+
+type RetourOAuth = { statut: (typeof STATUTS_OAUTH)[number]; manque: string[]; inscription: boolean; deplace: boolean };
 
 export default function SyncPage() {
   const { lang } = useT();
   const d = SY[lang] ?? SY.fr;
   const ty = (k: string, p?: Record<string, string | number>) => fillY(d[k] ?? k, p);
-  const nodes = SY_NODES[lang] ?? SY_NODES.fr;
   const e = SY_ETAT[lang as keyof typeof SY_ETAT] ?? SY_ETAT.fr;
+  // L'aide cite l'onglet et le bouton par LEUR libellé affiché, jamais par un nom traduit à part
+  // (« Configuration tab » alors que l'onglet anglais s'appelait « Setup », relecture du 24/12/2026).
+  const textesCompte = { relie: d["cpt.relie"], pasMoi: d["cpt.pasMoi"], pasMoiAide: fillY(d["cpt.pasMoiAide"], { onglet: d["tab.setup"], bouton: d["disconnect"] }) };
   /** « il y a 3 min », « hier »… dans la langue du coureur. Rendu dans le navigateur seulement
    *  (valeurs lues après le chargement) : pas d'écart serveur/navigateur (#418). */
   const quand = (iso: string): string => {
@@ -109,6 +122,9 @@ export default function SyncPage() {
     return new Date(t).toLocaleDateString(lang, { day: "numeric", month: "long" });
   };
   const [configured, setConfigured] = useState<boolean | null>(null);
+  // Polar en direct : `null` tant que la carte n'a pas lu son statut. Sans lui, un coureur relié à
+  // Polar lisait « Compte Polar relié » ET « Ta montre n'est pas encore reliée » (relecture du 24/12/2026).
+  const [polar, setPolar] = useState<EtatPolar | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncProgress, setSyncProgress] = useState(0); // 0-100
   const [syncResult, setSyncResult] = useState<SyncStats | null>(null);
@@ -136,10 +152,28 @@ export default function SyncPage() {
 
   // ⚠️ Plus de formulaire de clé API depuis le 02/12/2026 : les conditions d'API d'intervals.icu
   // (31/12/2026) imposent OAuth à une application utilisée par plusieurs athlètes.
-  const [existingCreds, setExistingCreds] = useState<{ athleteId: string | null; apiKeyMasked: string | null; mode?: "oauth" | "cle" | null; coupee?: boolean } | null>(null);
+  const [existingCreds, setExistingCreds] = useState<{ athleteId: string | null; apiKeyMasked: string | null; mode?: "oauth" | "cle" | null; coupee?: boolean; compte?: string | null; detacheeLe?: string | null } | null>(null);
   // Connexion en un clic (OAuth) : proposée seulement si l'application est configurée.
   const [oauth, setOauth] = useState(false);
   const [retourOAuth, setRetourOAuth] = useState<RetourOAuth | null>(null);
+  // La montre choisie au questionnaire, qu'il reste à relier à intervals.icu (22/12/2026). Gardée
+  // pour l'onglet : un rechargement ne doit pas faire disparaître le dernier geste.
+  const [marqueARelier, setMarqueARelier] = useState<MarqueId | null>(null);
+  // Onglet « Ma montre » : relier une AUTRE montre, ou revoir les gestes de la sienne (25/12/2026).
+  const [autreMontre, setAutreMontre] = useState(false);
+  const [marqueAutre, setMarqueAutre] = useState<MarqueId | null>(null);
+  // Un retour de l'écran de Polar (`?polar=…`) : sa carte le dit, elle ne doit donc pas être masquée.
+  // ⚠️ `useLayoutEffect` : la carte Polar efface ce paramètre de l'adresse dans son `useEffect`, qui
+  // passe APRÈS tous les effets de mise en page. Un `useEffect` d'ici lirait une adresse déjà nettoyée.
+  const [retourPolar, setRetourPolar] = useState(false);
+  useLayoutEffect(() => { if (new URLSearchParams(window.location.search).has("polar")) setRetourPolar(true); }, []);
+  // « Relier ma montre » d'un échec de synchronisation : l'autorisation se refait dans « Ma montre ».
+  const cibleAutoriser = useRef<HTMLElement | null>(null);
+  const [allerAutoriser, setAllerAutoriser] = useState(0);
+  const [ancien, setAncien] = useState(false);
+  const [periodeChangee, setPeriodeChangee] = useState(false);
+  const [deconnexions, setDeconnexions] = useState(0);
+  useEffect(() => { if (!allerAutoriser) return; cibleAutoriser.current?.scrollIntoView({ block: "center" }); cibleAutoriser.current?.focus({ preventScroll: true }); }, [allerAutoriser]);
 
   // ⚠️ UNE PANNE N'EST PAS « NON CONFIGURÉ » (08/11/2026). Une réponse ratée affichait
   // « Non configuré » à un athlète dont la montre est branchée : elle affiche maintenant
@@ -178,7 +212,12 @@ export default function SyncPage() {
       .then(async r => {
         if (!r.ok) throw new Error(String(r.status));
         const d = await r.json();
-        setExistingCreds({ athleteId: d.athleteId, apiKeyMasked: d.apiKeyMasked, mode: d.mode ?? null, coupee: d.coupee === true });
+        setExistingCreds({
+          athleteId: d.athleteId, apiKeyMasked: d.apiKeyMasked, mode: d.mode ?? null, coupee: d.coupee === true,
+          // Le nom du compte relié et la date d'un détachement : des chaînes ou rien, jamais une valeur supposée.
+          compte: typeof d.compte === "string" && d.compte ? d.compte : null,
+          detacheeLe: typeof d.detacheeLe === "string" && !Number.isNaN(Date.parse(d.detacheeLe)) ? d.detacheeLe : null,
+        });
       })
       .catch(() => setCredsIllisibles(true));
   }, []);
@@ -188,10 +227,15 @@ export default function SyncPage() {
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     const statut = p.get("intervals");
+    let marque = marqueConnue(p.get("marque"));
+    try {
+      if (marque) sessionStorage.setItem(CLE_MARQUE_A_RELIER, marque);
+      else marque = marqueConnue(sessionStorage.getItem(CLE_MARQUE_A_RELIER));
+    } catch { /* stockage refusé : la carte vit jusqu'au rechargement */ }
+    setMarqueARelier(marque);
     if (!statut || !(STATUTS_OAUTH as readonly string[]).includes(statut)) return;
     const manque = (p.get("manque") ?? "").split(",").filter((m) => (FAMILLES_OAUTH as readonly string[]).includes(m));
-    setRetourOAuth({ statut: statut as RetourOAuth["statut"], manque, inscription: p.get("depuis") === "inscription" });
-    if (statut !== "ok") setActiveTab("setup");
+    setRetourOAuth({ statut: statut as RetourOAuth["statut"], manque, inscription: p.get("depuis") === "inscription", deplace: p.get("deplace") === "1" });
     // La montre vient d'être reliée : l'historique complet est dû, même si des séances
     // sont déjà en base (un GPX importé avant). AutoSync s'en charge, sans bouton. Pas si
     // l'accès aux activités a été décoché : l'import échouerait en boucle.
@@ -207,6 +251,10 @@ export default function SyncPage() {
     const ok = await fetch("/api/intervals/credentials", { method: "DELETE" }).then(r => r.ok).catch(() => false);
     if (!ok) { setDisconnectEchec(true); return; }
     setExistingCreds(null);
+    // Le bandeau « ta montre est autorisée » d'un retour récent ne doit pas survivre à la déconnexion.
+    setRetourOAuth(null);
+    // La carte Polar relit son statut : elle disait encore « ta montre est déjà reliée par intervals.icu ».
+    setDeconnexions((n) => n + 1);
     checkStatus();
   }
 
@@ -234,6 +282,18 @@ export default function SyncPage() {
 
   useEffect(() => { loadData(); }, [loadData]);
 
+  // Rien sur la période affichée : y a-t-il plus ancien ? Montre détachée depuis deux mois, vieux GPX importé : sans
+  // cette lecture, la barre et les onglets disparaissaient avec l'historique. Une lecture ratée ne cache rien.
+  useEffect(() => {
+    if (loadingData || (configured === null && !statutIllisible) || activities.length > 0 || ancien) return;
+    let vivant = true;
+    fetch("/api/intervals/data?type=activities&days=730")
+      .then(async (r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then((j) => { if (vivant && (j.activities ?? []).length > 0) setAncien(true); })
+      .catch(() => { if (vivant) setAncien(true); });
+    return () => { vivant = false; };
+  }, [loadingData, configured, statutIllisible, activities.length, ancien]);
+
   // ⚠️ CETTE LISTE NE SE RELISAIT JAMAIS SEULE (09/11/2026). Elle est chargée par le
   // navigateur, une fois : ce que la synchronisation automatique importait ensuite n'y
   // apparaissait qu'après un clic sur « Synchroniser » — ce qu'a dû faire le frère de
@@ -243,6 +303,69 @@ export default function SyncPage() {
     window.addEventListener(EVENEMENT_SYNCHRO, relire);
     return () => window.removeEventListener(EVENEMENT_SYNCHRO, relire);
   }, [loadData]);
+
+  // Une première séance arrivée change aussi le statut : la carte « Relie ta montre » s'efface.
+  useEffect(() => {
+    const surSynchro = () => { checkStatus(); };
+    window.addEventListener(EVENEMENT_SYNCHRO, surSynchro);
+    return () => window.removeEventListener(EVENEMENT_SYNCHRO, surSynchro);
+  }, []);
+
+  // Autorisé, mais rien reçu encore : « ta montre est reliée » serait faux, la carte prend la place.
+  const montreARelier = derniereSeance == null;
+  const choisirMarque = (m: MarqueId) => {
+    setMarqueARelier(m);
+    try { sessionStorage.setItem(CLE_MARQUE_A_RELIER, m); } catch { /* stockage refusé : redemandée au rechargement */ }
+  };
+  const accesActivites = !retourOAuth?.manque.includes("activity");
+  // « Reliée » = par intervals.icu OU par Polar en direct. Tant que l'un des deux n'est pas lu, on ne
+  // l'affirme pas : `null` (vérification en cours, ou lecture ratée).
+  const reliee: boolean | null = configured === true || polar === "reliee" ? true
+    : configured === null || polar === null || polar === "illisible" ? null : false;
+  const liaisonIllisible = statutIllisible || polar === "illisible";
+  const polarSeul = configured === false && polar === "reliee";
+  const carteMontre = derniereSeance === null && configured === true && accesActivites;
+  // ── CE QU'UN NOUVEAU COUREUR VOIT (25/12/2026) ──
+  // Rien de relié : UNE carte, un bouton. Une lecture Polar en panne (`illisible`) ne cache pas la carte :
+  // sans elle, plus aucun bouton pour relier sa montre. Relié à Polar seul, on n'est pas « à autoriser ».
+  const aAutoriser = configured === false && polar !== null && polar !== "reliee";
+  // Une séance de montre est bien ARRIVÉE (ni `null`, ni lecture ratée) : seul cas où l'on dit « reliée ».
+  const seanceRecue = derniereSeance != null && derniereSeance !== "illisible";
+  const montreVue = polar === "reliee" || (configured === true && seanceRecue);
+  // Pas encore répondu, ou statut en panne : Polar relié se dit quand même (relecture du 25/12/2026, la pastille
+  // affichait « Montre non reliée » à un coureur Polar tant qu'intervals.icu n'avait pas répondu).
+  // Ce que dit la pastille. Autorisé sans séance : « Pacevo est autorisé », pas « en attente de ta sortie » (c'est
+  // la montre qu'il reste à relier, pas une sortie à faire).
+  const pastille = reliee === null ? (liaisonIllisible ? "illisible" : "verif") : configured === true && seanceRecue ? "reliee" : polar === "reliee" ? "polar" : configured === true ? "autorise" : "nonReliee";
+  // La période, « Synchroniser » et les onglets ne s'affichent que s'ils servent : une barre grisée et
+  // trois onglets vides sous la carte noyaient le seul geste à faire. Quelqu'un qui a déjà des données
+  // (GPX importé, montre détachée) les garde, MÊME hors de la période affichée : `ancien` regarde les deux ans que
+  // la barre propose, `periodeChangee` évite qu'elle disparaisse sous le doigt.
+  const aDesDonnees = activities.length > 0 || wellness.length > 0 || ancien || periodeChangee;
+  const barreVisible = !polarSeul && ((configured === true && !carteMontre) || aDesDonnees);
+  const ongletsVisibles = configured === true || polar === "reliee" || aDesDonnees || statutIllisible;
+  const ongletVu = ongletsVisibles ? activeTab : "activities";
+  // Autorisé chez intervals.icu sans Polar en direct : la carte Polar ne dirait que « ta montre est déjà
+  // reliée par intervals.icu », juste sous « Relie ta Garmin ». Masquée, sauf pour annoncer un retour de Polar.
+  // Avant la réponse, elle attend aussi (sinon elle apparaît puis disparaît).
+  const cacherPolar = (configured === true || (configured === null && !statutIllisible)) && polar !== "reliee" && !retourPolar;
+  // Refus, expiration ou erreur alors que la carte d'autorisation n'est pas à l'écran : le bouton est dans « Ma montre ».
+  const boutonDansOnglet = oauth && (configured === true || polarSeul);
+
+  // Pourquoi la montre n'est plus reliée. Dans la carte d'autorisation ; ou dans « Ma montre » pour qui a Polar en
+  // direct, à qui la carte ne s'affiche pas (relecture du 25/12/2026 : l'avis n'existait plus nulle part pour lui).
+  const avisLiaison = (
+    <>
+      {/* Montre détachée parce que le compte intervals.icu a été relié à un AUTRE compte Pacevo : on dit pourquoi. */}
+      {existingCreds?.detacheeLe && (
+        <p role="status" className="mb-4 mt-3 max-w-prose rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-900">{fillY(d["det.autre"], { date: new Date(existingCreds.detacheeLe).toLocaleDateString(lang, { day: "numeric", month: "long" }) })}</p>
+      )}
+      {/* Clé API collée refusée depuis le 31/12/2026 : la montre n'est plus reliée, on dit pourquoi. */}
+      {existingCreds?.mode === "cle" && existingCreds.coupee && (
+        <p role="status" className="mb-4 mt-3 max-w-prose rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-900">{d["cle.coupee"]}</p>
+      )}
+    </>
+  );
 
   async function handleSync() {
     if (syncEnCours.current) return;
@@ -324,6 +447,7 @@ export default function SyncPage() {
       const data = await res.json().catch(() => null);
       if (res.ok && data) {
         alert(ty("al.imported", { name: data.name ?? file.name }));
+        setAncien(true); // sa date peut être hors de la période : la barre doit permettre de la retrouver
         loadData();
       } else {
         const cle = `gpx.${String(data?.code ?? "")}` as keyof typeof e;
@@ -347,65 +471,130 @@ export default function SyncPage() {
             </span>
             <div>
               <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">{d["title"]}</h1>
-              <p className="mt-0.5 text-sm text-zinc-500">
-                Garmin · COROS · Polar via <strong className="font-semibold text-zinc-600">Intervals.icu</strong>
-              </p>
+              <p className="mt-0.5 max-w-prose text-sm text-zinc-500">{d["sub"]}</p>
             </div>
           </div>
 
-          {/* Connection status */}
-          <div className={`flex items-center gap-2 rounded-2xl border px-4 py-2 text-sm font-semibold ${
-            configured === null ? "border-zinc-200 bg-zinc-50 text-zinc-500" :
-            configured ? "border-emerald-200 bg-emerald-50 text-emerald-700" :
-            "border-red-200 bg-red-50 text-red-700"
+          {/* L'état en trois mots (25/12/2026). « Intervals.icu connecté » clignotait en vert alors que la montre
+              n'était pas encore reliée, et « Non configuré » s'affichait en rouge à qui avait seulement remis à plus
+              tard. « Montre reliée » ne se dit que si une séance est arrivée, ou par Polar en direct. */}
+          <div className={`flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium ${
+            reliee !== null && montreVue ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-zinc-200 bg-zinc-50 text-zinc-600"
           }`}>
-            {configured === null ? (statutIllisible ? <AlertCircle className="h-4 w-4" /> : <RefreshCw className="h-4 w-4 animate-spin" />) :
-             configured ? (
-               <span className="relative flex h-2.5 w-2.5">
-                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                 <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
-               </span>
-             ) : <WifiOff className="h-4 w-4" />}
-            {configured === null ? (statutIllisible ? d["st.illisible"] : d["st.checking"]) :
-             configured ? d["st.connected"] :
-             d["st.notConfigured"]}
+            {reliee === null ? (liaisonIllisible ? <AlertCircle aria-hidden="true" className="h-4 w-4" /> : <RefreshCw aria-hidden="true" className="h-4 w-4 animate-spin" />)
+              : <span aria-hidden="true" className={`h-2 w-2 rounded-full ${montreVue ? "bg-emerald-500" : "bg-zinc-400"}`} />}
+            {pastille === "illisible" ? d["st.illisible"] : pastille === "verif" ? d["st.checking"]
+              : pastille === "polar" ? (POLAR_I18N[lang] ?? POLAR_I18N.fr).reliee
+              : pastille === "reliee" ? e["st.reliee"] : pastille === "autorise" ? e["st.autorise"] : e["st.nonReliee"]}
           </div>
+        </div>
+
+        {/* ── Retour de l'autorisation intervals.icu ── EN HAUT (25/12/2026) : un refus se lisait sous la barre de
+            synchronisation, et la page sautait sur un onglet. Le bouton pour réessayer est sur la carte, juste dessous. */}
+        {retourOAuth && !(retourOAuth.statut === "ok" && montreARelier) && (
+          <div role="status" className={`flex max-w-3xl items-start gap-3 rounded-2xl border px-4 py-3.5 text-sm ${
+            retourOAuth.statut === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-900" :
+            retourOAuth.statut === "partiel" ? "border-amber-200 bg-amber-50 text-amber-900" :
+            "border-red-200 bg-red-50 text-red-900"
+          }`}>
+            {retourOAuth.statut === "ok"
+              ? <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600" />
+              : <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0" />}
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{d[`ret.${retourOAuth.statut}`]}</p>
+              {retourOAuth.statut === "ok" && (
+                <p className="mt-0.5">{retourOAuth.inscription ? d["ret.okBienvenue"] : d["ret.okSub"]}</p>
+              )}
+              {retourOAuth.statut === "partiel" && (
+                <>
+                  <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
+                    {retourOAuth.manque.map((m) => <li key={m}>{d[`sc.${m}`]}</li>)}
+                  </ul>
+                  <p className="mt-1.5">{d["ret.partielFix"]}</p>
+                  {/* Une nouvelle demande d'accès : elle s'explique aussi (clause 5.2 des conditions). */}
+                  <DonneesDemandees />
+                  <a href="/api/intervals/oauth/start?retour=sync"
+                    className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700">
+                    <Link2 aria-hidden="true" className="h-3.5 w-3.5" /> {d["oa.again"]}
+                  </a>
+                </>
+              )}
+              {retourOAuth.statut !== "ok" && retourOAuth.statut !== "partiel" && (
+                boutonDansOnglet ? (
+                  <>
+                    {configured === true && <p className="mt-0.5">{e["ret.garde"]}</p>}
+                    <button type="button" onClick={() => { setActiveTab("setup"); setAllerAutoriser((n) => n + 1); }}
+                      className="mt-2 text-sm font-semibold underline underline-offset-2">{existingCreds?.mode === "oauth" ? d["oa.again"] : d["oa.button"]}</button>
+                  </>
+                ) : aAutoriser && oauth ? <p className="mt-0.5">{d["ret.retry"]}</p> : null
+              )}
+              {(retourOAuth.statut === "ok" || retourOAuth.statut === "partiel") && existingCreds?.athleteId && (
+                <CompteRelie className="mt-1.5" nom={existingCreds.compte ?? null} id={existingCreds.athleteId} textes={textesCompte} />
+              )}
+              {(retourOAuth.statut === "ok" || retourOAuth.statut === "partiel") && retourOAuth.deplace && (
+                <p className="mt-1.5 max-w-prose">{d["ret.deplace"]}</p>
+              )}
+            </div>
+            <button type="button" onClick={() => setRetourOAuth(null)} aria-label={d["ret.close"]}
+              className="rounded-lg p-1 opacity-70 transition-opacity hover:opacity-100">
+              <XCircle aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Le dernier geste passe AVANT tout le reste, et à la place de « Fais une sortie, elle arrivera
+            toute seule » : faux tant que la montre n'est pas reliée (vu à l'écran le 22/12/2026). */}
+        {/* Le bandeau de retour est caché quand la carte ci-dessous le remplace : le compte relié se dit quand même,
+            et AVANT la carte : elle envoie relier la montre chez intervals.icu, autant savoir sur quel compte. */}
+        {retourOAuth?.statut === "ok" && montreARelier && existingCreds?.athleteId && (
+          <div role="status" className="max-w-3xl rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+            <CompteRelie nom={existingCreds.compte ?? null} id={existingCreds.athleteId} textes={textesCompte} />
+            {retourOAuth.deplace && <p className="mt-1.5 max-w-prose">{d["ret.deplace"]}</p>}
+          </div>
+        )}
+        {carteMontre && <CarteRelierMontre lang={lang} marque={marqueARelier} onMarque={choisirMarque} />}
+
+        {/* ── Rien n'est relié : la carte d'autorisation, à la place du bandeau ambre dont le bouton ne faisait que
+            changer d'onglet. Ce que la page a à dire avant (montre détachée, clé API coupée) se lit DANS la carte,
+            au-dessus du bouton que ces deux textes désignent. ── */}
+        {aAutoriser && (
+          <CarteAutoriser lang={lang} bouton={oauth} indispo={d["oa.indispo"]}>
+            {credsIllisibles && <p role="alert" className="mb-4 mt-3 max-w-prose rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{e["err.creds"]}</p>}
+            {avisLiaison}
+          </CarteAutoriser>
+        )}
+
+        {/* Polar en direct, sans intervals.icu (24/12/2026) : ne s'affiche que si le serveur dit la liaison disponible.
+            SOUS la carte d'autorisation, jamais au-dessus. `empty:hidden` : la carte qui ne rend rien ne laisse pas de vide. */}
+        <div key={deconnexions} hidden={cacherPolar} className="max-w-3xl empty:hidden">
+          <CartePolar lang={lang} onEtat={setPolar} />
         </div>
 
         {/* ── Où en est la connexion, pour un débutant (16/12/2026) ──
             « Connecté » ne disait pas si ça marchait : on montre QUAND la dernière séance est
             arrivée, et la dernière vérification de ce navigateur. Sans montre, on dit quoi faire. */}
-        {configured === true && (
+        {configured === true && !carteMontre && (derniereSeance != null || accesActivites) && (
           <div role="status" className="rounded-2xl border border-zinc-200/70 bg-white px-4 py-3 text-sm text-zinc-600">
             <p className="font-medium text-zinc-800">
               {derniereSeance === "illisible" ? e["st.lastSeanceIllisible"]
                 : derniereSeance ? fillY(e["st.lastSeance"], { t: quand(derniereSeance.recueLe) })
-                : derniereSeance === null ? e["st.noSeance"] : null}
+                : derniereSeance === null && accesActivites ? e["st.noSeance"] : null}
             </p>
             {derniereVerif != null && <p className="mt-0.5 text-xs text-zinc-500">{fillY(e["st.lastCheck"], { t: quand(new Date(derniereVerif).toISOString()) })}</p>}
-            <p className="mt-1 text-xs text-zinc-500">{e["st.auto"]}</p>
+            {/* Accès aux activités décoché : rien n'arrivera tout seul, on ne le promet pas. */}
+            {accesActivites && <p className="mt-1 text-xs text-zinc-500">{e["st.auto"]}</p>}
           </div>
         )}
-        {configured === false && (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            <p className="font-semibold">{e["nc.title"]}</p>
-            <p className="mt-1">{e["nc.desc"]}</p>
-            <button type="button" onClick={() => setActiveTab("setup")}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700">
-              <Watch aria-hidden="true" className="h-4 w-4" /> {e["nc.cta"]}
-            </button>
-          </div>
-        )}
-
-        {/* ── Sync bar ── */}
-        <div className="rounded-2xl border border-zinc-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_14px_36px_-22px_rgba(16,24,40,0.18)]">
+        {/* ── Sync bar ── Elle ne lit qu'intervals.icu : relié à Polar seul, la carte Polar a son propre bouton.
+            Et elle ne s'affiche que si elle sert (`barreVisible`). */}
+        <div hidden={!barreVisible} className="rounded-2xl border border-zinc-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_14px_36px_-22px_rgba(16,24,40,0.18)]">
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex flex-wrap items-center gap-2">
               <label className="text-sm font-medium text-zinc-600">{d["period"]}</label>
               {[7, 14, 30, 90, 365, 730].map(n => {
                 const active = days === n;
                 return (
-                  <button key={n} onClick={() => setDays(n)}
+                  <button key={n} onClick={() => { setDays(n); setPeriodeChangee(true); }}
                     className={`relative rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${active ? "text-white" : "text-zinc-600 hover:bg-zinc-100"}`}>
                     {active && <motion.span layoutId="sync-period-pill" transition={{ type: "spring", stiffness: 460, damping: 34 }} className="absolute inset-0 rounded-xl bg-zinc-900" />}
                     <span className="relative">{n >= 730 ? d["p.2y"] : n >= 365 ? d["p.1y"] : n >= 90 ? d["p.3m"] : ty("p.dayN", { d: n })}</span>
@@ -423,14 +612,17 @@ export default function SyncPage() {
                   <span className="w-8 text-right text-xs font-semibold tabular-nums text-zinc-600">{syncProgress}%</span>
                 </div>
               )}
-              <button
-                onClick={handleSync}
-                disabled={syncing || !configured}
-                className="flex items-center gap-2 rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition hover:shadow-[0_10px_22px_-8px_rgba(16,24,40,0.6)] active:scale-[0.98] disabled:opacity-40 disabled:shadow-none"
-              >
-                <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
-                {syncing ? d["syncing"] : d["syncNow"]}
-              </button>
+              {/* Sans montre autorisée, il n'y a rien à synchroniser : pas de bouton grisé, pas de bouton du tout. */}
+              {configured === true && (
+                <button
+                  onClick={handleSync}
+                  disabled={syncing}
+                  className="flex items-center gap-2 rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition hover:shadow-[0_10px_22px_-8px_rgba(16,24,40,0.6)] active:scale-[0.98] disabled:opacity-40 disabled:shadow-none"
+                >
+                  <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
+                  {syncing ? d["syncing"] : d["syncNow"]}
+                </button>
+              )}
             </div>
           </div>
 
@@ -462,7 +654,7 @@ export default function SyncPage() {
                 {(() => {
                   const action = actionPour(syncError);
                   const cls = "mt-2 inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700";
-                  if (action === "relier") return <button type="button" className={cls} onClick={() => setActiveTab("setup")}><Link2 aria-hidden="true" className="h-3.5 w-3.5" /> {e["act.relier"]}</button>;
+                  if (action === "relier") return <button type="button" className={cls} onClick={() => { setActiveTab("setup"); setAllerAutoriser((n) => n + 1); }}><Link2 aria-hidden="true" className="h-3.5 w-3.5" /> {e["act.relier"]}</button>;
                   if (action === "reconnecter") return <a className={cls} href="/login">{e["act.reconnecter"]}</a>;
                   if (action === "consentir") return <a className={cls} href="/consentement?next=/dashboard/sync">{e["act.consentir"]}</a>;
                   if (action === "reessayer") return <button type="button" className={cls} onClick={handleSync} disabled={syncing}><RefreshCw aria-hidden="true" className="h-3.5 w-3.5" /> {e["act.reessayer"]}</button>;
@@ -484,55 +676,16 @@ export default function SyncPage() {
           )}
         </div>
 
-        {/* ── Retour de l'autorisation intervals.icu ── */}
-        {retourOAuth && (
-          <div role="status" className={`flex items-start gap-3 rounded-2xl border px-4 py-3.5 text-sm ${
-            retourOAuth.statut === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-900" :
-            retourOAuth.statut === "partiel" ? "border-amber-200 bg-amber-50 text-amber-900" :
-            "border-red-200 bg-red-50 text-red-900"
-          }`}>
-            {retourOAuth.statut === "ok"
-              ? <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600" />
-              : <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0" />}
-            <div className="flex-1">
-              <p className="font-semibold">{d[`ret.${retourOAuth.statut}`]}</p>
-              {retourOAuth.statut === "ok" && (
-                <p className="mt-0.5">{retourOAuth.inscription ? d["ret.okBienvenue"] : d["ret.okSub"]}</p>
-              )}
-              {retourOAuth.statut === "partiel" && (
-                <>
-                  <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
-                    {retourOAuth.manque.map((m) => <li key={m}>{d[`sc.${m}`]}</li>)}
-                  </ul>
-                  <p className="mt-1.5">{d["ret.partielFix"]}</p>
-                  {/* Une nouvelle demande d'accès : elle s'explique aussi (clause 5.2 des conditions). */}
-                  <DonneesDemandees />
-                  <a href="/api/intervals/oauth/start?retour=sync"
-                    className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700">
-                    <Link2 aria-hidden="true" className="h-3.5 w-3.5" /> {d["oa.again"]}
-                  </a>
-                </>
-              )}
-              {retourOAuth.statut !== "ok" && retourOAuth.statut !== "partiel" && (
-                <p className="mt-0.5">{d["ret.retry"]}</p>
-              )}
-            </div>
-            <button type="button" onClick={() => setRetourOAuth(null)} aria-label={d["ret.close"]}
-              className="rounded-lg p-1 opacity-70 transition-opacity hover:opacity-100">
-              <XCircle aria-hidden="true" className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-
         {/* ── Tabs ── */}
         {/* 375 px : trois colonnes égales (« Wohlbefinden », « Configuración » débordaient de 65 px). */}
+        {ongletsVisibles && (
         <div className="grid w-full grid-cols-3 gap-1 rounded-2xl bg-zinc-100/80 p-1 ring-1 ring-zinc-200/60 sm:flex sm:w-fit">
           {([
             { key: "activities", label: d["tab.activities"], icon: Activity },
             { key: "wellness", label: d["tab.wellness"], icon: Heart },
-            { key: "setup", label: d["tab.setup"], icon: Zap },
+            { key: "setup", label: d["tab.setup"], icon: Watch },
           ] as const).map(({ key, label, icon: Icon }) => {
-            const active = activeTab === key;
+            const active = ongletVu === key;
             return (
               <button key={key} onClick={() => setActiveTab(key)}
                 className={`relative flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-1.5 py-2 text-xs font-semibold transition-colors sm:px-4 sm:text-sm ${active ? "text-zinc-900" : "text-zinc-500 hover:text-zinc-700"}`}>
@@ -542,10 +695,12 @@ export default function SyncPage() {
             );
           })}
         </div>
+        )}
 
         {/* ── Activities tab ── */}
-        {activeTab === "activities" && (
-          <div className="space-y-4">
+        {ongletVu === "activities" && (
+          // Sans onglets (rien de relié, rien d'importé), l'import GPX et la liste vide gardent la largeur de la carte du haut.
+          <div className={`space-y-4 ${ongletsVisibles ? "" : "max-w-3xl"}`}>
             {/* Upload GPX */}
             <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-5 transition-colors hover:border-zinc-400">
               <label className="group flex cursor-pointer items-center gap-3">
@@ -554,7 +709,7 @@ export default function SyncPage() {
                 </div>
                 <div>
                   <p className="text-sm font-semibold text-zinc-800">{d["gpx.title"]}</p>
-                  <p className="mt-0.5 text-xs text-zinc-400">{d["gpx.sub"]}</p>
+                  <p className="mt-0.5 text-xs text-zinc-500">{d["gpx.sub"]}</p>
                 </div>
                 <input type="file" accept=".gpx" className="hidden" onChange={handleFileUpload} />
               </label>
@@ -571,9 +726,10 @@ export default function SyncPage() {
                 {[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-zinc-100" />)}
               </div>
             ) : activities.length === 0 && donneesIllisibles ? null : activities.length === 0 ? (
-              <div className="flex flex-col items-center rounded-2xl border border-zinc-200 bg-white py-16 text-center">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-zinc-50 ring-1 ring-zinc-100"><Activity className="h-7 w-7 text-zinc-300" /></div>
-                <p className="mt-3 text-sm text-zinc-400">{d["act.empty"]}</p>
+              <div className="flex flex-col items-center rounded-2xl border border-zinc-200 bg-white px-4 py-12 text-center">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-zinc-50 ring-1 ring-zinc-100"><Activity aria-hidden="true" className="h-7 w-7 text-zinc-300" /></div>
+                {/* « Synchronise pour importer tes données » était faux tant que la montre n'est pas reliée. */}
+                <p className="mt-3 text-sm text-zinc-500">{(aAutoriser || carteMontre) && !aDesDonnees ? d["act.emptyNoWatch"] : d["act.empty"]}</p>
               </div>
             ) : (
               <>
@@ -585,19 +741,19 @@ export default function SyncPage() {
                 const avgHr = hrs.length ? Math.round(hrs.reduce((s, h) => s + h, 0) / hrs.length) : null;
                 return (
                   <div className="grid grid-cols-3 gap-3">
-                    <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 text-center">
+                    <div className="rounded-2xl border border-zinc-200/80 bg-white px-1.5 py-4 text-center sm:p-4">
                       <Activity className="mx-auto mb-1.5 h-[18px] w-[18px] text-zinc-400" strokeWidth={1.5} />
-                      <div className="text-2xl font-semibold tabular-nums text-zinc-900">{nombre(totalKm, lang)}</div>
+                      <div className="text-xl font-semibold tabular-nums text-zinc-900 sm:text-2xl">{nombre(totalKm, lang)}</div>
                       <div className="text-xs text-zinc-500">km</div>
                     </div>
-                    <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 text-center">
+                    <div className="rounded-2xl border border-zinc-200/80 bg-white px-1.5 py-4 text-center sm:p-4">
                       <Clock className="mx-auto mb-1.5 h-[18px] w-[18px] text-zinc-400" strokeWidth={1.5} />
-                      <div className="text-2xl font-semibold tabular-nums text-zinc-900">{fmtDuration(totalMin * 60)}</div>
+                      <div className="text-xl font-semibold tabular-nums text-zinc-900 sm:text-2xl">{fmtDuration(totalMin * 60)}</div>
                       <div className="text-xs text-zinc-500">{d["u.duration"]}</div>
                     </div>
-                    <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 text-center">
+                    <div className="rounded-2xl border border-zinc-200/80 bg-white px-1.5 py-4 text-center sm:p-4">
                       <Heart className="mx-auto mb-1.5 h-[18px] w-[18px] text-zinc-400" strokeWidth={1.5} />
-                      <div className="text-2xl font-semibold tabular-nums text-zinc-900">{avgHr ?? "—"}</div>
+                      <div className="text-xl font-semibold tabular-nums text-zinc-900 sm:text-2xl">{avgHr ?? "—"}</div>
                       <div className="text-xs text-zinc-500">{d["u.avgHr"]}</div>
                     </div>
                   </div>
@@ -674,7 +830,7 @@ export default function SyncPage() {
         )}
 
         {/* ── Wellness tab ── */}
-        {activeTab === "wellness" && (
+        {ongletVu === "wellness" && (
           <div className="space-y-4">
             {donneesIllisibles && !loadingData && (
               <div role="alert" className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -688,7 +844,7 @@ export default function SyncPage() {
             ) : wellness.length === 0 && donneesIllisibles ? null : wellness.length === 0 ? (
               <div className="bg-white rounded-2xl border border-zinc-200 py-16 text-center">
                 <Heart className="w-10 h-10 text-zinc-200 mx-auto mb-3" />
-                <p className="text-zinc-400 text-sm">{d["well.empty"]}</p>
+                <p className="px-4 text-sm text-zinc-500">{d["well.empty"]}</p>
               </div>
             ) : (
               <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden">
@@ -761,9 +917,13 @@ export default function SyncPage() {
           </div>
         )}
 
-        {/* ── Setup tab ── */}
-        {activeTab === "setup" && (
-          <div className="space-y-4">
+        {/* ── Onglet « Ma montre » (25/12/2026) ──
+            Il s'appelait « Configuration » et portait un « guide » à bandeau noir : un schéma « Ta montre › Intervals.icu ›
+            Cette app », une étape générique à fausse maquette « Garmin [clique] », un pavé Apple Watch, des pastilles de
+            lettres colorées, une liste en jargon (TSS / ATL / CTL) et un encadré « ta base Supabase personnelle », faux.
+            Il dit maintenant ce qui est relié, comment le défaire ou le refaire, et rouvre les VRAIS gestes par marque. */}
+        {ongletVu === "setup" && (
+          <div className="max-w-3xl space-y-4">
 
             {credsIllisibles && (
               <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{e["err.creds"]}</p>
@@ -771,209 +931,67 @@ export default function SyncPage() {
             {disconnectEchec && (
               <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{e["err.disconnect"]}</p>
             )}
-            {/* ── Already connected banner ── */}
+            {/* ── Ce qui est relié, et le bouton pour le défaire (un mot, plus une corbeille sans texte) ── */}
             {configured && existingCreds?.athleteId && (
-              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex items-center gap-4">
-                <div className="w-11 h-11 bg-emerald-500 rounded-2xl flex items-center justify-center flex-shrink-0">
-                  <CheckCircle2 className="w-6 h-6 text-white" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-semibold text-emerald-800 text-sm">{d["connected.title"]}</p>
-                  <p className="text-xs text-emerald-700 mt-0.5">
-                    {d["acc.word"]} <span className="font-mono font-semibold">{existingCreds.athleteId}</span> · {existingCreds.mode === "oauth"
-                      ? d["oa.mode"]
-                      : <>{d["key.word"]} <span className="font-mono">{existingCreds.apiKeyMasked}</span></>}
-                  </p>
-                  <p className="text-xs text-emerald-600 mt-1">
-                    {nodes.connectedHint}
-                  </p>
-                  {existingCreds.mode === "cle" && oauth && (
-                    <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">{d["cle.migrer"]}</p>
-                  )}
-                </div>
-                <button onClick={handleDeleteCredentials}
-                  className="text-emerald-600 hover:text-red-500 transition-colors p-2 rounded-lg hover:bg-red-50 flex-shrink-0"
-                  title={d["disconnect"]}>
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
+              <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
+                {/* « Ta montre est reliée » seulement si une séance est arrivée : juste après l'autorisation, c'est Pacevo qui est autorisé. */}
+                <h2 className="flex items-center gap-2 text-base font-semibold text-zinc-900">
+                  <CheckCircle2 aria-hidden="true" className="h-5 w-5 flex-shrink-0 text-emerald-600" />
+                  {seanceRecue ? d["connected.title"] : e["st.autorise"]}
+                </h2>
+                <CompteRelie className="mt-1.5 text-sm text-zinc-600" nom={existingCreds.compte ?? null} id={existingCreds.athleteId} textes={textesCompte} />
+                {/* Une clé héritée se signale encore ; une autorisation n'a rien de plus à dire que la ligne du compte. */}
+                {existingCreds.mode !== "oauth" && (
+                  <p className="mt-1 text-sm text-zinc-600 first-letter:uppercase">{d["key.word"]} <span className="font-mono">{existingCreds.apiKeyMasked}</span></p>
+                )}
+                {existingCreds.mode === "cle" && oauth && (
+                  <p className="mt-3 max-w-prose rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-900">{d["cle.migrer"]}</p>
+                )}
+                <button type="button" onClick={handleDeleteCredentials} className="btn-secondary mt-4">{d["disconnect"]}</button>
+              </section>
             )}
 
-            {/* ── Guided wizard ── */}
-            <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden">
-              {/* Wizard header */}
-              <div className="bg-gradient-to-r from-zinc-900 to-zinc-700 px-6 py-5 text-white">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-white/15 rounded-2xl flex items-center justify-center flex-shrink-0">
-                    <Watch className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h2 className="font-semibold text-lg leading-tight">{d["wiz.title"]}</h2>
-                    <p className="text-zinc-300 text-sm mt-0.5">{d["wiz.sub"]}</p>
-                  </div>
-                </div>
-                {/* Flow diagram */}
-                <div className="flex items-center justify-center gap-2 mt-5 text-xs font-medium">
-                  <span className="px-3 py-1.5 bg-white/10 rounded-lg flex items-center gap-1.5"><Watch className="w-3.5 h-3.5" /> {d["wiz.yourWatch"]}</span>
-                  <ChevronRight className="w-4 h-4 text-zinc-400" />
-                  <span className="px-3 py-1.5 bg-white/10 rounded-lg">Intervals.icu</span>
-                  <ChevronRight className="w-4 h-4 text-zinc-400" />
-                  <span className="px-3 py-1.5 bg-emerald-500/90 rounded-lg flex items-center gap-1.5"><Smartphone className="w-3.5 h-3.5" strokeWidth={1.5} /> {d["wiz.thisApp"]}</span>
-                </div>
-              </div>
+            {polarSeul && avisLiaison}
 
-              {/* Steps timeline */}
-              <div className="p-6 space-y-0">
-                {/* STEP 1 */}
-                <div className="relative pl-14 pb-8">
-                  <div className="absolute left-0 top-0 w-9 h-9 bg-zinc-900 text-white rounded-full flex items-center justify-center font-semibold text-sm">1</div>
-                  <div className="absolute left-[17px] top-9 bottom-0 w-0.5 bg-zinc-100" />
-                  <h3 className="font-semibold text-zinc-900 text-sm">{d["s1.title"]}</h3>
-                  <p className="text-sm text-zinc-500 mt-1">
-                    {d["s1.desc"]}
-                  </p>
-                  {/* La landing affiche désormais le logo Apple Watch. Sans cette ligne,
-                      l'athlète venu pour ça arrivait sur un guide qui ne nomme que Garmin,
-                      COROS, Polar et Suunto — et repartait. */}
-                  <div className="mt-2 rounded-lg bg-zinc-50 px-3 py-2 text-xs leading-relaxed text-zinc-500">
-                    <p>
-                      {d["s1.apple"]}{" "}
-                      <a href="https://apps.apple.com/app/id6739638454" target="_blank" rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 underline-offset-2 hover:underline">
-                        {d["s1.appleLien"]} <ExternalLink aria-hidden="true" className="h-3 w-3" />
-                      </a>
-                    </p>
-                    {/* L'app ne lit Santé que sur un iPhone déverrouillé : la séance part quand elle
-                        tourne. La recette d'automatisation est la même que dans le questionnaire. */}
-                    <p className="mt-1.5 font-medium text-zinc-700">{d["s1.appleEnvoi"]}</p>
-                    {/* Par défaut, l'app envoie la SDNN (moyenne des relevés de la journée) : l'option
-                        « Sleeping HRV (rMSSD) » donne la VFC de nuit, que Pacevo préfère (lib/health/vfc). */}
-                    <p className="mt-1.5">{d["s1.appleVfc"]}</p>
-                  </div>
-                  <a href="https://intervals.icu" target="_blank" rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-700 px-3 py-2 rounded-lg mt-3 transition-colors">
-                    {d["s1.cta"]} <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                </div>
+            {/* ── Autoriser de nouveau (autre compte, case décochée, clé API à remplacer) ; ou une première fois, pour qui
+                n'est relié qu'à Polar. Rien n'est relié : le bouton est sur la carte du haut, pas ici en double.
+                Une demande d'accès s'explique toujours (clause 5.2 des conditions) : l'encadré précède le lien. ── */}
+            {oauth && (configured === true || polarSeul) && (
+              <section ref={cibleAutoriser} tabIndex={-1} aria-labelledby="autoriser-encore-t" className="outline-none rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
+                <h2 id="autoriser-encore-t" className="text-base font-semibold text-zinc-900">{existingCreds?.mode === "oauth" ? d["oa.again"] : d["oa.title"]}</h2>
+                <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-zinc-600">{existingCreds?.mode === "oauth" ? d["ra.desc"] : d["oa.desc"]}</p>
+                <DonneesDemandees />
+                <a href="/api/intervals/oauth/start?retour=sync"
+                  className={`mt-3 ${existingCreds?.mode === "cle" ? "btn-brand" : "btn-secondary"}`}>
+                  <Link2 aria-hidden="true" className="h-4 w-4" /> {existingCreds?.mode === "oauth" ? d["oa.again"] : d["oa.button"]}
+                </a>
+              </section>
+            )}
+            {configured === true && !oauth && (
+              <p className="max-w-prose text-sm text-zinc-500">{d["oa.indispo"]}</p>
+            )}
 
-                {/* STEP 2 */}
-                <div className="relative pl-14 pb-8">
-                  <div className="absolute left-0 top-0 w-9 h-9 bg-zinc-900 text-white rounded-full flex items-center justify-center font-semibold text-sm">2</div>
-                  <div className="absolute left-[17px] top-9 bottom-0 w-0.5 bg-zinc-100" />
-                  <h3 className="font-semibold text-zinc-900 text-sm">{d["s2.title"]}</h3>
-                  <p className="text-sm text-zinc-500 mt-1">
-                    {nodes.s2desc}
-                  </p>
-                  {/* Mini mockup: connections cards */}
-                  <div className="mt-3 bg-zinc-50 border border-zinc-200 rounded-xl p-3">
-                    <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 mb-2">
-                      <Settings2 className="w-3 h-3" /> {d["s2.settings"]}
-                      <ChevronRight className="w-3 h-3" />
-                      <span className="text-zinc-600 font-semibold">{d["s2.connections"]}</span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      {["Garmin", "COROS", "Polar"].map((b, i) => (
-                        <div key={b} className={`rounded-lg border p-2 text-center text-[11px] font-semibold ${i === 0 ? "border-blue-300 bg-blue-50 text-blue-700 ring-2 ring-blue-200" : "border-zinc-200 bg-white text-zinc-500"}`}>
-                          {b}
-                          {i === 0 && <div className="flex items-center justify-center gap-0.5 mt-1 text-[11px] text-blue-500 font-normal"><MousePointerClick className="w-3 h-3" /> {d["s2.click"]}</div>}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <a href="https://intervals.icu/settings#connections" target="_blank" rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:underline mt-2.5">
-                    <Link2 className="w-3.5 h-3.5" /> {d["s2.cta"]}
-                  </a>
-                </div>
+            {/* ── Relier une autre montre, ou revoir les gestes : la MÊME carte par marque qu'après l'autorisation
+                (page Connexions d'intervals.icu, cases à cocher ; Apple Watch : app, automatisation, VFC de nuit).
+                Jamais en même temps que la carte du haut, et la grille ne s'ouvre que sur demande. ── */}
+            {configured === true && !carteMontre && (
+              autreMontre
+                ? <CarteRelierMontre lang={lang} marque={marqueAutre} onMarque={setMarqueAutre} autre />
+                : (
+                  <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
+                    <h2 className="text-base font-semibold text-zinc-900">{d["autre.title"]}</h2>
+                    <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-zinc-600">{d["autre.desc"]}</p>
+                    <button type="button" onClick={() => setAutreMontre(true)} className="btn-secondary mt-3">{d["autre.cta"]}</button>
+                  </section>
+                )
+            )}
 
-                {/* AUTORISATION EN UN CLIC (OAuth) — remplace les étapes 3 et 4 quand elle est proposée. */}
-                {/* Clé API collée refusée depuis le 31/12/2026 : la montre n'est plus reliée, on dit pourquoi. */}
-                {existingCreds?.mode === "cle" && existingCreds.coupee && (
-                  <p role="status" className="relative mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{d["cle.coupee"]}</p>
-                )}
-                {oauth && (
-                  <div className="relative pl-14 pb-8">
-                    <div className="absolute left-0 top-0 w-9 h-9 bg-emerald-600 text-white rounded-full flex items-center justify-center">
-                      <Link2 aria-hidden="true" className="w-4 h-4" />
-                    </div>
-                    <h3 className="font-semibold text-zinc-900 text-sm">{d["oa.title"]}</h3>
-                    <p className="text-sm text-zinc-500 mt-1">{d["oa.desc"]}</p>
-                    <DonneesDemandees />
-                    <a href="/api/intervals/oauth/start?retour=sync"
-                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 mt-3">
-                      <Link2 aria-hidden="true" className="h-4 w-4" /> {existingCreds?.mode === "oauth" ? d["oa.again"] : d["oa.button"]}
-                    </a>
-                  </div>
-                )}
-                {configured !== null && !oauth && (
-                  <p className="relative pl-14 text-sm text-zinc-500">{d["oa.indispo"]}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Supported devices */}
-            <div className="bg-white rounded-2xl border border-zinc-200 p-5">
-              <h3 className="font-semibold text-zinc-900 text-sm mb-3">{d["dev.title"]}</h3>
-              <div className="grid grid-cols-3 gap-3">
-                {[
-                  { logo: "G", name: "Garmin", color: "bg-blue-600", models: "Forerunner, Fenix, Epix, Enduro" },
-                  { logo: "C", name: "COROS", color: "bg-orange-500", models: "APEX, VERTIX, PACE, PACE Pro" },
-                  { logo: "P", name: "Polar", color: "bg-red-600", models: "Vantage, Grit X, Ignite, Pacer" },
-                  { logo: "S", name: "Suunto", color: "bg-teal-600", models: "Race, Vertical, 9 Peak, 5 Peak" },
-                  { logo: "W", name: "Wahoo", color: "bg-emerald-600", models: "ELEMNT, ROAM" },
-                  { logo: "A", name: "Apple Health", color: "bg-zinc-800", models: "Apple Watch, iPhone" },
-                  // Ajoutés le 21/08/2026 : leurs champs existent bel et bien chez
-                  // intervals.icu (`zepp_*`, `huawei_*`), relevé sur l'API. Sans eux, un
-                  // coureur en Amazfit ne trouvait pas sa marque dans le guide et
-                  // concluait qu'elle n'était pas prise en charge.
-                  { logo: "Z", name: "Amazfit", color: "bg-red-500", models: "Cheetah, T-Rex, Balance" },
-                  { logo: "H", name: "Huawei", color: "bg-rose-600", models: "Watch GT, Watch Ultimate" },
-                ].map(d => (
-                  <div key={d.name} className="flex items-start gap-2.5 p-3 rounded-xl bg-zinc-50">
-                    <div className={`w-8 h-8 ${d.color} text-white rounded-lg flex items-center justify-center font-semibold text-sm flex-shrink-0`}>{d.logo}</div>
-                    <div>
-                      <p className="text-xs font-semibold text-zinc-800">{d.name}</p>
-                      <p className="text-xs text-zinc-400 leading-tight mt-0.5">{d.models}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* What's synced */}
-            <div className="bg-white rounded-2xl border border-zinc-200 p-5">
-              <h3 className="font-semibold text-zinc-900 text-sm mb-3">{d["sync.title"]}</h3>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                {([
-                  [d["d1t"], d["d1d"], Footprints],
-                  [d["d2t"], d["d2d"], Heart],
-                  [d["d3t"], d["d3d"], Zap],
-                  [d["d4t"], d["d4d"], Activity],
-                  [d["d5t"], d["d5d"], Moon],
-                  [d["d6t"], d["d6d"], HeartPulse],
-                  [d["d7t"], d["d7d"], Droplet],
-                  [d["d8t"], d["d8d"], BarChart3],
-                  [d["d9t"], d["d9d"], Trophy],
-                ] as [string, string, LucideIcon][]).map(([title, desc, I]) => (
-                  <div key={String(title)} className="flex items-start gap-2">
-                    <I className="w-3.5 h-3.5 text-emerald-600 mt-0.5 flex-shrink-0" />
-                    <div>
-                      <span className="font-medium text-zinc-700">{title}</span>
-                      <span className="text-zinc-400"> — {desc}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Info */}
-            <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex gap-3">
-              <Info className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
-              <div className="text-xs text-blue-800">
-                <p className="font-semibold mb-0.5">{d["priv.title"]}</p>
-                <p>{d["priv.body"]}</p>
-              </div>
-            </div>
+            {/* Les marques en une phrase (Amazfit et Huawei y restent : sans elles, leurs porteurs se croyaient exclus),
+                avec la vérité sur Polar, et le lien vers ce que Pacevo fait des données. */}
+            <p className="max-w-prose text-sm leading-relaxed text-zinc-500">
+              {d["dev.phrase"]}{" "}
+              <a href="/confidentialite" className="font-medium text-zinc-700 underline underline-offset-2 hover:text-zinc-900">{d["priv.lien"]}</a>
+            </p>
           </div>
         )}
 

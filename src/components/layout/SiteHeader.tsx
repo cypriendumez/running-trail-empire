@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ArrowRight, Menu, X } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { Wordmark } from "@/components/brand/Wordmark";
@@ -10,12 +11,17 @@ import { btnClass } from "@/components/ui/Button";
 import { LanguageSwitcher } from "@/components/i18n/LanguageSwitcher";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { CHROME } from "@/components/layout/chromeI18n";
+import { BarreRetourAppli } from "@/components/layout/BarreRetourAppli";
 
 // En-tête marketing partagé par les pages publiques (hors landing qui a son hero).
+// ⚠️ PAS DANS L'APPLI DES STORES (22/12/2026, audit App Store) : depuis l'écran d'achat, « Conditions »
+// montrait « Essai gratuit », « Blog » et « Tarifs » à un coureur déjà connecté (règle 4.2 : une appli
+// n'est pas un site emballé). À sa place, le chemin du retour, sauf sur /pricing qui a déjà le sien.
 export function SiteHeader() {
   const { lang } = useT();
   const c = (CHROME[lang] ?? CHROME.fr).nav;
   const [menuOpen, setMenuOpen] = useState(false);
+  const chemin = usePathname();
   const links = [
     { href: "/#programmes", label: c.programs },
     { href: "/#features", label: c.features },
@@ -25,7 +31,9 @@ export function SiteHeader() {
     { href: "/notre-histoire", label: c.story },
   ];
   return (
-    <header className="sticky top-0 z-50 border-b border-zinc-200/70 bg-white/90 backdrop-blur-xl">
+    <>
+    {chemin !== "/pricing" && <BarreRetourAppli />}
+    <header data-hors-appli className="sticky top-0 z-50 border-b border-zinc-200/70 bg-white/90 backdrop-blur-xl">
       <Container className="flex h-16 items-center justify-between gap-3">
         <Link href="/" className="flex items-center gap-2.5" onClick={() => setMenuOpen(false)}>
           <Logo size={30} />
@@ -68,5 +76,6 @@ export function SiteHeader() {
         </div>
       )}
     </header>
+    </>
   );
 }

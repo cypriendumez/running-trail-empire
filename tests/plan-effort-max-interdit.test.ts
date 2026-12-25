@@ -23,6 +23,7 @@ import { sansAllureInconnue } from "../src/lib/coach/allureInconnue";
 import { buildWorkoutDescription } from "../src/lib/watch/intervals";
 import { testVmaAEviter, testVmaAEviterDe } from "../src/lib/health/testVmaAEviter";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
+import { avecAvisMedecin } from "./fixtures/avisMedecin";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -36,6 +37,7 @@ const codeNu = (p: string) => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//
 type Ligne = Record<string, unknown>;
 /** Faux client PostgREST : eq, gte, lte, gt, lt, in, order, limit, single, maybeSingle. Aucune écriture. */
 function fauxClient(tables: Record<string, Ligne[]>) {
+  tables = avecAvisMedecin(tables); // cardiaque, hypertension : après l'avis du médecin (tests/fixtures/avisMedecin)
   const requete = (toutes: Ligne[]) => {
     let lignes = [...toutes]; let tri: [string, boolean] | null = null; let lim: number | null = null;
     const q: Record<string, unknown> = {};
@@ -316,7 +318,7 @@ async function main() {
     assert.equal(await lu([]), false, "précondition : coureur ordinaire");
     assert.equal(await lu(["grossesse"]), true, "Profil : le test est proposé pendant une grossesse");
     // Le tableau de bord passe SON profil (déjà lu, `select("*")`).
-    assert.match(codeNu("src/app/dashboard/page.tsx"), /const sansTestVma = testVmaAEviterDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes\);/,
+    assert.match(codeNu("src/app/dashboard/page.tsx"), /const sansTestVma = testVmaAEviterDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes, consignesRes, \{ jour: streakToday \}\);/,
       "le tableau de bord ne passe plus son profil à la règle du test");
   });
 
@@ -331,9 +333,9 @@ async function main() {
   await test("une seule définition des antécédents : le coach, le verrou et l'interface lisent effortMaximalInterdit", () => {
     assert.match(codeNu("src/lib/ai/coachContext.ts"), /const noMaxEffort = effortMaximalInterdit\(p\?\.health_conditions\);/, "le coach garde sa propre liste d'antécédents");
     // Les lignes droites retirées pour l'antécédent ne sont pas attribuées à une douleur (motif affiché).
-    assert.match(codeNu("src/lib/ai/autoCoach.ts"), /effortMax: !!ctx\.effortMaximalInterdit,\s*lignesPermises: !!ctx\.weekPlan\.lignesPermises,\s*lendemainLongue: [^\n]+\n\s*reprise: lignesRetireesParReprise\(/, "une douleur se voit attribuer des lignes droites que l'antécédent avait déjà retirées");
+    assert.match(codeNu("src/lib/ai/autoCoach.ts"), /effortMax: !!ctx\.effortMaximalInterdit \|\| !!ctx\.weekPlan\.footingsChoisis,\s*lignesPermises: !!ctx\.weekPlan\.lignesPermises,\s*lendemainLongue: [^\n]+\n\s*reprise: lignesRetireesParReprise\(/, "une douleur se voit attribuer des lignes droites que l'antécédent avait déjà retirées");
     // Le double seuil (deux séances au seuil le même jour, option cochée) : pas pour eux non plus.
-    assert.match(codeNu("src/lib/ai/coachContext.ts"), /&& !repriseIntensite && !marcheSortie && !marcheCourse && !noMaxEffort;/, "le double seuil est de nouveau posé à un coureur dont l'effort maximal est interdit");
+    assert.match(codeNu("src/lib/ai/coachContext.ts"), /&& !repriseIntensite && !marcheSortie && !marcheCourse && !noMaxEffort(?: && !sansObjectif)?;/, "le double seuil est de nouveau posé à un coureur dont l'effort maximal est interdit");
     assert.match(codeNu("src/lib/health/testVmaAEviter.ts"), /effortMaximalInterdit\(/, "l'interface ne lit pas les antécédents");
     for (const f of ["src/lib/ai/coachContext.ts", "src/lib/ai/autoCoach.ts", "src/lib/health/testVmaAEviter.ts"])
       assert.doesNotMatch(codeNu(f), /\["cardiaque", "covid_long", "grossesse"\]/, `${f} recopie la liste des antécédents`);

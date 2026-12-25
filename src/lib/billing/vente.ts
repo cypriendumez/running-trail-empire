@@ -8,10 +8,11 @@
  * avant le début d'activité déclaré, c'est exercer hors de tout régime déclaré (code du
  * travail, L8221-3) : redressement, factures sans SIREN, compte Stripe bloqué.
  *
- * La vente n'est ouverte que si les TROIS conditions tiennent :
+ * La vente n'est ouverte que si les QUATRE conditions tiennent :
  *  · un SIREN plausible est PUBLIÉ dans le statut de l'éditeur (`sirenEditeur`) ;
  *  · un médiateur de la consommation est nommé (`mediateurConso`, art. L612-1 et L616-1) ;
- *  · on est au jour du début d'activité déclaré ou après (`DEBUT_ACTIVITE`, jour de Paris).
+ *  · on est au jour du début d'activité déclaré ou après (`DEBUT_ACTIVITE`, jour de Paris) ;
+ *  · Cyprien a DÉCIDÉ d'ouvrir (`OUVERTURE_VENTE`) et ce jour est atteint.
  *
  * Qui le lit : `/api/stripe/checkout` (refus serveur avant toute création chez Stripe),
  * `/api/billing/essai` (le bouton de /pricing et des réglages, web ET appli des stores,
@@ -27,13 +28,25 @@ import { DEBUT_ACTIVITE } from "@/lib/brand/editeur";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { PRIX_AFFICHES, euros } from "@/lib/billing/prix";
 
-export type ManqueVente = "siren" | "mediateur" | "debut_activite";
+/**
+ * LE JOUR D'OUVERTURE DÉCIDÉ PAR CYPRIEN (AAAA-MM-JJ, jour de Paris), ou `null` : pas décidé.
+ *
+ * ⚠️ `null` = FERMÉE. Avant le 22/12/2026, la vente s'ouvrait SEULE le jour du début d'activité
+ * (01/01/2027), alors que Cyprien veut vendre plus tard : rien ne l'aurait retenue. Pouvoir
+ * vendre n'est pas décider de vendre. Pour ouvrir : écrire la date ici, puis mettre en ligne.
+ *
+ * À régler AVANT d'écrire une date : facturation de Gemini (une semaine avant), abonnement
+ * MapTiler, Google Actualités retiré du site et de la lettre (licences non commerciales).
+ */
+export const OUVERTURE_VENTE: string | null = null;
+
+export type ManqueVente = "siren" | "mediateur" | "debut_activite" | "ouverture";
 export type EtatVente = { ouverte: boolean; manques: ManqueVente[]; essaiLocal?: true };
 
 /**
  * LA DÉROGATION D'ESSAI EN LOCAL (14/12/2026) — tester le parcours de paiement AVANT l'ouverture.
  *
- * Le verrou ferme la vente jusqu'au 01/01/2027 : sans dérogation, le parcours complet
+ * Le verrou ferme la vente jusqu'à son ouverture : sans dérogation, le parcours complet
  * (abonnement avec la carte 4242, espace client, résiliation, rétractation) ne pouvait
  * être essayé qu'APRÈS l'ouverture, donc sur de vrais clients. Elle n'ouvre que si les
  * TROIS conditions tiennent, chacune fermant une façon de l'oublier en production :
@@ -53,17 +66,22 @@ const RAISON: Record<ManqueVente, string> = {
   siren: "aucun SIREN plausible publié dans EDITEUR_STATUT",
   mediateur: "aucun médiateur de la consommation (MEDIATEUR_NOM / MEDIATEUR_SITE)",
   debut_activite: `avant le début d'activité déclaré (${DEBUT_ACTIVITE})`,
+  ouverture: "Cyprien n'a pas ouvert la vente, ou le jour choisi n'est pas atteint (OUVERTURE_VENTE)",
 };
 
-/** L'état de la vente. `env` et `maintenant` sont injectables pour les tests. */
+/** L'état de la vente. `env`, `maintenant` et `ouverture` sont injectables pour les tests. */
 export function etatVente(
   env: Record<string, string | undefined> = process.env,
   maintenant: Date = new Date(),
+  ouverture: string | null = OUVERTURE_VENTE,
 ): EtatVente {
   const manques: ManqueVente[] = [];
   if (!sirenEditeur(env)) manques.push("siren");
   if (!mediateurConso(env)) manques.push("mediateur");
-  if (aujourdhui(FUSEAU_DEFAUT, maintenant) < DEBUT_ACTIVITE) manques.push("debut_activite");
+  const jour = aujourdhui(FUSEAU_DEFAUT, maintenant);
+  if (jour < DEBUT_ACTIVITE) manques.push("debut_activite");
+  // Une date mal écrite ferme aussi : on n'ouvre que sur un jour lisible et atteint.
+  if (!ouverture || !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(ouverture) || jour < ouverture) manques.push("ouverture");
   if (manques.length > 0 && venteEssaiLocal(env)) return { ouverte: true, manques, essaiLocal: true };
   return { ouverte: manques.length === 0, manques };
 }

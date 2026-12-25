@@ -212,7 +212,7 @@ async function main() {
     const verrou = src.slice(src.indexOf("if (!vmaMesuree && !estFondateur"), src.indexOf("const ctx = await buildAthleteContext("));
     // Hors marche-course, le test est DÛ ; il n'est prescrit qu'une fois le contexte bâti, hors reprise après un arrêt (23/11/2026).
     assert.match(verrou, /if \(!\(await marcheCourseDe\(admin, userId\)\)\) testVmaDu = true;/, "le test VMA est imposé au débutant en marche-course");
-    assert.match(src, /if \(testVmaDu && !testVmaAttendLaReprise\(ctx\.weekPlan\) && !testVmaAttendLaDouleur\(ctx\)\) \{\s*return prescrireTestVma\(/, "le test VMA dû n'est plus prescrit, ou l'est pendant une reprise après un arrêt");
+    assert.match(src, /if \(testVmaDu && !testVmaAttendLaReprise\(ctx\.weekPlan\) && !testVmaAttendLaDouleur\(ctx\)(?: && [^{]*)?\) \{\s*return prescrireTestVma\(/, "le test VMA dû n'est plus prescrit, ou l'est pendant une reprise après un arrêt");
     const lecture = src.slice(src.indexOf("async function marcheCourseDe"), src.indexOf("async function prescrireTestVma"));
     assert.match(lecture, /if \(error \|\| \(profil[^)]*\)\?\.peut_courir_30min !== false\) return null;/, "une colonne absente ouvre le programme");
     assert.match(src, /marcheCourse: ctx\.marcheCourse \? \{ etape: ctx\.marcheCourse\.etape, total: ctx\.marcheCourse\.total \} : null/, "l'état du coach ne dit pas le programme");
@@ -225,7 +225,7 @@ async function main() {
     assert.match(src, /\{profile\.running_years === 0 && \(\s*<Question id=\{`\$\{cid\}-trente`\}/, "la question n'est pas posée (ou l'est à tout le monde)");
     assert.match(src, /\[profile\.running_years === 0 && !profile\.peut_courir_30min, `\$\{cid\}-trente`/, "la réponse n'est pas exigée");
     // Écriture isolée et non bloquante : la colonne vient d'un SQL lancé à la main.
-    assert.match(src, /\.update\(\{ peut_courir_30min: profile\.peut_courir_30min === "oui" \}\)\.eq\("id", user\.id\);\s*if \(e30\) journaliserFacultatif\(/,
+    assert.match(src, /\.update\(\{ peut_courir_30min: profile\.peut_courir_30min === "oui" \}\)\.eq\("id", user\.id\);\s*if \(e30\) journaliser\(/,
       "l'écriture de la réponse n'est pas isolée, ou son échec bloque l'inscription");
     const reglages = codeNu("src/components/profile/ProfileSettings.tsx");
     assert.match(reglages, /if \(form\.peut_courir_30min !== avant30\) \{/, "les réglages écrivent la colonne même sans changement");

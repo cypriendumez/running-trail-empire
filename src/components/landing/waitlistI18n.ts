@@ -1,70 +1,62 @@
 /**
  * TEXTES DE LA LISTE D'ATTENTE (avant-lancement), dans les cinq langues publiées.
  *
- * Dictionnaire local (comme `pwaI18n`) pour ne pas alourdir le grand `landingI18n`. Les
- * chiffres de l'offre ({places}, {remise}) ne sont PAS écrits ici : ils viennent de
- * `OFFRE_FONDATEUR` et sont injectés par le composant — une seule source, jamais recopiée.
+ * Dictionnaire local (comme `pwaI18n`) pour ne pas alourdir le grand `landingI18n`.
+ *
+ * ⚠️ AUCUNE REMISE ANNONCÉE (21/12/2026). L'offre « −30 % la première année pour les
+ * 100 premiers » a été retirée de la page à la demande de Cyprien : plus aucun texte ne
+ * promet de prix. Ceux qui se sont inscrits pendant qu'elle était affichée la gardent
+ * (voir `OFFRE_FONDATEUR`, `src/lib/brand/waitlist.ts`) : ne pas la réintroduire ici sans
+ * décision de Cyprien.
  */
 export type WaitlistBloc = {
   eyebrow: string;
   title: string;
   subtitle: string;
-  offer: string;      // contient {places} et {remise}
   b1: string;         // avantage 1
-  b2: string;         // avantage 2 (contient {remise})
-  b3: string;         // avantage 3
+  b2: string;         // avantage 2
   note: string;
 };
 
 export const WAITLIST_I18N: Record<string, WaitlistBloc> = {
   fr: {
     eyebrow: "Avant-première",
-    title: "Rejoins la liste — accès fondateur",
-    subtitle: "Pacevo arrive. Laisse ton e-mail : tu seras prévenu·e en premier au lancement.",
-    offer: "Offre fondateur : les {places} premiers inscrits obtiennent l'accès prioritaire et −{remise}% sur leur première année.",
-    b1: "Accès prioritaire au lancement",
-    b2: "−{remise}% la première année (100 premiers)",
-    b3: "Zéro engagement · désinscription en un clic",
-    note: "Pas de spam. On t'écrit pour le lancement, c'est tout.",
+    title: "Sois prévenu·e de l'ouverture des abonnements",
+    subtitle: "Le compte gratuit est déjà ouvert, les abonnements arrivent. Laisse ton e-mail : tu reçois l'annonce et la lettre du lundi.",
+    b1: "La lettre running du lundi, gratuite",
+    b2: "Zéro engagement · désinscription en un clic",
+    note: "En t'inscrivant, tu reçois notre lettre du lundi et l'annonce de l'ouverture des abonnements. Rien d'autre.",
   },
   en: {
     eyebrow: "Early access",
-    title: "Join the list — founder access",
-    subtitle: "Pacevo is coming. Drop your email: you'll be the first to know at launch.",
-    offer: "Founder offer: the first {places} sign-ups get priority access and −{remise}% on their first year.",
-    b1: "Priority access at launch",
-    b2: "−{remise}% for the first year (first 100)",
-    b3: "No commitment · one-click unsubscribe",
-    note: "No spam. We'll email you about the launch, nothing else.",
+    title: "Know when subscriptions open",
+    subtitle: "Free accounts are already open, subscriptions are coming. Leave your email: you'll get the announcement and our Monday newsletter.",
+    b1: "The Monday running newsletter, free",
+    b2: "No commitment · one-click unsubscribe",
+    note: "By signing up you receive our Monday newsletter and the announcement when subscriptions open. Nothing else.",
   },
   de: {
     eyebrow: "Vorpremiere",
-    title: "Tritt der Liste bei — Gründerzugang",
-    subtitle: "Pacevo kommt. Hinterlasse deine E-Mail: Du erfährst es beim Start als Erste·r.",
-    offer: "Gründerangebot: Die ersten {places} Anmeldungen erhalten bevorzugten Zugang und −{remise}% im ersten Jahr.",
-    b1: "Bevorzugter Zugang zum Start",
-    b2: "−{remise}% im ersten Jahr (erste 100)",
-    b3: "Keine Bindung · Abmeldung mit einem Klick",
-    note: "Kein Spam. Wir schreiben dir nur zum Start.",
+    title: "Erfahre, wann die Abos starten",
+    subtitle: "Das kostenlose Konto ist schon offen, die Abos kommen bald. Hinterlasse deine E-Mail: Du bekommst die Ankündigung und unseren Montags-Newsletter.",
+    b1: "Der Lauf-Newsletter am Montag, kostenlos",
+    b2: "Keine Bindung · Abmeldung mit einem Klick",
+    note: "Mit der Anmeldung erhältst du unseren Montags-Newsletter und die Ankündigung zum Start der Abos. Sonst nichts.",
   },
   es: {
     eyebrow: "Preestreno",
-    title: "Únete a la lista — acceso fundador",
-    subtitle: "Pacevo llega pronto. Deja tu correo: serás de los primeros en saberlo al lanzamiento.",
-    offer: "Oferta fundador: las primeras {places} personas obtienen acceso prioritario y −{remise}% en su primer año.",
-    b1: "Acceso prioritario en el lanzamiento",
-    b2: "−{remise}% el primer año (primeras 100)",
-    b3: "Sin compromiso · baja en un clic",
-    note: "Sin spam. Solo te escribiremos para el lanzamiento.",
+    title: "Entérate cuando abran las suscripciones",
+    subtitle: "La cuenta gratuita ya está abierta, las suscripciones llegan pronto. Deja tu correo: recibirás el anuncio y el boletín del lunes.",
+    b1: "El boletín de running del lunes, gratis",
+    b2: "Sin compromiso · baja en un clic",
+    note: "Al inscribirte recibes nuestro boletín del lunes y el anuncio de apertura de las suscripciones. Nada más.",
   },
   pt: {
     eyebrow: "Pré-estreia",
-    title: "Junta-te à lista — acesso fundador",
-    subtitle: "O Pacevo está a chegar. Deixa o teu e-mail: serás dos primeiros a saber no lançamento.",
-    offer: "Oferta fundador: os primeiros {places} inscritos têm acesso prioritário e −{remise}% no primeiro ano.",
-    b1: "Acesso prioritário no lançamento",
-    b2: "−{remise}% no primeiro ano (primeiros 100)",
-    b3: "Sem compromisso · anular em um clique",
-    note: "Sem spam. Escrevemos-te só para o lançamento.",
+    title: "Fica a saber quando abrirem as subscrições",
+    subtitle: "A conta gratuita já está aberta, as subscrições estão a chegar. Deixa o teu e-mail: recebes o anúncio e a newsletter de segunda-feira.",
+    b1: "A newsletter de corrida de segunda-feira, grátis",
+    b2: "Sem compromisso · anular em um clique",
+    note: "Ao inscreveres-te, recebes a nossa newsletter de segunda-feira e o anúncio da abertura das subscrições. Mais nada.",
   },
 };

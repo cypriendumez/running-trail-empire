@@ -1,8 +1,8 @@
 /**
  * LA QUALITÉ DES SEPT DERNIERS JOURS — ce que le plan doit se rappeler chaque matin.
  *
- * ⚠️ LA MÊME SÉANCE AU SEUIL, QUATRE MATINS DE SUITE. Relevé sur le compte de Cyprien du
- * 21 au 24/09/2026, à cinq semaines du marathon de Lille : « Séance au seuil » le lundi,
+ * ⚠️ LA MÊME SÉANCE AU SEUIL, QUATRE MATINS DE SUITE. Relevé sur un compte réel du
+ * 21 au 24/09/2026, à cinq semaines d'un marathon : « Séance au seuil » le lundi,
  * le mardi, le mercredi et le jeudi. Le plan est une fenêtre GLISSANTE de sept jours,
  * reconstruite chaque matin à partir d'aujourd'hui ; du passé, il ne connaissait que la
  * dernière séance dure EFFECTUÉE. Une séance prescrite et non faite ne laissait aucune
@@ -124,4 +124,30 @@ export function fenetreRespectee(i: number, occupes: readonly number[], plafond:
     if (dedans + 1 > plafond) return false;
   }
   return true;
+}
+
+/**
+ * « → 1 séance de qualité cette semaine » venait du BUDGET, pas du plan : la phrase promettait une séance que la semaine
+ * ne portait pas (relevé le 22/12/2026, avant une absence). Seule une promesse trop haute est corrigée.
+ */
+export function effetPose(effet: string, posees: number): string {
+  const m = effet.match(/→ (\d+) séances? de qualité/);
+  if (!m || posees >= Number(m[1])) return effet;
+  return `${effet.slice(0, m.index)}→ ${posees === 0 ? "pas de séance de qualité" : `${posees} séance${posees > 1 ? "s" : ""} de qualité`} dans les 7 jours qui viennent.`;
+}
+
+/** Une séance dure posée : une séance de qualité, ou un test VMA (effort maximal, même sans étiquette). */
+export function estDurePosee(p: Prescription | null | undefined): boolean {
+  return estQualitePrescrite(p) || String(p?.sessionType ?? "") === "Test";
+}
+
+/** Les séances dures que le calendrier porte, dans l'ordre, une par jour (un double seuil compte une fois). */
+export function qualitesPosees(seances: readonly Prescription[]): string[] {
+  const vus = new Set<string>(), out: string[] = [];
+  for (const x of [...seances].sort((a, b) => String(a.date ?? "").localeCompare(String(b.date ?? "")))) {
+    const jour = String(x.date ?? "").slice(0, 10);
+    if (!estDurePosee(x) || vus.has(jour)) continue;
+    vus.add(jour); out.push(String(x.sessionType ?? ""));
+  }
+  return out.filter(Boolean);
 }

@@ -27,6 +27,8 @@ export const CHRONOMETREURS = [
   "wiclax.com", "acn-timing.com", "yaka-inscription.com", "chronosports.fr", "chronometrage.com", "resultats-live.com",
   "livetrail.net", "livetrail.run", "sporkrono.fr", "chrono-course.fr", "g-live.fr", "nikrome.com", "athle.fr",
   "chronorace.be", "racetimer.fr", "active-timing.fr", "3wsport.com", "mychrono.fr", "chronopro.net", "endurance-chrono.com",
+  // NextRun publie les classements sur la page de chaque édition (« /events/<slug>/editions/2026/results »).
+  "nextrun.fr",
 ] as const;
 
 const SENS_ECARTES = /tirage|loterie|concours|photo|vid[ée]o|newsletter|partenaire|sondage|quiz|jeu\b|b[ée]n[ée]vole|recherche|\bclub\b|licenci|adh[ée]rent|\btests?\b|\bvma\b|plus anciens/i;

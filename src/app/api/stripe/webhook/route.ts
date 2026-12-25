@@ -13,6 +13,7 @@ import { TYPE_ETAT_ABO, type EtatAbonnement } from "@/lib/billing/etatAbonnement
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { confirmerResiliation, demandeDeResiliation } from "@/lib/billing/resiliation";
+import { confirmerAbonnement, naissanceDuContrat } from "@/lib/billing/confirmationAbonnement";
 import { evenementHorsMode, livemodeDuCorps, modeDeLEvenement } from "@/lib/stripe/mode";
 
 
@@ -206,6 +207,32 @@ export async function POST(req: Request) {
         });
         if (issue.reessayer) echecs.push(`accusé de résiliation : ${issue.erreur ?? "non envoyé"}`);
       }
+      // ⚠️ LA CONFIRMATION DU CONTRAT (C. conso. L221-13, 18/12/2026) : jusque-là, l'abonné ne
+      // recevait RIEN après avoir payé. Elle part à la création, une fois par abonnement (verrou
+      // dans `confirmerAbonnement`) ; son échec fait réémettre l'événement, comme l'accusé de
+      // résiliation. Il part à la création, ou quand un abonnement né `incomplete` (SEPA, 3-D
+      // Secure) devient actif : voir `naissanceDuContrat`.
+      if (naissanceDuContrat(event.type, sub.status, (event.data as { previous_attributes?: Record<string, unknown> }).previous_attributes)) {
+        const prix = sub.items?.data?.[0]?.price;
+        const periode = intervalleDe(sub);
+        const finEssai = sub.status === "trialing" && typeof sub.trial_end === "number" && sub.trial_end > 0
+          ? new Date(sub.trial_end * 1000).toISOString().slice(0, 10) : null;
+        const coupon = (sub as unknown as { discount?: { coupon?: { percent_off?: number | null; amount_off?: number | null } } | null }).discount?.coupon;
+        const pct = coupon?.percent_off;
+        if (!periode || typeof prix?.unit_amount !== "number") {
+          // Un tarif sans montant ni rythme : on ne confirme pas un contrat qu'on ne sait pas décrire.
+          await journaliserEchecUneFois(admin, { source: "abonnement", userId, url: "/api/stripe/webhook", message: `Confirmation d'abonnement non envoyée : tarif illisible pour ${sub.id} (à envoyer à la main)` });
+        } else {
+          const issue = await confirmerAbonnement(admin, {
+            userId, abonnement: sub.id, formule: accesDuPrice(priceId), periode, prixCentimes: prix.unit_amount,
+            remisePct: typeof pct === "number" && pct > 0 ? pct : null,
+            remiseCentimes: typeof coupon?.amount_off === "number" && coupon.amount_off > 0 ? coupon.amount_off : null,
+            souscritLe: new Date((typeof sub.created === "number" && sub.created > 0 ? sub.created : event.created) * 1000),
+            finEssai, prochaineEcheance: finEssai ? null : finDe(sub),
+          });
+          if (issue.reessayer) echecs.push(`confirmation d'abonnement : ${issue.erreur ?? "non envoyée"}`);
+        }
+      }
       break;
     }
     case "customer.subscription.deleted": {
@@ -217,13 +244,17 @@ export async function POST(req: Request) {
       const { data: touches, error: eFin } = await admin.from("profiles").update({
         subscription_tier: "free",
         stripe_subscription_id: null,
-      }).eq("id", userId).select("id");
+      // ⚠️ SEULEMENT SI C'EST L'ABONNEMENT EN COURS (18/12/2026). La fin d'un ANCIEN abonnement
+      // (rétractation puis réabonnement, ou réémission tardive de Stripe) remettait en gratuit
+      // un coureur qui paie son nouvel abonnement. Aucune ligne touchée → on s'arrête plus bas,
+      // sans écrire d'état, comme pour un compte supprimé.
+      }).eq("id", userId).or(`stripe_subscription_id.is.null,stripe_subscription_id.eq.${sub.id.replace(/[^A-Za-z0-9_]/g, "")}`).select("id");
       // Son échec laisse un accès payant à quelqu'un qui ne paie plus.
       if (eFin) { echecs.push(`fin d'accès de ${userId} : ${eFin.message}`); break; }
       // ⚠️ AUCUN PROFIL : LE COMPTE A ÉTÉ SUPPRIMÉ (08/11/2026). La suppression de compte résilie
       // l'abonnement, et cet événement arrive APRÈS l'effacement du profil : mémoriser l'état
       // échouerait (clé étrangère) et le 500 ferait réémettre Stripe pendant des jours pour
-      // rien. Il n'y a plus personne à prévenir : 200.
+      // rien. Il n'y a plus personne à prévenir : 200. Même sortie pour un ancien abonnement.
       if (!(touches ?? []).length) break;
       await memoriserEtat(userId, {
         statut: "canceled", periodeFin: null, annuleALaFin: false, echecPaiement: false,
@@ -331,11 +362,16 @@ async function comptabiliser(event: Stripe.Event, req: Request): Promise<void> {
         { delaiMs: 8000, url: "/api/stripe/webhook" });
     };
 
-    if (conv.alerte) { await envoyer(emailAlerteCompta({ raison: conv.alerte, base })); return; }
+    // ⚠️ DANS /admin AUSSI (18/12/2026) : sans RESEND_* ni adresse éditeur, l'alerte ne partait
+    // nulle part et l'encaissement manquait au journal comptable sans que personne le sache.
+    const signaler = (raison: string) => journaliserEchecUneFois(null, { source: "compta", url: "/api/stripe/webhook",
+      message: `Écriture comptable non enregistrée (à saisir à la main), événement ${event.id} : ${causeStable(raison.replace(/\b[a-z]{2,5}_[A-Za-z0-9]{6,}/g, "[id]"))}` });
+    if (conv.alerte) { await signaler(conv.alerte); await envoyer(emailAlerteCompta({ raison: conv.alerte, base })); return; }
 
     const res = await enregistrerEcritures(conv.ecritures);
     if (res.erreur) {
       console.error("[compta]", res.erreur);
+      await signaler(res.erreur);
       await envoyer(emailAlerteCompta({ raison: res.erreur, base }));
       return;
     }
@@ -347,5 +383,7 @@ async function comptabiliser(event: Stripe.Event, req: Request): Promise<void> {
     }
   } catch (e) {
     console.error("[compta] échec du traitement comptable :", (e as Error).message);
+    await journaliserEchecUneFois(null, { source: "compta", url: "/api/stripe/webhook",
+      message: `Traitement comptable en échec (à saisir à la main), événement ${event.id} : ${causeStable(String((e as Error)?.message ?? e).replace(/\b[a-z]{2,5}_[A-Za-z0-9]{6,}/g, "[id]"))}` });
   }
 }

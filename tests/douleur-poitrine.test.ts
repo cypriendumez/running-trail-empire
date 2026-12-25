@@ -243,7 +243,7 @@ async function main() {
     assert.equal(qualiteAEviterDe(apt({ oui: [], date: J, avisMedecin: null }), etat(0), profil), true, "plan sans qualité");
     assert.equal(qualiteAEviterDe(apt({ oui: [], date: J, avisMedecin: null }), { data: null, error: { code: "x" } }, profil), true, "panne");
     assert.equal(qualiteAEviterDe(apt({ oui: [], date: J, avisMedecin: null }), etat(2), profil), false, "contre-épreuve : un coureur libre se voit tout interdire");
-    assert.match(codeOf("src/lib/indicateurs/donnees.ts"), /const qualiteExclue = qualiteAEviterDe\(\.\.\.lectSante\);/, "la fiche ne lit pas la règle");
+    assert.match(codeOf("src/lib/indicateurs/donnees.ts"), /const qualiteExclue = qualiteAEviterDe\(\.\.\.lectSante, \{ jour: aujourdhui \}\);/, "la fiche ne lit pas la règle");
   });
 
   // ── RÉSUMÉ ──

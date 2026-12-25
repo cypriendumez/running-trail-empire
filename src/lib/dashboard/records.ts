@@ -18,8 +18,8 @@ export type CleDistance = "5k" | "10k" | "semi" | "marathon";
 /**
  * UN RECORD DÉCLARÉ PAR L'ATHLÈTE.
  *
- * ⚠️ POURQUOI IL EXISTE. Cyprien, 23 puis 28/09/2026 : « mon record au semi est de 1 h 15,
- * il date de 2024 » — la carte affichait 1 h 19. Son historique de montre, dans intervals.icu,
+ * ⚠️ POURQUOI IL EXISTE. Cas réel, 23 puis 28/09/2026 : un coureur citait un record au semi
+ * datant de 2024, plus rapide que celui de la carte. Son historique de montre, dans intervals.icu,
  * ne remonte qu'au 26/04/2025 : aucun calcul ne peut retrouver une course qui n'est nulle
  * part dans les données. Seul l'athlète la connaît. On la lui laisse DIRE, et on l'affiche
  * comme telle — « Déclaré » —, jamais comme une mesure.

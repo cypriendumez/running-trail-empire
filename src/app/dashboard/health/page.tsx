@@ -1,10 +1,11 @@
 export const dynamic = "force-dynamic";
+import { sansChronoDe, type SansChrono } from "@/lib/health/testVmaAEviter";
 import { createClient } from "@/lib/supabase/server";
 import { HealthCenter } from "@/components/health/HealthCenter";
 import { suiviParZone, actives, etatDe, type Signalement, type Douleur } from "@/lib/health/douleurs";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { estUnePanne } from "@/lib/dashboard/lectures";
-import { coursesPourNutrition, type CourseNutri } from "@/lib/health/coursesNutrition";
+import { coursesPourNutrition, sansDurees, type CourseNutri } from "@/lib/health/coursesNutrition";
 import { douleursDeSeance, type DouleurSeance } from "@/lib/health/douleursSeance";
 import { PEREMPTION_JOURS } from "@/lib/health/douleurs";
 import { traduireDouleur } from "@/lib/coach/painZonesI18n";
@@ -18,7 +19,7 @@ import { normLang } from "@/lib/i18n/base";
 import { chargerDonnees } from "@/lib/indicateurs/donnees";
 import { TYPE_BILAN } from "@/lib/health/bilanMatin";
 import { donneesRecup, bilansRecents, type DonneesRecup } from "@/lib/health/recuperation";
-import { TYPE_APTITUDE, lireAptitude, avisAttendu, aRenouveler } from "@/lib/health/aptitude";
+import { TYPE_APTITUDE, lireAptitude, avisAttenduAvecProfil, aRenouveler, pathologieMaladieConnue, type QuestionAptitude } from "@/lib/health/aptitude";
 import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
@@ -57,7 +58,15 @@ export default async function HealthPage() {
   let recup: DonneesRecup | null = null;
   // Santé, lot 3 : le questionnaire d'aptitude (absent pour un inscrit d'avant, ou en attente d'avis).
   // Lecture en panne : rien n'est affiché (le coach, lui, refuse son contexte et le dit).
+  // Avis d'un médecin attendu, ou santé illisible : aucune durée prédite ni visée dans la nutrition (24/12/2026).
+  let sansChrono: SansChrono = null;
   let aptitude: "absent" | "attente" | "ok" | "panne" | "renouveler" = "ok";
+  // Pathologie du profil qui impose une situation du questionnaire (affichage seulement : la route l'impose de son côté).
+  let aptitudeLie = false;
+  let aptitudeReponses: QuestionAptitude[] | null = null;
+  // Les pathologies du profil : `undefined` tant qu'elles ne sont pas lues (profil illisible : on ne sait pas).
+  let conditionsProfil: unknown = undefined;
+  let profilIllisible = false;
   // Les lectures de la VMA en panne (12/11/2026) : DITES au coureur, la nutrition en dépend.
   let pannesVma: string[] = [];
   let langPage: Awaited<ReturnType<typeof langueEcran>> | null = null;
@@ -68,7 +77,7 @@ export default async function HealthPage() {
     const [objRes, planRes, profilRes, baseRes, seancesRes, fcMaxVma, seancesVmaRes] = await Promise.all([
       supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "planned_race").order("created_at", { ascending: false }).limit(50),
-      supabase.from("profiles").select("pace_curve,garmin_vo2max,weight_kg,preferred_language").eq("id", user.id).single(),
+      supabase.from("profiles").select("pace_curve,garmin_vo2max,weight_kg,preferred_language,health_conditions").eq("id", user.id).single(),
       supabase.from("performance_baselines").select("vma_kmh, tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("workouts").select("date,type,sport,distance_km,duration_seconds,avg_hr,max_hr,weather_temp_c").eq("user_id", user.id).order("date", { ascending: false }).limit(200),
       // La FC max COMMUNE trie les efforts de la VMA (12/11/2026), comme partout.
@@ -79,13 +88,16 @@ export default async function HealthPage() {
     // Journalisées dans error_logs (12/11/2026), le test de référence compris (`vma_kmh`, première source de la VMA).
     pannesVma = await signalerLectures("sante", user.id, [["objectif", objRes], ["courses", planRes], ["profil", profilRes], ["seances", seancesRes], ["seances", seancesVmaRes], ["repere", baseRes]]);
     langPage = await langueEcran((profilRes.data as { preferred_language?: string } | null)?.preferred_language);
+    profilIllisible = !!profilRes.error;
+    conditionsProfil = (profilRes.data as { health_conditions?: unknown } | null)?.health_conditions;
+    aptitudeLie = pathologieMaladieConnue(conditionsProfil);
     // LA VMA du coach (`vmaAffichee`, 16/12/2026) : avant, 200 séances TOUS sports sans aucun tri — un coureur
     // lisait ici 29,3 km/h (un vélo) quand le coach disait 19,1.
     const vma = vmaAffichee({
       seances: (seancesVmaRes.data ?? []) as never,
       baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
       profil: profilRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
-      fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu,
+      fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu, blessureNonGuerieAu: seancesVmaRes.blessureNonGuerieAu,
     }).vma || null;
     coursesNutrition = coursesPourNutrition(
       objRes.data?.data as Parameters<typeof coursesPourNutrition>[0],
@@ -132,7 +144,7 @@ export default async function HealthPage() {
 
     // ── LES DOULEURS COCHÉES APRÈS UNE SÉANCE, celles que le coach compte encore ─────────
     //    (lib/health/douleursSeance : 14 jours, « c'est passé », ou un « Aucune douleur » plus
-    //    récent). Elles n'avaient aucun bouton pour s'éteindre (Cyprien, 09/11/2026).
+    //    récent). Elles n'avaient aucun bouton pour s'éteindre (09/11/2026).
     //    Une lecture ratée met l'écran en panne : une liste vide dirait « rien ne pèse ».
     const { data: ress, error: eRess } = await supabase.from("notifications").select("data")
       .eq("user_id", user.id).eq("type", "session_feedback")
@@ -165,7 +177,7 @@ export default async function HealthPage() {
       }),
     ];
     // ⚠️ LE COACH OUBLIE UNE DÉCLARATION APRÈS 14 JOURS, L'ÉCRAN LA MONTRAIT 60 JOURS (06/12/2026).
-    //    Un tibia déclaré le 10/11 restait « ce qui pèse sur ton plan aujourd'hui », avec « ton plan
+    //    Une douleur déclarée le 10/11 restait « ce qui pèse sur ton plan aujourd'hui », avec « ton plan
     //    sera recalculé avec cette douleur », alors que le coach ne la comptait plus depuis le 25/11.
     //    Même règle que le coach (`actives`, PEREMPTION_JOURS) ; les plus anciennes sont DITES à part.
     perimees = declarees.filter((d) => d.derniereIlYaJours > PEREMPTION_JOURS)
@@ -212,12 +224,19 @@ export default async function HealthPage() {
     if (bilanPanne) console.error("[santé] lecture illisible : bilan du matin", bilanRes.error?.message);
     const { data: lignesApt, error: eApt } = await supabase.from("notifications").select("data")
       .eq("user_id", user.id).eq("type", TYPE_APTITUDE).order("created_at", { ascending: false }).limit(1);
+    sansChrono = sansChronoDe({ data: lignesApt, error: eApt }, profilRes);
+    if (sansChrono) coursesNutrition = sansDurees(coursesNutrition);
     if (eApt) {
       console.error("[santé] questionnaire d'aptitude illisible :", eApt.message);
       aptitude = "panne";
+    } else if (profilIllisible) {
+      // Le profil porte les pathologies qui valent une situation cochée : illisible (déjà journalisé plus haut), on ne conclut rien.
+      aptitude = "panne";
     } else {
       const apt = lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data);
-      aptitude = !apt ? "absent" : avisAttendu(apt) ? "attente" : aRenouveler(apt, jourJ) ? "renouveler" : "ok";
+      aptitudeReponses = apt?.oui ?? null;
+      // Jamais rempli : le questionnaire d'abord (les sept situations), même si le profil en impose une.
+      aptitude = !apt ? "absent" : avisAttenduAvecProfil(apt, conditionsProfil) ? "attente" : aRenouveler(apt, jourJ) ? "renouveler" : "ok";
     }
     recup = donnees
       ? donneesRecup(donnees, (bilanRes.data ?? []) as { data?: unknown }[], jourAthlete, bilanPanne)
@@ -228,7 +247,7 @@ export default async function HealthPage() {
     <>
       <BandeauPanne lectures={pannesVma} lang={langPage ?? await langueEcran(null)} />
       <HealthCenter suivi={suivi} douleurs={douleurs} perimees={perimees} effets={effets} consignes={consignes} charge={charge} rappel={rappel}
-        enPanne={enPanne} coursesNutrition={coursesNutrition} poidsKg={poidsKg} recup={recup} aptitude={aptitude} />
+        enPanne={enPanne} coursesNutrition={coursesNutrition} sansChrono={sansChrono} poidsKg={poidsKg} recup={recup} aptitude={aptitude} aptitudeLie={aptitudeLie} aptitudeReponses={aptitudeReponses} />
     </>
   );
 }

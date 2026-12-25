@@ -60,7 +60,7 @@ export function SessionSegments({ efforts }: { efforts: EffortVue[] }) {
                 {fmtNombre(e.distance_m / 1000, lang, 2)} km · {allure(e.elapsed_seconds, e.distance_m)}
                 {/* Le rang n'est affiché QUE s'il existe ; « 1er sur 1 » resterait
                     exact mais flatteur, donc on précise toujours le total. */}
-                {e.rang != null && ` · ${t("seg.rank", { n: e.rang, total: e.total })}`}
+                {e.rang != null && e.total > 1 && ` · ${t(e.rang === 1 ? "seg.rank1" : "seg.rank", { n: e.rang, total: e.total })}`}
               </div>
             </div>
             <span className="shrink-0 text-lg font-semibold tabular-nums text-zinc-900">{chrono(e.elapsed_seconds)}</span>

@@ -20,8 +20,8 @@ import { readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { finDuJourCoureur } from "../src/lib/time/fuseau";
 import { effectiveVma, meilleurEffort, testValable, effortEnDescente, vmaFromEffort } from "../src/lib/running/fitness";
-import { vmaAffichee, repriseVma } from "../src/lib/dashboard/vmaAffichee";
-import { derniereBlessureDeclaree } from "../src/lib/dashboard/seancesVma";
+import { vmaAffichee, repriseVma, BAISSE_APRES_REPRISE, ARRET_MAX_ESTIMABLE_JOURS } from "../src/lib/dashboard/vmaAffichee";
+import { derniereBlessureDeclaree, derniereBlessureNonGuerie, DOULEUR_ILLISIBLE } from "../src/lib/dashboard/seancesVma";
 import { motifVma, testVmaPermis } from "../src/lib/coach/vmaMotif";
 
 let passed = 0; const fails: string[] = [];
@@ -215,19 +215,19 @@ test("douleur active : le motif du plan n'invite pas au test (5 langues) ; coach
   assert.match(motifVma({ testPerime: null, aRemesurer: true, test: "propose" })?.fr ?? "", /effort soutenu et continu d'au moins 2 km avec la fréquence cardiaque \(moyenne d'au moins 85 % de ta FC max\), ou un test VMA/);
   // Le coach lit les douleurs actives ; sa consigne le dit.
   const c = code("src/lib/ai/coachContext.ts");
-  assert.match(c, /testVmaPermis\(\{ interdit: noMaxEffort \|\| !!marcheCourse \|\| aptitudeAttente, douleurActive: pains\.length > 0,/, "le coach ne lit plus les douleurs pour le test");
+  assert.match(c, /testVmaPermis\(\{ interdit: noMaxEffort \|\| !!marcheCourse \|\| aptitudeAttente \|\| kineSansEffort \|\| testVmaDesLe != null, douleurActive: pains\.length > 0,/, "le coach ne lit plus les douleurs pour le test");
   assert.match(c, /testVma === "apres-douleur" \? "DOULEUR ACTIVE : ne propose AUCUN test à fond/);
   // Le Profil : l'état des douleurs (panne comprise) écarte « Refais un test ».
   const page = code("src/app/dashboard/profile/page.tsx");
-  assert.match(page, /const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante\);\s*const douleur = lectSante\[3\];/, "le Profil ne lit plus la règle commune (douleur comprise)");
+  assert.match(page, /const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante, \{ jour \}\);\s*const douleur = lectSante\[3\];/, "le Profil ne lit plus la règle commune (douleur comprise)");
   assert.match(page, /const douleurActive = douleur\.active \|\| douleur\.error != null;/, "le Profil ne lit plus les douleurs");
   assert.match(page, /testPerime, aRemesurer, douleurActive,/, "le Profil ne passe plus l'état des douleurs");
   assert.match(code("src/components/profile/ProfileSettings.tsx"), /tr\(fitness\?\.douleurActive \? "perf\.testApresDouleur" : "perf\.refaisTest"\)/, "le Profil invite au test sur une douleur");
   // « À remesurer » : le Profil et la tuile prennent le mode décidé côté serveur avec la règle du test.
   assert.match(code("src/components/profile/ProfileSettings.tsx"), /\$\{tr\("perf\.aRemesurer"\)\} \$\{REMESURE_T\[lang\]\[fitness\?\.remesure \?\? "plus-tard"\]\}/, "« à remesurer » du Profil ne suit plus la décision du test");
-  assert.match(page, /remesure: modeRemesureDe\(\.\.\.lectSante\)/, "le Profil ne passe plus le mode de remesure");
+  assert.match(page, /remesure: modeRemesureDe\(\.\.\.lectSante, \{ jour \}\)/, "le Profil ne passe plus le mode de remesure");
   const dash = code("src/app/dashboard/page.tsx");
-  assert.match(dash, /const remesureVma = modeRemesureDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes\);/, "la tuile ne lit plus la décision du test");
+  assert.match(dash, /const remesureVma = remesureSelonCadre\(modeRemesureDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes, consignesRes, \{ jour: streakToday \}\), effortDurExclu\);/, "la tuile ne lit plus la décision du test");
   assert.match(dash, /remesureVma=\{remesureVma\}/);
   assert.match(code("src/components/dashboard/BentoDashboard.tsx"), /\$\{t\("dash\.vma\.aRemesurer"\)\} \$\{REMESURE_T\[lang\]\[remesureVma\]\}/, "la tuile ne suit plus la décision du test");
 });
@@ -279,6 +279,141 @@ test("la même VMA partout : aucune lecture de `vma_kmh` brut hors des sources (
   const push = code("src/app/api/watch/push/route.ts");
   assert.doesNotMatch(push, /1000 \/ \(targetSeconds \/ distanceKm\)/, "le seuil retombe sur l'allure cible de la séance");
   assert.match(push, /if \(vma != null && vma > 0\) \{\s*const thrMps = \(vma \* 0\.88\) \/ 3\.6;/, "un seuil est écrit sans VMA");
+});
+
+// ── 20/12/2026 : PLUS AUCUNE DONNÉE DE VMA, ESTIMER QUAND MÊME UNE VMA ─────────────
+// Seize jours sans courir après un marathon : la règle du 16/12 effaçait tout. Choix retenu : après une
+// COUPURE de 15 à 21 jours sans effort depuis, le dernier effort réel d'avant, moins 7 % (Coyle 1984 : −7 % à
+// 21 jours), dit « estimée », pour l'écran ET le plan. Une blessure, un arrêt plus long ou en cours : à remesurer.
+const avantCoupure = (n = 22) => [...footings(118, 40), course(70, 10, 2400), course(50, 10, 2460), ...footings(n, 1)];
+const estimee = (km: number, sec: number) => Math.round(vma(km, sec) * (1 - BAISSE_APRES_REPRISE) * 10) / 10;
+
+test("coupure de 17 jours, aucun effort depuis : VMA estimée = l'effort d'avant (le 2e meilleur) moins 7 %", () => {
+  const r = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, maintenant: M });
+  assert.equal(r.reprise?.cause, "arret", "la coupure est vue");
+  assert.equal(r.reprise?.le, jour(40)); assert.equal(r.reprise?.repriseLe, jour(22));
+  assert.equal(BAISSE_APRES_REPRISE, 0.07, "la baisse sourcée (Coyle 1984 : −7 % à 21 jours)");
+  assert.equal(r.vma, estimee(10, 2460), "le 2e meilleur effort d'avant (41'00), moins 7 %");
+  assert.ok(r.vma > 0 && r.vma < vma(10, 2460), "plus lente que l'effort d'avant : jamais plus rapide");
+  assert.deepEqual(r.source, { type: "avantReprise", date: jour(50), km: 10 }, "l'écran nomme la séance d'où vient l'estimation");
+  // Le coach lit la MÊME VMA (`vmaDesSeances` → `effectiveVma`) : plus « à remesurer ».
+  const e = effectiveVma({ fromRuns: r.vma, reprise: r.reprise, maintenant: M });
+  assert.equal(e.aRemesurer, false); assert.equal(e.vma, r.vma);
+});
+
+test("après la coupure, un effort couru depuis la reprise l'emporte sur l'estimation", () => {
+  const s = [...avantCoupure(), course(5, 10, 2700)];
+  const r = vmaAffichee({ seances: s, baseline: null, profil: null, fcMax: FC, maintenant: M });
+  assert.equal(r.source?.type, "seances", "l'effort d'après la reprise, mesuré");
+  assert.equal(r.vma, vma(10, 2700), "même plus lent que l'estimation, la mesure prime");
+});
+
+test("pas d'estimation : arrêt de plus de 21 jours, arrêt en cours, blessure déclarée", () => {
+  // 30 jours sans courir (J-50 → J-19) : la forme d'avant ne s'estime plus.
+  const long = [...footings(118, 49), course(70, 10, 2400), course(60, 10, 2460), ...footings(18, 1)];
+  const rl = vmaAffichee({ seances: long, baseline: null, profil: null, fcMax: FC, maintenant: M });
+  assert.equal(rl.source?.type, "aRemesurer", `arrêt de plus de 21 jours : ${JSON.stringify(rl.reprise)}`);
+  assert.equal(rl.vma, 0);
+  // Toujours à l'arrêt (aucune course depuis 20 jours).
+  const enCours = [...footings(118, 20), course(70, 10, 2400), course(50, 10, 2460)];
+  const rc = vmaAffichee({ seances: enCours, baseline: null, profil: null, fcMax: FC, maintenant: M });
+  assert.equal(rc.reprise?.enCours, true, "précondition : arrêt en cours");
+  assert.equal(rc.source?.type, "aRemesurer", "pas repris : rien à estimer");
+  // Blessure déclarée au J-12, des efforts avant, aucun après : la douleur peut être encore là.
+  const blesse = [...footings(118, 1), course(40, 10, 2400), course(30, 10, 2460)];
+  const rb = vmaAffichee({ seances: blesse, baseline: null, profil: null, fcMax: FC, blessureAu: jour(12), maintenant: M });
+  assert.equal(rb.reprise?.cause, "blessure");
+  assert.equal(rb.source?.type, "aRemesurer", "une blessure n'est pas une coupure : à remesurer");
+});
+
+test("bornes de l'arrêt : 21 jours sans courir → estimée, 22 → à remesurer (la durée de la source)", () => {
+  assert.equal(ARRET_MAX_ESTIMABLE_JOURS, 21);
+  // Dernière sortie au J-40, reprise au J-18 : 21 jours sans courir ; au J-17 : 22.
+  const arret = (repriseLe: number) => [...footings(118, 41), course(70, 10, 2400), course(50, 10, 2460), footing(40), footing(repriseLe), ...footings(repriseLe - 1, 1)];
+  const r21 = vmaAffichee({ seances: arret(18), baseline: null, profil: null, fcMax: FC, maintenant: M });
+  assert.equal(r21.reprise?.repriseLe, jour(18)); assert.equal(r21.source?.type, "avantReprise", "21 jours : estimée");
+  const r22 = vmaAffichee({ seances: arret(17), baseline: null, profil: null, fcMax: FC, maintenant: M });
+  assert.equal(r22.reprise?.repriseLe, jour(17)); assert.equal(r22.source?.type, "aRemesurer", "22 jours : à remesurer");
+});
+
+test("douleur déclarée le jour de la dernière sortie (ou avant), puis 17 jours d'arrêt : à remesurer, pas d'estimation", () => {
+  // « Je cours, j'ai mal, je le déclare, j'arrête » : l'arrêt, plus récent ou égal, est retenu comme reprise,
+  // mais la forme d'avant la douleur ne se suppose pas (relecture du 20/12/2026).
+  for (const n of [40, 41, 45]) {
+    const r = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, blessureAu: jour(n), maintenant: M });
+    assert.equal(r.source?.type, "aRemesurer", `douleur déclarée au J-${n} : ${JSON.stringify(r.source)}`);
+    assert.equal(r.vma, 0);
+  }
+  // Le coach lit la même règle : il passe la douleur déclarée à `vmaDesSeances` (sinon il estimerait seul).
+  assert.match(code("src/lib/ai/coachContext.ts"), /vmaDesSeances\(seancesVma as never, fcMaxEst, now, repriseDeLaVma, blessureNonGuerieVma\)/, "le coach estime la VMA d'avant une douleur déclarée");
+  // GUÉRIE (choix de Cyprien, 20/12/2026) : la même douleur, marquée « resolu », ne bloque plus l'estimation.
+  const lignes = [{ data: { date: jour(41), etat: "resolu" } }];
+  assert.equal(derniereBlessureNonGuerie(lignes), null, "une douleur guérie n'est plus « non guérie »");
+  assert.equal(derniereBlessureNonGuerie([...lignes, { data: { date: jour(45), etat: "mieux" } }]), jour(45), "« mieux » n'est pas guérie");
+  // Déclarée AVANT l'effort, aggravée APRÈS : datée par `majA`, elle bloque l'estimation.
+  const aggravee = [{ data: { date: jour(100), etat: "pire", majA: jour(30) } }];
+  assert.equal(derniereBlessureNonGuerie(aggravee), jour(30), "une douleur aggravée se date par sa mise à jour");
+  const bloquee = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, blessureAu: jour(100), blessureNonGuerieAu: derniereBlessureNonGuerie(aggravee), maintenant: M });
+  assert.notEqual(bloquee.source?.type, "avantReprise", "douleur aggravée après l'effort : pas d'estimation");
+  const gueri = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, blessureAu: jour(41), blessureNonGuerieAu: derniereBlessureNonGuerie(lignes), maintenant: M });
+  assert.equal(gueri.source?.type, "avantReprise", `douleur guérie : l'estimation revient (${JSON.stringify(gueri.source)})`);
+  const active = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, blessureAu: jour(41), blessureNonGuerieAu: jour(41), maintenant: M });
+  assert.equal(active.source?.type, "aRemesurer", "douleur encore active : à remesurer");
+  // Douleur déclarée PENDANT l'arrêt (J-30) ou après la reprise (J-10) : la reprise retenue devient la douleur.
+  // Guérie, elle ne bloque pas l'estimation (on relit la coupure) ; non guérie, si.
+  for (const n of [30, 10]) {
+    const g = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, blessureAu: jour(n), blessureNonGuerieAu: null, maintenant: M });
+    assert.equal(g.reprise?.cause, "blessure", `précondition J-${n} : la douleur est la reprise retenue`);
+    assert.equal(g.source?.type, "avantReprise", `douleur guérie au J-${n} : l'estimation revient (${JSON.stringify(g.source)})`);
+    assert.equal(g.vma, estimee(10, 2460));
+    const a = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, blessureAu: jour(n), blessureNonGuerieAu: jour(n), maintenant: M });
+    assert.equal(a.source?.type, "aRemesurer", `douleur non guérie au J-${n} : à remesurer`);
+  }
+  // Effort mesuré depuis la reprise (J-12, J-10), PUIS douleur guérie déclarée (J-5) : la mesure l'emporte.
+  const mesure = [...avantCoupure(), course(12, 10, 2700), course(10, 10, 2700)];
+  const m = vmaAffichee({ seances: mesure, baseline: null, profil: null, fcMax: FC, blessureAu: jour(5), blessureNonGuerieAu: null, maintenant: M });
+  assert.equal(m.source?.type, "seances", `effort depuis la reprise masqué par une douleur guérie déclarée ensuite (${JSON.stringify(m.source)})`);
+  assert.equal(m.vma, vma(10, 2700));
+  // Douleur guérie SANS coupure : rien à estimer, la règle du 16/12 tient.
+  const sansCoupure = vmaAffichee({ seances: [...footings(118, 1), course(40, 10, 2400), course(30, 10, 2460)], baseline: null, profil: null, fcMax: FC, blessureAu: jour(12), blessureNonGuerieAu: null, maintenant: M });
+  assert.equal(sansCoupure.source?.type, "aRemesurer", "douleur guérie sans coupure : à remesurer");
+  // Douleurs ILLISIBLES : supposées encore là, pas d'estimation (la panne remonte par `error`).
+  assert.equal(DOULEUR_ILLISIBLE > jour(0), true);
+  const panne = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, blessureAu: null, blessureNonGuerieAu: DOULEUR_ILLISIBLE, maintenant: M });
+  assert.equal(panne.source?.type, "aRemesurer", "douleurs illisibles : la VMA est estimée malgré la panne (elle doit rester à remesurer)");
+  assert.match(code("src/lib/dashboard/seancesVma.ts"), /if \(r\.error\) return \{ blessureAu: null, blessureNonGuerieAu: DOULEUR_ILLISIBLE, error/, "une panne de lecture des douleurs n'interdit plus l'estimation");
+  // Une douleur déclarée AVANT l'effort retenu (J-50) ne l'empêche pas : l'effort la suit, il a été couru guéri.
+  const avant = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, blessureAu: jour(60), maintenant: M });
+  assert.equal(avant.source?.type, "avantReprise", "douleur antérieure à l'effort retenu : l'estimation tient");
+});
+
+test("l'effort estimé vient du DERNIER bloc d'entraînement : une coupure plus ancienne le borne", () => {
+  // Efforts au J-100/J-99, 48 jours de creux, footings du J-50 au J-40, arrêt de 17 jours, reprise au J-22.
+  const s = [course(100, 10, 2400), course(99, 10, 2460), ...footings(50, 40), ...footings(22, 1)];
+  const r = vmaAffichee({ seances: s, baseline: null, profil: null, fcMax: FC, maintenant: M });
+  assert.equal(r.reprise?.le, jour(40), "précondition : la coupure récente");
+  assert.equal(r.source?.type, "aRemesurer", `l'effort d'avant le long creux ne revient pas à −7 % : ${JSON.stringify(r.source)}`);
+});
+
+test("chaque calcul de la VMA qui reçoit la douleur déclarée reçoit aussi son état « non guérie »", () => {
+  const { execSync: ex } = { execSync };
+  const fichiers = ex("grep -rl 'blessureAu' src", { encoding: "utf8" }).trim().split("\n")
+    .filter((f) => !/vmaAffichee\.ts$|seancesVma\.ts$/.test(f));
+  assert.ok(fichiers.length >= 12, `précondition : les lecteurs de la VMA (${fichiers.length})`);
+  for (const f of fichiers) {
+    const src = code(f);
+    if (!/vmaAffichee\(\{/.test(src)) continue;
+    assert.match(src, /blessureNonGuerieAu/, `${f} : la VMA y reçoit la douleur mais pas son état (guérie ou non)`);
+  }
+});
+
+test("l'écran dit d'où vient l'estimation (5 langues) et la carte de l'accueil la cite", () => {
+  const tr = code("src/lib/i18n/translations.ts");
+  for (const cle of ["dash.vma.src.avantReprise", "dash.vma.confirmer"]) assert.equal((tr.match(new RegExp(`"${cle.replace(/\./g, "\\.")}":`, "g")) ?? []).length, 5, `${cle} : 5 langues`);
+  assert.match(tr, /"dash\.vma\.src\.avantReprise": "Estimée d'après ta séance du \{d\} \(\{km\} km\), d'avant ta reprise, moins 7 %"/);
+  const bento = code("src/components/dashboard/BentoDashboard.tsx");
+  assert.match(bento, /sourceVma\.type === "avantReprise" && sourceVma\.date \? t\("dash\.vma\.src\.avantReprise"/, "la carte VMA ne cite plus la séance d'avant la coupure");
+  assert.match(code("src/lib/indicateurs/fiches.ts"), /src\?\.type === "avantReprise" && src\.date \? \(d\.testVmaExclu \|\| horsEffortDur\(d\) \? t\.srcAvantRepriseSansEffort : t\.srcAvantReprise\)\(/, "la fiche « Vitesse » ne dit plus d'où vient l'estimation");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

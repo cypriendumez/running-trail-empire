@@ -10,7 +10,7 @@ import { journaliserEchec } from "@/lib/journal/echecServeur";
 /**
  * « C'EST PASSÉ » POUR UNE DOULEUR COCHÉE APRÈS UNE SÉANCE (et son annulation).
  *
- * ⚠️ ELLE NE POUVAIT PAS S'ÉTEINDRE (Cyprien, 09/11/2026) : la douleur du ressenti
+ * ⚠️ ELLE NE POUVAIT PAS S'ÉTEINDRE (09/11/2026) : la douleur du ressenti
  * d'après séance pesait sur le plan tant que ce ressenti restait parmi les cinq derniers.
  * On écrit la zone dans `painPasse` de CHAQUE ressenti récent qui la porte : la règle
  * (lib/health/douleursSeance) l'ignore alors, et un ressenti suivant qui la recoche la

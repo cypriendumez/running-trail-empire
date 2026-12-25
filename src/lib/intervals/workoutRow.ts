@@ -129,17 +129,71 @@ export function buildWorkoutRow(
  * être revendiquée qu'UNE fois : la seconde sortie du jour crée la sienne au lieu
  * d'écraser la première.
  */
-export function makeMatcher(existing: { id: string; date: string; title: string; external_id?: string | null }[]) {
+/** L'identifiant d'origine d'une séance lue en direct chez Polar (`lib/polar/exercices`). */
+export const PREFIXE_POLAR = "polar:";
+
+/**
+ * Deux durées décrivent-elles la MÊME sortie ? Les sources ne comptent pas pareil (pauses, arrêt
+ * tardif du chrono) : 15 % d'écart, ou trois minutes pour les séances courtes.
+ */
+export function memeDuree(a: number | null | undefined, b: number | null | undefined): boolean {
+  if (!a || !b || a <= 0 || b <= 0) return false;
+  return Math.abs(a - b) <= Math.max(180, 0.15 * Math.max(a, b));
+}
+
+/**
+ * ⚠️ UN COUREUR RELIÉ À POLAR EN DIRECT QUI BRANCHE ENSUITE INTERVALS.ICU (24/12/2026) : l'import
+ * ramène les mêmes sorties sous un autre identifiant. Sans appariement, chacune était insérée une
+ * seconde fois (volume doublé, plan faussé). Les lignes `polar:` du jour sont donc mises de côté :
+ * l'activité d'intervals.icu de même jour et de même durée REPREND la ligne (elle y écrit son
+ * identifiant), une seule fois par ligne.
+ */
+export type Reperes = { durees: (number | null | undefined)[]; sport?: string | null; km?: number | null };
+export type LigneReperes = { duration_seconds?: number | null; sport?: string | null; distance_km?: number | string | null };
+
+/**
+ * ⚠️ LA DURÉE SEULE NE SUFFIT PAS (relecture du 24/12/2026) : une marche de 40 min le matin et un
+ * footing de 40 min le soir étaient pris pour la même sortie, et l'un des deux disparaissait. Il faut
+ * donc le MÊME SPORT (les deux connus), une durée proche et, quand les deux en ont une, une distance
+ * proche (15 %). Rend l'écart de durée en secondes, ou `null` si ce n'est pas la même sortie.
+ */
+export function ecartMemeSortie(ligne: LigneReperes, r: Reperes): number | null {
+  if (!ligne.sport || !r.sport || ligne.sport !== r.sport) return null;
+  const kmL = Number(ligne.distance_km), kmR = Number(r.km);
+  if (kmL > 0 && kmR > 0 && Math.abs(kmL - kmR) > 0.15 * Math.max(kmL, kmR)) return null;
+  const ecarts = r.durees.filter((d) => memeDuree(ligne.duration_seconds, d)).map((d) => Math.abs((ligne.duration_seconds as number) - (d as number)));
+  return ecarts.length ? Math.min(...ecarts) : null;
+}
+
+export function reservePolar(existing: ({ id: string; date: string; external_id?: string | null } & LigneReperes)[]) {
+  const parJour = new Map<string, ({ id: string } & LigneReperes)[]>();
+  for (const w of existing) {
+    if (!w.external_id?.startsWith(PREFIXE_POLAR)) continue;
+    parJour.set(w.date, [...(parJour.get(w.date) ?? []), w]);
+  }
+  return (date: string, r: Reperes): string | undefined => {
+    const pool = parJour.get(date);
+    if (!pool?.length) return undefined;
+    // La plus PROCHE, pas la première dans la tolérance : deux sorties du jour ne se croisent pas.
+    let meilleur = -1, ecartMin = Infinity;
+    pool.forEach((l, i) => { const e = ecartMemeSortie(l, r); if (e != null && e < ecartMin) { ecartMin = e; meilleur = i; } });
+    return meilleur >= 0 ? pool.splice(meilleur, 1)[0].id : undefined;
+  };
+}
+
+export function makeMatcher(existing: ({ id: string; date: string; title: string; external_id?: string | null } & LigneReperes)[]) {
   const byExt = new Map<string, string>();
   const unclaimed = new Map<string, string[]>();
+  const polar = reservePolar(existing);
   for (const w of existing) {
     if (w.external_id) { byExt.set(w.external_id, w.id); continue; }
     const k = `${w.date}__${w.title}`;
     unclaimed.set(k, [...(unclaimed.get(k) ?? []), w.id]);
   }
-  return (act: { id?: string; date: string; title: string }): string | undefined => {
+  return (act: { id?: string; date: string; title: string; reperes?: Reperes }): string | undefined => {
     if (act.id && byExt.has(String(act.id))) return byExt.get(String(act.id));
     const pool = unclaimed.get(`${act.date}__${act.title}`);
-    return pool?.length ? pool.shift() : undefined;
+    if (pool?.length) return pool.shift();
+    return act.reperes ? polar(act.date, act.reperes) : undefined;
   };
 }

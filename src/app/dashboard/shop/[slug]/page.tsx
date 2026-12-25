@@ -60,7 +60,7 @@ export default async function ModelePage({ params }: { params: Promise<{ slug: s
     seances: (seancesVmaRes.data ?? []) as never,
     baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
     profil: profilRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
-    fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu,
+    fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu, blessureNonGuerieAu: seancesVmaRes.blessureNonGuerieAu,
   }).vma || null;
   const profil = construireProfil({
     seances, paires: pairesRes.data ?? [],

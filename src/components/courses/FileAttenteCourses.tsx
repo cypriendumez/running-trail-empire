@@ -13,11 +13,11 @@ import { envoyerAttente, lireAttente, reponseEnvoi } from "@/lib/courses/horsLig
  * c'est ce qui rend l'enregistrement sans 4G aussi simple que sur Strava.
  */
 const T: Record<string, { envoyee: string; envoyees: string; abandon: string; session: string }> = {
-  fr: { envoyee: "Course envoyée depuis ton téléphone.", envoyees: "{n} courses envoyées depuis ton téléphone.", abandon: "Une course gardée sur ton téléphone a été refusée trois fois (trop courte ou incohérente) : elle n'a pas été enregistrée.", session: "Ta session a expiré : reconnecte-toi, ta course gardée sur ton téléphone partira ensuite." },
-  en: { envoyee: "Run uploaded from your phone.", envoyees: "{n} runs uploaded from your phone.", abandon: "A run kept on your phone was rejected three times (too short or inconsistent): it was not saved.", session: "Your session has expired: sign in again and the run kept on your phone will upload." },
-  de: { envoyee: "Lauf vom Handy gesendet.", envoyees: "{n} Läufe vom Handy gesendet.", abandon: "Ein auf dem Handy gespeicherter Lauf wurde dreimal abgelehnt (zu kurz oder unstimmig): Er wurde nicht gespeichert.", session: "Deine Sitzung ist abgelaufen: Melde dich erneut an, dann wird der auf dem Handy gespeicherte Lauf gesendet." },
-  es: { envoyee: "Carrera enviada desde tu móvil.", envoyees: "{n} carreras enviadas desde tu móvil.", abandon: "Una carrera guardada en tu móvil fue rechazada tres veces (demasiado corta o incoherente): no se ha guardado.", session: "Tu sesión ha caducado: vuelve a iniciar sesión y la carrera guardada en tu móvil se enviará." },
-  pt: { envoyee: "Corrida enviada do teu telemóvel.", envoyees: "{n} corridas enviadas do teu telemóvel.", abandon: "Uma corrida guardada no teu telemóvel foi recusada três vezes (demasiado curta ou incoerente): não foi guardada.", session: "A tua sessão expirou: volta a iniciar sessão e a corrida guardada no telemóvel será enviada." },
+  fr: { envoyee: "Sortie envoyée depuis ton téléphone.", envoyees: "{n} sorties envoyées depuis ton téléphone.", abandon: "Une sortie gardée sur ton téléphone a été refusée trois fois (trop courte ou incohérente) : elle n'a pas été enregistrée.", session: "Ta session a expiré : reconnecte-toi, ta sortie gardée sur ton téléphone partira ensuite." },
+  en: { envoyee: "Activity uploaded from your phone.", envoyees: "{n} activities uploaded from your phone.", abandon: "An activity kept on your phone was rejected three times (too short or inconsistent): it was not saved.", session: "Your session has expired: sign in again and the activity kept on your phone will upload." },
+  de: { envoyee: "Aktivität vom Handy gesendet.", envoyees: "{n} Aktivitäten vom Handy gesendet.", abandon: "Eine auf dem Handy gespeicherte Aktivität wurde dreimal abgelehnt (zu kurz oder unstimmig): Sie wurde nicht gespeichert.", session: "Deine Sitzung ist abgelaufen: Melde dich erneut an, dann wird die auf dem Handy gespeicherte Aktivität gesendet." },
+  es: { envoyee: "Actividad enviada desde tu móvil.", envoyees: "{n} actividades enviadas desde tu móvil.", abandon: "Una actividad guardada en tu móvil fue rechazada tres veces (demasiado corta o incoherente): no se ha guardado.", session: "Tu sesión ha caducado: vuelve a iniciar sesión y la actividad guardada en tu móvil se enviará." },
+  pt: { envoyee: "Atividade enviada do teu telemóvel.", envoyees: "{n} atividades enviadas do teu telemóvel.", abandon: "Uma atividade guardada no teu telemóvel foi recusada três vezes (demasiado curta ou incoerente): não foi guardada.", session: "A tua sessão expirou: volta a iniciar sessão e a atividade guardada no telemóvel será enviada." },
 };
 
 export function FileAttenteCourses() {
@@ -33,7 +33,7 @@ export function FileAttenteCourses() {
       enCoursRef.current = true;
       try {
         const { envoyees, abandonnees, session } = await envoyerAttente(localStorage, async (corps) => {
-          const r = await fetch("/api/workouts/log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+          const r = await fetch("/api/workouts/log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps), signal: AbortSignal.timeout?.(25_000) });
           const j = await r.json().catch(() => ({}));
           // 401/403 = session expirée : la course est GARDÉE (voir `reponseEnvoi`).
           return reponseEnvoi(r.status, Boolean((j as { ok?: boolean }).ok));

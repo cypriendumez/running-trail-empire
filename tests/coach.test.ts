@@ -10,6 +10,7 @@
  *
  *   npx tsx tests/coach.test.ts
  */
+import { TSB_ALLEGE } from "../src/lib/coach/seuilsCharge";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 import { isRun, sportOf, impactOf, roleOf } from "../src/lib/intervals/sport";
@@ -30,6 +31,7 @@ import { heatAdvice, windAdvice, altitudeLossPct, heatAcclimation } from "../src
 import { parseReps, parsePaceSec, stepsForType, warmCoolMin, buildWorkoutDescription, montreDe, metriquesMixtesSupportees, DESTINATIONS_MONTRE , lectureDe, estAppleWatch } from "../src/lib/watch/intervals";
 import { buildWeekPlan, CONFIRMED_DAYS } from "../src/lib/ai/autoPlan";
 import { tr, ALL_LANGS, nRaw } from "../src/lib/i18n/multi";
+import { MOTIF_T } from "../src/lib/coach/reasonsI18n";
 // `T` est déjà pris plus bas dans ce fichier (une date) → alias explicite.
 import { T as T_UI } from "../src/lib/i18n/translations";
 import { LANDING as LANDING_T } from "../src/components/landing/landingI18n";
@@ -319,7 +321,7 @@ test("un jour de course n'est jamais entouré de séances dures", () => {
 });
 
 test("le jour de la course, un feu rouge n'efface pas la course : il s'ajoute à son pourquoi", () => {
-  // Marathon de Lille, 25/10/2026 : douleur déclarée (mollet, tendon d'Achille) → le coach a publié
+  // Un marathon, 25/10/2026 : douleur déclarée → le coach a publié
   // « Récupération — 25 min en Z1 » le matin même, à la place du marathon.
   // Le jour LOCAL, celui du plan (pas la date UTC, qui recule d'un jour entre minuit et 1 h à Paris).
   const jour = jourLocal();
@@ -1302,13 +1304,94 @@ test("quand la préparation ne suffit pas pour la distance, on le DIT", () => {
   assert.equal(longRunGap(28, 32, 42.2), null);
   assert.equal(longRunGap(10, null, null), null, "sans objectif, aucun avertissement");
 });
+test("motif du coach : le ratio aigu:chronique n'est jamais présenté comme un risque de blessure (21/12/2026)", () => {
+  // Le ratio est un écart à l'habitude, pas une mesure du risque : « zone de risque de blessure » faisait peur à tort.
+  const interdit = /risque|blessure|injury|risk|verletz|riesgo|lesi[oó]n|risco|les[aã]o/i;
+  const attendu: Record<string, RegExp> = { fr: /habitude/, en: /usual/, de: /gewohnt/, es: /habitual/, pt: /habitual/ };
+  for (const l of ALL_LANGS) {
+    const t = MOTIF_T[l].ratioRisque("1,9", "");
+    assert.doesNotMatch(t, interdit, `${l} : le motif parle de nouveau de risque de blessure : ${t}`);
+    assert.match(t, attendu[l], `${l} : le motif ne dit plus que la charge dépasse l'habitude : ${t}`);
+    assert.ok(t.includes("1,9"), `${l} : le ratio n'est plus affiché : ${t}`);
+  }
+});
+
+test("invites de l'IA et page d'accueil : le ratio aigu:chronique n'est jamais lié à un risque ou à la prévention d'une blessure (21/12/2026)", () => {
+  // Le motif du plan était corrigé, mais Gemini recevait encore « éviter > 1,5 = risque blessure » et pouvait le redire au coureur.
+  const sansCommentaires = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+  const ctxSrc = sansCommentaires("src/lib/ai/coachContext.ts");
+  const lignes = ctxSrc.split("\n").filter((l) => /aigu:chronique/.test(l));
+  assert.ok(lignes.length >= 3, "prémisse : les invites ne parlent plus du ratio aigu:chronique");
+  for (const l of lignes) assert.doesNotMatch(l.replace(/ce n'est PAS une mesure du risque de blessure, ne le présente jamais ainsi/, ""), /risque|blessure/i, `une invite lie de nouveau le ratio à un risque : ${l.trim().slice(0, 160)}`);
+  assert.match(ctxSrc, /ce n'est PAS une mesure du risque de blessure, ne le présente jamais ainsi/, "la consigne explicite à l'IA a disparu");
+  // Page d'accueil (carte « Charge et affûtage ») : aucune promesse liée à la blessure, sous quelque forme que ce soit.
+  const landing = sansCommentaires("src/components/landing/landingI18n.ts");
+  const cartesCharge = landing.split("\n").filter((l) => /aigu:chronique|acute:chronic|Akut-zu-chronisch|agudo:cr[oó]nico/i.test(l));
+  assert.equal(cartesCharge.length, 5, "prémisse : la carte « Charge et affûtage » n'est plus dans les 5 langues");
+  for (const l of cartesCharge) assert.doesNotMatch(l, /bless|injur|verletz|lesi[oó]n|les[aã]o/i, `la page d'accueil lie de nouveau le ratio à la blessure : ${l.trim().slice(0, 140)}`);
+  const PRECISION_ATL: Record<string, string> = {
+    fr: "pas une mesure de ta récupération ni de ton risque de blessure",
+    en: "not a measure of your recovery or of your injury risk",
+    de: "kein Maß für deine Erholung oder dein Verletzungsrisiko",
+    es: "no una medida de tu recuperación ni de tu riesgo de lesión",
+    pt: "não uma medida da tua recuperação nem do teu risco de lesão",
+  };
+  // Cours (glossaire lu par le coureur) : la fiche du ratio ne parle de risque que pour dire qu'elle n'en est pas une mesure.
+  for (const lang of ["fr", "en", "de", "es", "pt"]) {
+    const fiche = sansCommentaires(`src/data/cours/${lang}.ts`).split("\n").find((l) => /\(ACWR\)/.test(l));
+    assert.ok(fiche, `prémisse : la fiche ACWR du cours ${lang} a disparu`);
+    assert.doesNotMatch(fiche!, /indicateur de risque|risk indicator|Risikoindikator|indicador de ries?go|indicador de risco/i, `cours ${lang} : le ratio est de nouveau présenté comme un indicateur de risque`);
+    assert.match(fiche!, /pas une mesure|not a measure|kein Maß|no una medida|não uma medida/, `cours ${lang} : la fiche ne dit plus que le ratio n'est pas une mesure du risque`);
+    // Fiche ATL (fatigue récente), demandée le 22/12/2026. Elle disait « surcharge et risque de blessure », puis « le coach allège »
+    // (faux : il compare l'ATL à la CTL, et la VFC peut maintenir la séance, `qualityBudget.ts`). Toute la ligne est lue, pas seulement `why`.
+    const atl = sansCommentaires(`src/data/cours/${lang}.ts`).split("\n").find((l) => /term: "ATL — /.test(l));
+    assert.ok(atl, `prémisse : la fiche ATL du cours ${lang} a disparu`);
+    const precision = PRECISION_ATL[lang];
+    assert.ok(atl!.includes(precision), `cours ${lang} : la fiche ATL ne dit plus « ${precision} »`);
+    const reste = atl!.replace(precision, "");
+    assert.doesNotMatch(reste, /\bbless|injur|verletz|\blesi[oó]n|\bles(?:ão|ao|ões|oes)/i, `cours ${lang} : la fiche ATL lie de nouveau la fatigue à une blessure : ${reste.trim()}`);
+    assert.doesNotMatch(reste, /r[ée]cup|recover|erhol/i, `cours ${lang} : la fiche ATL conclut de nouveau sur la récupération, que l'ATL ne mesure pas : ${reste.trim()}`);
+    assert.doesNotMatch(reste, /coach|pacevo|entra[iî]neur|trainer\b|entrenador|treinador/i, `cours ${lang} : la fiche ATL promet de nouveau une réaction du coach à l'ATL seule : ${reste.trim()}`);
+  }
+});
+
+test("cours : la fiche TSB donne le vrai seuil du coach, la fiche repos ne menace plus d'une blessure (22/12/2026)", () => {
+  // La fiche disait « entre −10 et −30, normal » alors que le budget de qualité retire une séance dure dès −25.
+  assert.match(readFileSync("src/lib/coach/qualityBudget.ts", "utf8"), /^\s*const acrHigh = .*tsbLow = i\.tsb < TSB_ALLEGE;/m, "le budget de qualité ne lit plus le seuil partagé");
+  const seuil = String(-TSB_ALLEGE);
+  // Textes figés au mot près, exprès : la fiche et le quiz décrivent `tsbLow` et `bodySaysFresh`, toute retouche se compare au code.
+  const TSB: Record<string, [string, string, string]> = {
+    fr: [`entre −10 et −${seuil} =`, `sous −${seuil} = ta charge récente dépasse nettement ta charge de fond : le coach peut retirer une séance dure, sauf si ta VFC est nettement au-dessus de ta base, que tu dors bien et que tu ne signales aucune douleur.`, `Entre −10 et −${seuil}, c'est une charge normale en préparation ; plus bas, le coach peut retirer une séance dure.`],
+    en: [`between −10 and −${seuil} =`, `below −${seuil} = your recent load is well above your base load: the coach may remove a hard session, unless your HRV is well above your baseline, you're sleeping well and you report no pain.`, `Between −10 and −${seuil}, it's a normal load during preparation; lower, the coach may remove a hard session.`],
+    de: [`zwischen −10 und −${seuil} =`, `unter −${seuil} = deine jüngste Belastung liegt deutlich über deiner Grundbelastung: Der Coach kann eine harte Einheit streichen, außer wenn deine HRV deutlich über deinem Basiswert liegt, du gut schläfst und keine Schmerzen meldest.`, `Zwischen −10 und −${seuil} ist das in der Vorbereitung eine normale Belastung; darunter kann der Coach eine harte Einheit streichen.`],
+    es: [`entre −10 y −${seuil} =`, `por debajo de −${seuil} = tu carga reciente supera claramente tu carga de fondo: el coach puede quitar una sesión dura, salvo si tu VFC está claramente por encima de tu base, duermes bien y no indicas ningún dolor.`, `Entre −10 y −${seuil} es una carga normal en preparación; más abajo, el coach puede quitar una sesión dura.`],
+    pt: [`entre −10 e −${seuil} =`, `abaixo de −${seuil} = a tua carga recente ultrapassa claramente a tua carga de fundo: o coach pode retirar uma sessão dura, exceto se a tua VFC estiver claramente acima da tua base, dormires bem e não indicares nenhuma dor.`, `Entre −10 e −${seuil} é uma carga normal em preparação; mais abaixo, o coach pode retirar uma sessão dura.`],
+  };
+  const REPOS: Record<string, RegExp> = { fr: /term: "Récupération \/ repos"/, en: /term: "Recovery \/ rest"/, de: /term: "Regeneration \/ Ruhe"/, es: /term: "Recuperación \/ descanso"/, pt: /term: "Recuperação \/ descanso"/ };
+  for (const lang of ["fr", "en", "de", "es", "pt"]) {
+    const lignes = readFileSync(`src/data/cours/${lang}.ts`, "utf8").split("\n");
+    const tsb = lignes.find((l) => /^\s*\{ term: "TSB — /.test(l));
+    assert.ok(tsb, `prémisse : la fiche TSB du cours ${lang} a disparu`);
+    const [normal, sous, reponse] = TSB[lang];
+    assert.ok(tsb!.includes(normal) && tsb!.includes(sous), `cours ${lang} : la fiche TSB ne donne plus le seuil du coach (−${seuil}), ce qu'il fait ou quand il garde la séance`);
+    assert.doesNotMatch(tsb!.replace(normal, "").replace(sous, ""), /[−-]\d/, `cours ${lang} : la fiche TSB donne un second seuil négatif`);
+    // Le quiz du même chapitre gardait « entre −10 et −30 » après la correction de la fiche.
+    const quiz = lignes.filter((l) => /^\s*\{ q: "[^"]*TSB[^"]*−20/.test(l));
+    assert.equal(quiz.length, 1, `prémisse : le quiz « TSB à −20 » du cours ${lang} a disparu ou est en double`);
+    assert.ok(quiz[0].includes(`explain: "${reponse}"`), `cours ${lang} : le quiz TSB ne donne plus le même seuil que la fiche et le coach`);
+    const repos = lignes.find((l) => REPOS[lang].test(l));
+    assert.ok(repos, `prémisse : la fiche repos du cours ${lang} a disparu`);
+    assert.doesNotMatch(repos!, /\bbless|injur|verletz|\bl[eé]si[oó]n|\bles(?:ão|ao|ões|oes)/i, `cours ${lang} : la fiche repos menace de nouveau d'une blessure`);
+  }
+});
+
 test("le feu rouge de fraîcheur raccourcit la sortie longue, et l'explique", () => {
   // Le rouge ne retirait que le bloc d'allure DANS la sortie longue, jamais sa distance.
   // Inoffensif tant qu'elle valait 25 % du volume (9 km) ; plus du tout depuis qu'elle se
   // déduit de la distance visée : 26 km prescrits le dimanche à un athlète en ratio
   // aigu:chronique 2,4 et TSB −44, deux jours après une sortie de 26 km.
   const c = ctx({
-    readiness: { level: "rouge", ...motifs("ratio aigu:chronique 2,4 (zone de risque de blessure)"), advice: "" },
+    readiness: { level: "rouge", ...motifs("charge de la semaine bien au-dessus de ton habitude (ratio aigu:chronique 2,4)"), advice: "" },
     volume: { weekKm: 62, avg4wkKm: 40, targetKm: 40, longRunKm: 16, longRunPlanned: 26, longRunEased: true },
     weekPlan: { qBudget: 0, quality: [], easyPace: "4'52", eased: true, floored: false },
   });
@@ -1747,11 +1830,11 @@ test("aucune phrase à moitié française dans les autres langues", () => {
   const trad = (fr: string, en: string, de: string, es: string, pt: string) => ({ fr, en, de, es, pt });
   (c as unknown as { readiness: { level: string; reasons: string[]; reasonsAll: unknown[]; advice: string } }).readiness = {
     level: "orange",
-    reasons: ["ratio aigu:chronique 1,9 (zone de risque de blessure)", "sommeil dégradé (58/100)"],
+    reasons: ["charge de la semaine bien au-dessus de ton habitude (ratio aigu:chronique 1,9)", "sommeil dégradé (58/100)"],
     reasonsAll: [
-      trad("ratio aigu:chronique 1,9 (zone de risque de blessure)", "acute:chronic ratio 1.9 (injury risk zone)",
-           "Akut-zu-chronisch-Verhältnis 1,9 (Verletzungsrisiko)", "ratio agudo:crónico 1,9 (zona de riesgo de lesión)",
-           "rácio agudo:crónico 1,9 (zona de risco de lesão)"),
+      trad("charge de la semaine bien au-dessus de ton habitude (ratio aigu:chronique 1,9)", "this week's load well above your usual (acute:chronic ratio 1.9)",
+           "Wochenbelastung deutlich höher als gewohnt (Akut-Chronisch-Verhältnis 1,9)", "carga de la semana muy por encima de lo habitual (ratio agudo:crónico 1,9)",
+           "carga da semana bem acima do habitual (rácio agudo:crónico 1,9)"),
       trad("sommeil dégradé (58/100)", "degraded sleep (58/100)", "verschlechterter Schlaf (58/100)",
            "sueño degradado (58/100)", "sono degradado (58/100)"),
     ],
@@ -1926,7 +2009,9 @@ test("le calendrier n'affiche AUCUN type brut", () => {
   // coach. Chercher « libelleType( » n'importe où laissait passer la régression de l'un
   // des deux — et c'était exactement le défaut d'origine, un seul des deux affichages
   // restant en français dans les cinq langues.
-  assert.equal((src.match(/libelleType\(/g) ?? []).length, 2, "les DEUX types affichés doivent être traduits");
+  // Depuis le 23/12/2026, un troisième : la ligne « Qualité prévue » liste les types des séances posées.
+  assert.equal((src.match(/libelleType\(/g) ?? []).length, 3, "les TROIS types affichés doivent être traduits");
+  assert.ok(/quality\.map\(\(q\) => libelleType\(q, /.test(src), "les types de la ligne « Qualité prévue » ne sont plus traduits");
   assert.ok(/libelleType\(s\.type/.test(src), "le type de la séance n'est plus traduit");
   assert.ok(/libelleType\(coach\.type/.test(src), "le type prescrit par le coach n'est plus traduit");
 });
@@ -3009,7 +3094,7 @@ test("un compte vide ne reçoit AUCUN trophée", () => {
 });
 test("une course connue et courue décroche « Courses terminées » (audit du 07/12/2026)", () => {
   // `workouts.type` est un rôle (easy, trail…) qui ne vaut jamais « race » : le trophée était
-  // impossible, marathon de Lille en 2h41 compris. Il se lit sur les courses CONNUES (objectif).
+  // impossible, marathon couru compris. Il se lit sur les courses CONNUES (objectif).
   const marathon = W({ date: "2026-10-25", title: "Lille Course à pied", type: "easy", distance_km: 42.467, duration_seconds: 9696 });
   const echauffement = W({ date: "2026-10-25", type: "easy", distance_km: 2.1, duration_seconds: 777 });
   const lille = { date: "2026-10-25", distanceKm: 42.2, officielle: true };
@@ -3558,7 +3643,7 @@ test("la séance DÉJÀ COURUE aujourd'hui n'est pas réécrite", () => {
   // MÊME date, sans quoi le calendrier et la montre divergent.
   const src = codeOf("src/lib/ai/autoCoach.ts");
   // `semaineMoteur` (30/10/2026) : la semaine du moteur AVANT les ajustements appliqués par l'athlète.
-  assert.ok(/const from = dayZeroFrozen \? (week|semaineMoteur)\[1\]\.date : today/.test(src), "le gel du jour 0 a disparu");
+  assert.ok(/const from = dayZeroFrozen \? decaleJour\(today, 1\) : today/.test(src), "le gel du jour 0 a disparu");
   assert.ok(/\.gte\("data->>date", from\)/.test(src), "l'effacement ne part pas de la date gelée");
   // `semaineCoach` : la même semaine, enrichie des conseils du coach avancé (Premium).
   assert.ok(/(week|semaineCoach)\.filter\(\(d: PlanDay\) => d\.date >= from\)/.test(src), "l'insertion ne part pas de la date gelée");
@@ -4009,8 +4094,8 @@ test("un repli local ne se félicite JAMAIS", () => {
   for (const m of messages) {
     // 06/11/2026 (passe « unslop ») : plus d'emoji ⚠️ dans le texte — c'est `toast.warning`
     // (vérifié ci-dessus) qui porte l'icône d'avertissement. Le texte, lui, doit insister sur
-    // CE navigateur et dire que la sauvegarde en ligne a échoué.
-    assert.ok(/\b(CE|THIS|DIESEM|ESTE|NESTE)\b/.test(m) && /—/.test(m), `message de repli sans avertissement : « ${m} »`);
+    // CET appareil et dire que la sauvegarde en ligne a échoué.
+    assert.ok(/\b(CET|THIS|DIESEM|ESTE|NESTE)\b/.test(m) && /—/.test(m), `message de repli sans avertissement : « ${m} »`);
     assert.ok(!/^(Parcours sauvegardé localement|Route saved locally)/.test(m), `message trop rassurant : « ${m} »`);
   }
 });
@@ -4104,7 +4189,7 @@ console.log("\nE-MAIL « TON PLAN EST À JOUR » — un envoi ne se rattrape pas
 // par être ignoré. (C'est ce faux rouge qui a fait découvrir le vrai défaut du module.)
 const iso0 = (n: number) => decaleJour(aujourdhui(FUSEAU_DEFAUT), n);
 const mailIn = (o: Partial<Parameters<typeof buildPlanReadyEmail>[0]> = {}) => buildPlanReadyEmail({
-  lang: "fr", firstName: "Cyprien",
+  lang: "fr", firstName: "Camille",
   lastSession: { date: iso0(0), label: "Seuil/Tempo · 15 km · 64 min · 4'19/km", shows: ["allure tenue du début à la fin"], effect: "Fraîcheur orange → 1 séance de qualité." },
   days: [
     { date: iso0(0), type: "Seuil", title: "Séance au seuil", detail: "" },
@@ -4196,7 +4281,7 @@ test("le récapitulatif du lundi ne s'envoie pas vide, et dit le vrai", () => {
   // retirée de son compte le 24/08/2026 ; ce mail prend sa place.
   const jours = (titres: (string | null)[]) =>
     titres.map((titre, k) => ({ date: `2026-08-${String(24 + k).padStart(2, "0")}`, titre }));
-  const base = { lang: "fr" as const, firstName: "Cyprien", objective: null, appUrl: "https://x.fr" };
+  const base = { lang: "fr" as const, firstName: "Camille", objective: null, appUrl: "https://x.fr" };
 
   // ⚠️ UNE SEMAINE SANS AUCUNE SÉANCE NE PART PAS. Sept lignes « repos » apprennent à
   // l'athlète à ne plus ouvrir les suivants — et c'est l'e-mail hebdomadaire qui meurt.
@@ -4310,7 +4395,8 @@ test("chaque étape du lundi se suffit à elle-même", () => {
   // L'invariant qui l'aurait attrapé : un script qui LIT `$reponse` doit l'AVOIR DÉFINIE.
   const wf = readFileSync(".github/workflows/newsletter-weekly.yml", "utf8");
   const blocs = wf.split(/^ {6}- name: /m).slice(1);
-  assert.equal(blocs.length, 2, `${blocs.length} étape(s) dans le workflow du lundi, 2 attendues`);
+  // 3 étapes depuis le 18/12/2026 : récupérer l'édition de @Gazette (dépôt privé), le résumé, le plan.
+  assert.equal(blocs.length, 3, `${blocs.length} étape(s) dans le workflow du lundi, 3 attendues`);
   for (const b of blocs) {
     const nom = b.split("\n")[0];
     if (!/\$reponse|\$\{reponse/.test(b)) continue;
@@ -5430,7 +5516,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     // Une alerte partait déjà quand un athlète notait son ressenti, mais RIEN à la
     // création d'un compte : il fallait penser à ouvrir /admin pour s'en apercevoir.
     const base = "https://exemple.fr";
-    const a = emailNouvelInscrit({ nom: "Cyprien Dumez", email: "c@exemple.fr", base, premier: true });
+    const a = emailNouvelInscrit({ nom: "Camille Test", email: "c@exemple.fr", base, premier: true });
     const b = emailNouvelInscrit({ nom: "Marie L.", email: "m@exemple.fr", base, premier: false });
 
     for (const [quoi, e] of [["premier", a], ["suivant", b]] as [string, typeof a][]) {
@@ -5914,6 +6000,8 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     const routes = readdirSync(dossier)
       .filter((d) => existsSync(`${dossier}/${d}/route.ts`))
       .map((d) => ({ nom: d, code: codeOf(`${dossier}/${d}/route.ts`) }))
+      // L'analyse d'une séance vit dans un module partagé avec le serveur (21/12/2026) : on lit les deux.
+      .map((r) => (/analyserSeance\(/.test(r.code) ? { ...r, code: r.code + codeOf("src/lib/ai/analyserSeance.ts") } : r))
       // ⚠️ Deux façons d'appeler Gemini coexistent dans ce projet : le client partagé
       // `generateContent` (qui porte la mémoire de quota et la bascule de modèle) et,
       // dans trois routes, un `fetch` vers une URL construite à la main. On détecte les
@@ -6625,8 +6713,20 @@ test("le volume se compare à une médiane, et l'étiquette dit laquelle", () =>
   // et une moyenne est écrasée par une coupure : une semaine à 5 km faisait tomber la
   // référence de 70,7 à 58 km. `robustWeeklyKm` écarte les semaines non courues.
   // 06/11/2026 : ancrée sur le jour de l'athlète (plus l'horloge), toujours hors semaine en cours.
-  assert.match(src, /const volRef = robustWeeklyKm\(runs, Date\.parse\(`\$\{jour\}T12:00:00Z`\) - 7 \* 86400000, 8\)/,
+  assert.match(src, /const volRef = robustWeeklyKm\(coursesVolume, Date\.parse\(`\$\{jour\}T12:00:00Z`\) - 7 \* 86400000, 8\)/,
     "la référence de volume n'est plus la médiane robuste, hors semaine en cours");
+  // 22/12/2026 : sur dix semaines de séances, plus sur les 40 dernières ; en panne, ces 40-là.
+  assert.match(src, /const seancesVolume = volumeHistory\.length \? volumeHistory : workouts;/);
+  assert.match(src, /const coursesVolume = seancesVolume\.filter\(\(w\) => isRun\(w\.sport\)\);/);
+  // La carte et la fiche disent le même volume démontré, sur la même lecture, dont la panne est signalée.
+  assert.match(codeOf("src/app/dashboard/page.tsx"), /signalerLectures\("dashboard", user!\.id, \[[^;]*\["charge", chargeRes\]/, "la panne de la lecture du volume est muette");
+  assert.match(codeOf("src/app/dashboard/page.tsx"), /select\("date,tss,type,duration_seconds,sport,distance_km"\)/, "la lecture longue ne porte plus le sport ou la distance");
+  assert.match(codeOf("src/app/dashboard/page.tsx"), /volumeDemontreKm=\{volumeDemontre\(\(chargeRes\.data \?\? \[\]\) as SeanceKm\[\], streakToday\)\}/);
+  assert.match(codeOf("src/lib/indicateurs/fiches.ts"), /volumeDemontre\(courses, d\.aujourdhui\)/);
+  // La fiche compte au jour de l'athlète, comme l'accueil.
+  assert.match(codeOf("src/app/dashboard/indicateurs/[cle]/page.tsx"), /const jour = aujourdhui\(fuseauOuDefaut\(decodeURIComponent\(\(await cookies\(\)\)\.get\("pacevo_tz"\)\?\.value \?\? ""\)\)\);[\s\S]*chargerDonnees\(sb, user\.id, lang, jour\)/);
+  assert.match(src, /computeWeeklyTrend\(seancesVolume, 6, jour\)/, "les barres de la carte repassent par les 40 dernières séances");
+  assert.match(codeOf("src/app/dashboard/page.tsx"), /volumeHistory=\{volumePourLaCarte\(\(chargeRes\.data \?\? \[\]\) as SeanceKm\[\], streakToday\)\}/);
   // L'étiquette doit SUIVRE le calcul, sinon elle ment à nouveau.
   assert.match(src, /\{volumeDelta != null \? t\(volumeRefLabel\) :/,
     "l'étiquette du volume est redevenue fixe : elle ne décrit plus le calcul réellement fait");
@@ -6654,9 +6754,20 @@ test("le rail de droite ne peut plus laisser de trou blanc", () => {
   const aside = src.slice(src.indexOf("<aside"), src.indexOf("<aside") + 260);
   // 27/11/2026 : la PAGE défile désormais (« tirer pour actualiser », tests/tirer-actualiser) ;
   // l'entête collant (4 rem) couvre le haut de la fenêtre, le rail se colle donc dessous.
-  for (const cls of ["lg:sticky", "lg:top-[5.5rem]", "lg:max-h-[calc(100vh-7rem)]", "lg:overflow-y-auto"]) {
+  // 23/12/2026 : le rail ne se met à droite qu'à partir de `xl` (1280 px) — à 1024 px il écrasait les cartes à 123 px.
+  for (const cls of ["xl:sticky", "xl:top-[5.5rem]", "xl:max-h-[calc(100vh-7rem)]", "xl:overflow-y-auto"]) {
     assert.ok(aside.includes(cls), `le rail a perdu ${cls} : le trou blanc de droite revient`);
   }
+  // Le rail n'est collant QUE là où il est à droite : la grille à deux colonnes et lui partagent le même seuil.
+  assert.match(src, /<div className="xl:grid xl:grid-cols-\[minmax\(0,1fr\)_320px\] xl:items-start xl:gap-6">/, "la grille à deux colonnes n'est plus au seuil xl");
+  // Les trois cartes du haut (23/12/2026) : côte à côte à partir de `lg`, et leur contenu passe à la ligne au lieu de déborder.
+  assert.equal((src.match(/col-span-12 lg:col-span-4 bento-card/g) ?? []).length, 3, "une des trois cartes du haut n'est plus au seuil lg (152 px à 768 px de large)");
+  assert.match(src, /<div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-4">/, "l'anneau et les barres du score de forme ne passent plus à la ligne");
+  assert.match(src, /<div className="min-w-\[7rem\] flex-1 space-y-2\.5">/, "les barres du score de forme peuvent de nouveau s'écraser");
+  assert.match(src, /grid-cols-\[repeat\(auto-fit,minmax\(5\.75rem,1fr\)\)\]/, "« point fort / à travailler » se chevauchent sur une carte étroite");
+  assert.match(src, /grid-cols-\[repeat\(auto-fit,minmax\(7\.25rem,1fr\)\)\]/, "FC de repos et sommeil sont coupés sur une carte étroite");
+  assert.match(src, /hyphens-auto [^"]*\[overflow-wrap:anywhere\]">\{nomDistance\(p\.cle, lang\)\}/, "« Halbmarathon » déborde de sa tuile");
+  assert.ok(!/\blg:(grid-cols-\[minmax\(0,1fr\)_320px\]|sticky)/.test(src), "le rail repasse à droite dès 1024 px : les cartes en tiers retombent à 123 px");
   // `overscroll-contain` bloquerait la molette dans le rail une fois son bas atteint.
   assert.ok(!aside.includes("overscroll-contain"), "le défilement ne se propage plus du rail à la page");
 });
@@ -6695,11 +6806,12 @@ test("la charge n'est plus amorcée à une forme supposée", () => {
   // équilibrée » (Fraîcheur −4) là où le vrai calcul dit « Surcharge » (−11).
   assert.match(src, /\n  let ctl = 0;\n  let atl = 0;/,
     "la charge repart d'une forme supposée : un tiers du chiffre affiché redevient inventé");
-  // Et il lui faut de quoi converger : la requête d'un an est la moitié du correctif.
-  assert.match(page, /gte\("date", decaleJour\(streakToday, -365\)\)/,
-    "la charge n'est plus alimentée sur un an : le modèle n'a plus le temps de converger");
+  // Et il lui faut de quoi converger : la requête longue est la moitié du correctif (un an, puis sans borne de date le 22/12/2026).
+  assert.match(page, /select\("date,tss,type,duration_seconds,sport,distance_km"\)\s*\.eq\("user_id", user!\.id\)\.order\("date", \{ ascending: false \}\)\.limit\(1000\)/,
+    "la charge n'est plus alimentée sur les 1 000 dernières séances : le modèle n'a plus le temps de converger");
   assert.match(codeOf("src/components/dashboard/BentoDashboard.tsx"), /<TaperingWidget workouts=\{chargeHistory\}/,
     "la carte de charge relit la liste plafonnée à 40 activités");
+  assert.match(page, /chargeHistory=\{chargePourLaCarte\(chargeRes\.data \?\? \[\], streakToday\)\.map\(\(\{ date, tss, type, duration_seconds \}\) => \(\{ date, tss, type, duration_seconds \}\)\)\}/, "la carte ne reçoit plus la charge longue, ou la reçoit en entier");
 });
 
 test("une VFC périmée est datée, et ne décide plus de la forme du jour", () => {
@@ -6768,7 +6880,7 @@ test("aucun calcul du tableau de bord ne découpe le temps en millisecondes", ()
   // depuis le 30/10/2026, sur le jour civil de l'athlète fourni par le serveur (`jour`),
   // le même au rendu et à l'hydratation (tests/hydratation.test.ts).
   const bento = codeOf("src/components/dashboard/BentoDashboard.tsx");
-  assert.match(bento, /const weeklyKm = runs\s*\n\s*\.filter\(w => dansFenetre\(w\.date, 7, jour\)\)/,
+  assert.match(bento, /const weeklyKm = coursesVolume\s*\n\s*\.filter\(w => dansFenetre\(w\.date, 7, jour\)\)/,
     "le volume de la semaine n'est plus compté en jours de calendrier");
 });
 

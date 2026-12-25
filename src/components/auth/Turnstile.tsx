@@ -3,6 +3,10 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type RefObject } from "react";
 import { toast } from "sonner";
 import { creerAttenteJeton, type ResultatJeton } from "@/lib/auth/attenteJeton";
+import { estAppliNative } from "@/lib/natif/appli";
+import { JETON_APPLI } from "@/lib/auth/jetonAppli";
+import { AUTH } from "@/components/auth/authI18n";
+import type { Lang } from "@/lib/i18n/translations";
 
 /**
  * LE WIDGET CLOUDFLARE TURNSTILE (anti-robots), en sommeil sans clé.
@@ -36,11 +40,32 @@ function chargerScript(): Promise<ApiTurnstile> {
     const s = document.createElement("script");
     s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
     s.async = true;
-    s.onload = () => (window.turnstile ? ok(window.turnstile) : ko(new Error("turnstile absent")));
+    s.onload = () => {
+      if (window.turnstile) { ok(window.turnstile); return; }
+      chargement = null; // « Réessayer » doit pouvoir redemander le script
+      ko(new Error("turnstile absent"));
+    };
     s.onerror = () => { chargement = null; ko(new Error("script Turnstile non chargé")); };
     document.head.appendChild(s);
   });
   return chargement;
+}
+
+/**
+ * DANS L'APPLI DES STORES, PAS DE CASE (22/12/2026, choix de Cyprien ; le site la garde). Ni script de
+ * Cloudflare, ni widget : l'envoi part avec `JETON_APPLI`, que le serveur accepte dans la limite de
+ * plafonds (`lib/auth/antiRobotAppli`). Plafond atteint → le serveur répond `captcha_refuse`, la page
+ * appelle `exigerCaptchaAppli`, et la case revient jusqu'à la fermeture de l'appli.
+ */
+let caseExigee = false;
+const abonnesCase = new Set<() => void>();
+export function captchaDispense(): boolean {
+  return estAppliNative() && !caseExigee;
+}
+export function exigerCaptchaAppli(): void {
+  if (caseExigee || !estAppliNative()) return;
+  caseExigee = true;
+  abonnesCase.forEach((f) => f());
 }
 
 /**
@@ -61,6 +86,12 @@ export type TurnstileRef = {
   caseAffichee: () => boolean;
   /** Amène le widget (et sa case) au milieu de l'écran : sur téléphone, le clavier ou la notification la cachaient. */
   montrer: () => void;
+  /** L'attente a échoué (aucun jeton) : le widget montre « Réessayer » sous lui. */
+  signalerEchec?: () => void;
+  /** Cloudflare affiche un échec confirmé : ce widget ne donnera plus rien. */
+  enEchec?: () => boolean;
+  /** Recrée le widget, visible, même s'il l'a déjà été (après un échec confirmé). */
+  recommencer?: () => void;
 };
 
 /**
@@ -86,7 +117,20 @@ export const ATTENTE_JETON_MS = 15_000;
  */
 export const ATTENTE_CASE_MS = 90_000;
 
-type MessagesCaptcha = { attente: string; cocher: string; indisponible: string; delai: string };
+type TextesAppli = { refuse: string; indisponible: string; delai: string; reessayer: string };
+type MessagesCaptcha = { attente: string; cocher: string; indisponible: string; delai: string; refuse?: string; echec?: string; appli?: TextesAppli };
+
+/**
+ * LE MESSAGE D'ÉCHEC À AFFICHER, DANS L'APPLI OU SUR LE SITE (17/12/2026). Le site peut conseiller de
+ * « désactiver ton bloqueur de publicité » ou de changer de navigateur ; dans l'appli des stores, ni
+ * l'un ni l'autre n'a de sens. Les deux renvoient au bouton « Réessayer » du widget. Aussi pour le refus
+ * du serveur (`captcha_failed`), lu par les pages.
+ */
+export function messageCaptcha(m: MessagesCaptcha, cle: "refuse" | "indisponible" | "delai" | "echec"): string {
+  // `echec` conseille un autre navigateur : sans objet dans l'appli, qui dit déjà « Réessayer ».
+  if (estAppliNative() && m.appli) return m.appli[cle === "echec" ? "delai" : cle];
+  return m[cle] ?? m.delai;
+}
 
 /**
  * LE JETON D'UN ENVOI (29/11/2026, capture de Cyprien sur Safari). Auparavant, un clic sur
@@ -101,9 +145,10 @@ export async function jetonPourEnvoi(
   actuel: string | null,
   messages: MessagesCaptcha,
 ): Promise<string | null> {
+  if (captchaDispense()) return JETON_APPLI;
   // Widget absent (ne devrait pas arriver avec la clé posée) : on le dit, jamais d'abandon muet.
   if (!widget.current && actuel) return actuel;
-  if (!widget.current) { toast.error(messages.delai, { id: TOAST_CAPTCHA, duration: 10000 }); return null; }
+  if (!widget.current) { toast.error(messageCaptcha(messages, "delai"), { id: TOAST_CAPTCHA, duration: 10000 }); return null; }
   const w = widget.current;
   // Cas normal : le jeton, préparé dès l'affichage du formulaire, est là et valable → l'envoi part.
   const frais = w.jetonFrais();
@@ -112,6 +157,12 @@ export async function jetonPourEnvoi(
   // Chrome, formulaire laissé ouvert plus de 5 min) et le rappel de Cloudflare n'est pas encore
   // passé. L'envoyer, c'était un refus de Supabase et « Recharge la page » : on en redemande un.
   if (actuel) { noterErreur("jeton expiré au moment de l'envoi, renouvelé"); w.reinitialiser(); }
+  // L'échec est déjà à l'écran : renvoyer vaut « Réessayer ». On repart tout de suite d'un widget neuf.
+  if (w.enEchec?.() && w.recommencer) {
+    toast.loading(messages.attente, { id: TOAST_CAPTCHA });
+    w.recommencer();
+    return suite(w, await w.attendreJeton(ATTENTE_JETON_MS), messages);
+  }
   // La case de Cloudflare est déjà à l'écran : on demande de la cocher, et on attend la coche.
   if (w.caseAffichee()) return attendreLaCase(w, messages);
   toast.loading(messages.attente, { id: TOAST_CAPTCHA });
@@ -127,17 +178,18 @@ export async function jetonPourEnvoi(
   // recréé, VISIBLE : Cloudflare repart de zéro et montre son état (case à cocher, « Succès »,
   // ou son propre message d'échec) au lieu de travailler en silence. Le blocage va au journal.
   if (!r.jeton && !r.bloque && !r.abandonne && widget.current) {
-    noterErreur("pas de jeton après 6 s, widget relancé (visible)");
+    if (r.echec) noterErreur("case en échec, widget relancé (visible)");
+    else noterErreur("pas de jeton après 6 s, widget relancé (visible)");
     widget.current.relancer();
     r = await widget.current.attendreJeton(ATTENTE_JETON_MS);
-    if (!r.jeton && !r.bloque && !r.abandonne && !r.interaction) noterErreur("toujours pas de jeton après la relance");
+    if (!r.jeton && !r.bloque && !r.abandonne && !r.interaction && !r.echec) noterErreur("toujours pas de jeton après la relance");
   }
   return suite(w, r, messages);
 }
 
 /** Une attente finie : la case vient d'apparaître → on attend la coche ; sinon, c'est la fin. */
 function suite(w: TurnstileRef, r: ResultatJeton, messages: MessagesCaptcha): Promise<string | null> | string | null {
-  return r.interaction ? attendreLaCase(w, messages) : finir(r, messages);
+  return r.interaction ? attendreLaCase(w, messages) : finir(r, messages, w);
 }
 
 /**
@@ -149,17 +201,28 @@ async function attendreLaCase(w: TurnstileRef, messages: MessagesCaptcha): Promi
   noterErreur("case à cocher demandée par Cloudflare");
   toast.loading(messages.cocher, { id: TOAST_CAPTCHA });
   w.montrer();
-  const r = await w.attendreJeton(ATTENTE_CASE_MS);
-  // Seconde apparition (Cloudflare a renouvelé sa case) : on ne boucle pas, on rend la main.
-  return finir({ ...r, interaction: false }, messages);
+  // Cloudflare peut renouveler sa case, ou la remontrer après une erreur : elle est encore à cocher, on
+  // continue de l'attendre — quelques fois au plus, et toujours dans les mêmes `ATTENTE_CASE_MS`.
+  const fin = Date.now() + ATTENTE_CASE_MS;
+  let r = await w.attendreJeton(ATTENTE_CASE_MS);
+  for (let n = 0; n < 5 && r.interaction && Date.now() < fin; n++) r = await w.attendreJeton(fin - Date.now());
+  return finir({ ...r, interaction: false }, messages, w);
 }
 
 /** La fin d'une attente : le jeton, ou le message qui dit pourquoi on abandonne. */
-function finir({ jeton, bloque, abandonne }: ResultatJeton, messages: Pick<MessagesCaptcha, "indisponible" | "delai">): string | null {
+function finir({ jeton, bloque, abandonne, echec }: ResultatJeton, messages: MessagesCaptcha, w?: TurnstileRef): string | null {
   if (jeton) { toast.dismiss(TOAST_CAPTCHA); return jeton; }
   // Le formulaire a disparu pendant l'attente : rien à dire, surtout pas sur la page suivante.
   if (abandonne) { toast.dismiss(TOAST_CAPTCHA); return null; }
-  toast.error(bloque ? messages.indisponible : messages.delai, { id: TOAST_CAPTCHA, duration: 10000 });
+  // Jamais sous une case encore à cocher (délai dépassé sans coche) : toucher « Réessayer » la détruirait.
+  if (echec || !w?.caseAffichee()) w?.signalerEchec?.();
+  // Cloudflare a refusé sa propre case : il n'y a plus rien à cocher, on le dit.
+  if (echec) {
+    noterErreur("échec de la case confirmé, bouton rendu");
+    toast.error(messageCaptcha(messages, "echec"), { id: TOAST_CAPTCHA, duration: 10000 });
+    return null;
+  }
+  toast.error(messageCaptcha(messages, bloque ? "indisponible" : "delai"), { id: TOAST_CAPTCHA, duration: 10000 });
   return null;
 }
 
@@ -193,7 +256,7 @@ function noterErreur(code: string) {
  * de Safari font passer par `error-callback`, puis le jeton arrive. Auparavant, la première erreur
  * faisait afficher « désactive ton bloqueur de publicité » à quelqu'un qui n'en a pas. Seul un
  * SCRIPT qui ne se charge pas vaut « bloqué » ; une erreur est notée au journal, et l'attente
- * continue.
+ * continue (sauf échec confirmé d'une case déjà montrée : `erreur()` dans `attenteJeton`).
  */
 export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | null) => void; langue?: string }>(
   function Turnstile({ onJeton, langue }, ref) {
@@ -204,14 +267,29 @@ export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | nu
     // 0 : le widget invisible du départ. Chaque relance (`relancer`) le recrée, visible.
     const [relances, setRelances] = useState(0);
     const relance = useRef(false);
+    // Une attente a échoué → « Réessayer » sous le widget, dans l'appli et sur le site (22/12/2026) :
+    // recharger la page effaçait l'e-mail et le mot de passe déjà tapés.
+    const [echec, setEchec] = useState(false);
+    // Le serveur vient de redemander la case dans l'appli : le widget se crée alors.
+    const [exigee, setExigee] = useState(caseExigee);
+    useEffect(() => {
+      const f = () => setExigee(true);
+      abonnesCase.add(f);
+      return () => { abonnesCase.delete(f); };
+    }, []);
     const attente = useRef<ReturnType<typeof creerAttenteJeton> | null>(null);
     attente.current ??= creerAttenteJeton();
     const a = attente.current;
 
     const publier = useCallback((jeton: string | null) => {
       a.publier(jeton);
+      if (jeton) setEchec(false); // vérifié : toucher « Réessayer » jetterait ce jeton
       rappel.current(jeton);
     }, [a]);
+
+    // Échec confirmé → « Réessayer », même si personne n'avait encore cliqué. Il s'efface à un jeton, à une
+    // case qui revient (rappels du widget plus bas : un simple délai dépassé ne passe pas par ici), à un envoi.
+    useEffect(() => { a.surEchec(setEchec); return () => a.surEchec(() => {}); }, [a]);
 
     // Démontage : aucune attente ne reste pendante (son message d'échec surgirait ailleurs).
     useEffect(() => () => a.abandonner(), [a]);
@@ -222,7 +300,8 @@ export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | nu
         a.interaction(false);
         if (id.current && window.turnstile) window.turnstile.reset(id.current);
       },
-      attendreJeton: (delaiMs: number) => a.attendre(delaiMs),
+      // Un nouvel envoi commence : le « Réessayer » du précédent s'efface (le toucher casserait celui-ci).
+      attendreJeton: (delaiMs: number) => { setEchec(false); return a.attendre(delaiMs); },
       // Une seule relance par page : la suivante détruirait le widget visible et sa case en cours.
       // Jamais pendant que la case est affichée : la relance l'effacerait sous le doigt de la personne.
       relancer: () => { if (relance.current || a.caseAffichee()) return; relance.current = true; setRelances((n) => n + 1); },
@@ -235,10 +314,14 @@ export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | nu
       },
       caseAffichee: () => a.caseAffichee(),
       montrer: () => boite.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }),
+      signalerEchec: () => setEchec(true),
+      enEchec: () => a.enEchec(),
+      recommencer: () => { relance.current = true; setRelances((n) => n + 1); },
     }), [publier, a]);
 
     useEffect(() => {
       if (!CLE_TURNSTILE || !boite.current) return;
+      if (captchaDispense()) return;
       let annule = false;
       a.repartir();
       rappel.current(null);
@@ -258,9 +341,9 @@ export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | nu
             callback: (jeton: string) => { toast.dismiss(TOAST_CAPTCHA); publier(jeton); },
             "expired-callback": () => publier(null),
             // La case « Vérifiez que vous êtes humain » apparaît, puis disparaît (cochée, ou renouvelée).
-            "before-interactive-callback": () => a.interaction(true),
+            "before-interactive-callback": () => { setEchec(false); a.interaction(true); }, // « Réessayer » détruirait la case
             "after-interactive-callback": () => a.interaction(false),
-            "error-callback": (code: string) => { publier(null); noterErreur(String(code)); return true; },
+            "error-callback": (code: string) => { publier(null); a.erreur(relance.current); noterErreur(String(code)); return true; },
             // Navigateur refusé par Cloudflare, case non cochée à temps : sans trace, on ne verrait rien.
             "unsupported-callback": () => noterErreur("navigateur non pris en charge"),
             "timeout-callback": () => noterErreur("case non cochée à temps"),
@@ -268,15 +351,47 @@ export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | nu
         } catch (e) {
           noterErreur(`rendu impossible (${e instanceof Error ? e.message.slice(0, 120) : "?"})`);
         }
-      }, () => { a.bloquer(); rappel.current(null); });
+      }, () => {
+        a.bloquer();
+        rappel.current(null);
+        // « Réessayer » touché, et le script ne vient toujours pas : le dire, et laisser recommencer.
+        if (annule || relances === 0) return;
+        setEchec(true);
+        toast.error(messageCaptcha((AUTH[(langue ?? "fr") as Lang] ?? AUTH.fr).captcha, "indisponible"), { id: TOAST_CAPTCHA, duration: 10000 });
+      });
       return () => {
         annule = true;
         if (id.current && window.turnstile) window.turnstile.remove(id.current);
         id.current = null;
       };
-    }, [langue, publier, a, relances]);
+    }, [langue, publier, a, relances, exigee]);
+
+    /**
+     * « RÉESSAYER » (appli des stores le 17/12/2026, site le 22/12/2026) : recrée le widget, visible, et repart de zéro —
+     * script redemandé s'il ne s'était pas chargé. C'est ce que « recharge la page » obtenait, sans
+     * quitter un formulaire déjà rempli. Une personne qui le touche veut voir le widget : la règle
+     * « une seule relance automatique par page » ne s'y applique pas.
+     */
+    const reessayer = () => {
+      setEchec(false);
+      toast.dismiss(TOAST_CAPTCHA);
+      relance.current = true;
+      setRelances((n) => n + 1);
+    };
 
     if (!CLE_TURNSTILE) return null;
-    return <div ref={boite} className="flex justify-center empty:hidden" />;
+    const R = (AUTH[(langue ?? "fr") as Lang] ?? AUTH.fr).captcha.appli;
+    return (
+      <>
+        <div ref={boite} className="flex justify-center empty:hidden" />
+        {echec && (
+          <div className="flex justify-center">
+            <button type="button" onClick={reessayer} className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-semibold text-zinc-800 active:bg-zinc-100">
+              {R.reessayer}
+            </button>
+          </div>
+        )}
+      </>
+    );
   },
 );

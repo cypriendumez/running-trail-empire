@@ -1,7 +1,7 @@
 /**
- * UNE COURSE PASSÉE N'EST PLUS L'OBJECTIF (Cyprien, 30/10/2026).
+ * UNE COURSE PASSÉE N'EST PLUS L'OBJECTIF (30/10/2026).
  *
- * « Pourquoi il met ça encore, c'est faux. » Le marathon de Lille avait été couru le
+ * « Pourquoi il met ça encore, c'est faux. » Un marathon avait été couru le
  * 25/10 (42,5 km enregistrés). Cinq jours plus tard, le calendrier affichait :
  *   · en en-tête, « Aucune course » — juste, il lit `lib/coach/prochaineCourse` ;
  *   · dans « Pourquoi ce plan », un encadré rouge : « PRÉPARATION INSUFFISANTE POUR LA
@@ -139,7 +139,7 @@ async function main() {
     assert.match(longRunGap(12, 32, 42.2) ?? "", /PRÉPARATION INSUFFISANTE/);
   });
 
-  console.log("\nAPRÈS LA COURSE — Daniels pour l'intensité, Pfitzinger pour le reste (Cyprien, 05/11 : « c'est 2 semaines »)");
+  console.log("\nAPRÈS LA COURSE — Daniels pour l'intensité, Pfitzinger pour le reste (05/11 : deux semaines suffisent)");
 
   await test("deux durées : 14 jours sans intensité après un marathon, 26 de récupération en tout", () => {
     // Daniels : un jour facile par tranche de 3 km courus. Aucune intensité ces jours-là.
@@ -226,10 +226,12 @@ async function main() {
   // nuit). La douleur ôtait sa séance AVANT le plafond de reprise, qui l'absorbait : un seuil
   // restait prescrit deux jours après la douleur.
   await test("en reprise, une douleur seule retire la séance de qualité restante", () => {
-    const seule = { ...FRAIS, pains: ["Tibia (périoste)"] };
+    // Le genou : depuis le 22/12/2026, le tibia retire TOUTE séance dure, même hors reprise (vérifié en premier).
+    assert.equal(computeQualityBudget({ ...FRAIS, pains: ["Tibia (périoste)"] }).qBudget, 0);
+    const seule = { ...FRAIS, pains: ["Genou"] };
     assert.ok(computeQualityBudget(seule).qBudget >= 1, "précondition : hors reprise, la douleur seule ne laisse déjà plus de qualité");
     const r = computeQualityBudget({ ...seule, apresCourse: { motif: "reprise après le marathon", reprise: true } });
-    assert.equal(r.qBudget, 0, `${r.qBudget} séance(s) de qualité en reprise malgré une douleur au tibia`);
+    assert.equal(r.qBudget, 0, `${r.qBudget} séance(s) de qualité en reprise malgré une douleur`);
     assert.ok(r.easeReasons.includes("douleur signalée"), "la douleur n'est pas donnée comme motif");
     // Sans plafond, la douleur coûte UNE séance, pas deux : le garde-fou ne la compte pas deux fois.
     const sansPlancher = { ...FRAIS, isShortGoal: false, daysToRace: null, hasObjective: false };
@@ -257,12 +259,12 @@ async function main() {
     assert.ok(motif, `le bandeau ne dit pas pourquoi : ${JSON.stringify(ctx.readiness.reasons)}`);
   });
 
-  /** Les séances, avec le marathon de Lille couru il y a `n` jours à la place de la sortie de ce jour-là. */
+  /** Les séances, avec un marathon couru il y a `n` jours à la place de la sortie de ce jour-là. */
   const avecMarathon = (n: number) => [...SEANCES.filter((x) => x.date !== ilYa(n)),
     { ...SEANCES[0], date: ilYa(n), type: "race", distance_km: 42.5, duration_seconds: 9720, tss: 260 }];
 
   await test("onze jours après : la reprise tombe dans la semaine, un seuil posé à partir du 15ᵉ jour, jamais avant", async () => {
-    // Le cas de Cyprien le 05/11/2026 : « pas de séance de qualité avant fin novembre ».
+    // Le cas réel du 05/11/2026 : « pas de séance de qualité avant fin novembre ».
     const ctx = await contexte(MARATHON(ilYa(11)), { seances: avecMarathon(11) });
     assert.equal(ctx.weekPlan.qBudget, 1, `${ctx.weekPlan.qBudget} séance(s) de qualité la semaine de la reprise`);
     assert.equal(ctx.weekPlan.quality[0]?.type, "Seuil", `la reprise commence par : ${ctx.weekPlan.quality[0]?.type}`);
@@ -350,8 +352,8 @@ async function main() {
 
   await test("la montre ne reçoit plus « Prépa <course passée> »", () => {
     // Le titre des séances poussées relisait la ligne `race_objective` brute : après le
-    // marathon, chaque footing arrivait sur la montre en « Prépa Marathon International de
-    // Lille — Footing ». Il doit venir du contexte, qui écarte un objectif passé.
+    // marathon, chaque footing arrivait sur la montre en « Prépa Marathon …
+    // — Footing ». Il doit venir du contexte, qui écarte un objectif passé.
     const src = codeNu("src/lib/ai/autoCoach.ts");
     assert.match(src, /const objectiveRace = ctx\.objective\?\.race/, "le titre de la montre ne vient plus de l'objectif du contexte");
     assert.ok(!/eq\("type", "race_objective"\)/.test(src), "autoCoach relit l'objectif brut, course passée comprise");
@@ -519,7 +521,7 @@ async function main() {
   console.log("\nLE TABLEAU DE BORD NE CONTREDIT PLUS LE PLAN");
 
   await test("frais pendant la récupération : la phrase rappelle la récupération, pas une séance de qualité", () => {
-    // Cyprien, 30/10/2026, J+5 du marathon : « Tu es frais — bon jour pour une séance de
+    // Cas réel, 30/10/2026, J+5 du marathon : « Tu es frais — bon jour pour une séance de
     // qualité » en tête du tableau de bord, « pas d'intensité avant le 21 novembre » au calendrier.
     const recup = { course: "Marathon International de Lille", reprise: "2026-11-09" };
     assert.deepEqual(phraseDuJour("top", { qBudget: 0, recuperation: recup }), { cle: "dash.ready.recup", recuperation: recup },
@@ -528,7 +530,7 @@ async function main() {
     // La fatigue garde son message : il dit déjà « facile ».
     assert.equal(phraseDuJour("repos", { qBudget: 0, recuperation: recup }).cle, "dash.ready.rest");
     // ⚠️ L'absence de mesure, NON : « Connecte ta montre » ne dit rien de la récupération.
-    // Cas réel (Cyprien, 05/11/2026, J+11) : plus de VFC depuis le 30/10, et l'en-tête
+    // Cas réel (05/11/2026, J+11) : plus de VFC depuis le 30/10, et l'en-tête
     // n'affichait que cette phrase pendant toute la récupération.
     assert.deepEqual(phraseDuJour("aucun", { qBudget: 0, recuperation: recup }), { cle: "dash.ready.recup", recuperation: recup },
       "sans mesure récente, la récupération en cours disparaît de l'en-tête");
@@ -613,7 +615,7 @@ async function main() {
     assert.doesNotMatch(codeNu("src/components/dashboard/BentoDashboard.tsx"), /112 \* 86400000/, "les 16 semaines supposées sont revenues");
   });
 
-  console.log("\nAPRÈS LA COURSE — le volume aussi (Cyprien, 30/10 : 70 km visés à J+5, « scinde en DEUX sorties »)");
+  console.log("\nAPRÈS LA COURSE — le volume aussi (cas réel, 30/10 : 70 km visés à J+5, « scinde en DEUX sorties »)");
 
   await test("le volume repart de la moitié, puis 70 et 85 % : un palier par tiers de la récupération", () => {
     // Marathon : 26 jours, paliers de neuf, neuf et huit jours.

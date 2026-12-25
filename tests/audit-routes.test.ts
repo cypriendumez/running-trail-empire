@@ -511,7 +511,7 @@ test("l'assistant ne pose aucun diagnostic sur un état de compte illisible", ()
 test("la déconnexion des Réglages vide l'appareil comme les autres", () => {
   const reglages = codeNu("src/components/settings/SettingsView.tsx");
   assert.match(reglages, /const signOut = async \(\) => \{ await deconnexion\(\);/, "le bouton « Déconnexion » des Réglages laisse séances, tracés et brouillons sur l'appareil");
-  assert.match(reglages, /if \(j\.ok \|\| j\.donneesEffacees\) \{\s*if \(!j\.ok\) toast\.error\(lt\("donneesEffacees"\)[^;]*\);\s*await deconnexion\(\);/, "la suppression du compte laisse les données sur l'appareil");
+  assert.match(reglages, /if \(j\.ok \|\| j\.donneesEffacees\) \{\s*if \(!j\.ok\) toast\.error\(lt\("donneesEffacees"\)[^;]*\);\s*await deconnexion\(\{ compteSupprime: true \}\);/, "la suppression du compte laisse les données sur l'appareil");
   assert.ok(!/await sb\.auth\.signOut\(\)/.test(reglages), "un signOut sans ménage est revenu");
   const dec = codeNu("src/lib/auth/deconnexion.ts");
   assert.match(dec, /const perso = \/\^\(rte:draft:\|cours-\)\/;/, "les brouillons ou les révisions restent après la déconnexion");
@@ -565,7 +565,9 @@ test("après une suppression de compte, la résiliation Stripe ne fait pas réé
   const src = codeNu("src/app/api/stripe/webhook/route.ts");
   const i = src.indexOf('case "customer.subscription.deleted"');
   const branche = src.slice(i, src.indexOf("case ", i + 10));
-  assert.match(branche, /\.eq\("id", userId\)\.select\("id"\);/, "la fin d'accès ne sait plus si le profil existe encore");
+  // Depuis le 18/12/2026, un filtre `.or(...)` sur l'abonnement en cours peut s'intercaler : la
+  // ligne touchée est toujours relue (`.select("id")`).
+  assert.match(branche, /\.eq\("id", userId\)(\.or\(`[^`]*`\))?\.select\("id"\);/, "la fin d'accès ne sait plus si le profil existe encore");
   assert.match(branche, /if \(!\(touches \?\? \[\]\)\.length\) break;/, "un compte supprimé fait de nouveau échouer l'événement (500, réémis pendant des jours)");
   assert.match(src, /if \(echecs\.length\) \{\s*await signalerReemission\(admin, event, echecs\);/, "les échecs du webhook ne vont de nouveau qu'à la console");
   const signale = src.slice(src.indexOf("async function signalerReemission"));
@@ -779,8 +781,11 @@ test("Pacevo est réservé aux majeurs : la règle, l'inscription et les textes 
     assert.ok(!/age: parseInt\(/.test(src), `${f} écrit de nouveau l'âge par parseInt`);
   }
   const ob = codeNu("src/app/onboarding/page.tsx");
-  assert.match(ob, /\[!!profile\.age && !estMajeur\(profile\.age\), `\$\{cid\}-age`, tr\("ageMin"\)\]/, "l'inscription accepte de nouveau un âge de moins de 18 ans");
-  assert.match(ob, /min=\{AGE_MINIMUM\}/, "le champ de l'âge descend de nouveau sous 18 ans");
+  // Deux causes, deux phrases (23/12/2026), dont l'UNION reste « tout âge saisi qui n'est pas majeur » :
+  // illisible ou hors du vraisemblable (« 1978 », « 150 ») d'un côté, moins de 18 ans de l'autre.
+  assert.match(ob, /const ageLu = ageEntier\(profile\.age\);\s*const ageIllisible = !!profile\.age && \(ageLu == null \|\| ageLu >= 120\);/, "un âge illisible n'est plus arrêté à part");
+  assert.match(ob, /\[ageIllisible, `\$\{cid\}-age`, tr\("ageIllisible"\)\]/, "un âge illisible passe « Continuer »");
+  assert.match(ob, /\[!!profile\.age && !ageIllisible && !estMajeur\(profile\.age\), `\$\{cid\}-age`, tr\("ageMin"\)\]/, "l'inscription accepte de nouveau un âge de moins de 18 ans");
   assert.equal(readFileSync("src/app/onboarding/onboardingI18n.ts", "utf8").split("ageMin: \"").length - 1, 5, "le message des 18 ans manque dans une langue");
   const legal = readFileSync("src/app/legalI18n.ts", "utf8");
   assert.ok(!/15 ans|aged 15|ab 15 Jahren|unter 15|15 años|15 anos/.test(legal), "les textes légaux acceptent de nouveau les 15-17 ans");

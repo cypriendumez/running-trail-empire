@@ -191,10 +191,10 @@ export async function POST(req: Request) {
   if (dest) {
     // Ce qui est FAIT et ce qui reste à faire, étape par étape : jamais « tout à refaire ».
     const remb = erreurRemboursement
-      ? `⚠️ REMBOURSEMENT À FAIRE À LA MAIN dans les 14 jours (part non utilisée). Erreur : ${erreurRemboursement}`
+      ? `REMBOURSEMENT À FAIRE À LA MAIN dans les 14 jours (part non utilisée). Erreur : ${erreurRemboursement}`
       : `Remboursé automatiquement : ${((rembourseCentimes ?? 0) / 100).toFixed(2)} € (ne PAS rembourser à nouveau).`;
     const arret = erreurArret
-      ? `⚠️ ARRÊTER L'ABONNEMENT ${subId} À LA MAIN, sinon le prochain prélèvement aura lieu. Erreur : ${erreurArret}`
+      ? `ARRÊTER L'ABONNEMENT ${subId} À LA MAIN, sinon le prochain prélèvement aura lieu. Erreur : ${erreurArret}`
       : `Abonnement ${subId} arrêté.`;
     const action = `${remb}\n${arret}`;
     await envoyerEmail("retractation-editeur", {

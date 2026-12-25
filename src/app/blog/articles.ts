@@ -220,7 +220,7 @@ export const ARTICLES: Article[] = [
         h: "Combien : ce que dit le consensus",
         p: [
           "La synthèse d'Asker Jeukendrup publiée dans Sports Med en 2014 propose une échelle selon la durée de l'effort plutôt qu'un chiffre unique. Autour de 30 à 60 grammes de glucides par heure pour un effort d'une à deux heures et demie ; jusqu'à environ 90 grammes par heure au-delà, mais à une condition précise, développée juste en dessous.",
-          "La prise de position conjointe de l'American College of Sports Medicine sur la nutrition et la performance, publiée la même année, va dans le même sens et resitue ces apports dans l'alimentation générale de l'athlète.",
+          "La prise de position conjointe de l'American College of Sports Medicine sur la nutrition et la performance, publiée en 2016, va dans le même sens et resitue ces apports dans l'alimentation générale de l'athlète.",
           "Ces fourchettes sont larges à dessein. Le poids, l'allure, la chaleur et la tolérance individuelle déplacent le curseur, et l'écart entre deux coureurs de même niveau est considérable.",
         ],
       },
@@ -1439,8 +1439,8 @@ export const ARTICLES: Article[] = [
         h: "Ce que Pacevo fait de tes nuits",
         p: [
           "L'application lit ce que ta montre remonte via intervals.icu — durée, score de la nuit, fréquence respiratoire — et en tire deux signaux, pas un.",
-          "Le premier est la nuit dernière : un score sous 60 sur 100, OU moins de 6 heures de sommeil, vaut une « nuit dégradée » — si la mesure a au plus deux jours. Le second est la dette, sur les trois nuits précédentes : chaque nuit est comparée à TA durée habituelle — la médiane de tes nuits mesurées, si tu en as au moins sept — et le signal ne s'allume qu'à 2 h 30 de retard cumulé. Aucune norme de huit heures codée en dur : qui vit à 6 h 30 serait sinon en dette tous les jours, et un signal permanent ne signale plus rien.",
-          "Sur le plan, une nuit dégradée retire une marche au budget de séances dures de la semaine, motif écrit en clair. Un seul signal laisse la séance en place ; deux la font alléger — environ un tiers du corps de séance en moins, ou un footing. Côté sommeil, deux combinaisons font passer le feu au rouge, sans intensité du jour : nuit dégradée ET variabilité cardiaque en baisse, ou chute aiguë de variabilité confirmée par la nuit ou la dette.",
+          "Le premier est la nuit dernière : un score sous 60 sur 100, OU moins de 6 heures de sommeil, vaut une « nuit dégradée » — et seulement si c'est bien la nuit d'aujourd'hui, pas celle d'hier. Le second est la dette, sur les trois nuits précédentes : chaque nuit est comparée à TA durée habituelle — la médiane de tes nuits mesurées, si tu en as au moins sept — et le signal ne s'allume qu'à 2 h 30 de retard cumulé. Aucune norme de huit heures codée en dur : qui vit à 6 h 30 serait sinon en dette tous les jours, et un signal permanent ne signale plus rien.",
+          "Sur le plan, une nuit dégradée ne touche que la séance dure du jour, allégée — environ un tiers du corps de séance en moins, ou un footing —, jamais les jours suivants. Plusieurs mauvaises nuits (une dette, ou deux nuits dégradées sur trois) pèsent, elles, sur le nombre de séances dures de la semaine, motif écrit en clair. Côté sommeil, deux combinaisons font passer le feu au rouge, sans intensité du jour : nuit dégradée ET variabilité cardiaque en baisse, ou chute aiguë de variabilité confirmée par la nuit ou la dette.",
           "Deux silences sont volontaires. Montre non portée : la donnée est absente, pas mauvaise, rien ne s'allume. Et les phases ne te sont pas resservies : l'API d'intervals.icu ne les fournit pas, et la colonne est écrite vide plutôt qu'à zéro, pour ne pas fabriquer un « 0 % de sommeil profond ». Au vu de ce que Chinoy mesure sur les stades, on n'y perd pas grand-chose.",
         ],
       },

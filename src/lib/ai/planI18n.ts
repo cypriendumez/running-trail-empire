@@ -72,6 +72,12 @@ export type TextesPlan = {
   reposJourRateWhy: string;
   reposIndispoDetail: string;
   reposIndispoWhy: string;
+  /** Jour bloqué par le coureur dans son calendrier (`lib/coach/joursBloques`). */
+  reposBloqueDetail: string;
+  reposBloqueWhy: string;
+  /** Jour d'une absence déclarée (`lib/coach/absences`). ⚠️ « Repos » en tête du français : la montre ne pousse rien. */
+  reposAbsenceDetail: string;
+  reposAbsenceWhy: string;
   /** Jour 0 laissé sans course pendant la règle d'intensité d'un long arrêt : le coureur a couru hier. */
   reposEspaceDetail: string;
   reposEspaceWhy: string;
@@ -85,7 +91,8 @@ export type TextesPlan = {
 
   // ── Sortie longue ───────────────────────────────────────────────────────────
   veloLongTitre: string;
-  veloLongDetail: (echauff: number, duree: string, notes: string) => string;
+  /** `duree` : le corps seul, sans l'échauffement ni le retour au calme. La montre relit la version française. */
+  veloLongDetail: (echauff: number, duree: string, retour: number, notes: string) => string;
   veloLongWhy: string;
 
   // ── Ménager les articulations (mode perte de poids) ─────────────────────────
@@ -117,6 +124,12 @@ export type TextesPlan = {
   longDetail: (echauff: number, corps: string, allureFacile: string, calme: number, notes: string) => string;
   longWhyRaccourcie: (km: string, prevu: string, motif: string) => string;
   longWhy: (km: string) => string;
+  /** Sortie longue d'un objectif court ramenée sous la plus longue sortie récente (lib/coach/sortieLongueCourte). */
+  longPartSemaine: string;
+  longPasDeSaut: string;
+  longPourAllonger: string;
+  /** Sortie longue arrêtée pour laisser un footing facile dans la semaine (autoPlan, garde du footing). */
+  longGardeFooting: string;
 
   // ── Qualité ─────────────────────────────────────────────────────────────────
   qualiteTitreVMA: string;
@@ -127,6 +140,8 @@ export type TextesPlan = {
   /** `sansLignes` : sans les lignes droites de l'échauffement (antécédent qui interdit l'effort maximal). */
   qualiteDetail: (echauff: number, corps: string, calme: number, affutage: boolean, allegee: boolean, sansLignes?: boolean) => string;
   qualiteWhySauvee: (origineCross: string) => string;
+  /** Une seule séance dure gardée, raccourcie, parce que le sommeil ou la VFC le demandent. */
+  qualiteWhyRecup: (motif: string) => string;
   /** Suffixe « (reprise) » : la séance qui suit une course courue (`lib/coach/apresCourse`). */
   suffixeReprise: string;
   /** Pourquoi cette séance de reprise ; le nom de la course est un nom propre. */
@@ -164,23 +179,41 @@ export type TextesPlan = {
   manqueVolume: (prescrit: string, cible: string, jours: string) => string;
   /** Même constat, mais quand la semaine est allégée VOLONTAIREMENT. */
   manqueVolumeAllege: (prescrit: string, cible: string) => string;
+  manqueVolumeBorne: (prescrit: string, cible: string) => string;
+  manqueVolumeRetour: (prescrit: string, cible: string) => string;
   footingProgressif: string;
   /** Phrase ajoutée à ce footing-là. */
   lignesDroites: string;
   enduranceDetail: (echauff: number, corps: string, allure: string, calme: number, gap: string, scinder: boolean, cycle: string) => string;
   enduranceWhyTropIntense: (pct: string) => string;
+  /** Le même excès, quand il vient surtout de sorties rapides (`lib/coach/causeIntensite`). */
+  enduranceWhySortiesRapides: (pct: string) => string;
+  /** Et quand il vient surtout des séances de qualité du plan : on ne les reproche pas au coureur. */
+  enduranceWhyQualites: (pct: string) => string;
+  /** Ajouté au « pourquoi » d'une séance à allure de course quand le chrono visé est hors de portée
+   *  (`lib/coach/allureTenable`) ; et, le jour J, pourquoi partir moins vite que ce chrono. */
+  allureRamenee: (chrono: string) => string;
+  departRamene: (chrono: string) => string;
   /** ⚠️ La CIBLE de la semaine, pas ce qui est couru : « tu es sur ~32 km cette semaine »
    *  se lisait comme un bilan, constaté le 06/11/2026 chez un coureur à 0 km en 7 jours. */
-  enduranceWhy: (cible: string) => string;
+  /** `cible` : les kilomètres de la semaine, `null` si un départ la coupe (elle ne sera pas courue en entier). */
+  enduranceWhy: (cible: string | null) => string;
   /** Ajouté au « pourquoi » d'un footing que la borne de reprise a raccourci (sortie habituelle d'avant l'arrêt). */
   footingBorneReprise: (km: string) => string;
 
   // ── Renforcement ────────────────────────────────────────────────────────────
   renfoTitre: string;
   renfoAffutage: string;
+  /** Même séance légère, HORS affûtage : aucune course n'approche. Ne nomme pas la séance du jour :
+   *  elle peut devenir du vélo ou de la marche-course après coup (`menagerArticulations`). */
+  renfoLeger: string;
   renfoBase: (series: number) => string;
   /** Renforcement pendant la récupération d'après-course, avant la reprise de l'intensité. */
   renfoRecup: string;
+  /** Renforcement sans saut (antécédent sans effort maximal, fracture de fatigue, tibia, Achille : lib/health/effortMaximal). */
+  renfoSansSaut: string;
+  /** Ajoutée au renforcement des débutants (marche-course) quand les sauts sont exclus : le guide d'exercices du calendrier se tait sur cette marque (lib/coach/guideRenfo). */
+  aucunSaut: string;
   renfoSpecifique: (series: number) => string;
   renfoDeveloppement: (series: number, enPlus: boolean) => string;
   renfoWhy: string;
@@ -234,7 +267,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     noteAffutage: " ⚠️ Semaine d'AFFÛTAGE : on réduit le volume, pas l'intensité.",
     noteAllegee: " ⚠️ Semaine ALLÉGÉE : c'est maintenant que le corps assimile le travail des 3 semaines précédentes.",
     noteCross: (p, l) => ` (dont ${p} % venant d'un autre sport : ${l})`,
-    motifDefaut: "signaux de fatigue",
+    motifDefaut: "semaine allégée",
 
     courseTitre: (c) => (c ? `🏁 ${c}` : "🏁 Jour de course"),
     courseDetail: (a) => `Échauffement 15 à 20 min progressif + 3 à 4 lignes droites, terminé 10 min avant le départ.${a ? ` Pars à ${a}/km — surtout PAS plus vite sur les 2 premiers kilomètres, c'est l'erreur qui coûte le plus cher.` : ""} Retour au calme 10 min en trottinant.`,
@@ -259,6 +292,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposJourRateWhy: "Tu n'as pas couru ce jour-là les dernières fois qu'il était prévu. Un plan qu'on ne suit pas ne sert à rien : on l'adapte à ta vraie vie.",
     reposIndispoDetail: "Repos — tu as indiqué ne pas pouvoir t'entraîner ce jour-là.",
     reposIndispoWhy: "Ton plan est calé sur tes vraies disponibilités : c'est ce qui le rend tenable dans la durée.",
+    reposBloqueDetail: "Repos — tu as bloqué ce jour.",
+    reposBloqueWhy: "Pas de séance ce jour-là, comme tu l'as demandé. Tu peux le débloquer dans le calendrier.",
+    reposAbsenceDetail: "Repos : tu es absent ce jour-là.",
+    reposAbsenceWhy: "Aucune séance pendant ton absence, et rien à rattraper : ton coach a prévu le retour. Tu peux l'annuler dans le calendrier.",
     reposEspaceDetail: "Repos — tu as couru hier.",
     reposEspaceWhy: "Pendant la reprise d'un long arrêt, un jour sans course entre deux sorties : le souffle revient plus vite que la tolérance des os et des tendons à la charge.",
     reposEtaleWhy: "Pendant la reprise, des jours sans course : le souffle revient plus vite que la tolérance des os et des tendons à la charge.",
@@ -269,14 +306,14 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "Ton plan tient compte du nombre de séances que tu peux réellement assurer.",
 
     veloLongTitre: "Sortie longue à vélo",
-    veloLongDetail: (e, d, n) => `Échauffement ${e} min très facile → ${d} à 2h en FC Z2, allure conversationnelle, cadence souple → 10 min de retour au calme. Pas d'allure cible : c'est du volume aérobie sans impact.${n}`,
+    veloLongDetail: (e, d, c, n) => `Échauffement ${e} min très facile → ${d} en FC Z2, allure conversationnelle, cadence souple → Retour au calme ${c} min. Pas d'allure cible : c'est du volume aérobie sans impact.${n}`,
     veloLongWhy: "Le volume aérobie de la semaine, sans les contraintes d'impact de la course.",
     marcheCourseTitre: "Marche/course",
-    marcheCourseWhy: "Ton cœur encaisse déjà la course continue ; tes tendons et tes articulations, pas encore. L'alternance donne le même travail aérobie en divisant les chocs, et c'est ce qui évite la périostite du deuxième mois.",
+    marcheCourseWhy: "Ton cœur encaisse déjà la course continue ; tes tendons et tes articulations, pas encore. L'alternance donne le même travail aérobie en divisant les chocs, et c'est ce qui limite le risque de périostite du deuxième mois.",
     mcTitre: (e, t) => `Marche/course · étape ${e}/${t}`,
     mcAlternance: (n, c, m) => `5 min de marche active → Corps : ${n} × (${c} min de course très facile / ${m} min de marche) → 5 min de marche pour finir. Cours assez lentement pour pouvoir parler. La marche fait partie de la séance, ce n'est pas un échec.`,
     mcContinu: (m) => `5 min de marche active → Corps : ${m} min de course continue très facile → 5 min de marche pour finir. Si tu dois marcher un moment, marche, puis repars : l'étape se refait sans regret.`,
-    mcWhy: (e, t) => `Étape ${e} sur ${t} du programme marche-course : trois séances par étape, puis la course s'allonge. Le but : 30 minutes de course continue en une dizaine de semaines, sans te blesser — le souffle progresse vite, les tendons et les os prennent des semaines. Une étape te semble dure ? Refais-la, rien ne presse.`,
+    mcWhy: (e, t) => `Étape ${e} sur ${t} du programme marche-course : trois séances par étape, puis la course s'allonge. Le but : 30 minutes de course continue en une dizaine de semaines, en ménageant ton corps — le souffle progresse vite, les tendons et les os prennent des semaines. Une étape te semble dure ? Refais-la, rien ne presse.`,
     renfoDebutant: `20 min, POUR COMMENCER : gainage 3×20 s (sur les genoux si besoin), squats au poids du corps 3×10, fentes 2×8 par jambe, pont fessier 3×12, montées de mollets 3×12, équilibre sur une jambe 2×20 s. Le but : préparer tendons et articulations aux impacts de la course.`,
     renfoDebutantWhy: `Au début, les blessures viennent surtout des tibias, des chevilles et des genoux, qui encaissent les impacts avant d'y être prêts. Un peu de renforcement chaque semaine réduit nettement ce risque.`,
     sansImpactTitre: "Volume sans impact (vélo ou elliptique)",
@@ -290,8 +327,12 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longProgWhy: "Finir plus vite qu'on a commencé : ça t'apprend à terminer fort au lieu de subir, et ça fabrique la confiance qui décide d'une fin de course. La progression doit rester CONFORTABLE — si tu forces, c'est raté.",
     longTitre: "Sortie longue",
     longDetail: (e, c, a, k, n) => `Échauffement ${e} min progressif FC Z1→Z2 → Corps : ${c} en Z2${a}, allure conversationnelle du début à la fin → Retour au calme ${k} min FC Z1.${n}`,
-    longWhyRaccourcie: (km, prev, m) => `Sortie longue RACCOURCIE à ${km} km (${prev} km prévus) : ${m}. Ce n'est pas un recul — c'est ce qui permet d'enchaîner la suite du bloc. On remonte dès que la charge redescend.`,
+    longWhyRaccourcie: (km, prev, m) => `Sortie longue RACCOURCIE à ${km} km (${prev} km prévus) : ${m}. Ce n'est pas un recul — c'est ce qui permet d'enchaîner la suite du bloc. On remonte dès que ce signal disparaît.`,
     longWhy: (km) => `C'est la séance qui construit ton endurance de fond — ${km} km, calés sur ton volume actuel. Elle doit rester facile : si tu finis cassé, elle était trop rapide.`,
+    longPartSemaine: " Elle fait environ un tiers de ta semaine : elle s'allongera avec ton volume.",
+    longPasDeSaut: " Sa longueur part de ta plus longue sortie des 30 derniers jours, pour ne pas l'allonger d'un coup.",
+    longPourAllonger: " Si tu te sens bien, cours-la en entier : c'est ce qui permet à la suivante de s'allonger.",
+    longGardeFooting: " Elle s'arrête là pour garder un footing facile dans ta semaine.",
 
     qualiteTitreVMA: "Séance VMA",
     qualiteTitreSeuil: "Séance au seuil",
@@ -316,27 +357,37 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     dsWhy: "Méthode norvégienne : deux séances au seuil le même jour, toutes deux SOUS le seuil — c'est le cumul qui construit le seuil, pas l'intensité. Elle se pilote normalement au lactate ; sans lactatemètre, l'erreur classique est de courir trop vite et d'en faire deux séances dures. Tiens l'allure écrite, même si tu te sens bien.",
     qualiteDetail: (e, c, k, taper, all, sl) => `Échauffement ${e} min progressif FC Z1→Z2${sl ? "" : " + 3 à 5 lignes droites de 80 m"} → Corps : ${c} → Retour au calme ${k} min FC Z1.${taper ? " ⚠️ Affûtage : garde l'intensité mais coupe le nombre de répétitions d'un tiers." : ""}${all ? " ⚠️ Version allégée : coupe le nombre de répétitions d'un tiers et garde l'allure. On préserve le stimulus, pas le volume." : ""}`,
     qualiteWhySauvee: (o) => `Ta charge récente est très au-dessus de ta charge de fond${o} — mais ton échéance approche et une semaine sans la moindre allure spécifique se paie le jour J. Donc : UNE séance, raccourcie, plutôt que zéro. Si les sensations ne viennent pas à l'échauffement, transforme-la en footing sans culpabiliser.`,
+    qualiteWhyRecup: (m) => `Ton corps récupère mal en ce moment (${m}). On garde UNE séance dure cette semaine, raccourcie d'un tiers, plutôt que zéro. Si les sensations ne viennent pas à l'échauffement, transforme-la en footing sans culpabiliser.`,
     qualiteWhy: "La séance de qualité de ton bloc, calée sur ta VMA et ton objectif. C'est elle qui te fait progresser.",
 
     enduranceTitre: "Footing en endurance",
   enduranceTitreLignes: "Footing + lignes droites",
   enduranceTitreProg: "Footing progressif",
-  manqueVolume: (p, c, j) => ` ⚠️ Cette semaine ne totalise que ${p} km sur les ${c} visés : avec ${j} jour(s) de course disponibles, le reste ne rentre pas sans allonger dangereusement les sorties. Ajoute un jour, ou revois la cible à la baisse — mais ne crois pas faire ${c} km.`,
+  manqueVolume: (p, c, j) => ` ⚠️ Cette semaine ne totalise que ${p} km sur les ${c} visés : avec ${j} jour(s) de course cette semaine, le reste ne rentre pas sans allonger dangereusement les sorties. Ajoute un jour, ou revois la cible à la baisse — mais ne crois pas faire ${c} km.`,
   manqueVolumeAllege: (p, c) => ` ⚠️ Cette semaine ne totalise que ${p} km sur les ${c} habituels, et c\u2019est VOULU : la fatigue du moment a fait réduire la sortie longue, et les footings suivent (ils ne dépassent jamais 85 % d\u2019une sortie longue). Ce n\u2019est pas un retard à rattraper — reprendre le volume dès que la fraîcheur revient serait la vraie erreur.`,
+    manqueVolumeBorne: (p, c) => ` ⚠️ Cette semaine fait ${p} km sur les ${c} visés. Une limite de distance y contribue : aucune sortie ne dépasse d’un coup ta plus longue des 30 derniers jours. N’essaie pas de rattraper ces kilomètres.`,
+    manqueVolumeRetour: (p, c) => ` ⚠️ Cette semaine fait ${p} km sur les ${c} visés. Tu es en phase de retour : les sorties s’allongent et se multiplient par étapes. N’ajoute ni jour ni kilomètres.`,
   footingProgressif: " Cours le dernier tiers un peu plus vite que le début — sans jamais forcer, juste en laissant l’allure venir. Apprendre à finir fort se travaille.",
   lignesDroites: " Termine par 5 lignes droites de 100 m en accélération progressive, récupération complète en marchant : ça entretient la vitesse sans fatiguer.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Échauffement ${e} min progressif FC Z1→Z2 → Corps : ${c} en Z2${a}, tu dois pouvoir tenir une conversation → Retour au calme ${k} min FC Z1.${g}${s ? " 💡 À ton volume, scinde en DEUX sorties dans la journée (matin + soir) plutôt qu'un seul footing interminable." : ""}${cy}`,
     enduranceWhyTropIntense: (p) => `⚠️ Tu passes ${p} % de ton temps de course en zone 3 et plus, alors que la cible est 20 %. Tes footings sont courus trop vite — c'est le frein n°1 à la progression. Ralentis jusqu'à pouvoir tenir une conversation complète : c'est censé paraître TROP facile.`,
-    enduranceWhy: (c) => `Le socle aérobie. Ta semaine vise ~${c} km au total, séances comprises — c'est le volume facile qui construit la forme de fond, pas les séances dures.`,
+    enduranceWhySortiesRapides: (p) => `⚠️ Tu passes ${p} % de ton temps de course en zone 3 et plus, alors que la cible est 20 %. Cela vient surtout de tes sorties rapides. Elles comptent comme des séances dures : garde la vitesse pour les séances prévues et n'en ajoute pas d'autres. Ce footing-ci reste facile, au point de pouvoir tenir une conversation.`,
+    enduranceWhyQualites: (p) => `Tu passes ${p} % de ton temps de course en zone 3 et plus, pour une cible de 20 %. Cela vient surtout de tes séances de qualité, prévues au plan : n'ajoute pas d'autre sortie rapide. C'est le volume facile qui rééquilibre, donc garde ce footing lent, au point de pouvoir tenir une conversation.`,
+    allureRamenee: (c) => ` Ton chrono visé (${c}) est au-dessus de ta forme actuelle : tu ne tiendrais pas encore son allure à l'entraînement. Cette séance est donc à l'allure la plus rapide que ta forme permet aujourd'hui sur cette distance. Ton objectif reste enregistré, et l'allure montera avec ta forme.`,
+    departRamene: (c) => ` Ton chrono visé (${c}) demande plus que ce que tu tiens aujourd'hui sur cette distance. Pars à cette allure, plus proche de ta forme du moment : plus vite, tu risques de ralentir avant la fin. Si tu te sens bien, accélère dans le dernier tiers.`,
+    enduranceWhy: (c) => c == null ? "Le socle aérobie. C'est le volume facile qui construit la forme de fond, pas les séances dures." : `Le socle aérobie. Ta semaine vise ~${c} km au total, séances comprises — c'est le volume facile qui construit la forme de fond, pas les séances dures.`,
     footingBorneReprise: (km) => ` Pendant ta reprise, aucun footing ne dépasse ta sortie habituelle d'avant l'arrêt (${km} km).`,
 
     renfoTitre: "Renforcement musculaire",
     renfoAffutage: `20 à 25 min, ENTRETIEN seulement : gainage 3×45 s, montées de mollets 2×15, proprioception 2×30 s par jambe, quelques bondissements courts. AUCUNE charge lourde ni série longue à l'approche de la course — on préserve la fraîcheur, la force est déjà acquise.`,
+    renfoLeger: `20 à 25 min, version LÉGÈRE : gainage 3×45 s, montées de mollets 2×15, proprioception 2×30 s par jambe, quelques bondissements courts. Pas de charge lourde ni de série longue : c'est de l'entretien, pas une séance dure de plus.`,
     renfoBase: (s) => `35 à 45 min, FONDATIONS : gainage complet (planche, latéral, dos) ${s}×45 s, squats ${s}×12, fentes ${s}×10 par jambe, montées de mollets ${s}×15, ischios nordic curls ${s}×6, proprioception sur une jambe ${s}×30 s. Amplitude et contrôle avant tout — c'est la phase où l'on construit le tendon.`,
+    renfoSansSaut: `25 min, SANS SAUT : mobilité des hanches et des chevilles, gainage 3×30 s (planche, latéral), pont fessier 2×12, squats 2×12, montées de mollets lentes 2×12, équilibre sur une jambe 2×30 s par jambe. Aucun saut dans cette séance. Si un exercice te gêne, laisse-le de côté.`,
+    aucunSaut: `Aucun saut dans cette séance.`,
     renfoRecup: `20 min, RÉCUPÉRATION : mobilité des hanches et des chevilles, gainage 3×30 s (planche, latéral), pont fessier 2×12, montées de mollets lentes 2×12, proprioception 2×30 s par jambe. Aucun saut ni travail excentrique (nordic curls, descentes) : les fibres abîmées par la course se réparent encore.`,
     renfoSpecifique: (s) => `30 à 35 min, FORCE UTILE À LA COURSE : squats bulgares ${s}×8 par jambe, fentes sautées ${s}×8, montées de mollets sur une jambe ${s}×12, nordic curls ${s}×6, gainage dynamique ${s}×40 s, bondissements ${s}×10. Explosif et court : on transfère la force vers la foulée, on ne cherche plus le volume.`,
     renfoDeveloppement: (s, plus) => `30 à 40 min, DÉVELOPPEMENT : gainage (planche, latéral) ${s}×45 s, squats ${s}×12, fentes ${s}×10 par jambe, montées de mollets ${s}×15, ischios nordic curls ${s}×6, proprioception sur une jambe ${s}×30 s. ${plus ? "Série supplémentaire par rapport à la semaine dernière — la surcharge vaut aussi pour le renfo." : "Charge maintenue cette semaine (assimilation)."}`,
-    renfoWhy: "La prévention de blessure n°1, et un gain direct d'économie de foulée. Elle se périodise comme la course : fondations, puis force utile, puis simple entretien à l'approche du jour J.",
+    renfoWhy: "Le levier le mieux étudié pour limiter le risque de blessure, et un gain direct d'économie de foulée. Elle se périodise comme la course : fondations, puis force utile, puis simple entretien à l'approche du jour J.",
     douleurOrientation: " ⚠️ DOULEUR SIGNALÉE : ce plan réduit l'intensité, il ne soigne pas. Si elle persiste ou s'aggrave, consulte un médecin ou un masseur-kinésithérapeute.",
     renfoDouleur: " ⚠️ DOULEUR SIGNALÉE : saute tout exercice qui sollicite la zone douloureuse ou réveille la douleur, et n'ajoute rien. Si elle persiste ou s'aggrave, consulte un médecin ou un masseur-kinésithérapeute.",
     renfoAxe: {
@@ -361,7 +412,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
       "Course": "Course", "Objectif": "Objectif", "Récup": "Récup", "Veille de course": "Veille de course",
       "Affûtage": "Affûtage", "Repos": "Repos", "Z1": "Z1", "Z2": "Z2", "Vélo": "Vélo", "Long": "Long",
       "Spécifique": "Spécifique", "Progressif": "Progressif", "Qualité": "Qualité", "Allégée": "Allégée",
-      "Endurance": "Endurance", "Renfo": "Renfo", "Prévention": "Prévention", "VMA": "VMA", "Seuil": "Seuil",
+      "Endurance": "Endurance", "Renfo": "Renfo", "Prévention": "Solidité", "VMA": "VMA", "Seuil": "Seuil",
       "Soir": "Soir", "Matin": "Matin",
     },
     tagKm: (km) => `${km} km`,
@@ -374,7 +425,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     noteAffutage: " ⚠️ TAPER week: we cut the volume, not the intensity.",
     noteAllegee: " ⚠️ EASED week: this is when the body absorbs the work of the previous 3 weeks.",
     noteCross: (p, l) => ` (${p} % of it coming from another sport: ${l})`,
-    motifDefaut: "signs of fatigue",
+    motifDefaut: "a lighter week",
 
     courseTitre: (c) => (c ? `🏁 ${c}` : "🏁 Race day"),
     courseDetail: (a) => `Warm-up 15 to 20 min building + 3 to 4 strides, finished 10 min before the gun.${a ? ` Go out at ${a}/km — definitely NOT faster over the first 2 kilometres, that is the mistake that costs the most.` : ""} Cool-down 10 min of easy jogging.`,
@@ -399,6 +450,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposJourRateWhy: "You did not run on that day the last times it was planned. A plan you do not follow is worth nothing: we fit it to your real life.",
     reposIndispoDetail: "Rest — you said you cannot train on that day.",
     reposIndispoWhy: "Your plan is built on your real availability: that is what makes it sustainable.",
+    reposBloqueDetail: "Rest — you blocked this day.",
+    reposBloqueWhy: "No session that day, as you asked. You can unblock it in the calendar.",
+    reposAbsenceDetail: "Rest: you are away that day.",
+    reposAbsenceWhy: "No session while you are away, and nothing to make up for: your coach has planned your return. You can cancel it in the calendar.",
     reposEspaceDetail: "Rest — you ran yesterday.",
     reposEspaceWhy: "While coming back from a long break, a day without running between two runs: your breathing comes back faster than your bones' and tendons' tolerance to load.",
     reposEtaleWhy: "While coming back, days without running: your breathing comes back faster than your bones' and tendons' tolerance to load.",
@@ -409,14 +464,14 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "Your plan takes into account the number of sessions you can genuinely commit to.",
 
     veloLongTitre: "Long ride",
-    veloLongDetail: (e, d, n) => `Warm-up ${e} min very easy → ${d} to 2h at HR Z2, conversational, smooth cadence → 10 min of cool-down. No target pace: this is aerobic volume without impact.${n}`,
+    veloLongDetail: (e, d, c, n) => `Warm-up ${e} min very easy → ${d} at HR Z2, conversational, smooth cadence → ${c} min of cool-down. No target pace: this is aerobic volume without impact.${n}`,
     veloLongWhy: "The aerobic volume of the week, without the impact load of running.",
     marcheCourseTitre: "Walk/run",
-    marcheCourseWhy: "Your heart already handles continuous running; your tendons and joints do not yet. Alternating gives the same aerobic work while dividing the impact — that is what prevents the second-month shin splints.",
+    marcheCourseWhy: "Your heart already handles continuous running; your tendons and joints do not yet. Alternating gives the same aerobic work while dividing the impact — that is what limits the risk of second-month shin splints.",
     mcTitre: (e, t) => `Walk/run · stage ${e}/${t}`,
     mcAlternance: (n, c, m) => `5 min brisk walk → Main set: ${n} × (${c} min very easy running / ${m} min walking) → 5 min walk to finish. Run slowly enough to talk. Walking is part of the session, not a failure.`,
     mcContinu: (m) => `5 min brisk walk → Main set: ${m} min of very easy continuous running → 5 min walk to finish. If you need to walk for a bit, walk, then start again: repeating a stage is fine.`,
-    mcWhy: (e, t) => `Stage ${e} of ${t} of the walk/run programme: three sessions per stage, then the running gets longer. The goal: 30 minutes of continuous running in about ten weeks, without injury — your breathing improves fast, tendons and bones take weeks. A stage feels hard? Repeat it, there is no rush.`,
+    mcWhy: (e, t) => `Stage ${e} of ${t} of the walk/run programme: three sessions per stage, then the running gets longer. The goal: 30 minutes of continuous running in about ten weeks, going easy on your body — your breathing improves fast, tendons and bones take weeks. A stage feels hard? Repeat it, there is no rush.`,
     renfoDebutant: `20 min, TO GET STARTED: plank 3×20 s (on your knees if needed), bodyweight squats 3×10, lunges 2×8 per leg, glute bridges 3×12, calf raises 3×12, single-leg balance 2×20 s. The aim: get tendons and joints ready for the impact of running.`,
     renfoDebutantWhy: `Early on, injuries mostly hit the shins, ankles and knees, which take the impact before they are ready for it. A little strength work every week clearly lowers that risk.`,
     sansImpactTitre: "Impact-free volume (bike or elliptical)",
@@ -430,8 +485,12 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longProgWhy: "Finishing faster than you started teaches you to close strong instead of enduring, and it builds the confidence that decides the end of a race. The progression must stay COMFORTABLE — if you force it, it is wasted.",
     longTitre: "Long run",
     longDetail: (e, c, a, k, n) => `Warm-up ${e} min building HR Z1→Z2 → Main set: ${c} at Z2${a}, conversational from start to finish → Cool-down ${k} min HR Z1.${n}`,
-    longWhyRaccourcie: (km, prev, m) => `Long run SHORTENED to ${km} km (${prev} km planned): ${m}. This is not a step back — it is what lets you string the rest of the block together. We go back up as soon as the load comes down.`,
+    longWhyRaccourcie: (km, prev, m) => `Long run SHORTENED to ${km} km (${prev} km planned): ${m}. This is not a step back — it is what lets you string the rest of the block together. We go back up as soon as this signal is gone.`,
     longWhy: (km) => `This is the session that builds your aerobic base — ${km} km, sized on your current volume. It has to stay easy: if you finish wrecked, it was too fast.`,
+    longPartSemaine: " It is about a third of your week: it will grow with your volume.",
+    longPasDeSaut: " Its length starts from your longest run of the last 30 days, so it does not jump all at once.",
+    longPourAllonger: " If you feel good, run all of it: that is what lets the next one grow.",
+    longGardeFooting: " It stops there to keep an easy run in your week.",
 
     qualiteTitreVMA: "VO2max session",
     qualiteTitreSeuil: "Threshold session",
@@ -456,27 +515,37 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     dsWhy: "Norwegian method: two threshold sessions on the same day, both BELOW threshold — the total builds the threshold, not the intensity. It is normally steered by blood lactate; without a lactate meter, the classic mistake is running too fast and turning it into two hard sessions. Hold the written pace, even if you feel good.",
     qualiteDetail: (e, c, k, taper, all, sl) => `Warm-up ${e} min building HR Z1→Z2${sl ? "" : " + 3 to 5 strides of 80 m"} → Main set: ${c} → Cool-down ${k} min HR Z1.${taper ? " ⚠️ Taper: keep the intensity but cut the number of reps by a third." : ""}${all ? " ⚠️ Eased version: cut the number of reps by a third and keep the pace. We preserve the stimulus, not the volume." : ""}`,
     qualiteWhySauvee: (o) => `Your recent load is well above your chronic load${o} — but your race is coming and a week without any race-specific pace is paid for on the day. So: ONE session, shortened, rather than none. If the sensations do not come during the warm-up, turn it into an easy run without guilt.`,
+    qualiteWhyRecup: (m) => `Your body is recovering poorly right now (${m}). We keep ONE hard session this week, cut by a third, rather than none. If the sensations do not come during the warm-up, turn it into an easy run without guilt.`,
     qualiteWhy: "The quality session of your block, set on your MAS and your goal. This is the one that makes you progress.",
 
     enduranceTitre: "Easy run",
   enduranceTitreLignes: "Easy run + strides",
   enduranceTitreProg: "Progression run",
-  manqueVolume: (p, c, j) => ` ⚠️ This week only adds up to ${p} km out of the ${c} planned: with ${j} available running day(s), the rest does not fit without making the sessions dangerously long. Add a day, or lower the target — but do not believe you are running ${c} km.`,
+  manqueVolume: (p, c, j) => ` ⚠️ This week only adds up to ${p} km out of the ${c} planned: with ${j} running day(s) this week, the rest does not fit without making the sessions dangerously long. Add a day, or lower the target — but do not believe you are running ${c} km.`,
   manqueVolumeAllege: (p, c) => ` ⚠️ This week only adds up to ${p} km instead of your usual ${c}, and that is INTENTIONAL: current fatigue shortened the long run, and the easy runs follow (they never exceed 85 % of a long run). This is not a backlog to catch up — going straight back to full volume would be the real mistake.`,
+    manqueVolumeBorne: (p, c) => ` ⚠️ This week adds up to ${p} km out of the ${c} planned. A distance limit is part of the reason: no run jumps far beyond your longest of the last 30 days. Do not try to make up these kilometres.`,
+    manqueVolumeRetour: (p, c) => ` ⚠️ This week adds up to ${p} km out of the ${c} planned. You are building back up: runs get longer and more frequent step by step. Do not add days or kilometres.`,
   footingProgressif: " Run the last third slightly faster than the start — never forcing, just letting the pace come. Finishing strong is a skill you train.",
   lignesDroites: " Finish with 5 × 100 m strides, building the pace, walking back to full recovery: it keeps your speed without adding fatigue.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Warm-up ${e} min building HR Z1→Z2 → Main set: ${c} at Z2${a}, you must be able to hold a conversation → Cool-down ${k} min HR Z1.${g}${s ? " 💡 At your volume, split it into TWO runs in the day (morning + evening) rather than one endless jog." : ""}${cy}`,
     enduranceWhyTropIntense: (p) => `⚠️ You spend ${p} % of your running time in zone 3 and above, when the target is 20 %. Your easy runs are run too fast — that is the number 1 brake on progress. Slow down until you can hold a full conversation: it is supposed to feel TOO easy.`,
-    enduranceWhy: (c) => `The aerobic base. Your week aims for ~${c} km in total, all sessions included — it is the easy volume that builds deep fitness, not the hard sessions.`,
+    enduranceWhySortiesRapides: (p) => `⚠️ You spend ${p} % of your running time in zone 3 and above, when the target is 20 %. That comes mostly from your fast runs. They count as hard sessions: keep the speed for the planned sessions and do not add others. This run stays easy, easy enough to hold a conversation.`,
+    enduranceWhyQualites: (p) => `You spend ${p} % of your running time in zone 3 and above, for a target of 20 %. That comes mostly from your quality sessions, which are in the plan: do not add other fast runs. Easy volume restores the balance, so keep this run slow, easy enough to hold a conversation.`,
+    allureRamenee: (c) => ` Your target time (${c}) is above your current fitness: you could not hold its pace in training yet. This session is therefore at the fastest pace your current fitness allows over that distance. Your goal stays saved, and the pace will rise with your fitness.`,
+    departRamene: (c) => ` Your target time (${c}) asks for more than you can hold today over this distance. Start at this pace, closer to your current fitness: any faster and you risk slowing down before the end. If you feel good, speed up over the last third.`,
+    enduranceWhy: (c) => c == null ? "The aerobic base. It is the easy volume that builds deep fitness, not the hard sessions." : `The aerobic base. Your week aims for ~${c} km in total, all sessions included — it is the easy volume that builds deep fitness, not the hard sessions.`,
     footingBorneReprise: (km) => ` During your comeback, no easy run is longer than your usual run before the break (${km} km).`,
 
     renfoTitre: "Strength work",
     renfoAffutage: `20 to 25 min, MAINTENANCE only: core 3×45 s, calf raises 2×15, proprioception 2×30 s per leg, a few short bounds. NO heavy load and no long sets close to the race — we protect freshness, the strength is already banked.`,
+    renfoLeger: `20 to 25 min, LIGHT version: core 3×45 s, calf raises 2×15, proprioception 2×30 s per leg, a few short bounds. No heavy load and no long sets: this is maintenance, not one more hard session.`,
     renfoBase: (s) => `35 to 45 min, FOUNDATIONS: full core (plank, side, back) ${s}×45 s, squats ${s}×12, lunges ${s}×10 per leg, calf raises ${s}×15, nordic hamstring curls ${s}×6, single-leg proprioception ${s}×30 s. Range and control above all — this is the phase where the tendon is built.`,
+    renfoSansSaut: `25 min, NO JUMPS: hip and ankle mobility, core 3×30 s (plank, side plank), glute bridges 2×12, squats 2×12, slow calf raises 2×12, single-leg balance 2×30 s per leg. No jumping in this session. If an exercise bothers you, leave it out.`,
+    aucunSaut: `No jumping in this session.`,
     renfoRecup: `20 min, RECOVERY: hip and ankle mobility, core 3×30 s (plank, side plank), glute bridges 2×12, slow calf raises 2×12, single-leg balance 2×30 s per leg. No jumps and no eccentric work (Nordic curls, downhill running): the fibres damaged by the race are still repairing.`,
     renfoSpecifique: (s) => `30 to 35 min, STRENGTH THAT TRANSFERS TO RUNNING: Bulgarian split squats ${s}×8 per leg, jump lunges ${s}×8, single-leg calf raises ${s}×12, nordic curls ${s}×6, dynamic core ${s}×40 s, bounds ${s}×10. Explosive and short: we transfer strength into the stride, we no longer chase volume.`,
     renfoDeveloppement: (s, plus) => `30 to 40 min, DEVELOPMENT: core (plank, side) ${s}×45 s, squats ${s}×12, lunges ${s}×10 per leg, calf raises ${s}×15, nordic hamstring curls ${s}×6, single-leg proprioception ${s}×30 s. ${plus ? "One set more than last week — progressive overload applies to strength work too." : "Load held this week (assimilation)."}`,
-    renfoWhy: "The number 1 injury prevention, and a direct gain in running economy. It is periodised like the running: foundations, then transferable strength, then simple maintenance as race day approaches.",
+    renfoWhy: "The best-studied lever for limiting injury risk, and a direct gain in running economy. It is periodised like the running: foundations, then transferable strength, then simple maintenance as race day approaches.",
     douleurOrientation: " ⚠️ PAIN REPORTED: this plan lowers the intensity, it does not treat anything. If it persists or gets worse, see a doctor or a physiotherapist.",
     renfoDouleur: " ⚠️ PAIN REPORTED: skip any exercise that loads the painful area or brings the pain back, and add nothing. If it persists or gets worse, see a doctor or a physiotherapist.",
     renfoAxe: {
@@ -501,7 +570,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
       "Course": "Race", "Objectif": "Goal", "Récup": "Recovery", "Veille de course": "Day before the race",
       "Affûtage": "Taper", "Repos": "Rest", "Z1": "Z1", "Z2": "Z2", "Vélo": "Bike", "Long": "Long",
       "Spécifique": "Race pace", "Progressif": "Progressive", "Qualité": "Quality", "Allégée": "Eased",
-      "Endurance": "Endurance", "Renfo": "Strength", "Prévention": "Prevention", "VMA": "VO2max", "Seuil": "Threshold",
+      "Endurance": "Endurance", "Renfo": "Strength", "Prévention": "Robustness", "VMA": "VO2max", "Seuil": "Threshold",
       "Soir": "Evening", "Matin": "Morning",
     },
     tagKm: (km) => `${km} km`,
@@ -514,7 +583,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     noteAffutage: " ⚠️ TAPERING-Woche: Wir kürzen den Umfang, nicht die Intensität.",
     noteAllegee: " ⚠️ ENTLASTUNGS-Woche: Jetzt verarbeitet der Körper die Arbeit der letzten 3 Wochen.",
     noteCross: (p, l) => ` (davon ${p} % aus einer anderen Sportart: ${l})`,
-    motifDefaut: "Ermüdungszeichen",
+    motifDefaut: "leichtere Woche",
 
     courseTitre: (c) => (c ? `🏁 ${c}` : "🏁 Wettkampftag"),
     courseDetail: (a) => `Aufwärmen 15 bis 20 min ansteigend + 3 bis 4 Steigerungen, 10 min vor dem Start beendet.${a ? ` Geh mit ${a}/km los — auf den ersten 2 Kilometern auf keinen Fall schneller, das ist der teuerste Fehler überhaupt.` : ""} Auslaufen 10 min locker traben.`,
@@ -539,6 +608,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposJourRateWhy: "Du bist an diesem Tag die letzten Male, an denen er geplant war, nicht gelaufen. Ein Plan, den man nicht befolgt, nützt nichts: Wir passen ihn deinem echten Leben an.",
     reposIndispoDetail: "Ruhe — du hast angegeben, an diesem Tag nicht trainieren zu können.",
     reposIndispoWhy: "Dein Plan richtet sich nach deiner echten Verfügbarkeit: Genau das macht ihn auf Dauer durchhaltbar.",
+    reposBloqueDetail: "Ruhe — du hast diesen Tag gesperrt.",
+    reposBloqueWhy: "Keine Einheit an diesem Tag, wie gewünscht. Du kannst ihn im Kalender wieder freigeben.",
+    reposAbsenceDetail: "Ruhe: Du bist an diesem Tag abwesend.",
+    reposAbsenceWhy: "Keine Einheit während deiner Abwesenheit und nichts nachzuholen: Dein Coach hat die Rückkehr geplant. Du kannst sie im Kalender löschen.",
     reposEspaceDetail: "Ruhe — du bist gestern gelaufen.",
     reposEspaceWhy: "Beim Wiedereinstieg nach einer langen Pause liegt zwischen zwei Läufen ein Tag ohne Laufen: Die Ausdauer kommt schneller zurück als die Belastbarkeit von Knochen und Sehnen.",
     reposEtaleWhy: "Beim Wiedereinstieg gibt es Tage ohne Laufen: Die Ausdauer kommt schneller zurück als die Belastbarkeit von Knochen und Sehnen.",
@@ -549,14 +622,14 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "Dein Plan berücksichtigt die Anzahl Einheiten, die du wirklich schaffen kannst.",
 
     veloLongTitre: "Lange Radausfahrt",
-    veloLongDetail: (e, d, n) => `Aufwärmen ${e} min sehr locker → ${d} bis 2h bei HF Z2, Unterhaltungstempo, runde Trittfrequenz → 10 min Auslaufen. Kein Zieltempo: Das ist aerober Umfang ohne Belastungsspitzen.${n}`,
+    veloLongDetail: (e, d, c, n) => `Aufwärmen ${e} min sehr locker → ${d} bei HF Z2, Unterhaltungstempo, runde Trittfrequenz → ${c} min locker ausrollen. Kein Zieltempo: Das ist aerober Umfang ohne Belastungsspitzen.${n}`,
     veloLongWhy: "Der aerobe Umfang der Woche, ohne die Aufprallbelastung des Laufens.",
     marcheCourseTitre: "Geh-/Lauf-Wechsel",
-    marcheCourseWhy: "Dein Herz verkraftet Dauerlauf bereits, deine Sehnen und Gelenke noch nicht. Der Wechsel bringt denselben aeroben Reiz bei halber Stoßbelastung — genau das verhindert das Schienbeinkantensyndrom im zweiten Monat.",
+    marcheCourseWhy: "Dein Herz verkraftet Dauerlauf bereits, deine Sehnen und Gelenke noch nicht. Der Wechsel bringt denselben aeroben Reiz bei halber Stoßbelastung — genau das senkt das Risiko eines Schienbeinkantensyndroms im zweiten Monat.",
     mcTitre: (e, t) => `Gehen/Laufen · Stufe ${e}/${t}`,
     mcAlternance: (n, c, m) => `5 Min zügiges Gehen → Hauptteil: ${n} × (${c} Min sehr lockeres Laufen / ${m} Min Gehen) → 5 Min Gehen zum Abschluss. Lauf so langsam, dass du dich unterhalten kannst. Das Gehen gehört zur Einheit, es ist kein Scheitern.`,
     mcContinu: (m) => `5 Min zügiges Gehen → Hauptteil: ${m} Min sehr lockeres Dauerlaufen → 5 Min Gehen zum Abschluss. Musst du ein Stück gehen, geh und lauf dann weiter: Eine Stufe zu wiederholen ist völlig in Ordnung.`,
-    mcWhy: (e, t) => `Stufe ${e} von ${t} des Geh-Lauf-Programms: drei Einheiten pro Stufe, dann wird das Laufen länger. Ziel: 30 Minuten am Stück in etwa zehn Wochen, ohne Verletzung — die Ausdauer wächst schnell, Sehnen und Knochen brauchen Wochen. Fühlt sich eine Stufe schwer an? Wiederhole sie, es eilt nicht.`,
+    mcWhy: (e, t) => `Stufe ${e} von ${t} des Geh-Lauf-Programms: drei Einheiten pro Stufe, dann wird das Laufen länger. Ziel: 30 Minuten am Stück in etwa zehn Wochen, schonend für deinen Körper — die Ausdauer wächst schnell, Sehnen und Knochen brauchen Wochen. Fühlt sich eine Stufe schwer an? Wiederhole sie, es eilt nicht.`,
     renfoDebutant: `20 Min, FÜR DEN EINSTIEG: Unterarmstütz 3×20 s (bei Bedarf auf den Knien), Kniebeugen mit Körpergewicht 3×10, Ausfallschritte 2×8 pro Bein, Glute Bridge 3×12, Wadenheben 3×12, Einbeinstand 2×20 s. Ziel: Sehnen und Gelenke auf die Stöße des Laufens vorbereiten.`,
     renfoDebutantWhy: `Am Anfang treffen Verletzungen vor allem Schienbeine, Sprunggelenke und Knie, die die Stöße abfangen, bevor sie dafür bereit sind. Ein wenig Krafttraining pro Woche senkt dieses Risiko deutlich.`,
     sansImpactTitre: "Umfang ohne Stoßbelastung (Rad oder Crosstrainer)",
@@ -570,8 +643,12 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longProgWhy: "Schneller aufhören als anfangen: Das lehrt dich, stark zu Ende zu laufen statt nur zu überstehen, und es baut das Selbstvertrauen auf, das über ein Rennende entscheidet. Die Steigerung muss KOMFORTABEL bleiben — wenn du presst, ist sie vergeudet.",
     longTitre: "Langer Lauf",
     longDetail: (e, c, a, k, n) => `Aufwärmen ${e} min ansteigend HF Z1→Z2 → Hauptteil: ${c} in Z2${a}, von Anfang bis Ende im Unterhaltungstempo → Auslaufen ${k} min HF Z1.${n}`,
-    longWhyRaccourcie: (km, prev, m) => `Langer Lauf VERKÜRZT auf ${km} km (${prev} km geplant): ${m}. Das ist kein Rückschritt — es ist das, was den Rest des Blocks möglich macht. Wir gehen wieder hoch, sobald die Belastung sinkt.`,
+    longWhyRaccourcie: (km, prev, m) => `Langer Lauf VERKÜRZT auf ${km} km (${prev} km geplant): ${m}. Das ist kein Rückschritt — es ist das, was den Rest des Blocks möglich macht. Wir gehen wieder hoch, sobald dieses Signal verschwindet.`,
     longWhy: (km) => `Das ist die Einheit, die deine Grundlagenausdauer baut — ${km} km, auf deinen aktuellen Umfang abgestimmt. Sie muss locker bleiben: Wenn du zerstört ankommst, war sie zu schnell.`,
+    longPartSemaine: " Er macht etwa ein Drittel deiner Woche aus: Er wird mit deinem Umfang länger.",
+    longPasDeSaut: " Seine Länge geht von deinem längsten Lauf der letzten 30 Tage aus, damit er nicht auf einmal zu lang wird.",
+    longPourAllonger: " Wenn du dich gut fühlst, lauf ihn ganz: So kann der nächste länger werden.",
+    longGardeFooting: " Er endet hier, damit ein lockerer Lauf in deiner Woche bleibt.",
 
     qualiteTitreVMA: "VO2max-Einheit",
     qualiteTitreSeuil: "Schwelleneinheit",
@@ -596,27 +673,37 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     dsWhy: "Norwegische Methode: zwei Schwelleneinheiten am selben Tag, beide UNTER der Schwelle — die Summe baut die Schwelle auf, nicht die Intensität. Normalerweise wird sie per Laktat gesteuert; ohne Laktatmessgerät ist der klassische Fehler, zu schnell zu laufen und daraus zwei harte Einheiten zu machen. Halte das angegebene Tempo, auch wenn du dich gut fühlst.",
     qualiteDetail: (e, c, k, taper, all, sl) => `Aufwärmen ${e} min ansteigend HF Z1→Z2${sl ? "" : " + 3 bis 5 Steigerungen über 80 m"} → Hauptteil: ${c} → Auslaufen ${k} min HF Z1.${taper ? " ⚠️ Tapering: Intensität halten, aber die Anzahl der Wiederholungen um ein Drittel kürzen." : ""}${all ? " ⚠️ Reduzierte Fassung: Anzahl der Wiederholungen um ein Drittel kürzen, Tempo beibehalten. Wir erhalten den Reiz, nicht den Umfang." : ""}`,
     qualiteWhySauvee: (o) => `Deine jüngste Belastung liegt deutlich über deiner Grundbelastung${o} — aber dein Termin rückt näher, und eine Woche ganz ohne wettkampfspezifisches Tempo zahlst du am Tag X. Also: EINE Einheit, verkürzt, statt keiner. Wenn beim Aufwärmen die Sensationen ausbleiben, mach ohne schlechtes Gewissen einen lockeren Dauerlauf daraus.`,
+    qualiteWhyRecup: (m) => `Dein Körper erholt sich gerade schlecht (${m}). Wir behalten diese Woche EINE harte Einheit, um ein Drittel gekürzt, statt keiner. Wenn du dich beim Aufwärmen nicht gut fühlst, mach ohne schlechtes Gewissen einen lockeren Dauerlauf daraus.`,
     qualiteWhy: "Die Qualitätseinheit deines Blocks, abgestimmt auf deine maximale aerobe Geschwindigkeit und dein Ziel. Sie ist es, die dich weiterbringt.",
 
     enduranceTitre: "Lockerer Dauerlauf",
   enduranceTitreLignes: "Dauerlauf + Steigerungen",
   enduranceTitreProg: "Progressiver Dauerlauf",
-  manqueVolume: (p, c, j) => ` ⚠️ Diese Woche ergibt nur ${p} km statt der geplanten ${c}: mit ${j} verfügbaren Lauftagen passt der Rest nicht, ohne die Einheiten gefährlich zu verlängern. Füge einen Tag hinzu oder senke das Ziel — aber glaube nicht, ${c} km zu laufen.`,
+  manqueVolume: (p, c, j) => ` ⚠️ Diese Woche ergibt nur ${p} km statt der geplanten ${c}: mit ${j} Lauftag(en) in dieser Woche passt der Rest nicht, ohne die Einheiten gefährlich zu verlängern. Füge einen Tag hinzu oder senke das Ziel — aber glaube nicht, ${c} km zu laufen.`,
   manqueVolumeAllege: (p, c) => ` ⚠️ Diese Woche ergibt nur ${p} km statt der üblichen ${c} — und das ist SO GEWOLLT: die aktuelle Müdigkeit hat den langen Lauf verkürzt, und die Dauerläufe folgen (sie überschreiten nie 85 % eines langen Laufs). Das ist kein Rückstand zum Aufholen.`,
+    manqueVolumeBorne: (p, c) => ` ⚠️ Diese Woche ergibt ${p} von ${c} geplanten km. Eine Distanzgrenze trägt dazu bei: Kein Lauf geht auf einmal weit über deinen längsten der letzten 30 Tage hinaus. Versuche nicht, diese Kilometer nachzuholen.`,
+    manqueVolumeRetour: (p, c) => ` ⚠️ Diese Woche ergibt ${p} von ${c} geplanten km. Du bist in der Aufbauphase nach einer Pause: Die Läufe werden Schritt für Schritt länger und häufiger. Füge weder Tage noch Kilometer hinzu.`,
   footingProgressif: " Laufe das letzte Drittel etwas schneller als den Anfang — ohne zu drücken, das Tempo einfach kommen lassen. Stark zu Ende laufen will geübt sein.",
   lignesDroites: " Zum Abschluss 5 × 100 m Steigerungen mit vollständiger Gehpause: das erhält die Schnelligkeit, ohne zu ermüden.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Aufwärmen ${e} min ansteigend HF Z1→Z2 → Hauptteil: ${c} in Z2${a}, du musst dich unterhalten können → Auslaufen ${k} min HF Z1.${g}${s ? " 💡 Bei deinem Umfang teile ihn auf ZWEI Läufe am Tag auf (morgens + abends) statt eines endlosen Dauerlaufs." : ""}${cy}`,
     enduranceWhyTropIntense: (p) => `⚠️ Du verbringst ${p} % deiner Laufzeit in Zone 3 und höher, Ziel sind 20 %. Deine lockeren Läufe sind zu schnell — das ist die Bremse Nummer 1 für den Fortschritt. Werde so langsam, dass du dich vollständig unterhalten kannst: Es soll sich ZU leicht anfühlen.`,
-    enduranceWhy: (c) => `Die aerobe Basis. Deine Woche zielt auf insgesamt ~${c} km, alle Einheiten zusammen — es ist der lockere Umfang, der die Grundform baut, nicht die harten Einheiten.`,
+    enduranceWhySortiesRapides: (p) => `⚠️ Du verbringst ${p} % deiner Laufzeit in Zone 3 und höher, Ziel sind 20 %. Das kommt vor allem von deinen schnellen Läufen. Sie zählen als harte Einheiten: Heb dir das Tempo für die geplanten Einheiten auf und füge keine weiteren hinzu. Dieser Lauf bleibt locker, so dass du dich unterhalten kannst.`,
+    enduranceWhyQualites: (p) => `Du verbringst ${p} % deiner Laufzeit in Zone 3 und höher, Ziel sind 20 %. Das kommt vor allem von deinen geplanten Qualitätseinheiten: Füge keine weiteren schnellen Läufe hinzu. Lockeres Volumen stellt das Gleichgewicht her, also lauf hier langsam, so dass du dich unterhalten kannst.`,
+    allureRamenee: (c) => ` Deine Zielzeit (${c}) liegt über deiner aktuellen Form, ihr Tempo könntest du im Training noch nicht halten. Diese Einheit läuft deshalb im schnellsten Tempo, das deine Form heute über diese Distanz zulässt. Dein Ziel bleibt gespeichert, und das Tempo steigt mit deiner Form.`,
+    departRamene: (c) => ` Deine Zielzeit (${c}) verlangt mehr, als du heute über diese Distanz halten kannst. Lauf in diesem Tempo los, es liegt näher an deiner aktuellen Form: Schneller riskierst du, vor dem Ende langsamer zu werden. Wenn du dich gut fühlst, werde im letzten Drittel schneller.`,
+    enduranceWhy: (c) => c == null ? "Die aerobe Basis. Es ist der lockere Umfang, der die Grundform baut, nicht die harten Einheiten." : `Die aerobe Basis. Deine Woche zielt auf insgesamt ~${c} km, alle Einheiten zusammen — es ist der lockere Umfang, der die Grundform baut, nicht die harten Einheiten.`,
     footingBorneReprise: (km) => ` Während deines Wiedereinstiegs ist kein lockerer Lauf länger als dein üblicher Lauf vor der Pause (${km} km).`,
 
     renfoTitre: "Kräftigung",
     renfoAffutage: `20 bis 25 min, nur ERHALTUNG: Rumpf 3×45 s, Wadenheben 2×15, Propriozeption 2×30 s pro Bein, ein paar kurze Sprünge. KEINE schweren Lasten und keine langen Sätze kurz vor dem Wettkampf — wir schützen die Frische, die Kraft ist längst da.`,
+    renfoLeger: `20 bis 25 min, LEICHTE Version: Rumpf 3×45 s, Wadenheben 2×15, Propriozeption 2×30 s pro Bein, ein paar kurze Sprünge. Keine schweren Lasten und keine langen Sätze: Das ist Erhaltung, keine weitere harte Einheit.`,
     renfoBase: (s) => `35 bis 45 min, FUNDAMENT: kompletter Rumpf (Unterarmstütz, seitlich, Rücken) ${s}×45 s, Kniebeugen ${s}×12, Ausfallschritte ${s}×10 pro Bein, Wadenheben ${s}×15, Nordic Curls ${s}×6, Propriozeption auf einem Bein ${s}×30 s. Bewegungsumfang und Kontrolle vor allem — das ist die Phase, in der die Sehne gebaut wird.`,
+    renfoSansSaut: `25 min, OHNE SPRÜNGE: Mobilität für Hüfte und Sprunggelenke, Rumpf 3×30 s (Unterarmstütz, Seitstütz), Beckenheben 2×12, Kniebeugen 2×12, langsames Wadenheben 2×12, Einbeinstand 2×30 s pro Bein. Keine Sprünge in dieser Einheit. Wenn dir eine Übung unangenehm ist, lass sie weg.`,
+    aucunSaut: `Keine Sprünge in dieser Einheit.`,
     renfoRecup: `20 min, ERHOLUNG: Mobilität für Hüfte und Sprunggelenke, Rumpfstabilität 3×30 s (Unterarmstütz, Seitstütz), Glute Bridge 2×12, langsames Wadenheben 2×12, Einbeinstand 2×30 s pro Bein. Keine Sprünge und keine exzentrische Arbeit (Nordic Curls, Bergabläufe): Die im Wettkampf geschädigten Muskelfasern reparieren sich noch.`,
     renfoSpecifique: (s) => `30 bis 35 min, LAUFSPEZIFISCHE KRAFT: bulgarische Kniebeugen ${s}×8 pro Bein, Sprungausfallschritte ${s}×8, einbeiniges Wadenheben ${s}×12, Nordic Curls ${s}×6, dynamischer Rumpf ${s}×40 s, Sprünge ${s}×10. Explosiv und kurz: Wir übertragen die Kraft in den Laufschritt, Umfang ist nicht mehr das Ziel.`,
     renfoDeveloppement: (s, plus) => `30 bis 40 min, ENTWICKLUNG: Rumpf (Unterarmstütz, seitlich) ${s}×45 s, Kniebeugen ${s}×12, Ausfallschritte ${s}×10 pro Bein, Wadenheben ${s}×15, Nordic Curls ${s}×6, Propriozeption auf einem Bein ${s}×30 s. ${plus ? "Ein Satz mehr als letzte Woche — progressive Überlastung gilt auch für die Kräftigung." : "Belastung diese Woche gehalten (Verarbeitung)."}`,
-    renfoWhy: "Die Verletzungsprävention Nummer 1 und ein direkter Gewinn an Laufökonomie. Sie wird periodisiert wie das Laufen: Fundament, dann laufspezifische Kraft, dann nur noch Erhaltung, wenn der Tag X näher rückt.",
+    renfoWhy: "Der am besten untersuchte Hebel, um das Verletzungsrisiko zu senken, und ein direkter Gewinn an Laufökonomie. Sie wird periodisiert wie das Laufen: Fundament, dann laufspezifische Kraft, dann nur noch Erhaltung, wenn der Tag X näher rückt.",
     douleurOrientation: " ⚠️ SCHMERZ GEMELDET: Dieser Plan senkt die Intensität, er behandelt nichts. Hält er an oder wird er stärker, geh zu einer Ärztin, einem Arzt oder in die Physiotherapie.",
     renfoDouleur: " ⚠️ SCHMERZ GEMELDET: Lass jede Übung weg, die die schmerzende Stelle belastet oder den Schmerz zurückbringt, und füge nichts hinzu. Hält er an oder wird er stärker, geh zu einer Ärztin, einem Arzt oder in die Physiotherapie.",
     renfoAxe: {
@@ -641,7 +728,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
       "Course": "Wettkampf", "Objectif": "Ziel", "Récup": "Erholung", "Veille de course": "Tag vor dem Wettkampf",
       "Affûtage": "Tapering", "Repos": "Ruhe", "Z1": "Z1", "Z2": "Z2", "Vélo": "Rad", "Long": "Lang",
       "Spécifique": "Wettkampftempo", "Progressif": "Progressiv", "Qualité": "Qualität", "Allégée": "Reduziert",
-      "Endurance": "Grundlage", "Renfo": "Kraft", "Prévention": "Prävention", "VMA": "VO2max", "Seuil": "Schwelle",
+      "Endurance": "Grundlage", "Renfo": "Kraft", "Prévention": "Belastbarkeit", "VMA": "VO2max", "Seuil": "Schwelle",
       "Soir": "Abends", "Matin": "Morgens",
     },
     tagKm: (km) => `${km} km`,
@@ -654,7 +741,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     noteAffutage: " ⚠️ Semana de AFINAMIENTO: reducimos el volumen, no la intensidad.",
     noteAllegee: " ⚠️ Semana ALIGERADA: es ahora cuando el cuerpo asimila el trabajo de las 3 semanas anteriores.",
     noteCross: (p, l) => ` (de los cuales un ${p} % viene de otro deporte: ${l})`,
-    motifDefaut: "señales de fatiga",
+    motifDefaut: "semana aligerada",
 
     courseTitre: (c) => (c ? `🏁 ${c}` : "🏁 Día de carrera"),
     courseDetail: (a) => `Calentamiento 15 a 20 min progresivo + 3 o 4 progresiones, terminado 10 min antes de la salida.${a ? ` Sal a ${a}/km — sobre todo NO más rápido en los 2 primeros kilómetros, es el error que más caro se paga.` : ""} Vuelta a la calma 10 min trotando.`,
@@ -679,6 +766,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposJourRateWhy: "No corriste ese día las últimas veces que estaba previsto. Un plan que no se sigue no sirve de nada: lo adaptamos a tu vida real.",
     reposIndispoDetail: "Descanso — indicaste que no puedes entrenar ese día.",
     reposIndispoWhy: "Tu plan está ajustado a tu disponibilidad real: eso es lo que lo hace sostenible.",
+    reposBloqueDetail: "Descanso — bloqueaste este día.",
+    reposBloqueWhy: "Sin sesión ese día, como pediste. Puedes desbloquearlo en el calendario.",
+    reposAbsenceDetail: "Descanso: estás fuera ese día.",
+    reposAbsenceWhy: "Ninguna sesión durante tu ausencia, y nada que recuperar: tu entrenador ha previsto la vuelta. Puedes anularla en el calendario.",
     reposEspaceDetail: "Descanso — corriste ayer.",
     reposEspaceWhy: "Durante la vuelta tras una pausa larga, un día sin correr entre dos salidas: el aliento vuelve más rápido que la tolerancia de huesos y tendones a la carga.",
     reposEtaleWhy: "Durante la vuelta, días sin correr: el aliento vuelve más rápido que la tolerancia de huesos y tendones a la carga.",
@@ -689,14 +780,14 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "Tu plan tiene en cuenta el número de sesiones que puedes asumir de verdad.",
 
     veloLongTitre: "Salida larga en bici",
-    veloLongDetail: (e, d, n) => `Calentamiento ${e} min muy suave → ${d} a 2h en FC Z2, ritmo conversacional, cadencia ágil → 10 min de vuelta a la calma. Sin ritmo objetivo: es volumen aeróbico sin impacto.${n}`,
+    veloLongDetail: (e, d, c, n) => `Calentamiento ${e} min muy suave → ${d} en FC Z2, ritmo conversacional, cadencia ágil → ${c} min de vuelta a la calma. Sin ritmo objetivo: es volumen aeróbico sin impacto.${n}`,
     veloLongWhy: "El volumen aeróbico de la semana, sin las exigencias de impacto de la carrera.",
     marcheCourseTitre: "Caminar/correr",
-    marcheCourseWhy: "Tu corazón ya aguanta la carrera continua; tus tendones y articulaciones todavía no. Alternar da el mismo trabajo aeróbico dividiendo los impactos, y es lo que evita la periostitis del segundo mes.",
+    marcheCourseWhy: "Tu corazón ya aguanta la carrera continua; tus tendones y articulaciones todavía no. Alternar da el mismo trabajo aeróbico dividiendo los impactos, y es lo que limita el riesgo de periostitis del segundo mes.",
     mcTitre: (e, t) => `Caminar/correr · etapa ${e}/${t}`,
     mcAlternance: (n, c, m) => `5 min caminando a buen paso → Parte principal: ${n} × (${c} min de carrera muy suave / ${m} min caminando) → 5 min caminando para terminar. Corre lo bastante despacio como para poder hablar. Caminar forma parte de la sesión, no es un fracaso.`,
     mcContinu: (m) => `5 min caminando a buen paso → Parte principal: ${m} min de carrera continua muy suave → 5 min caminando para terminar. Si necesitas caminar un rato, camina y vuelve a empezar: repetir una etapa no pasa nada.`,
-    mcWhy: (e, t) => `Etapa ${e} de ${t} del programa de caminar y correr: tres sesiones por etapa, luego la carrera se alarga. El objetivo: 30 minutos de carrera continua en unas diez semanas, sin lesionarte; el aliento mejora rápido, los tendones y los huesos tardan semanas. ¿Una etapa se te hace dura? Repítela, no hay prisa.`,
+    mcWhy: (e, t) => `Etapa ${e} de ${t} del programa de caminar y correr: tres sesiones por etapa, luego la carrera se alarga. El objetivo: 30 minutos de carrera continua en unas diez semanas, cuidando tu cuerpo; el aliento mejora rápido, los tendones y los huesos tardan semanas. ¿Una etapa se te hace dura? Repítela, no hay prisa.`,
     renfoDebutant: `20 min, PARA EMPEZAR: plancha 3×20 s (de rodillas si hace falta), sentadillas con el peso del cuerpo 3×10, zancadas 2×8 por pierna, puente de glúteos 3×12, elevaciones de gemelos 3×12, equilibrio sobre una pierna 2×20 s. El objetivo: preparar tendones y articulaciones para los impactos de la carrera.`,
     renfoDebutantWhy: `Al principio, las lesiones afectan sobre todo a tibias, tobillos y rodillas, que encajan los impactos antes de estar preparados. Un poco de fuerza cada semana reduce claramente ese riesgo.`,
     sansImpactTitre: "Volumen sin impacto (bici o elíptica)",
@@ -710,8 +801,12 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longProgWhy: "Acabar más rápido de lo que se empieza te enseña a terminar fuerte en vez de sobrevivir, y fabrica la confianza que decide un final de carrera. La progresión debe seguir siendo CÓMODA — si fuerzas, está desperdiciada.",
     longTitre: "Tirada larga",
     longDetail: (e, c, a, k, n) => `Calentamiento ${e} min progresivo FC Z1→Z2 → Parte principal: ${c} en Z2${a}, ritmo conversacional de principio a fin → Vuelta a la calma ${k} min FC Z1.${n}`,
-    longWhyRaccourcie: (km, prev, m) => `Tirada larga ACORTADA a ${km} km (${prev} km previstos): ${m}. No es un retroceso — es lo que permite encadenar el resto del bloque. Volvemos a subir en cuanto baje la carga.`,
+    longWhyRaccourcie: (km, prev, m) => `Tirada larga ACORTADA a ${km} km (${prev} km previstos): ${m}. No es un retroceso — es lo que permite encadenar el resto del bloque. Volvemos a subir en cuanto desaparezca esta señal.`,
     longWhy: (km) => `Es la sesión que construye tu resistencia de fondo — ${km} km, ajustados a tu volumen actual. Debe seguir siendo fácil: si acabas roto, iba demasiado rápida.`,
+    longPartSemaine: " Supone cerca de un tercio de tu semana: se alargará con tu volumen.",
+    longPasDeSaut: " Su longitud parte de tu salida más larga de los últimos 30 días, para no alargarla de golpe.",
+    longPourAllonger: " Si te sientes bien, córrela entera: eso permite que la siguiente se alargue.",
+    longGardeFooting: " Se queda ahí para conservar un rodaje suave en tu semana.",
 
     qualiteTitreVMA: "Sesión de VAM",
     qualiteTitreSeuil: "Sesión de umbral",
@@ -736,27 +831,37 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     dsWhy: "Método noruego: dos sesiones de umbral el mismo día, ambas POR DEBAJO del umbral; es la suma la que construye el umbral, no la intensidad. Normalmente se controla con lactato; sin lactatómetro, el error clásico es correr demasiado rápido y convertirlo en dos sesiones duras. Mantén el ritmo indicado, aunque te sientas bien.",
     qualiteDetail: (e, c, k, taper, all, sl) => `Calentamiento ${e} min progresivo FC Z1→Z2${sl ? "" : " + 3 a 5 progresiones de 80 m"} → Parte principal: ${c} → Vuelta a la calma ${k} min FC Z1.${taper ? " ⚠️ Afinamiento: mantén la intensidad pero recorta un tercio las repeticiones." : ""}${all ? " ⚠️ Versión aligerada: recorta un tercio las repeticiones y mantén el ritmo. Preservamos el estímulo, no el volumen." : ""}`,
     qualiteWhySauvee: (o) => `Tu carga reciente está muy por encima de tu carga de fondo${o} — pero tu cita se acerca y una semana sin nada de ritmo específico se paga el día D. Así que: UNA sesión, acortada, mejor que ninguna. Si las sensaciones no llegan en el calentamiento, conviértela en rodaje sin culpa.`,
+    qualiteWhyRecup: (m) => `Tu cuerpo se está recuperando mal ahora mismo (${m}). Mantenemos UNA sesión dura esta semana, recortada en un tercio, mejor que ninguna. Si las sensaciones no llegan en el calentamiento, conviértela en rodaje sin culpa.`,
     qualiteWhy: "La sesión de calidad de tu bloque, ajustada a tu VAM y a tu objetivo. Es la que te hace progresar.",
 
     enduranceTitre: "Rodaje en resistencia",
     enduranceTitreLignes: "Rodaje + progresivos",
     enduranceTitreProg: "Rodaje progresivo",
-    manqueVolume: (p, c, j) => ` ⚠️ Esta semana solo suma ${p} km de los ${c} previstos: con ${j} día(s) disponibles para correr, el resto no cabe sin alargar peligrosamente las salidas. Añade un día o baja el objetivo, pero no creas que haces ${c} km.`,
+    manqueVolume: (p, c, j) => ` ⚠️ Esta semana solo suma ${p} km de los ${c} previstos: con ${j} día(s) de carrera esta semana, el resto no cabe sin alargar peligrosamente las salidas. Añade un día o baja el objetivo, pero no creas que haces ${c} km.`,
     manqueVolumeAllege: (p, c) => ` ⚠️ Esta semana solo suma ${p} km en vez de los ${c} habituales, y es INTENCIONADO: la fatiga actual ha acortado la salida larga, y los rodajes la siguen (nunca superan el 85 % de una salida larga). No es un retraso que recuperar.`,
+    manqueVolumeBorne: (p, c) => ` ⚠️ Esta semana suma ${p} km de los ${c} previstos. Un límite de distancia contribuye a ello: ninguna salida supera de golpe tu más larga de los últimos 30 días. No intentes recuperar estos kilómetros.`,
+    manqueVolumeRetour: (p, c) => ` ⚠️ Esta semana suma ${p} km de los ${c} previstos. Estás en fase de vuelta: las salidas se alargan y se multiplican por etapas. No añadas ni días ni kilómetros.`,
     footingProgressif: " Corre el último tercio algo más rápido que el inicio — sin forzar, dejando que el ritmo venga. Terminar fuerte se entrena.",
     lignesDroites: " Termina con 5 rectas de 100 m en progresión, recuperando andando por completo: mantiene la velocidad sin cansarte.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Calentamiento ${e} min progresivo FC Z1→Z2 → Parte principal: ${c} en Z2${a}, tienes que poder mantener una conversación → Vuelta a la calma ${k} min FC Z1.${g}${s ? " 💡 Con tu volumen, divídelo en DOS salidas en el día (mañana + tarde) en vez de un rodaje interminable." : ""}${cy}`,
     enduranceWhyTropIntense: (p) => `⚠️ Pasas el ${p} % de tu tiempo de carrera en zona 3 o más, cuando el objetivo es el 20 %. Tus rodajes van demasiado rápidos — es el freno n.º 1 al progreso. Baja hasta poder mantener una conversación completa: tiene que parecer DEMASIADO fácil.`,
-    enduranceWhy: (c) => `La base aeróbica. Tu semana apunta a ~${c} km en total, sesiones incluidas — es el volumen fácil el que construye la forma de fondo, no las sesiones duras.`,
+    enduranceWhySortiesRapides: (p) => `⚠️ Pasas el ${p} % de tu tiempo de carrera en zona 3 o más, cuando el objetivo es el 20 %. Viene sobre todo de tus salidas rápidas. Cuentan como sesiones duras: guarda la velocidad para las sesiones previstas y no añadas otras. Este rodaje es tan suave que puedas mantener una conversación.`,
+    enduranceWhyQualites: (p) => `Pasas el ${p} % de tu tiempo de carrera en zona 3 o más, para un objetivo del 20 %. Viene sobre todo de tus sesiones de calidad, previstas en el plan: no añadas otras salidas rápidas. El volumen suave reequilibra, así que haz este rodaje lento, tan suave que puedas mantener una conversación.`,
+    allureRamenee: (c) => ` Tu tiempo objetivo (${c}) está por encima de tu forma actual: todavía no aguantarías su ritmo en el entrenamiento. Por eso esta sesión va al ritmo más rápido que tu forma permite hoy en esa distancia. Tu objetivo sigue guardado, y el ritmo subirá con tu forma.`,
+    departRamene: (c) => ` Tu tiempo objetivo (${c}) pide más de lo que aguantas hoy en esta distancia. Sal a este ritmo, más cercano a tu forma actual: más rápido, te arriesgas a frenar antes del final. Si te sientes bien, acelera en el último tercio.`,
+    enduranceWhy: (c) => c == null ? "La base aeróbica. Es el volumen fácil el que construye la forma de fondo, no las sesiones duras." : `La base aeróbica. Tu semana apunta a ~${c} km en total, sesiones incluidas — es el volumen fácil el que construye la forma de fondo, no las sesiones duras.`,
     footingBorneReprise: (km) => ` Durante tu vuelta, ningún rodaje es más largo que tu salida habitual de antes de la pausa (${km} km).`,
 
     renfoTitre: "Trabajo de fuerza",
     renfoAffutage: `20 a 25 min, solo MANTENIMIENTO: core 3×45 s, elevaciones de gemelos 2×15, propiocepción 2×30 s por pierna, algunos saltos cortos. NINGUNA carga pesada ni serie larga cerca de la carrera — preservamos la frescura, la fuerza ya está adquirida.`,
+    renfoLeger: `20 a 25 min, versión LIGERA: core 3×45 s, elevaciones de gemelos 2×15, propiocepción 2×30 s por pierna, algunos saltos cortos. Sin cargas pesadas ni series largas: es mantenimiento, no una sesión dura más.`,
     renfoBase: (s) => `35 a 45 min, CIMIENTOS: core completo (plancha, lateral, espalda) ${s}×45 s, sentadillas ${s}×12, zancadas ${s}×10 por pierna, elevaciones de gemelos ${s}×15, nordic curls de isquios ${s}×6, propiocepción a una pierna ${s}×30 s. Amplitud y control ante todo — es la fase en la que se construye el tendón.`,
+    renfoSansSaut: `25 min, SIN SALTOS: movilidad de caderas y tobillos, core 3×30 s (plancha, lateral), puente de glúteos 2×12, sentadillas 2×12, elevaciones de gemelos lentas 2×12, equilibrio a una pierna 2×30 s por pierna. Sin saltos en esta sesión. Si un ejercicio te molesta, no lo hagas.`,
+    aucunSaut: `Sin saltos en esta sesión.`,
     renfoRecup: `20 min, RECUPERACIÓN: movilidad de caderas y tobillos, core 3×30 s (plancha, lateral), puente de glúteos 2×12, elevaciones lentas de gemelos 2×12, propiocepción 2×30 s por pierna. Nada de saltos ni de trabajo excéntrico (nordic curls, bajadas): las fibras dañadas por la carrera aún se están reparando.`,
     renfoSpecifique: (s) => `30 a 35 min, FUERZA ÚTIL PARA CORRER: sentadillas búlgaras ${s}×8 por pierna, zancadas saltadas ${s}×8, elevaciones de gemelos a una pierna ${s}×12, nordic curls ${s}×6, core dinámico ${s}×40 s, saltos ${s}×10. Explosivo y corto: transferimos la fuerza a la zancada, ya no buscamos volumen.`,
     renfoDeveloppement: (s, plus) => `30 a 40 min, DESARROLLO: core (plancha, lateral) ${s}×45 s, sentadillas ${s}×12, zancadas ${s}×10 por pierna, elevaciones de gemelos ${s}×15, nordic curls de isquios ${s}×6, propiocepción a una pierna ${s}×30 s. ${plus ? "Una serie más que la semana pasada — la sobrecarga progresiva vale también para la fuerza." : "Carga mantenida esta semana (asimilación)."}`,
-    renfoWhy: "La prevención de lesiones n.º 1, y una ganancia directa de economía de zancada. Se periodiza como la carrera: cimientos, luego fuerza útil, y solo mantenimiento al acercarse el día D.",
+    renfoWhy: "La palanca más estudiada para limitar el riesgo de lesión, y una ganancia directa de economía de zancada. Se periodiza como la carrera: cimientos, luego fuerza útil, y solo mantenimiento al acercarse el día D.",
     douleurOrientation: " ⚠️ DOLOR REGISTRADO: este plan reduce la intensidad, no trata nada. Si persiste o empeora, consulta a un médico o a un fisioterapeuta.",
     renfoDouleur: " ⚠️ DOLOR REGISTRADO: sáltate cualquier ejercicio que cargue la zona dolorida o despierte el dolor, y no añadas nada. Si persiste o empeora, consulta a un médico o a un fisioterapeuta.",
     renfoAxe: {
@@ -781,7 +886,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
       "Course": "Carrera", "Objectif": "Objetivo", "Récup": "Recuperación", "Veille de course": "Víspera de carrera",
       "Affûtage": "Afinamiento", "Repos": "Descanso", "Z1": "Z1", "Z2": "Z2", "Vélo": "Bici", "Long": "Largo",
       "Spécifique": "Ritmo específico", "Progressif": "Progresivo", "Qualité": "Calidad", "Allégée": "Aligerada",
-      "Endurance": "Resistencia", "Renfo": "Fuerza", "Prévention": "Prevención", "VMA": "VAM", "Seuil": "Umbral",
+      "Endurance": "Resistencia", "Renfo": "Fuerza", "Prévention": "Solidez", "VMA": "VAM", "Seuil": "Umbral",
       "Soir": "Tarde", "Matin": "Mañana",
     },
     tagKm: (km) => `${km} km`,
@@ -794,7 +899,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     noteAffutage: " ⚠️ Semana de AFINAMENTO: reduzimos o volume, não a intensidade.",
     noteAllegee: " ⚠️ Semana ALIVIADA: é agora que o corpo assimila o trabalho das 3 semanas anteriores.",
     noteCross: (p, l) => ` (dos quais ${p} % vêm de outro desporto: ${l})`,
-    motifDefaut: "sinais de fadiga",
+    motifDefaut: "semana aliviada",
 
     courseTitre: (c) => (c ? `🏁 ${c}` : "🏁 Dia de prova"),
     courseDetail: (a) => `Aquecimento 15 a 20 min progressivo + 3 a 4 progressões, terminado 10 min antes da partida.${a ? ` Sai a ${a}/km — sobretudo NÃO mais rápido nos 2 primeiros quilómetros, é o erro que sai mais caro.` : ""} Retorno à calma 10 min a trote.`,
@@ -819,6 +924,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposJourRateWhy: "Não correste nesse dia das últimas vezes em que estava previsto. Um plano que não se cumpre não serve de nada: adaptamo-lo à tua vida real.",
     reposIndispoDetail: "Descanso — indicaste que não podes treinar nesse dia.",
     reposIndispoWhy: "O teu plano está calibrado pela tua disponibilidade real: é isso que o torna sustentável.",
+    reposBloqueDetail: "Descanso — bloqueaste este dia.",
+    reposBloqueWhy: "Sem sessão nesse dia, como pediste. Podes desbloqueá-lo no calendário.",
+    reposAbsenceDetail: "Descanso: estás ausente nesse dia.",
+    reposAbsenceWhy: "Nenhuma sessão durante a tua ausência, e nada a recuperar: o teu treinador preparou o regresso. Podes anulá-la no calendário.",
     reposEspaceDetail: "Descanso — correste ontem.",
     reposEspaceWhy: "Durante a retoma após uma pausa longa, um dia sem correr entre duas saídas: o fôlego volta mais depressa do que a tolerância dos ossos e tendões à carga.",
     reposEtaleWhy: "Durante a retoma, dias sem correr: o fôlego volta mais depressa do que a tolerância dos ossos e tendões à carga.",
@@ -829,14 +938,14 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "O teu plano tem em conta o número de sessões que consegues mesmo assegurar.",
 
     veloLongTitre: "Saída longa de bicicleta",
-    veloLongDetail: (e, d, n) => `Aquecimento ${e} min muito fácil → ${d} a 2h em FC Z2, ritmo conversacional, cadência solta → 10 min de retorno à calma. Sem ritmo alvo: é volume aeróbio sem impacto.${n}`,
+    veloLongDetail: (e, d, c, n) => `Aquecimento ${e} min muito fácil → ${d} em FC Z2, ritmo conversacional, cadência solta → ${c} min de retorno à calma. Sem ritmo alvo: é volume aeróbio sem impacto.${n}`,
     veloLongWhy: "O volume aeróbio da semana, sem as exigências de impacto da corrida.",
     marcheCourseTitre: "Caminhar/correr",
-    marcheCourseWhy: "O teu coração já aguenta a corrida contínua; os teus tendões e articulações ainda não. Alternar dá o mesmo trabalho aeróbio dividindo os impactos, e é isso que evita a periostite do segundo mês.",
+    marcheCourseWhy: "O teu coração já aguenta a corrida contínua; os teus tendões e articulações ainda não. Alternar dá o mesmo trabalho aeróbio dividindo os impactos, e é isso que limita o risco de periostite do segundo mês.",
     mcTitre: (e, t) => `Caminhar/correr · etapa ${e}/${t}`,
     mcAlternance: (n, c, m) => `5 min de caminhada rápida → Parte principal: ${n} × (${c} min de corrida muito leve / ${m} min de caminhada) → 5 min de caminhada para terminar. Corre devagar o suficiente para conseguires falar. Caminhar faz parte da sessão, não é um fracasso.`,
     mcContinu: (m) => `5 min de caminhada rápida → Parte principal: ${m} min de corrida contínua muito leve → 5 min de caminhada para terminar. Se precisares de caminhar um pouco, caminha e volta a correr: repetir uma etapa não faz mal.`,
-    mcWhy: (e, t) => `Etapa ${e} de ${t} do programa de caminhada e corrida: três sessões por etapa, depois a corrida aumenta. O objetivo: 30 minutos de corrida contínua em cerca de dez semanas, sem lesões; o fôlego melhora depressa, tendões e ossos levam semanas. Uma etapa parece-te difícil? Repete-a, não há pressa.`,
+    mcWhy: (e, t) => `Etapa ${e} de ${t} do programa de caminhada e corrida: três sessões por etapa, depois a corrida aumenta. O objetivo: 30 minutos de corrida contínua em cerca de dez semanas, poupando o teu corpo; o fôlego melhora depressa, tendões e ossos levam semanas. Uma etapa parece-te difícil? Repete-a, não há pressa.`,
     renfoDebutant: `20 min, PARA COMEÇAR: prancha 3×20 s (de joelhos se precisares), agachamentos com o peso do corpo 3×10, afundos 2×8 por perna, ponte de glúteos 3×12, elevações de gémeos 3×12, equilíbrio numa perna 2×20 s. O objetivo: preparar tendões e articulações para os impactos da corrida.`,
     renfoDebutantWhy: `No início, as lesões atingem sobretudo canelas, tornozelos e joelhos, que absorvem os impactos antes de estarem prontos. Um pouco de reforço todas as semanas reduz claramente esse risco.`,
     sansImpactTitre: "Volume sem impacto (bicicleta ou elíptica)",
@@ -850,8 +959,12 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longProgWhy: "Acabar mais rápido do que se começou ensina-te a terminar forte em vez de sobreviver, e constrói a confiança que decide um fim de prova. A progressão tem de continuar CONFORTÁVEL — se forçares, está estragada.",
     longTitre: "Longo",
     longDetail: (e, c, a, k, n) => `Aquecimento ${e} min progressivo FC Z1→Z2 → Parte principal: ${c} em Z2${a}, ritmo conversacional do início ao fim → Retorno à calma ${k} min FC Z1.${n}`,
-    longWhyRaccourcie: (km, prev, m) => `Longo ENCURTADO para ${km} km (${prev} km previstos): ${m}. Não é um recuo — é o que permite encadear o resto do bloco. Voltamos a subir assim que a carga baixar.`,
+    longWhyRaccourcie: (km, prev, m) => `Longo ENCURTADO para ${km} km (${prev} km previstos): ${m}. Não é um recuo — é o que permite encadear o resto do bloco. Voltamos a subir assim que este sinal desaparecer.`,
     longWhy: (km) => `É a sessão que constrói a tua resistência de fundo — ${km} km, ajustados ao teu volume atual. Tem de continuar fácil: se acabares destruído, foi demasiado rápida.`,
+    longPartSemaine: " Representa cerca de um terço da tua semana: vai aumentar com o teu volume.",
+    longPasDeSaut: " A sua distância parte da tua corrida mais longa dos últimos 30 dias, para não a alongar de repente.",
+    longPourAllonger: " Se te sentires bem, corre-a até ao fim: é isso que permite que a seguinte se alongue.",
+    longGardeFooting: " Fica por aqui para manter uma corrida fácil na tua semana.",
 
     qualiteTitreVMA: "Sessão de VAM",
     qualiteTitreSeuil: "Sessão de limiar",
@@ -876,27 +989,37 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     dsWhy: "Método norueguês: duas sessões de limiar no mesmo dia, ambas ABAIXO do limiar; é a soma que constrói o limiar, não a intensidade. Normalmente controla-se com lactato; sem lactatómetro, o erro clássico é correr depressa demais e transformá-la em duas sessões duras. Mantém o ritmo indicado, mesmo que te sintas bem.",
     qualiteDetail: (e, c, k, taper, all, sl) => `Aquecimento ${e} min progressivo FC Z1→Z2${sl ? "" : " + 3 a 5 progressões de 80 m"} → Parte principal: ${c} → Retorno à calma ${k} min FC Z1.${taper ? " ⚠️ Afinamento: mantém a intensidade mas corta um terço das repetições." : ""}${all ? " ⚠️ Versão aliviada: corta um terço das repetições e mantém o ritmo. Preservamos o estímulo, não o volume." : ""}`,
     qualiteWhySauvee: (o) => `A tua carga recente está muito acima da tua carga de fundo${o} — mas a tua prova aproxima-se e uma semana sem qualquer ritmo específico paga-se no dia D. Portanto: UMA sessão, encurtada, em vez de nenhuma. Se as sensações não aparecerem no aquecimento, transforma-a em corrida fácil sem culpa.`,
+    qualiteWhyRecup: (m) => `O teu corpo está a recuperar mal neste momento (${m}). Mantemos UMA sessão dura esta semana, encurtada em um terço, em vez de nenhuma. Se as sensações não aparecerem no aquecimento, transforma-a em corrida fácil sem culpa.`,
     qualiteWhy: "A sessão de qualidade do teu bloco, ajustada à tua VAM e ao teu objetivo. É ela que te faz progredir.",
 
     enduranceTitre: "Corrida em resistência",
     enduranceTitreLignes: "Corrida + acelerações",
     enduranceTitreProg: "Corrida progressiva",
-    manqueVolume: (p, c, j) => ` ⚠️ Esta semana só soma ${p} km dos ${c} previstos: com ${j} dia(s) disponíveis para correr, o resto não cabe sem alongar perigosamente os treinos. Acrescenta um dia ou baixa o objetivo, mas não penses que fazes ${c} km.`,
+    manqueVolume: (p, c, j) => ` ⚠️ Esta semana só soma ${p} km dos ${c} previstos: com ${j} dia(s) de corrida esta semana, o resto não cabe sem alongar perigosamente os treinos. Acrescenta um dia ou baixa o objetivo, mas não penses que fazes ${c} km.`,
     manqueVolumeAllege: (p, c) => ` ⚠️ Esta semana só soma ${p} km em vez dos ${c} habituais, e é INTENCIONAL: o cansaço atual encurtou o treino longo, e as corridas leves acompanham (nunca passam de 85 % de um treino longo). Não é um atraso a recuperar.`,
+    manqueVolumeBorne: (p, c) => ` ⚠️ Esta semana soma ${p} km dos ${c} previstos. Um limite de distância contribui para isso: nenhuma corrida ultrapassa de repente a tua mais longa dos últimos 30 dias. Não tentes recuperar estes quilómetros.`,
+    manqueVolumeRetour: (p, c) => ` ⚠️ Esta semana soma ${p} km dos ${c} previstos. Estás em fase de regresso: as corridas ficam mais longas e mais frequentes por etapas. Não acrescentes nem dias nem quilómetros.`,
     footingProgressif: " Corre o último terço um pouco mais rápido do que o início — sem forçar, deixando o ritmo vir. Acabar forte treina-se.",
     lignesDroites: " Termina com 5 acelerações de 100 m, recuperando a andar por completo: mantém a velocidade sem cansar.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Aquecimento ${e} min progressivo FC Z1→Z2 → Parte principal: ${c} em Z2${a}, tens de conseguir manter uma conversa → Retorno à calma ${k} min FC Z1.${g}${s ? " 💡 Com o teu volume, divide em DUAS saídas no dia (manhã + tarde) em vez de uma corrida interminável." : ""}${cy}`,
     enduranceWhyTropIntense: (p) => `⚠️ Passas ${p} % do teu tempo de corrida em zona 3 ou acima, quando o alvo são 20 %. As tuas corridas fáceis vão depressa demais — é o travão n.º 1 ao progresso. Abranda até conseguires manter uma conversa completa: é suposto parecer DEMASIADO fácil.`,
-    enduranceWhy: (c) => `A base aeróbia. A tua semana aponta para ~${c} km no total, sessões incluídas — é o volume fácil que constrói a forma de fundo, não as sessões duras.`,
+    enduranceWhySortiesRapides: (p) => `⚠️ Passas ${p} % do teu tempo de corrida em zona 3 ou acima, quando o alvo são 20 %. Vem sobretudo das tuas saídas rápidas. Contam como sessões duras: guarda a velocidade para as sessões previstas e não acrescentes outras. Esta corrida é fácil, ao ponto de conseguires manter uma conversa.`,
+    enduranceWhyQualites: (p) => `Passas ${p} % do teu tempo de corrida em zona 3 ou acima, para um alvo de 20 %. Vem sobretudo das tuas sessões de qualidade, previstas no plano: não acrescentes outras saídas rápidas. O volume fácil reequilibra, por isso faz esta corrida devagar, ao ponto de conseguires manter uma conversa.`,
+    allureRamenee: (c) => ` O teu tempo pretendido (${c}) está acima da tua forma atual: ainda não aguentarias o seu ritmo no treino. Por isso, esta sessão é ao ritmo mais rápido que a tua forma permite hoje nessa distância. O teu objetivo continua guardado, e o ritmo vai subir com a tua forma.`,
+    departRamene: (c) => ` O teu tempo pretendido (${c}) pede mais do que consegues manter hoje nesta distância. Parte a este ritmo, mais próximo da tua forma atual: mais depressa, arriscas-te a abrandar antes do fim. Se te sentires bem, acelera no último terço.`,
+    enduranceWhy: (c) => c == null ? "A base aeróbia. É o volume fácil que constrói a forma de fundo, não as sessões duras." : `A base aeróbia. A tua semana aponta para ~${c} km no total, sessões incluídas — é o volume fácil que constrói a forma de fundo, não as sessões duras.`,
     footingBorneReprise: (km) => ` Durante a tua retoma, nenhuma corrida fácil é mais longa do que a tua corrida habitual de antes da pausa (${km} km).`,
 
     renfoTitre: "Reforço muscular",
     renfoAffutage: `20 a 25 min, só MANUTENÇÃO: core 3×45 s, elevações de gémeos 2×15, propriocepção 2×30 s por perna, alguns saltos curtos. NENHUMA carga pesada nem série longa perto da prova — preservamos a frescura, a força já está adquirida.`,
+    renfoLeger: `20 a 25 min, versão LEVE: core 3×45 s, elevações de gémeos 2×15, propriocepção 2×30 s por perna, alguns saltos curtos. Sem cargas pesadas nem séries longas: é manutenção, não mais uma sessão dura.`,
     renfoBase: (s) => `35 a 45 min, FUNDAÇÕES: core completo (prancha, lateral, costas) ${s}×45 s, agachamentos ${s}×12, afundos ${s}×10 por perna, elevações de gémeos ${s}×15, nordic curls de isquiotibiais ${s}×6, propriocepção a uma perna ${s}×30 s. Amplitude e controlo acima de tudo — é a fase em que se constrói o tendão.`,
+    renfoSansSaut: `25 min, SEM SALTOS: mobilidade das ancas e dos tornozelos, core 3×30 s (prancha, lateral), ponte de glúteos 2×12, agachamentos 2×12, elevações de gémeos lentas 2×12, equilíbrio numa perna 2×30 s por perna. Sem saltos nesta sessão. Se um exercício te incomodar, não o faças.`,
+    aucunSaut: `Sem saltos nesta sessão.`,
     renfoRecup: `20 min, RECUPERAÇÃO: mobilidade de ancas e tornozelos, core 3×30 s (prancha, lateral), ponte de glúteos 2×12, elevações lentas de gémeos 2×12, propriocepção 2×30 s por perna. Nada de saltos nem de trabalho excêntrico (nordic curls, descidas): as fibras danificadas pela prova ainda estão a recuperar.`,
     renfoSpecifique: (s) => `30 a 35 min, FORÇA ÚTIL À CORRIDA: agachamentos búlgaros ${s}×8 por perna, afundos saltados ${s}×8, elevações de gémeos a uma perna ${s}×12, nordic curls ${s}×6, core dinâmico ${s}×40 s, saltos ${s}×10. Explosivo e curto: transferimos a força para a passada, já não procuramos volume.`,
     renfoDeveloppement: (s, plus) => `30 a 40 min, DESENVOLVIMENTO: core (prancha, lateral) ${s}×45 s, agachamentos ${s}×12, afundos ${s}×10 por perna, elevações de gémeos ${s}×15, nordic curls de isquiotibiais ${s}×6, propriocepção a uma perna ${s}×30 s. ${plus ? "Uma série a mais do que na semana passada — a sobrecarga progressiva vale também para o reforço." : "Carga mantida esta semana (assimilação)."}`,
-    renfoWhy: "A prevenção de lesões n.º 1, e um ganho direto de economia de passada. Periodiza-se como a corrida: fundações, depois força útil, e simples manutenção à medida que o dia D se aproxima.",
+    renfoWhy: "A alavanca mais estudada para limitar o risco de lesão, e um ganho direto de economia de passada. Periodiza-se como a corrida: fundações, depois força útil, e simples manutenção à medida que o dia D se aproxima.",
     douleurOrientation: " ⚠️ DOR REGISTADA: este plano reduz a intensidade, não trata nada. Se persistir ou piorar, consulta um médico ou um fisioterapeuta.",
     renfoDouleur: " ⚠️ DOR REGISTADA: salta qualquer exercício que solicite a zona dorida ou desperte a dor, e não acrescentes nada. Se persistir ou piorar, consulta um médico ou um fisioterapeuta.",
     renfoAxe: {
@@ -921,7 +1044,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
       "Course": "Prova", "Objectif": "Objetivo", "Récup": "Recuperação", "Veille de course": "Véspera de prova",
       "Affûtage": "Afinamento", "Repos": "Descanso", "Z1": "Z1", "Z2": "Z2", "Vélo": "Bicicleta", "Long": "Longo",
       "Spécifique": "Ritmo específico", "Progressif": "Progressivo", "Qualité": "Qualidade", "Allégée": "Aliviada",
-      "Endurance": "Resistência", "Renfo": "Reforço", "Prévention": "Prevenção", "VMA": "VAM", "Seuil": "Limiar",
+      "Endurance": "Resistência", "Renfo": "Reforço", "Prévention": "Solidez", "VMA": "VAM", "Seuil": "Limiar",
       "Soir": "Tarde", "Matin": "Manhã",
     },
     tagKm: (km) => `${km} km`,

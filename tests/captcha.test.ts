@@ -168,7 +168,7 @@ void (async () => {
     assert.match(widget, /if \(!CLE_TURNSTILE\) return null;/, "sans clé, le widget s'affiche quand même");
     assert.match(widget, /if \(!CLE_TURNSTILE \|\| !boite\.current\) return;/, "sans clé, le script de Cloudflare est chargé quand même");
     // Relecture du 08/11 : widget bloqué (bloqueur de pub) = « patiente » sans fin, sans cause.
-    assert.match(widget, /\}, \(\) => \{ a\.bloquer\(\); rappel\.current\(null\); \}\);/, "un script Cloudflare bloqué n'est signalé à personne");
+    assert.match(widget, /\}, \(\) => \{\s*a\.bloquer\(\);\s*rappel\.current\(null\);/, "un script Cloudflare bloqué n'est signalé à personne");
     // Relecture du 29/11 : seul le CHARGEMENT vaut « bloqué » — une exception du rendu n'est pas un bloqueur.
     assert.equal((widget.match(/a\.bloquer\(\)/g) ?? []).length, 1, "« bloqué » posé ailleurs que sur l'échec du chargement du script");
     assert.doesNotMatch(widget, /\.catch\([^)]*\)\s*=>\s*\{[^}]*bloquer/, "un .catch() englobe le rendu : une exception du widget dirait « bloqueur de publicité »");
@@ -195,6 +195,8 @@ void (async () => {
   await test("les messages existent dans les cinq langues, et la politique ne nomme Cloudflare qu'avec la clé", () => {
     for (const lg of ["fr", "en", "de", "es", "pt"] as const) {
       const c = AUTH[lg].captcha;
+      // Un refus prépare déjà une nouvelle vérification : réessayer D'ABORD, recharger efface le formulaire (23/12/2026).
+      assert.match(c.refuse, /^[^.]+\. (Réessaie|Try again|Versuche es|Vuelve a|Tenta de)/, `${lg} : le refus conseille de recharger avant de réessayer`);
       assert.ok(c?.attente && c?.cocher && c?.refuse && c?.indisponible && c?.delai && (lg === "fr" || (c.refuse !== AUTH.fr.captcha.refuse && c.indisponible !== AUTH.fr.captcha.indisponible && c.delai !== AUTH.fr.captcha.delai)), `${lg} : messages CAPTCHA absents ou non traduits`);
       assert.doesNotMatch(c.attente, /réessaie|try again|erneut|vuelve a intentarlo|tenta de novo/i, `${lg} : l'attente demande encore de recliquer, alors que l'envoi repart seul`);
     }
@@ -291,7 +293,7 @@ void (async () => {
     // Le widget relancé se MONTRE (case, « Succès », message de Cloudflare), et il est bien recréé.
     const src = code("src/components/auth/Turnstile.tsx");
     assert.match(src, /appearance: relances > 0 \? "always" : "interaction-only"/, "le widget relancé reste invisible : la personne ne voit toujours rien");
-    assert.match(src, /\}, \[langue, publier, a, relances\]\);/, "relancer ne recrée pas le widget");
+    assert.match(src, /\}, \[langue, publier, a, relances, exigee\]\);/, "relancer ne recrée pas le widget");
     assert.match(src, /noterErreur\("pas de jeton après 6 s, widget relancé \(visible\)"\)/, "un widget muet ne laisse aucune trace au journal");
     assert.match(src, /"unsupported-callback": \(\) => noterErreur\(/, "un navigateur refusé par Cloudflare ne laisse aucune trace");
     assert.match(src, /"timeout-callback": \(\) => noterErreur\(/, "une case non cochée à temps ne laisse aucune trace");
@@ -306,8 +308,9 @@ void (async () => {
   await test("l'envoi dit pourquoi il abandonne (bloqueur, délai, page quittée)", () => {
     // Quel message : seul un script BLOQUÉ parle de bloqueur de publicité.
     const src = code("src/components/auth/Turnstile.tsx");
-    assert.match(src, /toast\.error\(bloque \? messages\.indisponible : messages\.delai/, "un simple délai est attribué à un bloqueur de publicité");
-    assert.match(src, /if \(!widget\.current\) \{ toast\.error\(messages\.delai/, "widget absent : l'envoi est abandonné sans un mot");
+    // Depuis le 17/12/2026, le texte passe par `messageCaptcha` (version de l'appli, sans « recharge la page »).
+    assert.match(src, /toast\.error\(messageCaptcha\(messages, bloque \? "indisponible" : "delai"\)/, "un simple délai est attribué à un bloqueur de publicité");
+    assert.match(src, /if \(!widget\.current\) \{ toast\.error\(messageCaptcha\(messages, "delai"\)/, "widget absent : l'envoi est abandonné sans un mot");
     assert.match(src, /if \(abandonne\) \{ toast\.dismiss\(TOAST_CAPTCHA\); return null; \}/, "formulaire quitté pendant l'attente : un message d'échec surgit sur la page suivante");
     assert.match(src, /useEffect\(\(\) => \(\) => a\.abandonner\(\), \[a\]\);/, "au démontage, l'attente reste pendante 15 s");
   });

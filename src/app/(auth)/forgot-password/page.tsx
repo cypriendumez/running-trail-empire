@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState , useId } from "react";
-import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, exigerCaptchaAppli, type TurnstileRef } from "@/components/auth/Turnstile";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Loader2, ArrowLeft, MailCheck } from "lucide-react";
@@ -57,7 +57,8 @@ export default function ForgotPasswordPage() {
     if (j?.error === "aucun_compte") { setAide({ cas: "aucun_compte" }); return; }
     // `trop_de_liens` : plusieurs liens viennent de partir vers CETTE adresse — le dernier est sans
     // doute déjà dans la boîte ; on le dit, plutôt qu'un « trop de tentatives » qui accuse le réseau.
-    if (!r?.ok || !j?.ok) { toast.error(j?.error === "captcha_refuse" ? D.captcha.refuse : j?.error === "trop_de_liens" ? D.aide.tropDeLiens : r?.status === 429 ? D.login.errRate : D.aide.envoiImpossible, { duration: 8000 }); return; }
+    if (j?.error === "captcha_refuse") exigerCaptchaAppli();
+    if (!r?.ok || !j?.ok) { toast.error(j?.error === "captcha_refuse" ? messageCaptcha(D.captcha, "refuse") : j?.error === "trop_de_liens" ? D.aide.tropDeLiens : r?.status === 429 ? D.login.errRate : D.aide.envoiImpossible, { duration: 8000 }); return; }
     setSent(true);
   }
 
@@ -66,7 +67,7 @@ export default function ForgotPasswordPage() {
   return (
     <AuthShell>
         <div className="text-center mb-10">
-          <Link href="/" className="inline-flex items-center gap-2.5 mb-6">
+          <Link href="/" className="mb-6 inline-flex items-center gap-2.5 lg:hidden">
             <Logo size={40} />
             <Wordmark className="text-xl" />
           </Link>
@@ -78,6 +79,8 @@ export default function ForgotPasswordPage() {
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center">
             <MailCheck className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
             <p className="text-sm text-zinc-700">{sentPre}<b>{email}</b>{sentPost}</p>
+            {/* Dans l'appli : le lien s'ouvre dans le navigateur, puis on revient ici (17/12/2026). */}
+            <p data-seul-appli className="mt-2 text-sm text-zinc-700">{L.sentAppli}</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">

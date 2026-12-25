@@ -183,7 +183,8 @@ test("l'onglet « Confidentialité » : en deuxième, seul endroit du réglage, 
   const iConf = v.indexOf('{ k: "confidentialite", tk: "tab.privacy"');
   assert.ok(iProfil > 0 && iConf > iProfil && iConf < v.indexOf('{ k: "securite"'), "l'onglet n'est plus en deuxième position");
   assert.doesNotMatch(v, /lt\("pv\.title"\)/, "l'ancienne carte enfouie dans Préférences est revenue");
-  assert.match(v, /const cible = o;/, "le lien ?onglet=confidentialite ne mène plus à l'onglet");
+  // Depuis le 17/12/2026, l'onglet suit l'adresse à chaque navigation (`useSearchParams`), plus au seul montage.
+  assert.match(v, /const cible = ongletDemande;\s*if \(cible && TABS\.some\(\(x\) => x\.k === cible\)\) setTab\(cible as TabKey\);/, "le lien ?onglet=confidentialite ne mène plus à l'onglet");
   const c = codeNu("src/components/settings/ControlesConfidentialite.tsx");
   for (const k of ["profil", "activites", "recherche", "ligues", "details", "bloques"]) assert.match(c, new RegExp(`<Ligne k="${k}" />`), `ligne manquante : ${k}`);
   assert.match(c, /href=\{`\/dashboard\/athletes\/\$\{userId\}\?apercu=1`\}/, "l'aperçu a disparu");

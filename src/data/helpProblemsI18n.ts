@@ -77,10 +77,10 @@ export const PROBLEM_T: Record<string, Record<string, string>> = {
     pt: "Os ritmos calculam-se a partir da tua VAM. Sem sessões importadas não pode ser estimada e nenhum ritmo é mostrado — de propósito: melhor nenhum do que um inventado.",
   },
   "Je ne peux pas m'abonner / le paiement ne fonctionne pas": {
-    en: "Payment is not open yet. It is not a fault on your side.",
-    de: "Die Bezahlung ist noch nicht freigeschaltet. Es liegt nicht an dir.",
-    es: "El pago aún no está abierto. No es un fallo de tu parte.",
-    pt: "O pagamento ainda não está aberto. Não é uma falha do teu lado.",
+    en: "Open the plans page and choose Starter or Premium. If it says subscriptions are not open yet, it is not a fault on your side. Otherwise, try again, then write to us from Settings › Account.",
+    de: "Öffne die Seite mit den Tarifen und wähle Starter oder Premium. Steht dort, dass Abos noch nicht verfügbar sind, liegt es nicht an dir. Sonst versuche es erneut und schreib uns dann über Einstellungen › Konto.",
+    es: "Abre la página de los planes y elige Starter o Premium. Si indica que las suscripciones aún no están abiertas, no es un fallo de tu parte. Si no, vuelve a intentarlo y escríbenos desde Ajustes › Cuenta.",
+    pt: "Abre a página dos planos e escolhe Starter ou Premium. Se indicar que as subscrições ainda não estão abertas, não é uma falha do teu lado. Caso contrário, tenta de novo e escreve-nos em Definições › Conta.",
   },
   "La boutique est vide": {
     en: "It only shows real offers imported from an official merchant feed. Until a feed is connected, a waiting screen is shown — a deliberate choice over a catalogue with made-up prices.",

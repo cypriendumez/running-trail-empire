@@ -18,7 +18,7 @@
  * Deux colonnes ne se lisent donc plus en base :
  *  · `hrv_ms` vaut `rmssd ?? sdnn` (elle est NOT NULL) : mélangée par construction ;
  *  · `physiological_state` était tranché sur des seuils ABSOLUS (< 50 ms → récupération,
- *    > 80 → compétition). Sur les 77 mesures de Cyprien (médiane 90 ms), 49 sortaient
+ *    > 80 → compétition). Sur les 77 mesures d'un coureur (médiane 90 ms), 49 sortaient
  *    « compétition » et 14 des 16 « récupération » dépassaient 50 ms — jusqu'à 106.
  * La série renvoyée RÉÉCRIT ces deux champs : `hrv_ms` = la valeur dans LA mesure de
  * l'athlète, `physiological_state` = sa position face à SA base. Tout ce qui est en aval

@@ -166,6 +166,44 @@ export function longRunShare(goal: RaceGoal, raceKm: number | null): number {
   return 0.25;
 }
 
+/** Un footing ne dépasse pas cette part de la sortie longue : au-delà, ce serait une seconde sortie longue. */
+export const PART_FOOTING_DE_LA_LONGUE = 0.85;
+
+/**
+ * LA PART QU'IL FAUT À LA SORTIE LONGUE POUR QUE LA SEMAINE TIENNE dans `sorties` sorties.
+ *
+ * ⚠️ DÉFAUT RÉEL (22/12/2026). À 25 % de sortie longue et des footings bornés à 85 % d'elle, trois sorties ne portent que
+ * 68 % des kilomètres visés. La semaine suivante repartait de ce manque : un coureur à 30 km en trois sorties, sans
+ * douleur et plan suivi, tombait à 16 km en huit semaines. À cinq sorties et plus, 25 % suffisent.
+ * ⚠️ UNE SEULE SORTIE NE PORTE PAS LA SEMAINE (vrais plans rejoués, 22/12/2026) : sept séances déclarées mais un seul jour
+ * libre donnaient une sortie de 28 km au lieu de 14. Il n'y a alors aucun footing à allonger : 25 %, la règle d'avant.
+ */
+export function partLongueSelonSorties(sorties: number): number {
+  const n = Math.floor(sorties);
+  return n >= 2 ? Math.max(0.25, 1 / (1 + PART_FOOTING_DE_LA_LONGUE * (n - 1))) : 0.25;
+}
+
+/** Choix de prudence de Pacevo, pas une valeur publiée. À 1,5, la dernière longue d'avant une douleur passait pour une exception. */
+const ECART_SORTIE_A_PART = 2;
+
+/**
+ * LA SORTIE LONGUE HABITUELLE : la plus longue de `semaines` semaines, sauf une sortie à part (plus du double de la plus
+ * longue des autres semaines). Un ultra de 66 km, couru une fois, levait la limite de 10 % pendant six semaines.
+ * ⚠️ PAS LA MÉDIANE (relecture du 22/12/2026) : les semaines réduites d'une reprise la dominaient, et 30 km en trois sorties
+ * restaient à 19 km dix semaines après une douleur.
+ * Limite connue : deux sorties très longues de taille proche ne s'écartent pas l'une l'autre.
+ */
+export function longueHabituelleKm(courses: readonly { date: string; distance_km?: number | null }[], jour: string, semaines = 6): number {
+  const t0 = Date.parse(`${jour}T12:00:00Z`), max = new Array<number>(semaines).fill(0);
+  for (const c of courses) {
+    const i = Math.floor((t0 - Date.parse(`${String(c.date).slice(0, 10)}T12:00:00Z`)) / (7 * 86400000));
+    if (i >= 0 && i < semaines) max[i] = Math.max(max[i], c.distance_km ?? 0);
+  }
+  const courues = max.filter((km) => km > 0).sort((a, b) => b - a);
+  while (courues.length > 1 && courues[0] > ECART_SORTIE_A_PART * courues[1]) courues.shift();
+  return courues[0] ?? 0;
+}
+
 /**
  * Sortie longue de la semaine `i` d'un macro-plan : progression bornée des DEUX côtés.
  *
@@ -190,8 +228,8 @@ export function longRunForWeek(args: {
   const { weekIndex, weeksToPeak, current, peak, weeklyKm, share, taper, semainesAvantCourse, reference } = args;
 
   if (taper) {
-    // ⚠️ L'AFFÛTAGE COUPAIT LA SORTIE LONGUE À 20 % DU VOLUME DÈS J−20. Cas réel (Cyprien,
-    // marathon de Lille, 28/09/2026) : 10 km à J−20 et 8 km à J−13 pour un bloc culminant à
+    // ⚠️ L'AFFÛTAGE COUPAIT LA SORTIE LONGUE À 20 % DU VOLUME DÈS J−20. Cas réel (prépa
+    // marathon, 28/09/2026) : 10 km à J−20 et 8 km à J−13 pour un bloc culminant à
     // 26 km — bien en dessous de tous les plans de référence (Higdon ≈ 60 % puis 40 % de la
     // plus longue, Pfitzinger ≈ 85 % puis 65 %). On garde la sortie longue en DÉCRUE, depuis
     // la plus longue du bloc : 75 % à J−20, 55 % à J−13 — sans jamais dépasser la moitié du
@@ -244,12 +282,12 @@ export function longRunForWeek(args: {
  * pas à préparer la distance visée, on le DIT au lieu de prescrire une sortie longue de
  * 12 km pour un marathon en laissant croire que c'est la bonne.
  */
-export function longRunGap(peakPlanned: number, peakNeeded: number | null, raceKm: number | null): string | null {
+export function longRunGap(peakPlanned: number, peakNeeded: number | null, raceKm: number | null, parSaut = false): string | null {
   if (peakNeeded == null || raceKm == null) return null;
   // Une sortie longue « planifiée » à 0 km n'est pas un plan trop court : c'est l'absence de
   // plan (course passée, VMA inconnue). On ne fabrique pas un « plafonnera à ~0 km ».
   if (!(peakPlanned > 0)) return null;
   if (peakPlanned >= peakNeeded * 0.85) return null;
   const km = raceKm.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
-  return `⚠️ PRÉPARATION INSUFFISANTE POUR LA DISTANCE : au rythme de progression actuel, la plus longue sortie de la préparation plafonnera à ~${peakPlanned} km pour une course de ${km} km (il en faudrait ~${peakNeeded}). Dis-le-lui clairement et propose l'un des deux : augmenter la fréquence des sorties pour faire monter le volume, ou viser une distance plus courte cette fois-ci. Ne fais pas comme si le plan préparait la course.`;
+  return `⚠️ PRÉPARATION INSUFFISANTE POUR LA DISTANCE : au rythme de progression actuel, la plus longue sortie de la préparation plafonnera à ~${peakPlanned} km pour une course de ${km} km (il en faudrait ~${peakNeeded}). Dis-le-lui clairement et propose l'un des deux : ${parSaut ? "se donner plus de semaines, car une sortie ne s'allonge que peu à la fois (blessures)," : "augmenter la fréquence des sorties pour faire monter le volume,"} ou viser une distance plus courte cette fois-ci. Ne fais pas comme si le plan préparait la course.`;
 }

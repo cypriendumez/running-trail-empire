@@ -1,5 +1,5 @@
 /**
- * DEUX DEMANDES DE CYPRIEN (10/11/2026), APRÈS SA REPRISE POST-MARATHON.
+ * DEUX DEMANDES (10/11/2026), APRÈS UNE REPRISE POST-MARATHON.
  *
  * 1. « Une douleur saisie après une séance n'a pas de bouton « c'est passé » » : la douleur
  *    cochée dans le ressenti (« Tibia (périoste) ») pesait sur le plan tant que ce ressenti
@@ -27,29 +27,29 @@ function codeOf(path: string): string {
 const zones = (r: ReturnType<typeof douleursDeSeance>) => r.map((d) => d.zone).sort();
 
 // Le ressenti réel du 09/11/2026 (sans la note).
-const CYPRIEN = { date: "2026-11-09", ts: "2026-11-09T21:31:31.166Z", rpe: 1, pain: ["Articulaire", "Tibia (périoste)"] };
+const DOULEUR_REELLE = { date: "2026-11-09", ts: "2026-11-09T21:31:31.166Z", rpe: 1, pain: ["Articulaire", "Tibia (périoste)"] };
 
 console.log("\nLA DOULEUR COCHÉE APRÈS UNE SÉANCE S'ÉTEINT");
 
 test("le cas réel compte le lendemain, plus au-delà de 14 jours", () => {
-  assert.deepEqual(zones(douleursDeSeance([CYPRIEN], "2026-11-10")), ["Articulaire", "Tibia (périoste)"]);
-  assert.deepEqual(zones(douleursDeSeance([CYPRIEN], "2026-11-23")), ["Articulaire", "Tibia (périoste)"], "éteinte avant 14 jours");
-  assert.deepEqual(douleursDeSeance([CYPRIEN], "2026-11-24"), [], "au-delà de 14 jours, la douleur compte encore");
+  assert.deepEqual(zones(douleursDeSeance([DOULEUR_REELLE], "2026-11-10")), ["Articulaire", "Tibia (périoste)"]);
+  assert.deepEqual(zones(douleursDeSeance([DOULEUR_REELLE], "2026-11-23")), ["Articulaire", "Tibia (périoste)"], "éteinte avant 14 jours");
+  assert.deepEqual(douleursDeSeance([DOULEUR_REELLE], "2026-11-24"), [], "au-delà de 14 jours, la douleur compte encore");
 });
 
 test("« c'est passé » l'éteint, et seulement elle", () => {
-  const r = douleursDeSeance([{ ...CYPRIEN, painPasse: ["Tibia (périoste)"] }], "2026-11-10");
+  const r = douleursDeSeance([{ ...DOULEUR_REELLE, painPasse: ["Tibia (périoste)"] }], "2026-11-10");
   assert.deepEqual(zones(r), ["Articulaire"]);
 });
 
 test("passée sur le ressenti récent, elle s'éteint aussi sur les plus anciens", () => {
   const ancien = { date: "2026-11-05", ts: "2026-11-05T18:00:00Z", pain: ["Tibia (périoste)"] };
-  const recent = { ...CYPRIEN, painPasse: ["Tibia (périoste)"] };
+  const recent = { ...DOULEUR_REELLE, painPasse: ["Tibia (périoste)"] };
   assert.deepEqual(zones(douleursDeSeance([ancien, recent], "2026-11-10")), ["Articulaire"]);
 });
 
 test("recochée APRÈS « c'est passé », elle compte de nouveau", () => {
-  const passe = { ...CYPRIEN, painPasse: ["Tibia (périoste)", "Articulaire"] };
+  const passe = { ...DOULEUR_REELLE, painPasse: ["Tibia (périoste)", "Articulaire"] };
   const revient = { date: "2026-11-12", ts: "2026-11-12T19:00:00Z", pain: ["Tibia (périoste)"] };
   const r = douleursDeSeance([passe, revient], "2026-11-12");
   assert.deepEqual(r, [{ zone: "Tibia (périoste)", date: "2026-11-12", premiere: "2026-11-12" }]);
@@ -57,12 +57,12 @@ test("recochée APRÈS « c'est passé », elle compte de nouveau", () => {
 
 test("un « Aucune douleur » plus récent éteint ce qui précède ; un ressenti muet, non", () => {
   const sans = { date: "2026-11-11", ts: "2026-11-11T19:00:00Z", pain: ["Aucune douleur"] };
-  assert.deepEqual(douleursDeSeance([CYPRIEN, sans], "2026-11-11"), [], "« Aucune douleur » ignoré");
+  assert.deepEqual(douleursDeSeance([DOULEUR_REELLE, sans], "2026-11-11"), [], "« Aucune douleur » ignoré");
   const muet = { date: "2026-11-11", ts: "2026-11-11T19:00:00Z", pain: [] };
-  assert.deepEqual(zones(douleursDeSeance([CYPRIEN, muet], "2026-11-11")), ["Articulaire", "Tibia (périoste)"], "ne rien cocher a effacé la douleur");
+  assert.deepEqual(zones(douleursDeSeance([DOULEUR_REELLE, muet], "2026-11-11")), ["Articulaire", "Tibia (périoste)"], "ne rien cocher a effacé la douleur");
   // Le même jour, l'ordre de saisie départage.
   const avant = { ...sans, date: "2026-11-09", ts: "2026-11-09T07:00:00Z" };
-  assert.deepEqual(zones(douleursDeSeance([avant, CYPRIEN], "2026-11-10")), ["Articulaire", "Tibia (périoste)"], "un « Aucune douleur » du matin a effacé la douleur du soir");
+  assert.deepEqual(zones(douleursDeSeance([avant, DOULEUR_REELLE], "2026-11-10")), ["Articulaire", "Tibia (périoste)"], "un « Aucune douleur » du matin a effacé la douleur du soir");
   assert.deepEqual(douleursDeSeance([sans], "2026-11-11"), [], "« Aucune douleur » compté comme une douleur");
 });
 
@@ -100,7 +100,7 @@ console.log("\nLES CHEMINS (site d'appel)");
 
 test("le coach lit les douleurs par la règle, et le verdict des arrêts", () => {
   const coach = codeOf("src/lib/ai/coachContext.ts");
-  assert.match(coach, /\.\.\.douleursDeSeance\(feedback\.map\(\(f\) => f\.data \?\? \{\}\), aujourdhui\(FUSEAU_DEFAUT\)\)\.map\(\(d\) => d\.zone\)/, "le coach relit les douleurs d'après séance sans la règle");
+  assert.match(coach, /\.\.\.douleursDeSeance\(feedback\.map\(\(f\) => f\.data \?\? \{\}\), todayStr\)\.map\(\(d\) => d\.zone\)/, "le coach relit les douleurs d'après séance sans la règle");
   assert.doesNotMatch(coach, /feedback\.flatMap\(f => f\.data\?\.pain/, "l'ancienne lecture sans fin est revenue");
   // Relecture du 10/11 : la règle vaut 14 jours, la lecture s'arrêtait aux 5 derniers ressentis.
   assert.match(coach, /eq\("type", "session_feedback"\)\s*\.gte\("created_at", new Date\(Date\.now\(\) - \(PEREMPTION_JOURS \+ 1\) \* 86400000\)\.toISOString\(\)\)\s*\.order\("created_at", \{ ascending: false \}\)\.limit\(60\)/, "le coach ne lit plus les 15 derniers jours de ressentis");

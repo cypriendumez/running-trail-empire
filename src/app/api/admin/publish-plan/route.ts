@@ -8,6 +8,7 @@ import { avecFcMaxMontre } from "@/lib/coach/fcCible";
 import { ciblesFcPour } from "@/lib/coach/ciblesFcServeur";
 import { getEffectiveVma } from "@/lib/ai/coachContext";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
+import { refusEnvoiSuspendu } from "@/lib/admin/envoiSuspendu";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { mentionPlanIa } from "@/lib/ai/mentionIa";
@@ -30,6 +31,9 @@ export async function POST(req: Request) {
   if (!user_id || !Array.isArray(sessions) || sessions.length === 0) return NextResponse.json({ error: "user_id et sessions requis" }, { status: 400 });
 
   const admin = createAdminClient();
+  // Course suspendue en attendant un avis : rien n'est effacé, publié ni envoyé (lib/admin/envoiSuspendu).
+  const refus = await refusEnvoiSuspendu(admin, user_id, "/api/admin/publish-plan");
+  if (refus) return refus;
   // `ia: true` = séances PROPOSÉES par le modèle (écran de séance de l'éditeur). Elles portent
   // la mention « proposée par IA, publiée par l'éditeur » dans la langue du coureur, et
   // l'affichage la montre (règlement IA, art. 50 ; décision de Cyprien du 30/11/2026).

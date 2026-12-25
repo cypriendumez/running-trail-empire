@@ -13,8 +13,10 @@ import { UA_PACEVOBOT } from "@/lib/races/robot";
  * (`/api/newsletter/candidats`), choisit, fait viser son choix par @Maestro, et ouvre une
  * PULL REQUEST qui ne change que ce fichier. Cyprien la relit et la fusionne dans `main`
  * avant l'envoi s'il est d'accord (choix du 10/11/2026 : « PR, je fusionne ») : les agents
- * s'arrêtent à la PR (correction 7 de la constitution). La lettre lit le fichier brut de
- * `main` sur GitHub : aucun déploiement n'est nécessaire.
+ * s'arrêtent à la PR (correction 7 de la constitution). Aucun déploiement n'est nécessaire :
+ * l'action du lundi envoie le fichier de `main` à la route (POST, 18/12/2026, valable pour un
+ * dépôt privé) ; `lireEdition` (fichier brut sur GitHub) ne sert plus que de repli, et un
+ * dépôt privé y répond 404.
  *
  * ⚠️ CE FICHIER N'EST PAS DIGNE DE CONFIANCE, ET IL N'A PAS À L'ÊTRE. Il ne contient que
  * des LIENS. La lettre n'en garde que ceux qui figurent déjà parmi SES candidats de la

@@ -1,8 +1,8 @@
 /**
- * AUDIT DU PLAN RÉEL DE CYPRIEN (05/11/2026) — « vérifie tes autres choix et autres séances,
+ * AUDIT D'UN PLAN RÉEL (05/11/2026) — « vérifie tes autres choix et autres séances,
  * je vais commercialiser mon application ».
  *
- * Le plan servi ce jour-là, J+11 du marathon de Lille, sans aucune course enregistrée depuis :
+ * Le plan servi ce jour-là, J+11 d'un marathon, sans aucune course enregistrée depuis :
  *  · 14 km visés pour la semaine d'un coureur à 70 km, une « sortie longue » de 4 km, sous
  *    un bandeau qui annonçait « 70 % de ton volume habituel » (plafond ×1,4 d'une semaine
  *    vide tombé sur son plancher de 15 km) ;
@@ -32,6 +32,7 @@ import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
 import { testVmaAEviterDe, testVmaAttendLaReprise } from "../src/lib/health/testVmaAEviter";
 import { buildWorkoutDescription } from "../src/lib/watch/intervals";
 import { coutQualiteKm, footingMinKm, semaineTropPetitePourQualite, qualitesTenablesAvecFooting } from "../src/lib/coach/coutSeance";
+import { avecAvisMedecin } from "./fixtures/avisMedecin";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -45,6 +46,7 @@ const codeNu = (p: string) => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//
 type Ligne = Record<string, unknown>;
 /** Faux client PostgREST : eq, gte, lte, gt, lt, in, order, limit, single, maybeSingle. Aucune écriture. */
 function fauxClient(tables: Record<string, Ligne[]>) {
+  tables = avecAvisMedecin(tables); // cardiaque, hypertension : après l'avis du médecin (tests/fixtures/avisMedecin)
   const requete = (toutes: Ligne[]) => {
     let lignes = [...toutes]; let tri: [string, boolean] | null = null; let lim: number | null = null;
     const q: Record<string, unknown> = {};
@@ -74,17 +76,18 @@ function fauxClient(tables: Record<string, Ligne[]>) {
 }
 
 /**
- * Le même faux client, mais dont la requête d'HISTORIQUE LONG (`select("date, sport, distance_km")` sur
- * `workouts`) ne rend rien : la requête a échoué. Les 60 dernières séances, elles, répondent.
+ * Le même faux client, mais dont la requête d'HISTORIQUE LONG (les colonnes `COLONNES_CHARGE` du
+ * coach, sur `workouts`) ne rend rien. Les 60 dernières séances, elles, répondent.
  */
 function fauxClientSansHistorique(tables: Record<string, Ligne[]>) {
+  tables = avecAvisMedecin(tables); // cardiaque, hypertension : après l'avis du médecin (tests/fixtures/avisMedecin)
   type Chaine = Record<string, (...a: unknown[]) => unknown>;
   const plein = fauxClient(tables) as unknown as { from: (t: string) => Chaine };
   const vide = fauxClient({}) as unknown as { from: (t: string) => Chaine };
   return { from: (t: string) => {
     const q = plein.from(t);
     if (t !== "workouts") return q;
-    return { ...q, select: (cols: unknown) => (cols === "date, sport, distance_km" ? vide.from(t).select() : q) };
+    return { ...q, select: (cols: unknown) => (/^date, sport, distance_km, type, duration_seconds(, tss)?$/.test(String(cols)) ? vide.from(t).select() : q) };
   } } as never;
 }
 
@@ -430,6 +433,47 @@ async function main() {
     assert.match(reprise, /FONDATIONS/, `renforcement de reprise : ${reprise}`);
   });
 
+  await test("renforcement ajouté à un footing : « à l'approche de la course » seulement si elle approche", async () => {
+    // 22/12/2026, compte à J−75 : « AUCUNE charge lourde […] à l'approche de la course ».
+    const ctx = await contexte({ seances: reguliere(1, 70) });
+    const base = { ...ctx, availability: { daysPerWeek: 7, days: [0, 1, 2, 3, 4, 5, 6] } } as AthleteContext;
+    const renfo = (c: AthleteContext) => {
+      // Départ le prochain mardi : parti un mercredi, le renforcement ne tombe pas sur un footing (rouge le 23/12/2026, coach inchangé).
+      const mardi = new Date(); mardi.setDate(mardi.getDate() + (9 - mardi.getDay()) % 7);
+      const plan = buildWeekPlan(c, mardi);
+      const r = plan.find((j) => j.type === "Renfo");
+      assert.ok(r && plan.some((j) => j.date === r.date && j.type === "Endurance"), "précondition : le renforcement ne s'ajoute pas à un footing");
+      return r;
+    };
+    const loin = renfo(base);
+    assert.match(loin.detail ?? "", /version LÉGÈRE/);
+    for (const [l, mot] of [["en", /close to the race/i], ["de", /vor dem Wettkampf/i], ["es", /cerca de la carrera/i], ["pt", /perto da prova/i]] as const) {
+      assert.ok(loin.i18n?.[l]?.detail, `${l} : texte absent`);
+      assert.doesNotMatch(loin.i18n![l]!.detail!, mot, `${l} : course annoncée`);
+    }
+    // La séance du jour peut devenir du vélo ou de la marche-course APRÈS l'ajout du renforcement.
+    for (const t of [loin.detail, ...(["en", "de", "es", "pt"] as const).map((l) => loin.i18n![l]!.detail)]) {
+      assert.doesNotMatch(t ?? "", /footing|easy run|dauerlauf|rodaje|corrida/i, `le texte nomme la séance du jour : ${t}`);
+    }
+    assert.doesNotMatch(loin.detail ?? "", /approche de la course/);
+    assert.match(renfo({ ...base, cycle: { ...base.cycle, taper: true } }).detail ?? "", /approche de la course/, "l'affûtage ne le dit plus");
+    const apres = renfo({ ...base, recuperation: { course: "Marathon", reprise: ilYa(-3), fin: ilYa(-15), phase: "sans-intensite" } }).detail ?? "";
+    assert.match(apres, /RÉCUPÉRATION/);
+    assert.doesNotMatch(apres, /bondissements/, "des sauts pendant la récupération d'une course");
+    const finRecup = renfo({ ...base, recuperation: { course: "Marathon", reprise: ilYa(2), fin: ilYa(-10), phase: "reprise" } }).detail ?? "";
+    assert.doesNotMatch(finRecup, /bondissements/, "des sauts en fin de récupération, quand le renforcement principal n'en a pas");
+    // Une course B dans la semaine, sans affûtage : « à l'approche de la course » avant, récupération après.
+    let avant = 0, ensuite = 0;
+    for (const idx of [1, 2, 3, 4, 5, 6]) {
+      const plan = buildWeekPlan({ ...base, courseSecondaire: { idx, nom: "10 km B", distanceKm: 10, priorite: "B" } } as AthleteContext, new Date());
+      const r = plan.find((j) => j.type === "Renfo");
+      if (!r || !plan.some((j) => j.date === r.date && j.type === "Endurance")) continue;
+      if (r.date > ilYa(-idx)) { ensuite++; assert.match(r.detail ?? "", /RÉCUPÉRATION/, `course à J+${idx}, renforcement du ${r.date}`); }
+      else { avant++; assert.match(r.detail ?? "", /approche de la course/, `course à J+${idx}, renforcement du ${r.date}`); }
+    }
+    assert.ok(avant > 0 && ensuite > 0, `précondition : ${avant} avant la course, ${ensuite} après`);
+  });
+
   // ⚠️ 16/11/2026 (`@Sparring`, profil 7, rejoué par `@HeadCoach`) : la reprise ne bornait que le
   // volume ; le plan posait un seuil le jour même du retour après 6 à 25 jours sans courir.
   console.log("\nL'INTENSITÉ PENDANT LA REPRISE — du facile d'abord, puis une seule séance, courte");
@@ -579,11 +623,11 @@ async function main() {
     // La séance de reprise, déjà écrite courte, n'est pas en plus « sauvée par le plancher ».
     assert.match(ctxSrc, /floored: qb\.floored && qualiteReprise == null,/);
     // La sortie habituelle se lit AVANT l'arrêt : les footings de la reprise ne la font pas baisser.
-    assert.match(ctxSrc, /const habituelleKm = repriseIntensite \? sortieHabituelleKm\(distancesAvantArret\(sortiesPourArret\(histRuns, runs\), repriseIntensite, todayStr\)\) : null;/);
+    assert.match(ctxSrc, /const habituelleKm = repriseIntensite \? sortieHabituelleKm\(distancesAvantArret\(sortiesPourArret\(histRuns, runs\), repriseIntensite, jourArret\)\) : null;/);
     // Au-delà de 28 jours : la même reprise d'intensité borne le budget, la sortie longue et le double seuil.
-    assert.match(ctxSrc, /const repriseIntensite = repriseArret \?\? arretHorsEchelle\(joursArret, todayStr\);\s*const qualiteReprise = qualitePendantReprise\(repriseIntensite\);/);
-    assert.match(ctxSrc, /const longRunPlanned = recup \|\| repriseIntensite \|\| plafondLongArretMord \? Math\.min\(longRunPrevu, Math\.round\(targetKm \* 0\.3\)\) : longRunPrevu;/, "après plus de 28 jours d'arrêt, la sortie longue dépasse de nouveau la semaine visée");
-    assert.match(ctxSrc, /&& !repriseIntensite && !marcheSortie && !marcheCourse(?: && !noMaxEffort)?;/, "le double seuil revient pendant une reprise de plus de 28 jours");
+    assert.match(ctxSrc, /const repriseIntensite = repriseArret \?\? arretHorsEchelle\(joursArret, jourArret\);\s*const joursDAbsence = [^\n]*\n\s*const retourSansSortie = [^\n]*\n\s*const qualiteReprise = retourSansSortie \? \{ max: 0 as const, des: 7 \} : qualitePendantReprise\(repriseIntensite\);/);
+    assert.match(ctxSrc, /const longuePlanSansSaut = recup \|\| repriseIntensite \|\| plafondLongArretMord \? Math\.min\(longRunPrevu, Math\.round\(targetKm \* 0\.3\)\) : longRunPrevu;/, "après plus de 28 jours d'arrêt, la sortie longue dépasse de nouveau la semaine visée");
+    assert.match(ctxSrc, /&& !repriseIntensite && !marcheSortie && !marcheCourse(?: && !noMaxEffort)?(?: && !sansObjectif)?;/, "le double seuil revient pendant une reprise de plus de 28 jours");
     // Et son motif existe dans les cinq langues, distinct selon l'état.
     for (const l of Object.keys(MOTIF_T) as (keyof typeof MOTIF_T)[]) {
       const textes = [MOTIF_T[l].repriseLongArret("35", true, 0, null), MOTIF_T[l].repriseLongArret("34", false, 0, null), MOTIF_T[l].repriseLongArret("34", false, 1, null)];
@@ -610,7 +654,7 @@ async function main() {
     assert.equal(lignesRetireesParDouleur(3, {}), true);
     assert.equal(lignesRetireesParDouleur(3, { reprise: true }), false);
     const plan = codeNu("src/lib/ai/autoPlan.ts"), ctxSrc = codeNu("src/lib/ai/coachContext.ts"), coach = codeNu("src/lib/ai/autoCoach.ts");
-    assert.match(plan, /const canSpice = [^;]*&& !ctx\.weekPlan\.repriseArret(?: && !ctx\.effortMaximalInterdit)?;/, "la sortie longue peut de nouveau porter un bloc d'allure pendant une reprise");
+    assert.match(plan, /const canSpice = [^;]*&& !ctx\.weekPlan\.repriseArret(?: && !ctx\.effortMaximalInterdit)?(?: && !ctx\.weekPlan\.footingsChoisis)?;/, "la sortie longue peut de nouveau porter un bloc d'allure pendant une reprise");
     // La garde est PAR JOUR : tout footing placé avant le premier jour où une séance dure est permise.
     assert.match(plan, /const gardesDu = \(i: number\) => \(\{ \.\.\.gardes, reprise: !!ctx\.weekPlan\.repriseArret && i < debutQualite,\s*lignesPermises: !!ctx\.weekPlan\.lignesPermises, lendemainLongue: longIdx >= 0 && i === longIdx \+ 1 \}\);/);
     assert.equal((plan.match(/varianteFooting\(rang, easySlots\.length, gardesDu\(i\)\)/g) ?? []).length, 2, "le titre ou le détail d'un footing ne lit plus la garde du jour");
@@ -775,7 +819,8 @@ async function main() {
     // Contre-poids : le même coureur sans arrêt a une séance dure au plan — sinon « aucune séance dure » ne prouve rien.
     const sansArret = await contexte({ seances: sansGps(1, 80) });
     assert.equal(sansArret.weekPlan.repriseArret, undefined, "précondition : une reprise est vue chez un coureur sans GPS qui n'a pas arrêté");
-    assert.ok(dures(sansArret).length >= 1, "précondition : le coureur sans GPS n'a aucune séance dure hors reprise, le test ne prouverait rien");
+    // Au BUDGET, plus au plan (23/12/2026) : à trois sorties et plus, une semaine de 17 km garde un footing plutôt que sa séance dure.
+    assert.ok(sansArret.weekPlan.qBudget >= 1, "précondition : le coureur sans GPS n'a aucune séance dure au budget hors reprise, le test ne prouverait rien");
     for (const [nom, ctx] of [["distance inconnue", inconnue], ["montre sans GPS", sansDistance]] as const) {
       assert.equal(ctx.weekPlan.repriseArret, "sans-qualite", `${nom} : précondition, l'arrêt n'est pas vu`);
       assert.ok(ctx.volume.targetKm > 0, `${nom} : une habitude inconnue donne une semaine visée à 0 km`);
@@ -859,7 +904,7 @@ async function main() {
     assert.equal(sansVieilles.weekPlan.repriseArret, "sans-qualite", "précondition : douze jours sans courir ne font pas une reprise");
     assert.ok(sansVieilles.volume.targetKm >= 20, `précondition : ce coureur ne vise que ${sansVieilles.volume.targetKm} km`);
     assert.equal(avecVieilles.volume.targetKm, sansVieilles.volume.targetKm, "des semaines vieilles de plus de huit semaines changent l'habitude de la reprise");
-    // L'HISTORIQUE LONG EN ÉCHEC (requête vide) : les séances récentes font foi, comme avant ce changement.
+    // L'HISTORIQUE LONG VIDE (la panne, elle, est jouée dans charge-historique-long) : les séances récentes font foi, comme avant ce changement.
     // Précondition : le faux client vide VRAIMENT l'historique long. Un arrêt que seul l'historique porte (40
     // jours masqués par le vélo, voir plus haut) n'est plus vu à travers lui, alors que le client ordinaire le voit.
     const masque40 = { profiles: [PROFIL], performance_baselines: BASE, notifications: [],
@@ -909,7 +954,7 @@ async function main() {
     // La clé est le JOUR, pas le mois : deux sorties de même distance à une semaine d'écart restent deux sorties.
     assert.equal(sortiesPourArret([{ date: "2026-10-01", distance_km: 10 }, { date: "2026-10-08", distance_km: 10 }], [{ date: "2026-10-15", distance_km: 10 }]).length, 3, "des sorties de même distance, à des jours différents du même mois, sont confondues");
     const ctxSrc = codeNu("src/lib/ai/coachContext.ts");
-    assert.match(ctxSrc, /const joursArret = joursCourusPourArret\(histRuns, runs\);\s*const repriseArret = repriseApresArret\(joursArret, todayStr\);/);
+    assert.match(ctxSrc, /const joursArret = joursCourusPourArret\(histRuns, runs\);[\s\S]{0,1400}?\n\s*const arretAuRetour = [^\n]*\n\s*const jourArret = jourRecourse && [^\n]* \? jourRecourse : todayStr;\s*const repriseArret = repriseApresArret\(joursArret, jourArret\);/);
     // Plus aucune lecture de l'arrêt sur les seules séances récentes.
     assert.doesNotMatch(ctxSrc, /(repriseApresArret|arretHorsEchelle)\(runs\b/);
   });
@@ -941,6 +986,9 @@ async function main() {
     Array.from({ length: Math.max(0, repris - jusqua + 1) }, (_, k) => repris - k).filter((n) => (repris - n) % 7 !== 3).map((n) => sortie(n, km));
   /** Un coureur à 60 km par semaine, `arret` jours sans courir, qui reprend D'EMBLÉE à 60 km par semaine depuis `repris` jours. */
   const longArret = (arret: number, repris: number, km = 10) => [...avantArret(repris + arret + 1), ...depuisReprise(repris, km)];
+  /** Une sortie récente plus longue : sans elle, c'est la borne de `sautSortie` (22/12/2026), et non celle du long arrêt, qui
+   *  déciderait de la sortie longue de coureurs aux sorties toutes égales. */
+  const avecLongue = (seances: ReturnType<typeof longArret>, km: number) => seances.map((w) => (w.date === ilYa(10) ? { ...w, distance_km: km } : w));
   const ditArret = (ctx: AthleteContext) => ctx.readiness.reasons.filter((r) => /sans courir|aucune course enregistrée/.test(r)).join(" | ");
 
   await test("les parts de Daniels au-delà de 28 jours : par tiers jusqu'à 56 jours, par paliers de trois semaines ensuite", () => {
@@ -1046,7 +1094,7 @@ async function main() {
     // LA RÈGLE D'INTENSITÉ FINIE (63ᵉ jour après un arrêt de plus de 56 jours), elle ne borne plus la sortie longue :
     // le plafond de volume, si. 90 jours d'arrêt, 70 jours de reprise forte, un marathon dans douze semaines : la
     // feuille de route prévoit une sortie longue de marathonien, la semaine plafonnée à 48 km n'en porte que 30 %.
-    const marathon = await contexte({ seances: longArret(90, 70), notifications: [objectif({ race: "Marathon test", raceDate: ilYa(-84), distanceKm: 42.195, targetTime: "3h30'00", targetSeconds: 12600, targetPace: "4'59/km" })] });
+    const marathon = await contexte({ seances: avecLongue(longArret(90, 70), 14), notifications: [objectif({ race: "Marathon test", raceDate: ilYa(-84), distanceKm: 42.195, targetTime: "3h30'00", targetSeconds: 12600, targetPace: "4'59/km" })] });
     assert.equal(arretHorsEchelle(longArret(90, 70).map((w) => w.date), AUJOURDHUI), null, "précondition : au 70ᵉ jour, la règle d'intensité court encore");
     assert.equal(marathon.volume.targetKm, 48);
     assert.ok(marathon.volume.longRunPlanned <= 14, `sortie longue de ${marathon.volume.longRunPlanned} km prévue dans une semaine plafonnée à 48 km`);
@@ -1065,7 +1113,7 @@ async function main() {
     // 83ᵉ jour). Le volume ainsi retiré ne doit pas devenir une séance de qualité de plus que pour son jumeau sans
     // plafond (les mêmes sorties, sans distance avant l'arrêt).
     const marathon8 = [objectif({ race: "Marathon test", raceDate: ilYa(-56), distanceKm: 42.2, targetTime: "3h45'00", targetSeconds: 13500, targetPace: "5'20/km" })];
-    const seances = (km: number | null) => [...avantArret(70 + 60 + 1, 56, km), ...depuisReprise(70, 6)];
+    const seances = (km: number | null) => avecLongue([...avantArret(70 + 60 + 1, 56, km), ...depuisReprise(70, 6)], 14);
     assert.deepEqual(repriseVolumeLongArret(seances(6).map((w) => w.date), AUJOURDHUI), { arretJours: 60, enCours: false, joursRepris: 70 }, "précondition : la fixture n'est pas celle annoncée");
     const ctx = await contexte({ seances: seances(6), notifications: marathon8 }), libre = await contexte({ seances: seances(null), notifications: marathon8 });
     assert.equal(arretHorsEchelle(seances(6).map((w) => w.date), AUJOURDHUI), null, "précondition : au 70ᵉ jour, la règle d'intensité court encore");
@@ -1080,7 +1128,7 @@ async function main() {
     // longue raccourcie à 10 km là où son jumeau sans plafond en porte une plus longue. La place des séances de qualité
     // se compte sur la sortie longue PRÉVUE, pas sur la sortie raccourcie : la deuxième semaine porte une séance de
     // qualité, pas deux ((34 − 10) / 11 = 2 : deux séances dures et dix kilomètres de sortie longue dans 34 km).
-    const seances7 = (km: number | null) => [...avantArret(70 + 60 + 1, 56, km), ...depuisReprise(70, 7)];
+    const seances7 = (km: number | null) => avecLongue([...avantArret(70 + 60 + 1, 56, km), ...depuisReprise(70, 7)], 14);
     const ctx7 = await contexte({ seances: seances7(7), notifications: marathon8 }), libre7 = await contexte({ seances: seances7(null), notifications: marathon8 });
     assert.deepEqual(ctx7.macroPlan.slice(0, 2).map((w) => [w.volumeKm, w.longRunKm]), [[34, 10], [34, 10]], `précondition : le dernier palier (80 % de 42 km) ou la borne de 30 % ne mordent pas (${ctx7.macroPlan.slice(0, 3).map((w) => w.volumeKm + "/" + w.longRunKm).join(", ")})`);
     assert.ok(libre7.macroPlan[1].longRunKm >= 13, `précondition : sans plafond, la sortie longue de la deuxième semaine (${libre7.macroPlan[1].longRunKm} km) ne dépasse pas celle de la semaine plafonnée`);
@@ -1152,7 +1200,7 @@ async function main() {
     assert.ok(nbDures(cible) <= nbDures(libreCible), `volume cible déclaré : raccourcir la sortie longue a ajouté une séance dure : ${dures(cible).join(", ")} (sans plafond : ${dures(libreCible).join(", ") || "aucune"})`);
     // Et le plan LIT cette réserve là où il compte ses séances dures sur le volume. ⚠️ Ancre de source, en plus du
     // comportement ci-dessus : selon la semaine du calendrier, aucun des deux coureurs ne gagnerait de séance dure.
-    assert.match(codeNu("src/lib/ai/autoPlan.ts"), /const maxByVolume = Math\.max\(1, Math\.floor\(\(targetKm - longRunKm - \(ctx\.volume\.longRunReserveKm \?\? 0\)\) \/ QUALITY_KM\)\);/, "le plan ne lit plus la réserve de kilomètres de la sortie longue");
+    assert.match(codeNu("src/lib/ai/autoPlan.ts"), /const maxByVolume = Math\.max\(1, Math\.floor\(\(targetKm - longuePourPlafond - \(ctx\.volume\.longRunReserveKm \?\? 0\)\) \/ QUALITY_KM\)\);/, "le plan ne lit plus la réserve de kilomètres de la sortie longue");
     // (c) LA RÈGLE D'INTENSITÉ FINIE, LA SORTIE LONGUE RESTE POSÉE, même plus courte que la sortie habituelle d'avant
     // l'arrêt : la retirer libérait son volume pour une séance dure (95 plans sur 2 800 tirés au hasard). 90 jours
     // d'arrêt, 70ᵉ jour d'une reprise prudente (six sorties de 4 km par semaine).
@@ -1283,7 +1331,7 @@ async function main() {
     // Pendant les quatre semaines de la règle d'intensité, c'est elle qui borne les séances dures : pas de réserve,
     // même quand le plafond raccourcit la sortie longue (le même coureur avec un marathon dans onze semaines, dont
     // la sortie longue prévue dépasse 30 % de la semaine plafonnée).
-    const longueTientMarathon = await contexte({ seances: longArret(30, 22), notifications: marathon });
+    const longueTientMarathon = await contexte({ seances: avecLongue(longArret(30, 22), 14), notifications: marathon });
     assert.equal(longueTientMarathon.volume.targetKm, 45, "précondition : avec un marathon, le 22ᵉ jour n'est pas au palier de 75 %");
     assert.equal(longueTientMarathon.volume.longRunPlanned, 14, `précondition : la sortie longue du marathonien (${longueTientMarathon.volume.longRunPlanned} km) n'est pas bornée à 30 % de 45 km`);
     assert.equal(longueTientMarathon.weekPlan.repriseArret, "une-qualite", "précondition : le marathonien n'est pas dans la règle d'intensité");
@@ -1433,14 +1481,18 @@ async function main() {
     for (const [kmAvant, kmReprise, semaines] of [[9, 7, 5], [10, 7, 5], [9, 9, 5], [10, 9, 6]] as const) {
       const course = [objectif({ race: "Course", raceDate: ilYa(-7 * semaines), distanceKm: 50, targetTime: "5h", targetSeconds: 18000, targetPace: "6'00/km" })];
       const seances = (km: number | null) => [...avantArret(45 + 112 + 1, 28, km), ...depuisReprise(45, kmReprise)];
-      const plafonne = await contexte({ seances: seances(kmAvant), notifications: course }), libre = await contexte({ seances: seances(null), notifications: course });
+      // Sortie longue à vélo : la borne de `sautSortie` ne joue pas, seul le plafond du long arrêt est à l'épreuve.
+      const profil = { ...PROFIL, long_run_mode: "bike" };
+      const plafonne = await contexte({ seances: seances(kmAvant), notifications: course, profil }), libre = await contexte({ seances: seances(null), notifications: course, profil });
       const nom = `${kmAvant * 6} km par semaine avant l'arrêt, reprise à ${kmReprise * 6} km, course dans ${semaines} semaines`;
       assert.equal(plafonne.macroPlan.length, libre.macroPlan.length, `${nom} : les deux feuilles de route n'ont pas la même longueur`);
       assert.ok(plafonne.macroPlan.some((w, k) => w.volumeKm < libre.macroPlan[k].volumeKm), `${nom} : précondition, aucune semaine de la feuille de route n'est plafonnée`);
       plafonne.macroPlan.forEach((w, k) => {
         const ref = libre.macroPlan[k];
         assert.ok(w.quality.length <= ref.quality.length, `${nom}, semaine ${k + 1} (${w.phase}, ${w.volumeKm} km, sortie longue ${w.longRunKm} km) : ${w.quality.length} séance(s) de qualité, ${ref.quality.length} sans le plafond (sortie longue ${ref.longRunKm} km)`);
-        assert.ok(w.volumeKm <= ref.volumeKm && w.longRunKm <= ref.longRunKm, `${nom}, semaine ${k + 1} : volume ou sortie longue plus hauts que sans le plafond`);
+        // Le jumeau a un volume d'avant INCONNU : lui ne revient pas vers ce volume (`retourVolume`, 22/12/2026). Le coureur
+        // connu peut donc viser jusqu'à 10 % de plus que ses dernières semaines, sans une séance dure de plus (ci-dessus).
+        assert.ok(w.volumeKm <= Math.ceil(ref.volumeKm * 1.1) && w.longRunKm <= Math.ceil(ref.longRunKm * 1.1), `${nom}, semaine ${k + 1} : ${w.volumeKm}/${w.longRunKm} km pour ${ref.volumeKm}/${ref.longRunKm} sans le plafond`);
         // Le cas qui mordait : affûtage de même volume, sortie longue plus courte, et une place de plus à compter dessus.
         if (/Aff/.test(w.phase) && w.volumeKm === ref.volumeKm && Math.floor((w.volumeKm - w.longRunKm) / 11) > Math.max(1, Math.floor((ref.volumeKm - ref.longRunKm) / 11)) && ref.quality.length === 1) affutagesEprouves++;
       });
@@ -1715,7 +1767,7 @@ async function main() {
     // Le coach ne prescrit le test qu'une fois le contexte bâti, et hors reprise ; il écrit l'état que le bandeau relit.
     const ac = codeNu("src/lib/ai/autoCoach.ts");
     assert.match(ac, /if \(!\(await marcheCourseDe\(admin, userId\)\)\) testVmaDu = true;/);
-    assert.match(ac, /if \(testVmaDu && !testVmaAttendLaReprise\(ctx\.weekPlan\) && !testVmaAttendLaDouleur\(ctx\)\) \{\s*return prescrireTestVma\(/, "le test VMA est prescrit pendant une reprise après un arrêt");
+    assert.match(ac, /if \(testVmaDu && !testVmaAttendLaReprise\(ctx\.weekPlan\) && !testVmaAttendLaDouleur\(ctx\)(?: && [^{]*)?\) \{\s*return prescrireTestVma\(/, "le test VMA est prescrit pendant une reprise après un arrêt");
     assert.ok(ac.indexOf("const ctx = await buildAthleteContext(") < ac.indexOf("if (testVmaDu && !testVmaAttendLaReprise("), "le test VMA est décidé avant que le contexte soit bâti");
     assert.equal(ac.match(/prescrireTestVma\(admin, \{/g)?.length, 1, "le test VMA est prescrit à un autre endroit, sans la garde de la reprise");
     assert.match(ac, /repriseArret: testVmaAttendLaReprise\(ctx\.weekPlan\) \? ctx\.weekPlan\.repriseArret \?\? "sortie" : null,/, "l'état du coach ne dit pas la reprise au bandeau du test");
@@ -1886,7 +1938,9 @@ async function main() {
     const footings = (ctx: AthleteContext) => planDe(ctx).filter((d) => /^(Endurance|R[ée]cup)$/i.test(d.type));
     const FIN = { fr: /; footings seulement cette semaine$/, en: /; easy runs only this week$/, de: /; diese Woche nur lockere Läufe$/, es: /; solo rodajes suaves esta semana$/, pt: /; só corridas fáceis esta semana$/ } as const;
     for (const [nom, km, cible, texte] of [
-      ["20 km par semaine", 20 / 6, [12, 12], /^reprise après 20 jours sans courir : deux footings courts cette semaine, le minimum d'une semaine de reprise — /],
+      // 15 km, plus 20 (22/12/2026) : après 20 jours d'arrêt, 75 % se comptent sur l'habitude d'AVANT l'arrêt, soit 15 km visés pour
+      // une coureuse à 20 km, au-dessus du plancher de deux footings.
+      ["15 km par semaine", 15 / 6, [12, 12], /^reprise après 20 jours sans courir : deux footings courts cette semaine, le minimum d'une semaine de reprise — /],
       ["11 km par semaine", 11 / 6, [9, 11], /^reprise après 20 jours sans courir : ton volume habituel est déjà petit, il n'est pas réduit cette semaine — /],
     ] as const) {
       const seances = scene(km);
@@ -1929,14 +1983,21 @@ async function main() {
         }
       }
     }
+    // 20 KM PAR SEMAINE, juste au-dessus du plancher depuis le 22/12/2026 : une séance dure au plus, jamais sans footing.
+    const vingt = await contexte({ seances: scene(20 / 6) });
+    assert.equal(vingt.volume.targetKm, 15, "20 km par semaine : 75 % de l'habitude d'avant l'arrêt");
+    assert.ok(planDe(vingt).filter((d) => DUR.test(d.type)).length <= 1 && footings(vingt).length >= 1, `20 km par semaine : ${planDe(vingt).map((d) => d.type).join(", ")}`);
     // PAS ENCORE REPRIS, au plancher : pas de « sortie longue » non plus, deux footings.
     const pasRepris = await contexte({ seances: avantArret(10 + 1, 56, 14 / 6) });
     assert.equal(pasRepris.volume.targetKm, 12, "précondition : la scène « pas encore repris » n'est pas au plancher");
     assert.deepEqual(planDe(pasRepris).filter((d) => /longue/i.test(d.type) || DUR.test(d.type)).map((d) => d.type), [], "pas encore repris, au plancher : une sortie longue ou une séance dure");
     assert.ok(footings(pasRepris).length >= 2, `pas encore repris, au plancher : ${footings(pasRepris).length} footing(s)`);
     // CONTRE-POIDS : au-dessus du plancher, la séance au seuil de la seconde moitié reste (30 et 40 km par semaine).
+    // Avec une sortie récente de 12 km : sans elle, la borne de `sautSortie` efface la sortie longue, et la semaine ne porte
+    // que des footings (22/12/2026), un seuil de 8 à 11 km dépassant lui aussi ce que ce coureur vient de courir.
     for (const total of [30, 40]) {
-      const ctx = await contexte({ seances: scene(total / 6) }), dursPoses = planDe(ctx).filter((d) => DUR.test(d.type));
+      const seances = scene(total / 6), recente = [...seances].sort((a, b) => b.date.localeCompare(a.date))[0].date;
+      const ctx = await contexte({ seances: seances.map((w) => (w.date === recente ? { ...w, distance_km: 12 } : w)) }), dursPoses = planDe(ctx).filter((d) => DUR.test(d.type));
       assert.ok(ctx.volume.targetKm > 12, `précondition, ${total} km par semaine : ${ctx.volume.targetKm} km visés, la scène est au plancher`);
       assert.equal(ctx.weekPlan.repriseArret, "une-qualite", `${total} km par semaine : la séance permise est retirée hors plancher`);
       assert.deepEqual(dursPoses.map((d) => d.type), ["Seuil"], `${total} km par semaine : le plan ne porte plus sa séance au seuil (${planDe(ctx).map((d) => d.type).join(", ")})`);
@@ -1992,7 +2053,8 @@ async function main() {
     assert.match(plan, /const QUALITY_KM = coutQualiteKm\(ctx\.allureCalcul \?\? ctx\.easyPace, warm, cool\);/);
     assert.match(plan, /const kmMinFooting = footingMinKm\(ctx\.allureCalcul \?\? ctx\.easyPace\);/);
     assert.doesNotMatch(plan, /warm \+ cool \+ 25|\(25 \* 60\)/, "le plan recalcule le coût d'une séance ou le plus petit footing de son côté");
-    assert.match(ctxSrc, /qualitesTenablesAvecFooting\(\{\s*targetKm, longRunKm, reserveKm: longRunReserveKm, easyPace: allureCalcul, warmMin: warmCool\.warm, coolMin: warmCool\.cool \}\)/);
+    assert.match(ctxSrc, /const semaineChiffree = \{\s*targetKm: targetKmDuPlan, longRunKm, reserveKm: longRunReserveKm, easyPace: allureCalcul, warmMin: warmCool\.warm, coolMin: warmCool\.cool \}/);
+    assert.match(ctxSrc, /enRepriseArret \? qualitesTenablesAvecFooting\(semaineChiffree\)/);
     assert.match(ctxSrc, /\n    allureCalcul,\n/, "l'allure que le plan lit n'est plus celle du critère");
     assert.match(ctxSrc, /\n    warmCool,\n/, "les minutes d'échauffement que le plan lit ne sont plus celles du critère");
   });
@@ -2145,10 +2207,12 @@ async function main() {
     for (const jours of jeux(4)) {
       const ctx = await contexte({ profil: { ...PROFIL, days_per_week: 4, available_days: jours }, seances: avantReel(1, 10), notifications: dixKmProche });
       assert.equal(sansArretFlag(ctx), undefined, `jours disponibles ${jours.join(",")} : un coureur sans arrêt reçoit la garde de calendrier`);
-      sansGarde += planDe(ctx).filter((d) => DUR.test(d.type)).length;
+      const sien = planDe(ctx); sansGarde += sien.filter((d) => DUR.test(d.type)).length;
+      assert.ok(sien.some((d) => /^(Endurance|R[ée]cup)$/i.test(d.type)), `jours disponibles ${jours.join(",")} : hors reprise, quatre sorties sans un seul footing`);
       avecGarde += planDe({ ...ctx, weekPlan: { ...ctx.weekPlan, footingExige: true } }).filter((d) => DUR.test(d.type)).length;
     }
-    assert.ok(sansGarde > avecGarde, `hors reprise, le plan retient déjà les séances que la garde de calendrier retiendrait (${sansGarde} séances dures sans elle, ${avecGarde} avec)`);
+    // Depuis que les jours de course sont fixés (23/12/2026), le repos ne prend plus la place d'une sortie : le footing tient sans la garde.
+    assert.ok(sansGarde >= avecGarde && sansGarde >= 50, `hors reprise, des séances dures se perdent (${sansGarde} sans la garde, ${avecGarde} avec)`);
     // (e) LA MARCHE FINIE, LA REPRISE DE VOLUME COURT ENCORE (72ᵉ jour) : c'est le motif du plafond qui le dit.
     const volumePetit = await contexte({ seances: coureur(24, 90, 72) });
     assert.equal(volumePetit.weekPlan.sortieReprise, undefined, "précondition : 72ᵉ jour, la marche de sortie court encore");
@@ -2262,14 +2326,23 @@ async function main() {
     assert.ok(await sousHorloge(7, async () => Date !== DateAvant && Date.now() - DateAvant.now() > 6 * 86400000), "l'horloge du test n'a pas été décalée");
     assert.equal(Date, DateAvant, "l'horloge du test n'a pas été rétablie après un décalage de sept jours");
     let comparees = 0, normales = 0;
-    for (const pendant of [63, 65, 67, 69]) {
-      const m = await semaineDe(pendant, decalage);
-      const a = await semaineDe(pendant + 7, decalage);
-      assert.equal(a.allegee, false, `${pendant + 7}ᵉ jour, horloge décalée de ${decalage} jours : la semaine de comparaison est allégée`);
-      normales++;
-      for (const q of m.seances) for (const r of a.seances) if (q.type === r.type && gabarit(q.desc) === gabarit(r.desc) && Number.isFinite(dose(q.desc)) && Number.isFinite(dose(r.desc))) {
-        comparees++;
-        assert.ok(dose(q.desc) < dose(r.desc), `${pendant}ᵉ jour contre ${pendant + 7}ᵉ (horloge décalée de ${decalage} jours) : la séance de la marche de sortie (${q.desc.slice(0, 70)}) n'est pas plus courte que la séance normale (${r.desc.slice(0, 70)})`);
+    // Certaines semaines du calendrier ne donnent que des séances déjà au minimum : on avance alors d'une semaine (jamais
+    // allégée), jusqu'à une vraie comparaison.
+    for (const h of [decalage, decalage + 7, decalage + 14, decalage + 21]) {
+      if (comparees >= 2 || await allegeeAu(h)) continue;
+      normales = 0;
+      for (const pendant of [63, 65, 67, 69]) {
+        const m = await semaineDe(pendant, h);
+        const a = await semaineDe(pendant + 7, h);
+        assert.equal(a.allegee, false, `${pendant + 7}ᵉ jour, horloge décalée de ${h} jours : la semaine de comparaison est allégée`);
+        normales++;
+        for (const q of m.seances) for (const r of a.seances) if (q.type === r.type && gabarit(q.desc) === gabarit(r.desc) && Number.isFinite(dose(q.desc)) && Number.isFinite(dose(r.desc))) {
+          // Deux répétitions sont le minimum d'une allure de course (`repsAllureCourse`) : sous une dose normale de 2, rien n'est
+          // plus court. Les deux séances sont alors égales, jamais l'inverse (rouge les 12 et 13/01/2027 sans cette ligne).
+          if (dose(r.desc) === 2 && /\d\s*×/.test(r.desc) && dose(q.desc) === 2) continue;
+          comparees++;
+          assert.ok(dose(q.desc) < dose(r.desc), `${pendant}ᵉ jour contre ${pendant + 7}ᵉ (horloge décalée de ${h} jours) : la séance de la marche de sortie (${q.desc.slice(0, 70)}) n'est pas plus courte que la séance normale (${r.desc.slice(0, 70)})`);
+        }
       }
     }
     assert.equal(normales, 4);
@@ -2433,9 +2506,10 @@ async function main() {
     assert.match(ctxSrc, /partVolumeRecup \* partCourseB\(0\), plafondArretKm\(0\), plafondLongArretKm\(0\)\)\);/);
     // Le volume d'avant l'arrêt se lit sur la réunion des deux sources, ancré avant l'arrêt.
     assert.match(ctxSrc, /const avant = sortiesPourArret\(histRuns, runs\)\.filter\(\(w\) => String\(w\.date \?\? ""\)\.slice\(0, 10\) <= dernierJour\);/);
-    // Et la profondeur de l'historique long est une constante nommée, lue par la requête.
+    // Et les deux profondeurs sont nommées : les 1 000 dernières séances pour la charge, 190 jours gardés pour la reprise et la capacité.
     assert.match(ctxSrc, /const HISTORIQUE_LONG_JOURS = 190;/);
-    assert.match(ctxSrc, /select\("date, sport, distance_km"\)\.eq\("user_id", userId\)\s*\.gte\("date", new Date\(now - HISTORIQUE_LONG_JOURS \* 86400000\)/);
+    assert.match(ctxSrc, /select\(objectifSeul \? COLONNES_CHARGE_ESTIMEE : COLONNES_CHARGE\)\.eq\("user_id", userId\)\s*\.order\("date", \{ ascending: false \}\)\.limit\(1000\)/);
+    assert.match(ctxSrc, /const iso190 = \(\) => new Date\(now - HISTORIQUE_LONG_JOURS \* 86400000\)[\s\S]*?const histRuns = historique\.filter\(w => isRun\(w\.sport\) && String\(w\.date\)\.slice\(0, 10\) >= iso190\(\)\);/);
   });
 
   console.log("\nAPRÈS LA RÈGLE D'INTENSITÉ, UNE SEMAINE TROP PETITE GARDE DES LIGNES DROITES ; EN REPRISE, AUCUN FOOTING PLUS LONG QUE LA SORTIE HABITUELLE (26/11/2026)");
@@ -2492,8 +2566,8 @@ async function main() {
     }
     assert.ok(gardesVues >= 3, `précondition : seulement ${gardesVues} garde(s) jouée(s) sur une semaine à deux footings ou plus`);
     // (d) UN SEUL FOOTING (deux jours disponibles : la sortie longue et lui) : il porte les lignes droites, SAUF le
-    // lendemain de la sortie longue. Le plan pose le repos complet ce jour-là (étape 3) : sur les sept paires de jours
-    // consécutifs, le footing unique n'y tombe jamais, et la garde se prouve sur `varianteFooting` (e).
+    // lendemain de la sortie longue. Sur deux jours libres qui se suivent, il y tombe (jours de course fixés, 23/12/2026) :
+    // les deux sorties réglées tiennent, et ce footing reste simple.
     let lendemain = 0, autre = 0;
     for (let d = 0; d < 7; d++) {
       const ctx = await contexte({ profil: profilJours([d, (d + 1) % 7]), seances: coureur(24, 90, 72) });
@@ -2503,7 +2577,7 @@ async function main() {
       if (estLendemain) { lendemain++; assert.doesNotMatch(f[0].title, LIGNES, `jours ${d} et ${(d + 1) % 7} : des lignes droites le lendemain de la sortie longue`); }
       else { autre++; assert.match(f[0].title, LIGNES, `jours ${d} et ${(d + 1) % 7} : le footing unique ne porte pas les lignes droites`); }
     }
-    assert.equal(lendemain, 0, "un footing unique tombe le lendemain de la sortie longue : le repos complet n'y est plus posé, revoir la garde");
+    assert.ok(lendemain >= 1, "précondition : aucun footing unique au lendemain de la sortie longue, la garde n'est pas jouée");
     assert.ok(autre >= 1, `précondition : aucun footing unique avec la sortie longue sur les sept paires de jours`);
     assert.equal(varianteFooting(0, 1, { lignesPermises: true, lendemainLongue: true }), "base", "footing unique le lendemain de la sortie longue : des lignes droites");
     assert.equal(varianteFooting(0, 1, { lignesPermises: true }), "lignes");

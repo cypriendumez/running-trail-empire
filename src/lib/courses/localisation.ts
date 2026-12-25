@@ -9,6 +9,7 @@
  * n'obtient pas de position « haute précision » en 8 s, et un appareil dont le service
  * de localisation est coupé. Chacun a désormais son message et SA marche à suivre.
  */
+import { estAppliNativeUA } from "@/lib/natif/appli";
 
 /** Ce que la carte sait de la position : en cours, bloquée par l'utilisateur, introuvable. */
 export type EtatLocalisation = "cherche" | "ok" | "bloquee" | "introuvable";
@@ -29,9 +30,12 @@ export function etatDeErreur(code: number | undefined): EtatLocalisation {
  * note grise en bas), avec le chemin exact de chaque système : Mac (Safari, ou Chrome et
  * les autres), iPhone/iPad (Safari, ou Chrome et les autres), Android, Windows.
  */
-export type Appareil = "ios" | "ios-autre" | "mac-safari" | "mac-autre" | "android" | "windows" | "autre";
+export type Appareil = "appli-ios" | "appli-android" | "ios" | "ios-autre" | "mac-safari" | "mac-autre" | "android" | "windows" | "autre";
 
 export function appareilDe(ua: string, pointsTactiles = 0): Appareil {
+  // L'appli des stores n'a ni barre d'adresse ni « aA » : un seul verrou, le réglage du téléphone
+  // (22/12/2026, audit App Store : elle expliquait Safari à qui avait refusé la position).
+  if (estAppliNativeUA(ua)) return /Android/.test(ua) ? "appli-android" : "appli-ios";
   // iPadOS se présente comme un Mac : seul le tactile le trahit.
   // Chrome, Firefox, Edge sur iPhone : pas de « aA » ni de « Sites web Safari » chez eux.
   if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && pointsTactiles > 1)) return /CriOS|FxiOS|EdgiOS/.test(ua) ? "ios-autre" : "ios";
@@ -53,6 +57,8 @@ export function appareilDe(ua: string, pointsTactiles = 0): Appareil {
  * « C'est fait, recharger la page », jamais par un « Réessayer » qui ne pouvait rien.
  */
 export const CLES_ETAPES: Record<Appareil, string> = {
+  "appli-ios": "map.geoEtapesAppliIos",
+  "appli-android": "map.geoEtapesAppliAndroid",
   "ios": "map.geoEtapesIos",
   "ios-autre": "map.geoEtapesIosAutre",
   "mac-safari": "map.geoEtapesMac",
@@ -128,4 +134,35 @@ export function demanderLocalisation(
     },
     { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
   );
+}
+
+type GeoSuivi = Pick<Geolocation, "watchPosition" | "clearWatch">;
+type Visibilite = Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">;
+/** Au-delà de ce rayon (mètres), ce n'est pas le GPS mais une antenne : le point sauterait de rue en rue. */
+export const PRECISION_SUIVI_M = 150;
+
+/**
+ * SUIT la position tant que la page est VISIBLE (21/12/2026), pour la carte d'avant le départ.
+ * Page cachée : le GPS s'arrête (batterie), et repart au retour. Une erreur passagère (tunnel,
+ * délai) ne coupe rien ; un refus arrête et se dit. Renvoie de quoi arrêter.
+ */
+export function suivreLocalisation(
+  geo: GeoSuivi | undefined, page: Visibilite,
+  surPosition: (lat: number, lon: number) => void, surRefus: () => void,
+): () => void {
+  if (!geo) return () => undefined;
+  let id: number | null = null;
+  const arreter = () => { if (id != null) geo.clearWatch(id); id = null; };
+  const ajuster = () => {
+    if (page.visibilityState !== "visible") { arreter(); return; }
+    if (id != null) return;
+    id = geo.watchPosition(
+      (p) => { if (!(p.coords.accuracy > PRECISION_SUIVI_M)) surPosition(p.coords.latitude, p.coords.longitude); },
+      (e) => { if (e?.code === 1) { arreter(); surRefus(); } },
+      { enableHighAccuracy: true, maximumAge: 1000 },
+    );
+  };
+  ajuster();
+  page.addEventListener("visibilitychange", ajuster);
+  return () => { page.removeEventListener("visibilitychange", ajuster); arreter(); };
 }

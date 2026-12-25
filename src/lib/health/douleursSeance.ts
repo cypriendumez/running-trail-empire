@@ -4,8 +4,8 @@
 //  Le ressenti d'après séance (`session_feedback`, /api/feedback) porte une liste de
 //  douleurs (« Tibia (périoste) »…). Le coach les lisait SANS FIN : tant qu'un ressenti
 //  restait parmi les cinq derniers, sa douleur retirait de l'intensité, même des semaines
-//  plus tard, et rien ne permettait de dire « c'est passé ». Cyprien, 09/11/2026 :
-//  périostite depuis son marathon, « ça va de mieux en mieux » — il doit pouvoir l'éteindre.
+//  plus tard, et rien ne permettait de dire « c'est passé ». Cas réel, 09/11/2026 :
+//  une douleur depuis un marathon, qui allait de mieux en mieux — le coureur doit pouvoir l'éteindre.
 //
 //  Une douleur cochée après une séance compte tant que :
 //   1. la séance a moins de `PEREMPTION_JOURS` (14 j, la même péremption que les douleurs

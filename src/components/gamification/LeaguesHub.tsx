@@ -151,8 +151,10 @@ export function rangOrdinal(n: number, lang: string): string {
 export function LeaguesHub({
   userId, profile, myMembership, leagueMembers, computedBadges,
   autoChallenges, stats, records, enPanne = false, palier = null,
-  seuils, totalMembres = 0, classementEnPanne = false, classementEnDirect = false, bareme, plafondActions,
+  seuils, totalMembres = 0, compteDemo = false, classementEnPanne = false, classementEnDirect = false, bareme, plafondActions,
 }: {
+  /** Compte de démonstration : hors classement, et l'écran le dit au lieu de promettre une mise à jour. */
+  compteDemo?: boolean;
   /** Les scores du classement viennent d'être recalculés avec la formule de la carte (sinon : ceux de la nuit). */
   classementEnDirect?: boolean;
   /** Barème des points d'actions (points par action, maximum compté par semaine). */
@@ -263,7 +265,7 @@ export function LeaguesHub({
       </div>
 
       {/* ── Tabs ── */}
-      <div className="flex w-fit gap-1 rounded-2xl bg-zinc-100/80 p-1 ring-1 ring-zinc-200/60">
+      <div className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl bg-zinc-100/80 p-1 ring-1 ring-zinc-200/60">
         {[
           { v: "league", l: d["tab.league"], I: Trophy },
           { v: "badges", l: `${d["tab.badges"]} ${unlocked.length}/${computedBadges.length}`, I: Award },
@@ -272,9 +274,9 @@ export function LeaguesHub({
           const active = tab === t.v;
           return (
             <button key={t.v} onClick={() => setTab(t.v as typeof tab)}
-              className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition-colors sm:px-4 ${active ? "text-zinc-900" : "text-zinc-500 hover:text-zinc-700"}`}>
+              className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-2 text-sm font-semibold transition-colors min-[414px]:px-3 sm:px-4 ${active ? "text-zinc-900" : "text-zinc-500 hover:text-zinc-700"}`}>
               {active && <motion.span layoutId="leagues-tab-pill" transition={{ type: "spring", stiffness: 420, damping: 34 }} className="absolute inset-0 rounded-xl bg-white shadow-sm" />}
-              <t.I className="relative h-4 w-4" strokeWidth={2} />
+              <t.I className="relative hidden h-4 w-4 shrink-0 min-[414px]:block" strokeWidth={2} />
               <span className="relative">{t.l}</span>
             </button>
           );
@@ -311,7 +313,7 @@ export function LeaguesHub({
                     {tier.next && palier.seuilSuivant != null ? fillT(d["nextAt"], { t: nom(tier.next), s: palier.seuilSuivant }) : d["topTier"]}
                   </div>
                   <div className="mt-3 space-y-1 text-sm">
-                    {tier.next && palier.cible.monter != null && (
+                    {tier.next && !compteDemo && palier.cible.monter != null && (
                       <p className="flex items-start gap-2 text-zinc-800">
                         <TrendingUp className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                         {palier.cible.monter > 0
@@ -319,7 +321,7 @@ export function LeaguesHub({
                           : fillT(d["goalUpDone"], { t: nom(tier.next) })}
                       </p>
                     )}
-                    {palier.cible.rester != null && palier.cible.rester > 0 && (
+                    {!compteDemo && palier.cible.rester != null && palier.cible.rester > 0 && (
                       <p className="flex items-start gap-2 text-zinc-600">
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
                         {fillT(d["goalStay"], { n: palier.cible.rester, t: nom(tierKey) })}
@@ -360,12 +362,14 @@ export function LeaguesHub({
                   <h3 className="font-semibold text-zinc-900">{d["lb.title"]}</h3>
                   {/* En direct : les mêmes points que la carte « Ta semaine ». Sinon (lecture en
                       échec), les scores de la nuit, et on le dit. */}
-                  <p className="text-xs text-zinc-500">{classementEnDirect ? d["lb.live"] : d["lb.fresh"]}</p>
+                  {!compteDemo && <p className="text-xs text-zinc-500">{classementEnDirect ? d["lb.live"] : d["lb.fresh"]}</p>}
                 </div>
                 {nbMembres > 0 && <span className="text-xs text-zinc-500">{nbMembres} {nbMembres > 1 ? d["participants"] : d["participant"]}</span>}
               </div>
 
-              {classementEnPanne ? (
+              {compteDemo ? (
+                <p className="py-6 text-center text-sm text-zinc-500 md:py-14">{d["lb.demo"]}</p>
+              ) : classementEnPanne ? (
                 <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
                   <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-rose-500" />
                   <p>{d["lb.panne"]}</p>
@@ -428,14 +432,15 @@ export function LeaguesHub({
                 <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Star className="w-4 h-4 text-zinc-400" /> {d["act.title"]}</h3>
                 {palier && <span className="text-xs tabular-nums text-zinc-500">{fillT(d["act.semaine"], { n: dec(palier.actions.total), m: plafondActions })}</span>}
               </div>
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {ACTIONS.map(({ cle, I, href }) => {
                   const b = bareme[cle];
                   if (!b) return null;
                   const fait = palier?.actions.lignes.find((l) => l.cle === cle)?.n ?? 0;
                   const plein = fait >= b.max;
                   return (
-                    <Link key={cle} href={href}
+                    // Des points contre un avis : pas dans l'appli des stores (règles 3.2.2 et 5.6.3, 22/12/2026).
+                    <Link key={cle} href={href} data-hors-appli={cle === "avisAppli" ? "" : undefined}
                       className={`group flex items-center gap-3 rounded-2xl border p-3 transition ${plein ? "border-emerald-200 bg-emerald-50/50" : "border-zinc-200 bg-white hover:border-zinc-300"}`}>
                       <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${plein ? "bg-emerald-100 text-emerald-700" : "bg-zinc-100 text-zinc-600"}`}><I className="h-4 w-4" /></span>
                       <div className="min-w-0 flex-1">

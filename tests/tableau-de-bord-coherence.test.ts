@@ -1,7 +1,7 @@
 /**
  * LE TABLEAU DE BORD DIT CE QUI EST VRAI, ET NE SE MASQUE PAS LUI-MÊME (05/11/2026).
  *
- * Relu sur le compte de Cyprien (J+11 du marathon de Lille, plus de VFC depuis le 30/10) :
+ * Relu sur un compte réel (J+11 d'un marathon, plus de VFC depuis le 30/10) :
  *  · « 189 bpm — Fréquence cardiaque » dans la carte VFC : la FC MOYENNE du marathon,
  *    reprise faute de FC de repos, lue comme une donnée du jour ;
  *  · « Connecte ta montre » en tête, alors qu'elle est reliée et qu'une récupération
@@ -16,13 +16,14 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { execSync } from "node:child_process";
 import { statsVfc, etatDuJour, etatPhysiologique, computeDiscipline } from "../src/lib/dashboard/discipline";
 import { computeForme } from "../src/lib/dashboard/forme";
 import { T } from "../src/lib/i18n/translations";
 import { computeStreak } from "../src/lib/streak/compute";
 import { PLAN_T } from "../src/lib/ai/planI18n";
 import { derniereAnalyse, lienSeance } from "../src/lib/dashboard/derniereAnalyse";
-import { zoneDominante } from "../src/lib/dashboard/zones";
+import { zoneDominante, zonesDeSeance } from "../src/lib/dashboard/zones";
 import { etapesSeance } from "../src/lib/dashboard/etapes";
 import { loadRisk } from "../src/lib/running/fitness";
 import { MIN_JOURS_CHARGE } from "../src/lib/streak/compute";
@@ -228,7 +229,7 @@ test("l'analyse IA d'une autre langue n'est pas montrée sous l'interface (17/12
   assert.equal(derniereAnalyse(seances as never, fr, "fr")?.texte, "Tu as couru 10 km.");
   // Les analyses d'avant le champ `lang` restent montrées (aucune n'est perdue).
   assert.equal(derniereAnalyse(seances as never, [{ body: "Ancienne.", data: { workout_id: "w1" } }], "en")?.texte, "Ancienne.");
-  const route = codeNu("src/app/api/ai/analyse-seance/route.ts");
+  const route = codeNu("src/lib/ai/analyserSeance.ts");
   assert.match(route, /memoAutreLangue/, "la route resservait une analyse d'une autre langue");
   assert.match(route, /!memoAutreLangue && \(memoComplet/, "le cache ne vérifie plus la langue avant de resservir");
 });
@@ -403,7 +404,7 @@ console.log("\nRELECTURE COMPLÈTE — TABLEAU DE BORD");
 test("la date de course vient de l'objectif ; le volume se mesure à la cible du coach", () => {
   assert.match(BENTO, /const raceDate = objective\?\.raceDate \?\? \(plan as/, "l'affûtage relit de nouveau l'ancienne table training_plans d'abord");
   assert.doesNotMatch(BENTO, /weeklyKm \/ 60\)/, "la barre de volume se mesure de nouveau à 60 km écrits en dur");
-  assert.match(BENTO, /const refVolume: number \| null = cibleVolumeKm != null && cibleVolumeKm > 0 \? cibleVolumeKm : forme\.cibleVolumeKm;/);
+  assert.match(BENTO, /const refVolume: number \| null = semaineCoupee && !cibleVolumeKm \? null : cibleVolumeKm != null && cibleVolumeKm > 0 \? cibleVolumeKm : volumeDemontreKm \?\? forme\.cibleVolumeKm;/);
   assert.match(BENTO, /\{refVolume != null && refVolume > 0 && \(/, "une barre de progression s'affiche sans référence");
   assert.match(PAGE, /cibleVolumeKm=\{typeof \(etatCoach as \{ targetKm\?: unknown \} \| null\)\?\.targetKm === "number"/);
   assert.match(BENTO, /Math\.abs\(volumeDelta\) >= 0\.5/, "« ↑ 0 km » peut de nouveau s'afficher");
@@ -411,13 +412,56 @@ test("la date de course vient de l'objectif ; le volume se mesure à la cible du
 
 test("liste des séances : vraie zone dominante, pas de « 0 » parasite, la liste des activités", () => {
   assert.doesNotMatch(BENTO, /training_effect/, "la pastille de zone relit l'effet d'entraînement (vide en base) et vaut Z2 par défaut");
-  assert.match(BENTO, /const z = zoneDominante\(w\.hr_zone_seconds\);/);
+  assert.match(BENTO, /const z = zonesDeSeance\(w\.hr_zone_seconds\);/);
   assert.doesNotMatch(BENTO, /\{w\.distance_km && <span>|\{w\.avg_hr && <span>/, "`0 && …` affiche de nouveau un « 0 »");
   assert.match(BENTO, /<Link href="\/dashboard\/activites"[^>]*>\s*\{t\("dash\.recent\.viewAll"\)\}/, "« Tout voir » mène de nouveau au calendrier");
   assert.equal(zoneDominante([600, 3000, 300, 0, 0]), 2);
   assert.equal(zoneDominante([0, 0, 0, 0, 0, 900, 1200]), 5, "les tranches au-delà de la 5e ne vont plus dans la dernière");
   assert.equal(zoneDominante(null), null);
   assert.equal(zoneDominante([Number.NaN, -3]), null);
+});
+
+test("pastille de zone : une zone seule si elle domine, sinon l'étendue réelle (21/12/2026)", () => {
+  // Deux fractionnés à la même FC moyenne s'affichaient « Z4 » et « Z1 » : le hasard d'une minute.
+  assert.deepEqual(zonesDeSeance([800, 300, 400, 900, 300]), { de: 1, a: 5 }, "fractionné : une seule zone affichée");
+  assert.deepEqual(zonesDeSeance([900, 400, 500, 300, 100, 300, 300]), { de: 1, a: 5 }, "12 min au-delà de Z4 : la pastille dit de nouveau Z1");
+  // Une zone qui porte 60 % du temps, et pas moins, l'emporte seule.
+  assert.deepEqual(zonesDeSeance([4000, 400, 0, 0, 0]), { de: 1, a: 1 }, "footing presque tout en Z1");
+  assert.deepEqual(zonesDeSeance([600, 300, 100, 0, 0]), { de: 1, a: 1 }, "60 % pile : une zone seule");
+  assert.deepEqual(zonesDeSeance([599, 301, 100, 0, 0]), { de: 1, a: 3 }, "59,9 % : l'étendue");
+  // Sous 10 % du temps, une zone ne compte pas dans l'étendue ; à 10 %, elle compte.
+  assert.deepEqual(zonesDeSeance([500, 400, 99, 1, 0]), { de: 1, a: 2 }, "une poussée de quelques secondes élargit l'étendue");
+  assert.deepEqual(zonesDeSeance([500, 400, 100, 0, 0]), { de: 1, a: 3 }, "10 % pile : la zone compte");
+  assert.deepEqual(zonesDeSeance([0, 0, 0, 0, 0, 400, 600]), { de: 5, a: 5 }, "les tranches au-delà de la 5e vont dans la dernière");
+  assert.equal(zonesDeSeance(null), null);
+  assert.equal(zonesDeSeance([0, 0, 0]), null);
+  assert.equal(zonesDeSeance([Number.NaN, -3]), null);
+  assert.match(BENTO, /: <span className="whitespace-nowrap[^"]*">Z\{z\.de\}–Z\{z\.a\}<\/span>/, "l'étendue ne s'affiche plus");
+});
+
+test("aucune classe de couleur Tailwind fabriquée au vol dans src (21/12/2026)", () => {
+  // Tailwind ne génère que les noms qu'il lit en toutes lettres : « bg-${color}-50 » laissait la carte « Actifs » de l'admin sans couleur.
+  const fichiers = execSync("git ls-files src", { encoding: "utf8" }).split("\n").filter((f) => /\.tsx?$/.test(f));
+  const fautes: string[] = [];
+  for (const f of fichiers) {
+    const src = codeNu(f);
+    for (const m of src.matchAll(/(?<![\w/.-])(?:bg|text|border|ring|from|via|to|fill|stroke|shadow|outline|decoration|divide|accent|caret|placeholder|zone)-[\w-]*\$\{/g)) fautes.push(`${f} : ${m[0]}`);
+  }
+  assert.deepEqual(fautes, [], "une classe de couleur est fabriquée au vol, Tailwind ne la génère pas");
+  const admin = codeNu("src/components/admin/AdminDashboard.tsx");
+  assert.match(admin, /label: "Actifs", value: stats\.active, icon: Activity, fond: "bg-green-50", teinte: "text-green-500" \}/, "la carte « Actifs » n'a plus sa couleur en toutes lettres");
+});
+
+test("couleurs de zone : chaque classe de globals.css est écrite en toutes lettres dans le code (21/12/2026)", () => {
+  // Tailwind ne génère une classe de @layer components que s'il la lit telle quelle : « zone-z${z} » ne l'était jamais.
+  const css = readFileSync("src/app/globals.css", "utf8");
+  const lib = codeNu("src/lib/dashboard/zones.ts");
+  for (let z = 1; z <= 5; z++) {
+    assert.match(css, new RegExp(`\\.zone-z${z} \\{ @apply`), `prémisse : .zone-z${z} n'est plus définie`);
+    assert.ok(lib.includes(`"zone-z${z}"`), `« zone-z${z} » n'est plus écrite en toutes lettres : Tailwind ne la génère pas`);
+  }
+  assert.doesNotMatch(BENTO, /zone-z\$\{/, "la classe de zone est de nouveau fabriquée au vol");
+  assert.match(BENTO, /\$\{CLASSE_ZONE\[z\.a - 1\]\}`\}>Z\{z\.a\}/, "la pastille d'une zone seule n'a plus sa couleur");
 });
 
 test("records, dernière séance ; plus de cartes Badges ni Communauté (retirées le 09/11/2026)", () => {
@@ -540,7 +584,7 @@ test("métriques de la dernière séance : une valeur nulle ou négative n'est p
   assert.match(b, /sourceVma\.type === "seances" && sourceVma\.date && \(sourceVma\.km \?\? 0\) > 0/, "la VMA cite de nouveau une séance « (0 km) »");
 });
 
-// Capture de Cyprien, 09/11/2026 (J+15 du marathon, plus rien de la montre depuis le 30/10) :
+// Capture réelle, 09/11/2026 (J+15 du marathon, plus rien de la montre depuis le 30/10) :
 // « Forme du jour » disait « Rien de récent reçu de ta montre (VFC, sommeil) » et affichait
 // dessous « VFC ↑ 1 ms » (l'écart du 30/10) avec une pastille colorée ; « Dernière séance »
 // montrait le footing du 25/10 sans date ; « séances récentes » ne disait pas jusqu'où.

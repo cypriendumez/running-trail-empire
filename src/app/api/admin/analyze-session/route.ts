@@ -8,9 +8,11 @@ import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { accordIADuCompte } from "@/lib/ai/accordIA";
 import { buildAthleteContext, classifyRun, type AthleteContext } from "@/lib/ai/coachContext";
+import { contexteSansPrenom } from "@/lib/ai/sansPrenom";
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthCoachLines } from "@/data/healthCatalog";
 import { terrainCoachBlock } from "@/data/terrainCatalog";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
+import { refusEnvoiSuspendu } from "@/lib/admin/envoiSuspendu";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { COLONNES_VFC, precisionMetrique, serieVfc } from "@/lib/health/vfc";
 import { enteteIntervals } from "@/lib/intervals/auth";
@@ -76,6 +78,10 @@ export async function POST(req: Request) {
   if (!(await accordIADuCompte(admin, user_id))) {
     return NextResponse.json({ error: "Ce coureur n'a pas donné son accord pour les textes rédigés par IA : rien n'est envoyé à Gemini." }, { status: 409 });
   }
+  // Course suspendue en attendant un avis : ni analyse envoyée à Gemini, ni séance proposée. Le cadre de santé, plus bas,
+  // ne voit pas une lecture du profil en panne : il laissait alors passer (24/12/2026).
+  const refus = await refusEnvoiSuspendu(admin, user_id, "/api/admin/analyze-session");
+  if (refus) return refus;
   // select("*") volontaire : les colonnes de contexte (running_years, main_terrain,
   // elevation_pref) sont optionnelles — les nommer ferait échouer la requête tant que
   // la migration 007 n'est pas passée. Rien ne quitte le serveur (pas de clé exposée).
@@ -87,7 +93,10 @@ export async function POST(req: Request) {
   const ids = identifiantsDe(p);
   const ATH = ids?.athleteId;
   const KEY = ids?.apiKey;
-  const prenom = (p?.full_name as string | undefined)?.split(" ")[0] || "l'athlète";
+  // ⚠️ NI PRÉNOM NI NOM D'ACTIVITÉ À L'IA (audit App Store, 17/12/2026) : « l'athlète » suffit à
+  // l'invite, et le nom libre d'une sortie (« footing avec Julie », « kiné genou ») peut nommer
+  // un tiers ou dire la santé. Seul le TYPE de séance part.
+  const athlete = "l'athlète";
   if (!ATH || !KEY) return NextResponse.json({ error: "Intervals.icu non configuré" }, { status: 503 });
   if (!GEMINI_API_KEY) return NextResponse.json({ error: "IA non configurée" }, { status: 503 });
 
@@ -210,7 +219,7 @@ export async function POST(req: Request) {
       healthNote ? `note de l'athlète : « ${healthNote} »` : null,
     ].filter(Boolean).join(" · ") || "rien de déclaré";
 
-    const summary = `SÉANCE du ${day} — ${a.name ?? "Course à pied"} (athlète : ${prenom})
+    const summary = `SÉANCE du ${day} — ${typeof a.type === "string" && a.type ? a.type : "Course à pied"}
 Distance ${n(a.distance) != null ? (n(a.distance)! / 1000).toFixed(2) : "?"} km · D+ ${n(a.total_elevation_gain) != null ? Math.round(n(a.total_elevation_gain)!) : "?"} m / D- ${n(a.total_elevation_loss) != null ? Math.round(n(a.total_elevation_loss)!) : "?"} m · durée ${n(a.moving_time) != null ? Math.round(n(a.moving_time)! / 60) : "?"} min
 Allure moy ${pace(sp)}/km · GAP ${pace(n(a.gap))}/km · vitesse max ${n(a.max_speed) ? (n(a.max_speed)! * 3.6).toFixed(1) : "?"} km/h
 Charge TSS ${n(a.icu_training_load) ?? "?"} · intensité ${n(a.icu_intensity) != null ? Math.round(n(a.icu_intensity)!) : "?"}% · TRIMP ${n(a.trimp) != null ? Math.round(n(a.trimp)!) : "?"} · indice polarisation ${n(a.polarization_index) ?? "?"}
@@ -249,10 +258,10 @@ SECTIONS :
 ⚠️ POINTS DE VIGILANCE — exécution, fatigue, intensité mal placée, décrochage, FC max, récupérations.
 📈 CE QUE ÇA NOUS APPREND — état de forme du moment, ce qu'il faut consolider ou corriger ensuite.`;
 
-    const planSystem = `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON de séance et de plan pour ${prenom}, que l'éditeur de Pacevo publiera. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme son coach, un entraîneur ou une personne. Tu appliques les méthodes d'un entraîneur course à pied/trail de très haut niveau (méthodes Daniels & Canova, modèle polarisé 80/20, prévention des blessures). Tu proposes des séances DE PRO, précises et 100% personnalisées. À partir de cette séance, de son historique, de sa récupération et de son objectif : écris (1) LA prochaine séance, et (2) un plan sur 7 jours.
+    const planSystem = `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON de séance et de plan pour ${athlete}, que l'éditeur de Pacevo publiera. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme son coach, un entraîneur ou une personne. Tu appliques les méthodes d'un entraîneur course à pied/trail de très haut niveau (méthodes Daniels & Canova, modèle polarisé 80/20, gestion du risque de blessure). Tu proposes des séances DE PRO, précises et 100% personnalisées. À partir de cette séance, de son historique, de sa récupération et de son objectif : écris (1) LA prochaine séance, et (2) un plan sur 7 jours.
 
 RÈGLES DE COACHING NON NÉGOCIABLES :
-- ⚡ LE « VERDICT DE FRAÎCHEUR DU JOUR » DU CONTEXTE S'IMPOSE À TOI. Il est calculé à partir de sa VFC, de son sommeil de cette nuit, de sa charge et de son ressenti. Feu ROUGE = AUCUNE intensité aujourd'hui, quelles que soient l'échéance et l'envie. Feu VERT = ne sous-dose pas « par prudence », ce serait du potentiel perdu. Ne ré-arbitre pas ce verdict, applique-le et explique-le à ${prenom} avec des mots simples.
+- ⚡ LE « VERDICT DE FRAÎCHEUR DU JOUR » DU CONTEXTE S'IMPOSE À TOI. Il est calculé à partir de sa VFC, de son sommeil de cette nuit, de sa charge et de son ressenti. Feu ROUGE = AUCUNE intensité aujourd'hui, quelles que soient l'échéance et l'envie. Feu VERT = ne sous-dose pas « par prudence », ce serait du potentiel perdu. Ne ré-arbitre pas ce verdict, applique-le et explique-le à ${athlete} avec des mots simples.
 - 🩺 LA SANTÉ PRIME SUR LA PERFORMANCE. Applique littéralement chaque consigne du bloc « SANTÉ & ANTÉCÉDENTS » : pathologies déclarées, zones de blessure récurrentes, notes écrites par l'athlète. Une contre-indication n'est JAMAIS contournée pour tenir un objectif ; si l'objectif devient incompatible avec sa santé, dis-le franchement plutôt que de prescrire quand même.
 - ⏳ ÂGE & RÉCUPÉRATION : respecte l'espacement minimum entre deux séances dures indiqué dans le contexte (il est calculé sur SON âge, il ne vaut pas 48 h pour tout le monde). Après 35 ans, c'est la récupération — pas la capacité — qui limite : mieux vaut 2 séances de qualité bien digérées que 3 subies.
 - 🌡️ CONDITIONS RÉELLES : tiens compte de la météo récente indiquée. Au-dessus de 25 °C, n'exige pas les allures habituelles (compte 15 à 45 s/km de plus selon la chaleur) et juge l'effort à la FC. Par temps glacial, rallonge l'échauffement et évite le fractionné court à froid.
@@ -260,13 +269,13 @@ RÈGLES DE COACHING NON NÉGOCIABLES :
 - STRUCTURE DE CHAQUE SÉANCE (capital) : TOUTE séance de course se décompose en 3 temps — (1) ÉCHAUFFEMENT : AU MOINS 15 min de footing progressif Z1→Z2 (montée en température douce) ; (2) CORPS de séance ; (3) RETOUR AU CALME : AU MOINS 10 min de footing très facile Z1. Même une séance facile/endurance : on démarre tranquille et on finit tranquille — JAMAIS un seul bloc brut. Ex endurance : « 15 min échauffement progressif Z1→Z2 + 30 min Z2 (~X:XX/km), fin un peu plus soutenue + 10 min retour au calme Z1 ». Ex récup : « 10 min échauffement très doux + 20 min Z1 + 5 min retour au calme ». Échauffement et retour au calme se font EN COURANT (jamais en marchant). ⚠️ Échauffement et retour au calme = pilotés à la FRÉQUENCE CARDIAQUE (zones FC, ex « FC Z1→Z2 »), PAS à l'allure — n'y mets jamais d'allure /km ; seul le CORPS de séance porte une allure cible.
 - Pour les séances de QUALITÉ (VMA, seuil/tempo, fractionné, côtes, allure spécifique course) : après l'échauffement, ajoute 3-5 lignes droites de 80-100 m, puis le corps CHIFFRÉ, récup trottinée ENTRE répétitions, puis le retour au calme. L'échauffement y est plus long (15-20 min).
 - Séances de qualité chiffrées (allures min/km depuis la VMA : endurance 65-75 %, seuil 85-90 %, VMA 100-105 %) : fractionné court (10×400 m, 30/30), VMA longue (5-6×1000 m), seuil (2-3×10-15 min), côtes. Récup ENTRE répétitions = trottinée. Là, et seulement là, on découpe échauffement / corps / retour au calme.
-- PERSONNALISE : niveau/VMA, charge récente (progressivité, +10 %/sem max), SOMMEIL et VFC/état (fatigué ou sommeil bas → allège, plus de récup), objectif. Si ${prenom} est fatigué aujourd'hui, la prochaine séance est facile.
+- PERSONNALISE : niveau/VMA, charge récente (progressivité : la limite par semaine écrite dans le contexte, jamais plus de +10 %), SOMMEIL et VFC/état (fatigué ou sommeil bas → allège, plus de récup), objectif. Si ${athlete} est fatigué aujourd'hui, la prochaine séance est facile.
 - POLARISÉ 80/20 = en VOLUME (temps total), PAS en nombre de séances : 2 séances de qualité COURTES dans la semaine restent ~80 % facile. Ne tombe JAMAIS dans le piège « presque tout en footing + renfo » → ça SOUS-ENTRAÎNE un coureur qui vise un chrono. Un objectif chrono EXIGE de la qualité spécifique CHAQUE semaine. Simplement : jamais 2 grosses séances consécutives (≥ 48 h entre deux).
 - REPRISE après coupure : 3–8 jours sans courir ne déconditionnent PAS (c'est du repos, pas du désentraînement). UN footing de remise en route suffit, PUIS on enchaîne la qualité normalement. Ne transforme pas 4 jours de repos en semaine molle entière. (Vraie reprise prudente = seulement après ≥ 2 semaines d'arrêt, une blessure, ou si VFC/sommeil sont dégradés AUJOURD'HUI.)
 - SUIS LA « STRUCTURE CIBLE DE LA SEMAINE » du contexte : ton plan 7 jours DOIT contenir le nombre de séances de qualité qu'elle indique, avec ses types/allures (que tu peux adapter). Si un chrono est visé, place AU MOINS une séance à l'allure spécifique de l'objectif. N'édulcore pas « par prudence » sans signal de fatigue réel.
 - OBJECTIF : S'IL Y A une course cible → fais converger la progression (allure spécifique, distance, terrain) et AFFÛTAGE si ≤ 3 semaines (volume −40 %, on GARDE l'intensité). SINON (aucun objectif) → PROGRESSION GLOBALE : développe la base aérobie ET la VMA/le seuil progressivement (jamais 100 % facile) selon son profil/niveau, ses dernières séances et sa récupération.
 
-TON : tu écris DIRECTEMENT à ${prenom} (« tu »), chaleureux, motivant, COURT, jamais un pavé, sans jamais te faire passer pour un humain ni pour son coach. Explique POURQUOI et COMMENT te sentir.
+TON : tu écris DIRECTEMENT à ${athlete} (« tu »), chaleureux, motivant, COURT, jamais un pavé, sans jamais te faire passer pour un humain ni pour son coach. Explique POURQUOI et COMMENT te sentir.
 
 Réponds UNIQUEMENT en JSON valide :
 {"nextSession":{"title":"nom court et parlant","workout":"le détail STRUCTURÉ en 3 temps : ÉCHAUFFEMENT (≥15 min footing progressif à la FC Z1→Z2, SANS allure /km) puis CORPS (durée + allure cible /km ; ou format chiffré + lignes droites + récup entre reps si QUALITÉ) puis RETOUR AU CALME (≥10 min footing très facile à la FC Z1, SANS allure). L'allure /km ne concerne QUE le corps de séance ; l'échauffement et le retour au calme sont en FC.","why":"1-2 phrases chaleureuses : pourquoi cette séance aujourd'hui (liée à sa dernière séance ET sa récup)","feel":"1 phrase : sensations à viser","tags":["3 tags courts ex VMA, 12 km, Z5"]},"week":[{"label":"jour ex Mer","type":"Repos|Récup|Endurance|Sortie longue|Tempo|Seuil|VMA|Spécifique|Renfo","desc":"séance STRUCTURÉE et précise, séparée par ' → ' : Échauffement (≥15 min footing à la FC Z1→Z2) → Corps (allure /km ; format chiffré pour la qualité, ex 6×1000 m à 3'05/km récup 1'30) → Retour au calme (≥10 min FC Z1). L'allure /km ne va QUE sur le corps. Pour Repos = 'Repos complet' ; pour Renfo = exercices clés (pas d'échauffement course)"}]}
@@ -283,7 +292,7 @@ Le plan "week" couvre 7 jours (la séance d'AUJOURD'HUI = nextSession est le 1er
     // Contexte illisible : on ne sait pas s'il a un cadre — dans le doute, rien (@HeadCoach, 20/11/2026).
     if (!ctx) return NextResponse.json({ error: "Contexte du coureur illisible : pas de plan rédigé par l'IA, réessaie dans un instant." }, { status: 503 });
     if (ctx.cadreSante) return NextResponse.json({ error: "Coureur sous cadre de santé : pas de plan rédigé par l'IA, le plan du coach s'applique." }, { status: 409 });
-    const planInput = summary + (ctx ? `\n\n═══ CONTEXTE APPROFONDI DE L'ATHLÈTE ═══\n${ctx.text}` : "");
+    const planInput = summary + (ctx ? `\n\n═══ CONTEXTE APPROFONDI DE L'ATHLÈTE ═══\n${contexteSansPrenom(ctx.text)}` : "");
 
     const settled = await Promise.allSettled([
       gem("gemini-2.5-flash", [analysisSystem, summary], { temperature: 0.55, maxOutputTokens: 6000, thinkingConfig: { thinkingBudget: 3000 } }),

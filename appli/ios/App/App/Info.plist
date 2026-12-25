@@ -46,15 +46,16 @@
 	         message) et le lecteur du code d'un ami (`getUserMedia`, AjouterAmis). Sans la clé, iOS FERME l'appli au moment d'ouvrir l'appareil photo ;
 	       · ajout aux photos : « Enregistrer l'image » d'un appui long. Même fermeture sans la clé. -->
 	<key>NSCameraUsageDescription</key>
-	<string>Pacevo ouvre l’appareil photo quand tu choisis de prendre une photo (profil, publication, message) ou de scanner le code d’un ami.</string>
-	<!-- GPS écran éteint (03/12/2026) : le module BackgroundGeolocation demande l'autorisation
-	     « Toujours » quand une sortie démarre (sa notice exige cette clé, la suivante et
-	     UIBackgroundModes plus bas). La position n'est suivie en arrière-plan QUE pendant une
-	     sortie lancée par « Démarrer », et s'arrête avec elle (src/lib/native/geo.ts). -->
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Pacevo continue d’enregistrer le tracé de ta sortie quand l’écran est verrouillé, du départ que tu lances jusqu’à l’arrêt, et seulement pendant la sortie.</string>
+	<string>Pacevo ouvre l’appareil photo quand tu choisis de prendre une photo (profil, séance, publication, message).</string>
+	<!-- GPS écran éteint : « Pendant l'utilisation » SEULEMENT (17/12/2026). Une sortie lancée par
+	     « Démarrer » continue d'être suivie écran verrouillé avec cet accord : le module règle
+	     `allowsBackgroundLocationUpdates` (avec UIBackgroundModes = location, plus bas) et iOS affiche
+	     la pilule bleue (documentation de Core Location). Le module demandait « Toujours » : le
+	     crochet appli/scripts/gps-pendant-utilisation.cjs le corrige à chaque `cap sync`. D'où
+	     l'absence voulue de NSLocationAlwaysAndWhenInUseUsageDescription : plus rien ne demande
+	     « Toujours » (le flux appli-ios.yml le vérifie dans l'appli compilée). -->
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Pacevo utilise ta position pour enregistrer le tracé de ta sortie, centrer la carte et te montrer les parcours et les courses autour de toi.</string>
+	<string>Pacevo utilise ta position pour enregistrer le tracé de ta sortie, y compris écran verrouillé jusqu’à ce que tu l’arrêtes, centrer la carte, te montrer les parcours et les courses autour de toi, afficher la météo du lieu (position arrondie à 1 km, envoyée à un service météo) et, si tu l’actives, partager ta position en direct.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Pacevo ajoute à tes photos l’image que tu choisis d’enregistrer.</string>
 	<!-- ⚠️ PAS de `UISceneStoryboardFile` ici. Le gabarit de Capacitor 8.5.3 l'ajoutait : comme
@@ -83,6 +84,18 @@
 	<array>
 		<string>location</string>
 	</array>
+	<!-- Les seules adresses où la fenêtre web peut aller (10 au plus) : condition d'iOS pour garder des
+	     pages sans réseau. Va avec `limitsNavigationsToAppBoundDomains` (capacitor.config.ts).
+	     `capacitor:` = la page de secours, servie par l'appli elle-même. -->
+	<key>WKAppBoundDomains</key>
+	<array>
+		<string>pacevo.fr</string>
+		<string>intervals.icu</string>
+		<string>capacitor:</string>
+	</array>
+	<!-- La course en direct sur l'écran verrouillé et dans la Dynamic Island (extension CourseEcran). -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
@@ -99,6 +112,10 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<!-- L'appli est claire de bout en bout : sans cette clé, un iPhone en mode sombre écrivait
+	     l'heure et la batterie en blanc sur le fond blanc (22/12/2026). -->
+	<key>UIUserInterfaceStyle</key>
+	<string>Light</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 </dict>

@@ -16,6 +16,7 @@
  * aurait RETIRÉ du site le correctif en ligne, puisque Vercel téléverse le disque. On
  * compare donc dans les DEUX sens, et seul un vrai retard propose de déployer.
  */
+import { readFileSync } from "node:fs";
 import { execFileSync, execSync } from "node:child_process";
 
 const HOTE = process.env.NEXT_PUBLIC_APP_URL || "https://pacevo.fr";
@@ -95,6 +96,19 @@ export function bilan(e: Etat, deploye: string, local: string, dateDeploi: strin
   }
 }
 
+/**
+ * LE VRAI SITE EST-IL GARDÉ PAR LE TÉLÉPHONE ? (21/12/2026) Vercel range les fichiers ailleurs que le
+ * Mac (`static/immutable/…`) : tout marchait ici, et rien sans réseau en ligne. On passe donc la page
+ * réellement servie à la reconnaissance de `public/sw.js` : chaque script et style doit être reconnu.
+ */
+export function horsLigneEnLigne(html: string): { reconnus: number; manquants: string[] } {
+  const source = readFileSync("public/sw.js", "utf8").match(/function fichiersCites[\s\S]*?\n}/)?.[0];
+  if (!source) return { reconnus: 0, manquants: ["fichiersCites introuvable dans public/sw.js"] };
+  const vus = new Function(`${source}; return fichiersCites`)()(html) as Set<string>;
+  const cites = [...html.matchAll(/(?:src|href)="(\/_next\/[^"?]+\.(?:js|css))/g)].map((m) => m[1]);
+  return { reconnus: vus.size, manquants: [...new Set(cites)].filter((c) => !vus.has(c)) };
+}
+
 async function main() {
   let deploye: string | null = null;
   let dateDeploi = "";
@@ -124,6 +138,13 @@ async function main() {
   const { lignes, code } = bilan(comparer(deploye), deploye, local, dateDeploi);
   for (const l of lignes) console.log(l);
   if (code) process.exit(code);
+  const page = await fetch(`${HOTE.replace(/\/+$/, "")}/offline`, { cache: "no-store" });
+  const { reconnus, manquants } = horsLigneEnLigne(await page.text());
+  if (!reconnus || manquants.length) {
+    console.log(`⚠️  Sans réseau : le téléphone ne garderait pas la page (${reconnus} fichier(s) reconnu(s)), manquent :`, manquants.slice(0, 5));
+    process.exit(1);
+  }
+  console.log(`✓ Sans réseau : les ${reconnus} fichiers de la page en ligne sont reconnus.`);
 }
 
 // Lancé directement (npm run enligne) : on interroge la production. Importé par un test : rien.

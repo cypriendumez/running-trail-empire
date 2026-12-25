@@ -310,7 +310,7 @@ test("une date illisible ne casse pas l'affichage du record", () => {
 });
 
 test("« record personnel » dit sur quelle profondeur d'historique il est calculé", () => {
-  // Cyprien, 23/09/2026 : « mon record au semi est de 1h15 » — l'app affichait 1h19.
+  // Cas réel, 23/09/2026 : un coureur citait un record au semi plus rapide que celui affiché.
   // ⚠️ LE CALCUL N'ÉTAIT PAS FAUX, LA BASE ÉTAIT INCOMPLÈTE : sa séance la plus ancienne
   // date du 03/07/2025 et son semi de 2024 n'y est pas. « Record personnel » sous-entend
   // « de toujours » : sans la profondeur, la carte contredit l'athlète sur sa propre

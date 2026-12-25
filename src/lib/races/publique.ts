@@ -181,11 +181,22 @@ const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin",
   "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
 /** « 14 juin 2026 » — écrit sans dépendre du fuseau du serveur (voir lib/time/fuseau). */
-export function dateEnClair(iso: string): string {
+const LOCALE_DATE: Record<string, string> = { en: "en-GB", de: "de-DE", es: "es-ES", pt: "pt-PT" };
+
+/**
+ * `lang` (18/12/2026) : la page des courses en anglais affichait « 3 mai 2027 » au milieu
+ * d'un texte anglais (audit du 18/12/2026). Le français reste écrit à la main, comme avant ;
+ * les autres langues passent par Intl, en UTC : une date civile ne glisse pas d'un jour.
+ */
+export function dateEnClair(iso: string, lang: string = "fr"): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso ?? "").slice(0, 10));
   if (!m) return "";
   const mois = MOIS[Number(m[2]) - 1];
-  return mois ? `${Number(m[3])} ${mois} ${m[1]}` : "";
+  if (!mois) return "";
+  const locale = LOCALE_DATE[lang];
+  if (!locale) return `${Number(m[3])} ${mois} ${m[1]}`;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12))
+    .toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 /**
@@ -205,14 +216,24 @@ export function titrePage(c: Partial<CoursePublique>): string {
 }
 
 /** La description affichée aux moteurs : ce qu'on sait, et rien d'autre. */
-export function descriptionPage(c: Partial<CoursePublique>): string {
+// Les mots de la description, par langue (18/12/2026 : elle restait en français pour tous).
+const MOTS_DESCRIPTION: Record<string, { le: string; a: string; date: string; distance: string; denivele: string; lien: string; et: string }> = {
+  fr: { le: "le", a: "à", date: "date", distance: "distance", denivele: "dénivelé", lien: "lien d'inscription officiel", et: "et" },
+  en: { le: "on", a: "in", date: "date", distance: "distance", denivele: "elevation gain", lien: "official registration link", et: "and" },
+  de: { le: "am", a: "in", date: "Datum", distance: "Distanz", denivele: "Höhenmeter", lien: "offizieller Anmeldelink", et: "und" },
+  es: { le: "el", a: "en", date: "fecha", distance: "distancia", denivele: "desnivel", lien: "enlace oficial de inscripción", et: "y" },
+  pt: { le: "a", a: "em", date: "data", distance: "distância", denivele: "desnível", lien: "link oficial de inscrição", et: "e" },
+};
+
+export function descriptionPage(c: Partial<CoursePublique>, lang: string = "fr"): string {
+  const M = MOTS_DESCRIPTION[lang] ?? MOTS_DESCRIPTION.fr;
   const faits: string[] = [];
   // ⚠️ AUCUNE DATE INVENTÉE POUR UNE COURSE QUI N'EN A PAS. « 2099 » n'est pas une
   // date : `dateEnClair` la refuse déjà, mais l'écrire explicitement évite qu'un
   // futur repli la fasse réapparaître sous la forme « le 1 janvier 2099 ».
-  const d = aUneDate(c) ? dateEnClair(String(c.date ?? "")) : "";
-  if (d) faits.push(`le ${d}`);
-  if (c.city) faits.push(`à ${String(c.city).trim()}`);
+  const d = aUneDate(c) ? dateEnClair(String(c.date ?? ""), lang) : "";
+  if (d) faits.push(`${M.le} ${d}`);
+  if (c.city) faits.push(`${M.a} ${String(c.city).trim()}`);
   if (c.department) faits.push(`(${String(c.department).trim()})`);
   const km = Number(c.distance_km);
   if (Number.isFinite(km) && km > 0) faits.push(`— ${Math.round(km)} km`);
@@ -223,14 +244,14 @@ export function descriptionPage(c: Partial<CoursePublique>): string {
   // (« date, distance, dénivelé et inscription ») promettait un dénivelé sur des
   // milliers de courses qui n'en ont pas — une promesse non tenue dès le résultat de
   // recherche, avant même que le lecteur ait cliqué.
-  const contenu = [aUneDate(c) ? "date" : "", Number.isFinite(km) && km > 0 ? "distance" : "",
-    Number.isFinite(d_) && d_ > 0 ? "dénivelé" : "", "lien d'inscription officiel"].filter(Boolean);
+  const contenu = [aUneDate(c) ? M.date : "", Number.isFinite(km) && km > 0 ? M.distance : "",
+    Number.isFinite(d_) && d_ > 0 ? M.denivele : "", M.lien].filter(Boolean);
   // La première lettre passe en capitale quelle que soit l'entrée retenue : sans date,
   // la phrase commence par « Distance », pas par « distance ».
   const premier = String(contenu[0] ?? "");
   const liste = [premier.charAt(0).toUpperCase() + premier.slice(1), ...contenu.slice(1)];
   const fin = liste.length > 1
-    ? `${liste.slice(0, -1).join(", ")} et ${liste[liste.length - 1]}.`
+    ? `${liste.slice(0, -1).join(", ")} ${M.et} ${liste[liste.length - 1]}.`
     : `${liste[0]}.`;
   return `${tete} ${faits.join(" ")}. ${fin}`.replace(/\s+/g, " ").trim();
 }

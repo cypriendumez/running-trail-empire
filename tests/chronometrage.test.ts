@@ -562,10 +562,10 @@ async function main() {
     // Ancré DANS l'objet poussé (relecture du 14/12/2026 : `source: null` au site d'appel survivait).
     const objet = /courses\.push\(\{([\s\S]*?)\}\);/.exec(route)?.[1] ?? "";
     assert.match(objet, /\burl: urlCourse,/, "le lien cliquable n'est pas celui que désigne la mention");
-    assert.match(objet, /\bsource: tick \? \{ nom: "TickRace", lien: tick\.lien \} : chrono \? \{ nom: SOURCE_CHRONOMETRAGE, lien: chrono \} : null,/);
+    assert.match(objet, /\bsource: tick \? \{ nom: "TickRace", lien: tick\.lien \} : chrono \? \{ nom: SOURCE_CHRONOMETRAGE, lien: chrono \}\s*: nextrun \? \{ nom: SOURCE_NEXTRUN, lien: nextrun \} : null,/);
     // Course enrichie (autre source, LEUR lien d'inscription) : le lien cliquable est le leur, pas registration_url.
     assert.match(route, /const chronoInscription = mentionChronometrage\(r\);/);
-    assert.match(route, /const urlCourse = estLienTickRacePacevo\(r\.inscription_url\) \? String\(r\.inscription_url\)\s*: chronoInscription \?\? \(r\.registration_url \? String\(r\.registration_url\) : null\);/);
+    assert.match(route, /const urlCourse = estLienTickRacePacevo\(r\.inscription_url\) \? String\(r\.inscription_url\)\s*: chronoInscription \?\? nextrunInscription \?\? \(r\.registration_url \? String\(r\.registration_url\) : null\);/);
     assert.match(route, /const chrono = chronoInscription \?\? lienChronometrageDuLien\(urlCourse\);/);
   });
 

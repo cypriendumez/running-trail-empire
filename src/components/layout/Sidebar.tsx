@@ -147,7 +147,7 @@ export function Sidebar({ profile, unreadMessages = 0, estEditeur }: { profile: 
           <Settings className="w-[18px] h-[18px] flex-shrink-0 text-zinc-400 group-hover:text-zinc-600" strokeWidth={1.5} />
           {!collapsed && t("nav.settings")}
         </Link>
-        <button onClick={signOut}
+        <button data-reseau onClick={signOut}
           className="group w-full flex h-9 items-center gap-2.5 px-2.5 rounded-lg text-sm text-zinc-600 hover:bg-zinc-50 hover:text-red-700 transition-colors">
           <LogOut className="w-[18px] h-[18px] flex-shrink-0 text-zinc-400 group-hover:text-red-600" strokeWidth={1.5} />
           {!collapsed && t("nav.logout")}

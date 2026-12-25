@@ -182,9 +182,9 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
   return (
     <header className="h-16 border-b border-zinc-100 bg-white md:bg-white/80 md:backdrop-blur-sm flex items-center px-6 gap-4 sticky top-0 z-30">
       {/* Recherche globale — courses + parcours, résultats en direct */}
-      <div ref={searchRef} className="relative flex-1 max-w-md">
+      <div ref={searchRef} className="relative min-w-0 flex-1 max-w-md">
         <div className="flex h-9 items-center gap-2 px-3 bg-zinc-50 rounded-lg border border-zinc-200/80 focus-within:bg-white focus-within:border-zinc-300 focus-within:ring-2 focus-within:ring-zinc-900/5 transition-colors">
-          {searching ? <Loader2 className="w-4 h-4 text-zinc-400 animate-spin" /> : <Search className="w-4 h-4 text-zinc-400" />}
+          {searching ? <Loader2 className="w-4 h-4 shrink-0 text-zinc-400 animate-spin" /> : <Search className="w-4 h-4 shrink-0 text-zinc-400" />}
           <input
             name="recherche"
             autoComplete="off"
@@ -196,7 +196,7 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
               if (e.key === "Escape") { setOpenSearch(false); setQ(""); }
             }}
             placeholder={t("topbar.search")}
-            className="bg-transparent text-sm text-zinc-700 placeholder:text-zinc-400 outline-none flex-1"
+            className="bg-transparent text-sm text-zinc-700 placeholder:text-zinc-400 outline-none min-w-0 flex-1"
           />
         </div>
 
@@ -250,7 +250,7 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
       <div className="flex items-center gap-3 ml-auto">
         {/* L'assistant, à côté de la cloche (Cyprien, 06/12/2026 : la bulle flottante en bas à
             droite recouvrait le coin des pages, la bande des chiffres de la Carte comprise). */}
-        <button type="button" aria-label={t("topbar.aide")} title={t("topbar.aide")}
+        <button type="button" data-reseau aria-label={t("topbar.aide")} title={t("topbar.aide")}
           onClick={() => { setOpenNotif(false); setOpenMenu(false); window.dispatchEvent(new CustomEvent(EVENEMENT_AIDE)); }}
           className="hidden h-10 w-10 items-center justify-center rounded-2xl border border-zinc-200 transition-colors hover:bg-zinc-50 md:flex">
           <LifeBuoy className="h-4 w-4 text-zinc-600" />
@@ -368,7 +368,7 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
                 <Link href="/dashboard/settings" onClick={() => setOpenMenu(false)} className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-zinc-700 hover:bg-zinc-50 transition-colors">
                   <Settings className="w-4 h-4 text-zinc-400" /> {t("nav.settings")}
                 </Link>
-                <button onClick={signOut} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 border-t border-zinc-100 transition-colors">
+                <button data-reseau onClick={signOut} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 border-t border-zinc-100 transition-colors">
                   <LogOut className="w-4 h-4" /> {t("nav.logout")}
                 </button>
               </div>

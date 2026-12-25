@@ -139,7 +139,7 @@ test("le tableau de bord montre la carte à tous, ouverte seulement en Premium",
 console.log("\nL'E-MAIL DU LUNDI — la semaine écoulée, en tête de « Ta semaine »");
 
 const SEMAINE: PlanSemaineInput = {
-  lang: "fr", firstName: "Cyprien", appUrl: "https://pacevo.fr", objective: null,
+  lang: "fr", firstName: "Camille", appUrl: "https://pacevo.fr", objective: null,
   jours: ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15"]
     .map((date, k) => ({ date, titre: k % 2 ? null : "Footing", repos: false })),
 };

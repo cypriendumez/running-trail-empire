@@ -14,6 +14,7 @@
 import { GX } from "../src/components/ghost-runner/ghostI18n";
 import { REQUETE_ORDINATEUR, CACHE_SUR_ORDINATEUR, estOrdinateur } from "../src/lib/appareil/ordinateur";
 import assert from "node:assert/strict";
+import { indicesDates, tailleGraphe } from "../src/lib/indicateurs/dessin";
 import { readFileSync } from "node:fs";
 import { NAV_GROUPES, ONGLETS_MOBILE, resteMobile, estActive } from "../src/components/layout/navigation";
 import { COMPARATEUR_ACTIF } from "../src/lib/shop/comparateurActif";
@@ -75,10 +76,11 @@ test("« Plus » mène à TOUT ce que la colonne du bureau connaît — calculé
   }
   assert.ok(reste.length >= 8, `« Plus » ne contient que ${reste.length} destination(s)`);
   // Et le composant n'écrit AUCUNE destination du tableau de bord en dur, hormis les
-  // trois entrées de compte qui n'ont jamais été dans la liste (profil, réglages, coach).
+  // entrées de compte qui n'ont jamais été dans la liste (profil, réglages, coach, et depuis le
+  // 17/12/2026 « Supprimer mon compte », règle 5.1.1(v) d'Apple).
   const src = codeNu(BARRE);
   const enDur = [...src.matchAll(/href="(\/[^"]*)"/g)].map((m) => m[1])
-    .filter((h) => !["/dashboard/profile", "/dashboard/settings", "/admin"].includes(h));
+    .filter((h) => !["/dashboard/profile", "/dashboard/settings", "/admin", "/dashboard/settings?onglet=compte#supprimer-compte"].includes(h));
   assert.deepEqual(enDur, [], `destinations écrites en dur dans la barre : ${enDur.join(", ")}`);
   assert.ok(/resteMobile\(\)/.test(src), "la barre ne calcule plus « Plus » depuis la liste partagée");
 });
@@ -442,10 +444,10 @@ test("sur ORDINATEUR (souris), Enregistrer prépare la séance : ni carte, ni «
   assert.match(gr, /onClick=\{sendToWatch\}[\s\S]{0,400}className=\{ordinateur\s*\? "[^"]*bg-white[^"]*text-emerald-700/, "sur ordinateur, l'envoi à la montre n'est pas le bouton principal");
   // Cyprien, 29/11 : « Tes séances du coach » ne sert qu'au téléphone (les lancer sans montre). Sur
   // ordinateur, la chaîne du coach les pousse déjà sur la montre : le bloc disparaît (rendu + CSS).
-  assert.match(gr, /\{ordinateur !== true && coachSessions\.length > 0 && \(\s*<div className=\{`mb-5 rounded-2xl border border-emerald-200 bg-white p-5 \$\{CACHE_SUR_ORDINATEUR\}`\}>/, "« Tes séances du coach » reste affiché sur ordinateur");
+  assert.match(gr, /\{ordinateur !== true && !sensation && coachSessions\.length > 0 && \(\s*<div className=\{`mb-5 rounded-2xl border border-emerald-200 bg-white p-5 \$\{CACHE_SUR_ORDINATEUR\}`\}>/, "« Tes séances du coach » reste affiché sur ordinateur");
   // Cyprien, 29/11 : « Libre » n'a plus d'action sur ordinateur (rien à envoyer, pas de Démarrer) → masqué,
   // dès le rendu serveur (classe) ; et une souris branchée en plein réglage libre ramène à l'objectif.
-  assert.match(gr, /\{ordinateur !== true && \(\s*<div className=\{`mb-4 flex flex-wrap items-center gap-3 \$\{CACHE_SUR_ORDINATEUR\}`\}>\s*<div className="flex gap-1 rounded-2xl bg-zinc-100 p-1">\s*\{\(\[\[false, d\["md\.objectif"\]\], \[true, d\["md\.libre"\]\]\]/, "le choix « Libre » reste proposé sur ordinateur");
+  assert.match(gr, /\{ordinateur !== true && profilSport\.objectif && \(\s*<div className=\{`mb-4 flex flex-wrap items-center gap-3 \$\{CACHE_SUR_ORDINATEUR\}`\}>\s*<div className="flex gap-1 rounded-2xl bg-zinc-100 p-1">\s*\{\(\[\[false, d\["md\.objectif"\]\], \[true, d\["md\.libre"\]\]\]/, "le choix « Libre » reste proposé sur ordinateur");
   assert.match(gr, /useEffect\(\(\) => \{ if \(ordinateur === true && libre && phase === "setup"\) setLibre\(false\); \}, \[ordinateur, libre, phase\]\);/, "un ordinateur peut rester en mode libre, sans aucune action");
   // Relecture du 29/11 : sans FC max, le message renvoyait vers « le mode libre », absent sur ordinateur.
   assert.equal((gr.match(/\(ordinateur \? d\["hr\.maxInconnueOrdi"\] : d\["hr\.maxInconnue"\]\)/g) ?? []).length, 2, "sur ordinateur, « FC max inconnue » renvoie encore vers le mode libre");
@@ -462,7 +464,7 @@ test("sur ORDINATEUR (souris), Enregistrer prépare la séance : ni carte, ni «
   const btn = codeNu("src/components/carte/commandesCarte.tsx");
   assert.match(btn, /\$\{actif \? "bg-white text-emerald-600 ring-2 ring-emerald-500"/, "un bouton allumé n'est plus vert");
   assert.doesNotMatch(btn, /actif \? "bg-zinc-900/, "un bouton allumé repasse au noir");
-  assert.match(gr, /\? \(libre \? d\["md\.libre"\] : d\["md\.objectif"\]\)/, "le titre du bloc répète de nouveau le mode (« Allure »)");
+  assert.match(gr, /\? \(!profilSport\.objectif \? d\[`sport\.\$\{sport\}`\] : libre \? d\["md\.libre"\] : d\["md\.objectif"\]\)/, "le titre du bloc répète de nouveau le mode (« Allure »)");
 });
 
 test("sur téléphone, les plans d'entraînement se lisent en lignes compactes et en liste empilée", () => {
@@ -548,6 +550,62 @@ test("aucun mot ne touche le trait d'un anneau : les libellés vivent sous le ce
   // Puis retiré tout à fait (même jour, Cyprien : « ça fait bizarre ») : le J‑40 suffit.
   assert.doesNotMatch(bento, /\bprep:|hl\.prep/, "le mot « préparation » est revenu autour de l'anneau de l'objectif");
   assert.match(bento, /<span className="text-\[11px\] font-medium leading-none text-zinc-500">\{fl\.rate\(forme\.total\)\}<\/span>/, "le verdict de forme a disparu de sous l'anneau");
+});
+
+// 22/12/2026 — les 35 écrans du tableau de bord mesurés à 390, 360 et 320 px (« Affichage agrandi » de l'iPhone).
+test("petits écrans : rien ne sort de l'écran (agenda, en-tête, Communauté, Montre, Ligues)", () => {
+  // Une course au nom long poussait la ligne de l'Agenda à 524 px sur 390 : `flex-1` seul ne rétrécit pas sous son texte.
+  assert.match(codeNu("src/components/training/CalendarView.tsx"), /className="min-w-0 flex-1 space-y-2 border-l border-zinc-100/,
+    "la colonne de l'Agenda ne rétrécit plus : un nom de course long sort de l'écran");
+  // À 320 px, le champ de recherche gardait sa largeur et poussait la photo de profil dehors.
+  const entete = codeNu("src/components/layout/TopBar.tsx");
+  assert.match(entete, /ref=\{searchRef\} className="relative min-w-0 flex-1 max-w-md"/, "la recherche de l'en-tête ne rétrécit plus");
+  assert.match(entete, /outline-none min-w-0 flex-1"/, "le champ de recherche garde sa largeur par défaut");
+  // Les trois onglets de Communauté tenaient à 390 px, pas à 360.
+  const amis = codeNu("src/components/social/AjouterAmis.tsx");
+  assert.match(amis, /whitespace-nowrap rounded-xl px-1\.5 py-2 text-\[13px\][^`]*sm:px-4/, "les onglets de Communauté ont repris leurs marges d'ordinateur sur téléphone");
+  assert.match(amis, /<I className="hidden h-4 w-4 shrink-0 min-\[400px\]:block" \/>\{l\}/, "l'icône des onglets ne s'efface plus sur les petits écrans");
+  // Montre : « 23h26 » débordait de sa case à 360 px.
+  const cases = codeNu("src/app/dashboard/sync/page.tsx").match(/bg-white px-1\.5 py-4 text-center sm:p-4/g) ?? [];
+  assert.equal(cases.length, 3, "les trois chiffres de la page Montre ont repris leurs marges d'ordinateur");
+  assert.match(codeNu("src/components/gamification/LeaguesHub.tsx"), /<t\.I className="relative hidden h-4 w-4 shrink-0 min-\[414px\]:block"/,
+    "les onglets Ligue / Badges / Défis dépassent à nouveau à 320 px");
+  assert.match(codeNu("src/components/gamification/LeaguesHub.tsx"), /flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl/, "en allemand, les onglets de Ligues sortent de l'écran à 360 px");
+  assert.match(codeNu("src/components/gamification/LeaguesHub.tsx"), /grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">\s*\{ACTIONS/, "les façons de gagner des points débordent à 320 px");
+  assert.match(codeNu("src/components/avis/AvisForm.tsx"), /mt-2\.5 flex flex-wrap items-center/, "« Excellent » sort de la carte sur la page Avis");
+  assert.match(codeNu("src/components/dashboard/StreakCard.tsx"), /aspect-square w-full max-w-5/, "les 14 pastilles de la série sont coupées à 320 px");
+});
+
+// 22/12/2026 — le graphique, dessiné sur 640 px puis réduit à 300, affichait ses dates à 5 px sur téléphone.
+test("petits écrans : graphique lisible, cible cardiaque et libellé entiers", () => {
+  const g = codeNu("src/components/indicateurs/GrapheIndicateur.tsx");
+  assert.match(g, /const mesurer = \(\) => \{ if \(el\.clientWidth > 0\) setLargeur\(el\.clientWidth\); \};\s*mesurer\(\);\s*const o = new ResizeObserver\(mesurer\);\s*o\.observe\(el\);/, "le graphique ne suit plus la largeur de l'écran");
+  assert.match(g, /<div ref=\{boite\} className="relative">/, "la largeur du graphique n'est plus mesurée");
+  assert.match(g, /\[g, n, L, H\]\)/, "les points ne se replacent plus quand la largeur change");
+  assert.match(g, /datesVues\.has\(i\) &&/, "les dates ne passent plus par indicesDates");
+  assert.match(g, /absolute top-1 whitespace-nowrap[\s\S]{0,200}transform: `translateX\(-\$\{\(xs\[survol\] \/ L\) \* 100\}%\)`/, "l'info-bulle s'écrase de nouveau contre le bord droit");
+  assert.deepEqual(tailleGraphe(262), { L: 262, H: 200 }, "sur téléphone, un pixel du dessin vaut un pixel de l'écran");
+  assert.deepEqual(tailleGraphe(1000), { L: 640, H: 240 }, "sur ordinateur, le dessin ne change pas");
+  // Une date « 15/12 » fait environ 28 px : deux dates voisines gardent au moins 34 px.
+  for (const L of [230, 262, 332, 640]) for (const n of [1, 2, 7, 12, 28, 42, 90, 180]) {
+    const v = indicesDates(n, L);
+    assert.equal(v[v.length - 1], n - 1, `la date du jour manque (n=${n}, L=${L})`);
+    for (let k = 1; k < v.length; k++) assert.ok(((v[k] - v[k - 1]) / n) * (L - 54) >= 34, `dates qui se touchent (n=${n}, L=${L})`);
+  }
+  assert.deepEqual(indicesDates(12, 262), [0, 3, 6, 11], "téléphone : quatre dates lisibles");
+  assert.match(g, /min-h-\[200px\]/, "la page saute quand le graphique prend sa hauteur");
+  assert.match(g, /\(\(e\.clientX - r\.left\) \/ r\.width\) \* L;/, "le doigt ne désigne plus le bon jour");
+  assert.deepEqual(indicesDates(12, 640), [0, 2, 4, 6, 8, 10, 11], "ordinateur : dates d'avant");
+  assert.match(codeNu("src/app/page.tsx"), /bg-white px-3 py-7 text-center sm:px-6/, "« cartographiés » déborde de sa case à 320 px");
+  assert.match(codeNu("src/components/dashboard/BentoDashboard.tsx"), /"w-14 text-zinc-500">\{s\.label\}/, "« Profundo » dépasse de sa colonne en espagnol");
+  assert.match(codeNu("src/components/ghost-runner/GhostRunner.tsx"), /c\.v\.length > 6 \? "text-\[18px\] max-\[374px\]:text-\[15px\] md:text-\[22px\]" : "text-\[22px\]"/, "« 138–148 bpm » touche le bord de la carte");
+  assert.match(codeNu("src/components/carte/commandesCarte.tsx"), /line-clamp-2 w-full text-center text-\[14px\] font-bold/, "« Os meus percursos » est de nouveau coupé sous le gros bouton");
+  // Cinq sports sur une ligne : au-delà de 9 lettres, le mot est coupé (« Caminha… », « Senderi… », 22/12/2026).
+  const sports = [...codeNu("src/components/ghost-runner/ghostI18n.tsx").matchAll(/"sport\.(?:course|trail|velo|marche|rando)": "([^"]*)"/g)].map((m) => m[1]);
+  assert.equal(sports.length, 25, "cinq sports dans cinq langues");
+  for (const m of sports) assert.ok(m.length <= 9, `« ${m} » est trop long pour le choix du sport sur téléphone`);
+  assert.match(codeNu("src/components/ghost-runner/ChoixSport.tsx"), /max-\[374px\]:text-\[10\.5px\]/, "le choix du sport ne rétrécit plus sur petit écran");
+  assert.match(codeNu("src/components/carte/commandesCarte.tsx"), /etroit \? "truncate text-\[11px\] md:text-\[12px\]" : "line-clamp-2 text-\[12px\] leading-tight md:leading-normal"/, "« Fréquence cardiaque » est de nouveau coupé");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

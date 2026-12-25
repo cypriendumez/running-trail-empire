@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //  REPRISE APRÈS UN ARRÊT — la règle de Jack Daniels.
 //
-//  ⚠️ CONSTAT (Cyprien, 05/11/2026, J+11 du marathon de Lille) : aucune course enregistrée
+//  ⚠️ CONSTAT (cas réel, 05/11/2026, J+11 d'un marathon) : aucune course enregistrée
 //  depuis le marathon. Le plafond « jamais plus de 1,4 fois la semaine écoulée » tombait
 //  alors sur son plancher de 15 km : 14 km visés pour la semaine d'un coureur à 70 km, une
 //  « sortie longue » de 4 km, sous un bandeau qui annonçait « 70 % de ton volume habituel ».
@@ -269,21 +269,32 @@ export function plafondReplieSurPlancher(r: Pick<RepriseArret, "arretJours" | "j
  * plus récent arrêt LONG dont la reprise court encore. Dix jours de pause au milieu d'une
  * reprise de douze semaines ne rendent pas son volume d'avant à un coureur. Le décompte de la
  * reprise part de la première sortie qui a suivi l'arrêt long, pause comprise.
+ *
+ * `margeJours` : le garder encore autant de jours APRÈS la fin de la reprise (`lib/coach/retourVolume`) ;
+ * `auDelaDe` : et compter aussi les arrêts plus courts, au-delà de ce nombre de jours.
  */
-export function repriseVolumeLongArret(joursCourus: readonly string[], aujourdhui: string): ArretVu | null {
-  const jours = joursDistincts(joursCourus, aujourdhui);
-  if (!jours.length) return null;
+export function repriseVolumeLongArret(joursCourus: readonly string[], aujourdhui: string, margeJours = 0, auDelaDe = ARRET_MAX_JOURS): ArretVu | null {
+  return arretsEnRetour(joursCourus, aujourdhui, margeJours, auDelaDe)[0] ?? null;
+}
+
+/**
+ * TOUS les arrêts de plus de `auDelaDe` jours dont le retour court encore, du plus récent au plus ancien. Le dernier seul ne
+ * suffit pas : à petit volume, une semaine allégée laisse cinq jours vides, et ce trou masquait l'arrêt qui l'avait causé.
+ */
+export function arretsEnRetour(joursCourus: readonly string[], aujourdhui: string, margeJours: number, auDelaDe: number): ArretVu[] {
+  const jours = joursDistincts(joursCourus, aujourdhui), vus: ArretVu[] = [];
+  if (!jours.length) return vus;
   const depuis = ecartJours(aujourdhui, jours[jours.length - 1]);
-  if (depuis == null) return null;
-  // Toujours à l'arrêt, depuis plus de 28 jours.
-  if (depuis - 1 > ARRET_MAX_JOURS) return { arretJours: depuis - 1, enCours: true, joursRepris: 0, depuisJours: depuis };
+  if (depuis == null) return vus;
+  // Toujours à l'arrêt.
+  if (depuis - 1 > auDelaDe) vus.push({ arretJours: depuis - 1, enCours: true, joursRepris: 0, depuisJours: depuis });
   for (let i = jours.length - 1; i > 0; i--) {
     const ecart = ecartJours(jours[i], jours[i - 1]);
-    if (ecart == null || ecart - 1 <= ARRET_MAX_JOURS) continue;
+    if (ecart == null || ecart - 1 <= auDelaDe) continue;
     const joursRepris = ecartJours(aujourdhui, jours[i]) ?? Infinity;
-    if (joursRepris < dureeRepriseLongue(ecart - 1)) return { arretJours: ecart - 1, enCours: false, joursRepris };
+    if (joursRepris < dureeRepriseLongue(ecart - 1) + margeJours) vus.push({ arretJours: ecart - 1, enCours: false, joursRepris });
   }
-  return null;
+  return vus;
 }
 
 /** Les jours courus, distincts, triés, jusqu'à aujourd'hui compris. */

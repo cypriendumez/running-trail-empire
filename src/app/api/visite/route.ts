@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estAdmin } from "@/lib/admin/acces";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { estAppliNativeUA } from "@/lib/natif/appli";
 import {
   appareilDe, empreinteVisiteur, espaceDe, estRobot, refusMesure, langueDe, normaliserChemin, paysDe, pseudonymeCompte, referentDe, selVisites,
 } from "@/lib/visites/empreinte";
@@ -40,6 +41,7 @@ export async function POST(req: Request) {
 
     const ua = req.headers.get("user-agent");
     if (estRobot(ua)) return rien();
+    if (estAppliNativeUA(ua)) return rien(); // l'appli des stores n'est pas mesurée (voir components/Visite)
     if (refusMesure(req.headers)) return rien();
     const hote = req.headers.get("host") ?? "";
     if (/^(localhost|127\.0\.0\.1)/.test(hote)) return rien();

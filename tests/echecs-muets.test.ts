@@ -269,7 +269,7 @@ test("un nouveau plan refusé ne laisse pas un calendrier vide", () => {
 });
 
 test("l'analyse de séance n'analyse pas à l'aveugle, et ses coûts cachés se voient", () => {
-  const src = codeNu("src/app/api/ai/analyse-seance/route.ts");
+  const src = codeNu("src/lib/ai/analyserSeance.ts");
   assert.match(src, /if \(eCache \|\| eAcces\) \{[\s\S]{0,400}status: 503/, "un abonné Premium reçoit l'analyse essentielle sur une panne");
   assert.match(src, /const eRepere = profilRes\.error \?\? baseRes\.error \?\? compRes\.error \?\? prescritRes\.error \?\? objRes\.error \?\? picRes\.error;\s*if \(eRepere\) \{[\s\S]{0,400}status: 503/,
     "la FC max de référence illisible devient le pic de cette seule sortie");
@@ -321,7 +321,8 @@ test("l'onglet Sync dit « illisible » sur une panne, sans réessai qui survive
   assert.match(corps, /const d = await r\.json\(\);\s*if \(g !== generationStatut\.current\) return;/, "une vieille réponse écrase encore la nouvelle");
   assert.match(corps, /\.catch\(\(\) => \{\s*if \(g !== generationStatut\.current\) return;\s*setConfigured\(null\); setStatutIllisible\(true\);/, "une panne s'affiche « Non configuré », ou un vieil échec efface un succès");
   assert.match(corps, /useEffect\(\(\) => \(\) => \{ generationStatut\.current\+\+; \}, \[\]\)/, "une réponse arrivée après le démontage touche encore l'état");
-  assert.match(page, /statutIllisible \? d\["st\.illisible"\] : d\["st\.checking"\]/, "un statut illisible reste « Vérification… » pour toujours");
+  assert.match(page, /const liaisonIllisible = statutIllisible \|\| polar === "illisible";/, "une panne du statut n'arrive plus à la pastille");
+  assert.match(page, /const pastille = reliee === null \? \(liaisonIllisible \? "illisible" : "verif"\)[\s\S]*\{pastille === "illisible" \? d\["st\.illisible"\] : pastille === "verif" \? d\["st\.checking"\]/, "un statut illisible reste « Vérification… » pour toujours");
   const i18n = readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8");
   assert.equal(i18n.split('"st.illisible":').length - 1, 5, "le message manque dans une langue");
 });

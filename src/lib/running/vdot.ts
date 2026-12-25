@@ -3,7 +3,7 @@
  *
  * ⚠️ CE QU'IL REMPLACE, ET POURQUOI. Les prédictions et la VMA « séances » passaient par un
  * barème en MARCHES D'ESCALIER (% de VMA tenable : 0,90 jusqu'à 11 km, 0,83 jusqu'à 22 km,
- * 0,79 jusqu'à 30 km…). Relevé sur le compte de Cyprien le 02/10/2026 :
+ * 0,79 jusqu'à 30 km…). Relevé sur un compte réel le 02/10/2026 :
  *   · 23,7 km à 3'45/km (29/09, 27 °C) divisés par 0,79 au lieu de ~0,82 → VMA 21,4 km/h.
  *     Le même effort sur 21,9 km aurait donné 20,3 : 5 % de VMA pour 1,8 km de plus ;
  *   · 10,9 km → 0,90, mais 11,5 km → 0,83 : un saut de 8 % ;

@@ -34,6 +34,7 @@ export type Tache = {
  */
 export const TACHES: Tache[] = [
   { fichier: "sync-coach", cadence: "2×/heure", parJour: 48, role: "Importe les séances de la montre et replanifie" },
+  { fichier: "coach-nuit", cadence: "4×/nuit", parJour: 4, role: "Reprend le passage de nuit du coach (plans de 7 jours) là où il s'est arrêté" },
   { fichier: "races-liens", cadence: "3×/jour", parJour: 3, role: "Vérifie les liens d'inscription des courses" },
   { fichier: "heure-depart", cadence: "1×/jour", parJour: 1, role: "Renseigne l'heure de départ des courses" },
   { fichier: "races-maintenance", cadence: "1×/jour", parJour: 1, role: "Entretien du catalogue de courses" },
@@ -50,6 +51,7 @@ export const TACHES: Tache[] = [
   { fichier: "tickrace", cadence: "1×/jour", parJour: 1, role: "Relit la liste TickRace (accord du 14/12/2026, essai jusqu'au 14/06/2027) : ajoute les courses ouvertes, retire celles qui n'y sont plus" },
   { fichier: "parcours-haute-loire", cadence: "1×/semaine (lundi)", parJour: 1 / 7, role: "Relit les parcours du Département de la Haute-Loire : masque un itinéraire impraticable, retiré ou modifié (accord du 07/12/2026)" },
   { fichier: "chronometrage", cadence: "1×/jour", parJour: 1, role: "Relit le calendrier Chronométrage.com (accord du 14/12/2026) : ajoute les nouvelles courses, complète les liens d'inscription, retire celles exclues sur demande" },
+  { fichier: "nextrun", cadence: "1×/jour", parJour: 1, role: "Relit le calendrier NextRun (accord du 17/12/2026) : ajoute les nouvelles courses, complète les liens d'inscription, retire celles exclues sur demande" },
   { fichier: "ligues", cadence: "1×/jour", parJour: 1, role: "Calcule le score de la semaine et le palier de chaque coureur (ligues)" },
   { fichier: "vigie", cadence: "2×/heure", parJour: 48, role: "Vérifie que pacevo.fr répond ; en cas de panne, ouvre un ticket GitHub (e-mail à Cyprien)" },
 ];

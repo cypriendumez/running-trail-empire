@@ -6,6 +6,7 @@
   "scripts": {
     "sync": "cap sync",
     "capacitor:copy:after": "node scripts/adresse-android.cjs",
+    "capacitor:update:before": "node scripts/gps-pendant-utilisation.cjs",
     "ios": "cap open ios",
     "android": "cap open android"
   },

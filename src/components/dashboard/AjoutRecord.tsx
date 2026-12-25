@@ -63,7 +63,7 @@ export function AjoutRecord({ aujourdhui }: { aujourdhui: string }) {
 
   const champ = "w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm text-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500";
   return (
-    <form onSubmit={envoyer} className="mt-3 space-y-2 border-t border-zinc-100 pt-3">
+    <form data-reseau onSubmit={envoyer} className="mt-3 space-y-2 border-t border-zinc-100 pt-3">
       <p className="text-[11px] leading-snug text-zinc-500">{t("dash.rec.aide")}</p>
       <div className="grid grid-cols-2 gap-2">
         <label htmlFor={`${id}-d`} className="text-[11px] text-zinc-500">{t("dash.rec.distance")}

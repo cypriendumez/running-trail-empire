@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState , useId} from "react";
-import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
+import { useCallback, useEffect, useRef, useState , useId} from "react";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, exigerCaptchaAppli, type TurnstileRef } from "@/components/auth/Turnstile";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Loader2, Check } from "lucide-react";
+import { Loader2, Mail, Eye, EyeOff } from "lucide-react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Logo } from "@/components/brand/Logo";
 import { Wordmark } from "@/components/brand/Wordmark";
@@ -12,10 +12,13 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { AUTH } from "@/components/auth/authI18n";
 import { BoutonsOAuth } from "@/components/auth/BoutonsOAuth";
 import { AideCompte, type Situation } from "@/components/auth/AideCompte";
-import type { Methode, StatutCompte } from "@/lib/auth/statut";
+import type { Methode } from "@/lib/auth/statut";
 import { memoriserEmail, reprendreEmail } from "@/lib/auth/emailMemorise";
 import { COOKIE_ACCORD, VERSION_CONSENTEMENT } from "@/lib/auth/consentement";
 import { CasesAccord } from "@/components/auth/CasesAccord";
+import { FenetreAccord } from "@/components/auth/FenetreAccord";
+import { messagerieDe } from "@/lib/auth/messagerie";
+import type { Fournisseur } from "@/lib/auth/fournisseurs";
 import { JOURS_ESSAI } from "@/lib/billing/access";
 import { ReglesMotDePasse, messageRefusMotDePasse } from "@/components/auth/ReglesMotDePasse";
 import { verifierRegles, MDP_MIN } from "@/lib/auth/reglesMotDePasse";
@@ -46,7 +49,15 @@ export default function SignupPage() {
   const widget = useRef<TurnstileRef>(null);
   const [step, setStep] = useState<"account" | "verify">("account");
   const [loading, setLoading] = useState(false);
-  const [form, setForm] = useState({ fullName: "", email: "", password: "", confirmPassword: "" });
+  const [form, setForm] = useState({ fullName: "", email: "", password: "" });
+  // Ce que la route a accepté pendant cette visite (voir `dejaEnvoye`).
+  const envoye = useRef<{ email: string; password: string; fullName: string } | null>(null);
+  const adresseSaisie = () => form.email.trim().toLowerCase();
+  /** Le formulaire est-il, à l'identique, celui que la route vient d'accepter ? */
+  const dejaEnvoye = () => envoye.current !== null && envoye.current.email === adresseSaisie()
+    && envoye.current.password === form.password && envoye.current.fullName === form.fullName;
+  // Un seul champ, qu'on peut relire : la confirmation à retaper à l'aveugle est retirée (22/12/2026).
+  const [mdpVisible, setMdpVisible] = useState(false);
   // Domaine sans serveur de courrier, renvoyé par la route : le message reste SOUS le
   // champ (un toast disparaît avant qu'on ait relu son adresse), avec la correction en
   // un clic quand la faute de frappe est évidente.
@@ -62,6 +73,10 @@ export default function SignupPage() {
   const [accordSante, setAccordSante] = useState(false);
   const accord = accordCgu && accordSante;
   const [accordManquant, setAccordManquant] = useState(false);
+  // « Continuer avec Google » sans les deux cases : la fenêtre « Avant de continuer » les
+  // apporte (voir `FenetreAccord`). Vaut le fournisseur cliqué tant qu'elle est ouverte.
+  const [fenetre, setFenetre] = useState<Fournisseur | null>(null);
+  const fermerFenetre = useCallback(() => { setFenetre(null); setAccordManquant(false); }, []);
   const A = (AUTH[lang] ?? AUTH.fr).aide;
   const Lc = (AUTH[lang] ?? AUTH.fr).login;
 
@@ -76,39 +91,39 @@ export default function SignupPage() {
     if (field === "email") { setDomaineMort(null); setAide(null); }
   }
 
-  /**
-   * Dès qu'on quitte le champ e-mail : cette adresse a-t-elle déjà un compte ? Comme les
-   * applications courantes, on le dit AVANT que la personne remplisse ses mots de passe.
-   * Au mieux de nos moyens : si la question échoue, l'envoi du formulaire tranchera.
-   */
-  async function verifierAdresse() {
-    const adresse = form.email.trim();
-    if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(adresse)) return;
-    const r = await fetch("/api/auth/statut", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: adresse }),
-    }).catch(() => null);
-    const s = r?.ok ? ((await r.json().catch(() => null)) as StatutCompte | null) : null;
-    if (s?.compte === "actif") setAide({ cas: "compte_existant", methodes: s.methodes });
-  }
+  // ⚠️ PLUS DE QUESTION « CETTE ADRESSE A-T-ELLE UN COMPTE ? » À LA SORTIE DU CHAMP (audit App Store
+  // et RGPD, 17/12/2026) : n'importe qui tapait une adresse et apprenait, sans mot de passe ni
+  // CAPTCHA, si elle avait un compte Pacevo (énumération des comptes). L'aide « compte existant »
+  // arrive désormais APRÈS l'envoi du formulaire (CAPTCHA, mots de passe) : la route d'inscription
+  // répond `compte_existant`, plus bas. La connexion, elle, ne demande le statut qu'après un échec.
 
-  /** « Continuer avec Google » crée un compte : les deux cases d'accord sont exigées d'abord. */
-  function accordDonne(): boolean {
+  /**
+   * « Continuer avec Google » crée un compte : les deux cases d'accord sont exigées d'abord.
+   * Sans elles, le premier clic ouvre la fenêtre qui les montre ; un clic DANS la fenêtre,
+   * toujours sans elles, entoure la case qui manque.
+   */
+  function accordDonne(fournisseur: Fournisseur): boolean {
     if (accord) {
       // Les deux cases sont cochées : `/auth/callback` l'enregistrera au retour de Google
       // (15 min). La valeur est la version du texte accepté.
       document.cookie = `${COOKIE_ACCORD}=${VERSION_CONSENTEMENT}; Max-Age=900; Path=/; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
       return true;
     }
+    if (!fenetre) { setFenetre(fournisseur); return false; }
     setAccordManquant(true);
-    document.getElementById(accordCgu ? `${cid}-accord-sante` : `${cid}-accord-cgu`)?.focus();
+    document.getElementById(accordCgu ? `${cid}-fenetre-sante` : `${cid}-fenetre-cgu`)?.focus();
     return false;
   }
 
   async function handleSubmit(e: React.FormEvent, domaineConfirme = false) {
     e.preventDefault();
-    if (form.password !== form.confirmPassword) { toast.error(L.pwMismatch); return; }
     if (verifierRegles(form.password, form.email).length) { toast.error(M.faible); return; }
+    // ⚠️ REVENU PAR « CORRIGER L'ADRESSE » SANS RIEN CHANGER (23/12/2026) : on RENVOIE le lien,
+    // on ne réinscrit pas. La route traite la réinscription d'une adresse qui attend sa
+    // confirmation comme « contestée » : mot de passe remplacé, accord effacé, mot de passe à
+    // rechoisir au clic. Juste contre un intrus, mais ici c'est la même personne, dans la même
+    // visite, avec le même mot de passe : elle a seulement vérifié que son adresse était bonne.
+    if (dejaEnvoye()) { if (await resendConfirmation()) setStep("verify"); return; }
     setLoading(true);
     // Le jeton n'est pas encore là : on l'ATTEND (voir `jetonPourEnvoi`).
     const jeton = CLE_TURNSTILE ? await jetonPourEnvoi(widget, captcha, C) : null;
@@ -145,11 +160,13 @@ export default function SignupPage() {
       setDomaineMort({ domaine: String(j.domaine ?? ""), suggestion: j.suggestion ? String(j.suggestion) : null, douteux: j.error === "domaine_douteux" });
       return;
     }
+    if (j?.error === "captcha_refuse") exigerCaptchaAppli();
     if (!rep?.ok || !j?.ok) {
       // Mot de passe refusé (règles, ou déjà fuité selon Have I Been Pwned) : la cause exacte.
-      toast.error(messageRefusMotDePasse(j?.error, M) ?? (j?.error === "grossierete" ? (REFUS_GROSSIERETE[lang as Lang] ?? REFUS_GROSSIERETE.fr) : j?.error === "captcha_refuse" ? C.refuse : j?.error === "trop_de_liens" ? A.tropDeLiens : j?.error === "accord_requis" ? A.consentement : rep?.status === 429 ? Lc.errRate : A.envoiImpossible), { duration: 8000 });
+      toast.error(messageRefusMotDePasse(j?.error, M) ?? (j?.error === "grossierete" ? (REFUS_GROSSIERETE[lang as Lang] ?? REFUS_GROSSIERETE.fr) : j?.error === "captcha_refuse" ? messageCaptcha(C, "refuse") : j?.error === "trop_de_liens" ? A.tropDeLiens : j?.error === "accord_requis" ? A.consentement : rep?.status === 429 ? Lc.errRate : A.envoiImpossible), { duration: 8000 });
       return;
     }
+    envoye.current = { email: adresseSaisie(), password: form.password, fullName: form.fullName };
     setStep("verify");
   }
 
@@ -163,7 +180,7 @@ export default function SignupPage() {
    * même lien `token_hash`. Le mot de passe est encore dans le formulaire ; la route
    * regénère un jeton pour un compte non confirmé (vérifié sur Supabase le 13/09/2026).
    */
-  async function resendConfirmation() {
+  async function resendConfirmation(): Promise<boolean> {
     setLoading(true);
     const rep = await fetch("/api/auth/confirmation", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -174,40 +191,71 @@ export default function SignupPage() {
     }).catch(() => null);
     const j = rep ? await rep.json().catch(() => null) : null;
     setLoading(false);
-    if (!rep?.ok) { toast.error(j?.error === "trop_de_liens" ? A.tropDeLiens : rep?.status === 429 ? Lc.errRate : A.envoiImpossible, { duration: 8000 }); return; }
-    toast.success(L.resent);
+    // Déjà confirmée (sur le téléphone, par exemple) : la route répond 409 `compte_existant`.
+    // L'écran disait « l'e-mail n'a pas pu partir », ce qui est faux : il n'y a plus rien à envoyer.
+    if (j?.error === "compte_existant") { toast.success(L.dejaActif, { duration: 8000 }); return false; }
+    // Le compte en attente a disparu entre-temps : le prochain envoi du formulaire doit redevenir
+    // une inscription, sinon « déjà envoyé » renverrait sans fin un lien pour un compte qui n'existe plus.
+    if (j?.error === "aucun_compte") envoye.current = null;
+    if (!rep?.ok) { toast.error(j?.error === "trop_de_liens" ? A.tropDeLiens : rep?.status === 429 ? Lc.errRate : A.envoiImpossible, { duration: 8000 }); return false; }
+    // Deux phrases dont une consigne (« ouvre le plus récent ») : 8 s, pas les 4 s par défaut.
+    toast.success(L.resent, { duration: 8000 });
+    return true;
   }
 
   if (step === "verify") {
     const [pre, post] = L.verifyText.split("{email}");
+    // La messagerie en ligne de cette adresse, si elle est connue (Gmail, Outlook…) : sinon, pas de bouton.
+    const boite = messagerieDe(form.email);
     return (
-      <AuthShell>
+      <AuthShell etapes>
+        {/* ÉCRAN REPRIS LE 23/12/2026 (relu sur pacevo.fr avec Cyprien). Le gros bouton vert disait
+            « Aller à la connexion » : or il n'y a RIEN à faire ici, tout se passe dans la boîte
+            mail, et le lien du message connecte tout seul (`/auth/confirm` mène au questionnaire).
+            Se connecter avant d'avoir confirmé échoue. L'action mise en avant est donc d'ouvrir
+            sa boîte ; la connexion n'est plus qu'un lien, pour qui a confirmé sur un autre appareil. */}
         <div className="text-center">
-          <div className="w-16 h-16 bg-emerald-100 rounded-2xl flex items-center justify-center mx-auto mb-6">
-            <Check className="w-8 h-8 text-emerald-600" />
-          </div>
-          <h1 className="text-2xl font-semibold text-zinc-900 mb-3">{L.verifyTitle}</h1>
-          <p className="text-zinc-500 mb-8">
-            {pre}<strong className="text-zinc-900">{form.email}</strong>{post}
+          {/* Sur téléphone le panneau de gauche est masqué : sans ce logo, l'écran n'avait plus de marque. */}
+          <Link href="/" className="mb-6 inline-flex items-center gap-2.5 lg:hidden">
+            <Logo size={40} />
+            <Wordmark className="text-xl" />
+          </Link>
+          <Mail className="mx-auto mb-5 h-10 w-10 text-emerald-600" strokeWidth={1.5} aria-hidden="true" />
+          <h1 className="text-2xl font-semibold text-zinc-900 mb-3 text-balance">{L.verifyTitle}</h1>
+          <p className="text-zinc-600 mb-8 leading-relaxed">
+            {pre}<strong className="text-zinc-900 break-words">{form.email}</strong>{post}
           </p>
-          <Link href="/login" onClick={() => memoriserEmail(form.email)} className="btn-brand justify-center inline-flex w-full">
+          {boite && (
+            <a data-hors-appli href={boite.url} target="_blank" rel="noopener noreferrer" className="btn-brand justify-center inline-flex w-full">
+              {L.ouvrirBoite.replace("{messagerie}", boite.nom)}
+            </a>
+          )}
+          {/* DANS L'APPLI SEULEMENT (17/12/2026) : le lien du mail s'ouvre dans le navigateur, pas
+              dans l'appli. Sans cette phrase, la personne confirmait dans Safari et ne savait pas
+              qu'il fallait revenir se connecter ici. `data-seul-appli` : posé par le serveur. */}
+          <p data-seul-appli className="-mt-5 mb-8 text-sm text-zinc-600">{L.verifyAppli}</p>
+          <Link data-seul-appli href="/login" onClick={() => memoriserEmail(form.email)} className="btn-brand justify-center inline-flex w-full">
             {L.goLogin}
           </Link>
-          <button
-            type="button"
-            onClick={resendConfirmation}
-            disabled={loading}
-            className="mt-4 text-sm text-zinc-500 hover:text-zinc-800 disabled:opacity-60 inline-flex items-center gap-2"
-          >
-            {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-            {L.resend}
-          </button>
-          {/* Une adresse mal tapée mais sur un domaine réel ne se détecte pas avant l'envoi :
-              on ne laisse donc personne bloqué devant « vérifiez votre email ». */}
-          <p className="mt-6 text-xs text-zinc-400">{L.notArriving}</p>
-          <button type="button" onClick={() => setStep("account")} className="mt-2 text-sm font-medium text-emerald-700 hover:text-emerald-900">
-            {L.wrongEmail}
-          </button>
+          {/* Une adresse mal tapée mais sur un domaine réel ne se détecte pas avant l'envoi : on ne
+              laisse personne bloqué. UN bloc d'aide (il y en avait trois, qui se répétaient) :
+              la consigne, puis les deux gestes possibles. */}
+          <div className="mt-8 border-t border-zinc-100 pt-6">
+            <p className="text-sm text-zinc-600">{L.notArriving}</p>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm font-medium">
+              <button type="button" onClick={resendConfirmation} disabled={loading} className="inline-flex items-center gap-2 text-emerald-700 hover:text-emerald-900 disabled:opacity-60">
+                {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+                {L.resend}
+              </button>
+              <button type="button" onClick={() => setStep("account")} className="text-emerald-700 hover:text-emerald-900">
+                {L.wrongEmail}
+              </button>
+            </div>
+          </div>
+          <p data-hors-appli className="mt-6 text-sm text-zinc-600">
+            {L.dejaConfirme}{" "}
+            <Link href="/login" onClick={() => memoriserEmail(form.email)} className="font-medium text-emerald-700 hover:text-emerald-900">{L.login}</Link>
+          </p>
         </div>
       </AuthShell>
     );
@@ -216,9 +264,10 @@ export default function SignupPage() {
   const inputCls = "w-full px-4 py-3 rounded-xl border border-zinc-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent placeholder:text-zinc-400";
 
   return (
-    <AuthShell>
+    <AuthShell etapes>
         <div className="text-center mb-10">
-          <Link href="/" className="inline-flex items-center gap-2.5 mb-6">
+          {/* Sur grand écran, le panneau de gauche porte déjà le logo : deux logos côte à côte faisaient doublon. */}
+          <Link href="/" className="mb-6 inline-flex items-center gap-2.5 lg:hidden">
             <Logo size={40} />
             <Wordmark className="text-xl" />
           </Link>
@@ -230,9 +279,6 @@ export default function SignupPage() {
 
         {/* Les mêmes boutons que sur la connexion : s'inscrire avec Google = un clic. */}
         <BoutonsOAuth lang={lang} avant={accordDonne} separateur />
-        {accordManquant && !accord && (
-          <p role="alert" className="-mt-3 mb-5 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{A.consentement}</p>
-        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -241,17 +287,17 @@ export default function SignupPage() {
           </div>
           <div>
             <label htmlFor={`${cid}-email`} className="text-sm font-medium text-zinc-700 block mb-1.5">{L.email}</label>
-            <input id={`${cid}-email`} type="email" value={form.email} onChange={(e) => update("email", e.target.value)} onBlur={verifierAdresse} placeholder={t("auth.emailPh")} autoComplete="email" required aria-invalid={domaineMort || aide ? true : undefined} aria-describedby={domaineMort ? `${cid}-email-erreur` : aide ? `${cid}-email-compte` : undefined} className={inputCls} />
+            <input id={`${cid}-email`} type="email" value={form.email} onChange={(e) => update("email", e.target.value)} placeholder={t("auth.emailPh")} autoComplete="email" required aria-invalid={domaineMort || aide ? true : undefined} aria-describedby={domaineMort ? `${cid}-email-erreur` : aide ? `${cid}-email-compte` : undefined} className={inputCls} />
             {aide && <AideCompte id={`${cid}-email-compte`} situation={aide} email={form.email} lang={lang} />}
             {domaineMort && (
-              <p id={`${cid}-email-erreur`} role="alert" className="mt-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              <p id={`${cid}-email-erreur`} role="alert" className="mt-2 text-sm leading-relaxed text-zinc-800 bg-zinc-50 border border-zinc-300 rounded-xl px-4 py-3">
                 {(domaineMort.douteux ? L.domainDoubt : L.domainDead).replace("{domain}", domaineMort.domaine)}
                 {domaineMort.suggestion && (
                   <>
                     {" "}
                     <button
                       type="button"
-                      className="font-semibold underline underline-offset-2 hover:text-amber-950"
+                      className="font-semibold underline underline-offset-2 hover:text-emerald-800"
                       onClick={() => {
                         const local = form.email.split("@")[0];
                         setForm((p) => ({ ...p, email: `${local}@${domaineMort.suggestion}` }));
@@ -265,7 +311,7 @@ export default function SignupPage() {
                 {domaineMort.douteux && (
                   <>
                     {" · "}
-                    <button type="button" className="underline underline-offset-2 hover:text-amber-950" disabled={loading}
+                    <button type="button" className="underline underline-offset-2 hover:text-emerald-800" disabled={loading}
                       onClick={(e) => { setDomaineMort(null); void handleSubmit(e as unknown as React.FormEvent, true); }}>
                       {L.keepEmail.replace("{email}", form.email)}
                     </button>
@@ -276,18 +322,19 @@ export default function SignupPage() {
           </div>
           <div>
             <label htmlFor={`${cid}-mdp`} className="text-sm font-medium text-zinc-700 block mb-1.5">{L.password}</label>
-            <input id={`${cid}-mdp`} type="password" value={form.password} onChange={(e) => update("password", e.target.value)} placeholder={L.passwordPh} required minLength={MDP_MIN} autoComplete="new-password" aria-describedby={`${cid}-regles`} className={inputCls} />
+            <div className="relative">
+              <input id={`${cid}-mdp`} type={mdpVisible ? "text" : "password"} value={form.password} onChange={(e) => update("password", e.target.value)} placeholder={L.passwordPh} required minLength={MDP_MIN} autoComplete="new-password" aria-describedby={`${cid}-regles`} autoCapitalize="none" autoCorrect="off" spellCheck={false} className={`${inputCls} pr-12`} />
+              <button type="button" onClick={() => setMdpVisible((v) => !v)} aria-controls={`${cid}-mdp`} aria-label={mdpVisible ? L.hidePw : L.showPw} title={mdpVisible ? L.hidePw : L.showPw}
+                className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-zinc-500 hover:text-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                {mdpVisible ? <EyeOff aria-hidden="true" className="h-4 w-4" /> : <Eye aria-hidden="true" className="h-4 w-4" />}
+              </button>
+            </div>
             <ReglesMotDePasse mdp={form.password} email={form.email} L={M} id={`${cid}-regles`} />
-          </div>
-          <div>
-            <label htmlFor={`${cid}-confirm`} className="text-sm font-medium text-zinc-700 block mb-1.5">{L.confirm}</label>
-            <input id={`${cid}-confirm`} type="password" value={form.confirmPassword} onChange={(e) => update("confirmPassword", e.target.value)} placeholder={L.confirmPh} autoComplete="new-password" required className={inputCls} />
           </div>
 
           <CasesAccord lang={lang} compact idCgu={`${cid}-accord-cgu`} idSante={`${cid}-accord-sante`}
-            cgu={accordCgu} sante={accordSante} manquant={accordManquant}
-            onCgu={(v) => { setAccordCgu(v); setAccordManquant(false); }}
-            onSante={(v) => { setAccordSante(v); setAccordManquant(false); }} />
+            cgu={accordCgu} sante={accordSante}
+            onCgu={setAccordCgu} onSante={setAccordSante} />
 
           <Turnstile ref={widget} onJeton={setCaptcha} langue={lang} />
           <button type="submit" disabled={loading} className="btn-brand w-full justify-center py-3">
@@ -296,19 +343,28 @@ export default function SignupPage() {
           </button>
         </form>
 
-        <p className="text-center text-xs text-zinc-400 mt-5">
-          {L.footPre}
-          <Link href="/terms" className="text-zinc-600 hover:text-zinc-900">{L.cgu}</Link>
-          {L.footMid}
-          <Link href="/confidentialite" className="text-zinc-600 hover:text-zinc-900">{L.privacy}</Link>
-        </p>
-
-        <p className="text-center text-sm text-zinc-500 mt-4">
+        {/* Les CGU et la politique ont leur case, avec leurs liens : la ligne « En créant un compte,
+            tu acceptes… » qui les redisait sous le bouton est retirée (23/12/2026). */}
+        <p className="text-center text-sm text-zinc-500 mt-5">
           {L.haveAccount}{" "}
           <Link href="/login" onClick={() => memoriserEmail(form.email)} className="text-emerald-600 font-medium hover:text-emerald-700">
             {L.login}
           </Link>
         </p>
+
+        {/* Les MÊMES cases (même état) et le MÊME bouton, apportés à qui a cliqué Google ou Apple
+            avant de les cocher. Hors du formulaire : rien ici ne l'envoie. */}
+        <FenetreAccord ouverte={fenetre !== null} onFermer={fermerFenetre} titre={L.avantTitre} fermer={L.fermer}
+          texte={L.avantTexte.replace("{fournisseur}", fenetre === "apple" ? "Apple" : "Google")}>
+          <CasesAccord lang={lang} compact idCgu={`${cid}-fenetre-cgu`} idSante={`${cid}-fenetre-sante`}
+            cgu={accordCgu} sante={accordSante} manquant={accordManquant}
+            onCgu={(v) => { setAccordCgu(v); setAccordManquant(false); }}
+            onSante={(v) => { setAccordSante(v); setAccordManquant(false); }} />
+          {accordManquant && !accord && (
+            <p role="alert" className="text-sm leading-relaxed text-zinc-800 bg-zinc-50 border border-zinc-300 rounded-xl px-4 py-3">{A.consentement}</p>
+          )}
+          {fenetre && <BoutonsOAuth lang={lang} seulement={[fenetre]} avant={accordDonne} />}
+        </FenetreAccord>
     </AuthShell>
   );
 }

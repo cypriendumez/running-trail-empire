@@ -152,20 +152,9 @@ test("l'inscription ne génère pas un plan sur des données qu'elle n'a pas pu 
   assert.ok([...bloc.matchAll(/noter\(/g)].length >= 3, "les écritures isolées BLOQUANTES de l'inscription ne sont plus toutes contrôlées");
   assert.ok(/if\s*\(\s*profileError\s*\|\|\s*echecs\.length\s*\)/.test(src),
     "un échec partiel laisse l'inscription se poursuivre comme si tout allait bien");
-  /**
-   * ⚠️ L'EXCEPTION ASSUMÉE : LES FC DÉCLARÉES.
-   *
-   * Elles sont FACULTATIVES et leurs colonnes n'existent qu'à partir de la migration 029 :
-   * bloquer « Terminer » dessus reproduirait le défaut du 14/09/2026 (100 % des inscrits
-   * bloqués), et cette fois pour une donnée dont le coach sait très bien se passer — il
-   * déduit la FC max du maximum réellement enregistré en séance.
-   *
-   * Hors de `echecs`, donc. Mais PAS muette : sans cette trace, une colonne absente ferait
-   * disparaître en silence ce que l'athlète vient de saisir, et personne ne l'apprendrait.
-   */
-  // Et depuis le 11/10/2026, pas seulement dans la console (que personne ne lit) : au journal.
-  assert.ok(/if \(eFc\) \{[\s\S]{0,120}console\.error\([\s\S]{0,400}fetch\("\/api\/log-error"/.test(src),
-    "l'échec d'écriture des FC déclarées est muet : la saisie de l'athlète disparaîtrait sans trace");
+  // Les FC déclarées, facultatives, ne s'écrivent plus ici (22/12/2026) : voir inscription-reglages.
+  // Le brouillon de chaque étape ne bloque pas, mais son échec va au journal.
+  assert.ok(/if \(error\) journaliser\(`brouillon \$\{etape\}`, causeSansValeur\(error\)\)/.test(src), "l'échec d'un brouillon est muet");
 });
 
 /**

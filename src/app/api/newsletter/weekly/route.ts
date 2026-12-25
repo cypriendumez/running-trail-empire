@@ -1,6 +1,8 @@
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 import { ligneChronometrageExclue } from "@/lib/races/chronometrageLien";
+import { ligneNextrunExclue } from "@/lib/races/nextrunLien";
+import { mentionNextrun, lienNextrunDuLien, SOURCE_NEXTRUN } from "@/lib/races/nextrun";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { lienDesinscription } from "@/lib/newsletter/token";
@@ -11,7 +13,7 @@ import { mentionChronometrage, lienChronometrageDuLien, SOURCE_CHRONOMETRAGE } f
 import { RUBRIQUES_LETTRE } from "@/lib/news/rubriques";
 import { motsDuTitre } from "@/lib/news/alaune";
 import { preparerSelection, publiable, MINIMUM_ARTICLES, type Item } from "@/lib/newsletter/selection";
-import { lireEdition } from "@/lib/newsletter/edition";
+import { lireEdition, validerEdition, type LectureEdition } from "@/lib/newsletter/edition";
 import { aujourdhui } from "@/lib/time/fuseau";
 import { EDITEUR } from "@/lib/brand/editeur";
 import { envoyerEmail } from "@/lib/email/envoyer";
@@ -49,11 +51,36 @@ import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 // Le plafond n'appartient pas à cette route : c'est celui du résumeur. Un plafond local
 // aurait pu le dépasser sans erreur — et les articles en trop disparaissaient du rendu.
 
-export async function GET(req: Request) {
+const autorise = (req: Request) => {
   const secret = req.headers.get("authorization")?.replace("Bearer ", "");
-  if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  return !!process.env.CRON_SECRET && secret === process.env.CRON_SECRET;
+};
+
+export async function GET(req: Request) {
+  if (!autorise(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  return envoyerLettre(req, null);
+}
+
+/**
+ * L'ÉDITION APPORTÉE PAR L'ACTION GITHUB (18/12/2026). La lettre lisait l'édition de @Gazette
+ * sur raw.githubusercontent.com : un dépôt PRIVÉ y répond 404, et la lettre serait partie
+ * sans le choix du rédacteur, en disant seulement « aucune édition publiée ». L'action, qui
+ * a accès au dépôt même privé, envoie donc le fichier dans le corps de la requête. Le corps
+ * passe par la MÊME validation que la lecture en ligne : il ne peut que réordonner.
+ */
+export async function POST(req: Request) {
+  if (!autorise(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const brut = await req.text();
+  if (brut.length > 64_000) return NextResponse.json({ error: "édition trop longue" }, { status: 413 });
+  let json: unknown = null;
+  try { json = brut.trim() ? JSON.parse(brut) : null; } catch { json = null; }
+  const lecture: LectureEdition = json === null
+    ? { edition: null, raison: "édition envoyée illisible ou vide" }
+    : validerEdition(json, aujourdhui("Europe/Paris"));
+  return envoyerLettre(req, lecture);
+}
+
+async function envoyerLettre(req: Request, editionFournie: LectureEdition | null) {
   // ── L'APERÇU : toute la chaîne, sauf l'envoi ─────────────────────────────────
   // `?apercu=fr` (ou en, de, es, pt) construit la lettre exactement comme le lundi —
   // collecte, une, rubriques, résumés, traduction — et la RENVOIE au lieu de l'envoyer.
@@ -82,7 +109,7 @@ export async function GET(req: Request) {
   // @Gazette ; son édition (`lib/newsletter/edition`) ne fait que réordonner ces candidats.
   // Une édition absente ou refusée ne bloque rien : la lettre part avec son propre ordre,
   // et la réponse (journal de l'action GitHub) dit pourquoi.
-  const lecture = await lireEdition(aujourdhui("Europe/Paris"));
+  const lecture = editionFournie ?? await lireEdition(aujourdhui("Europe/Paris"));
   const { parRubrique, une, sujetsUne, dejaALaUne, texteUne, mediasUne, recents, echecSemaine, pannes } =
     await preparerSelection({ base: BASE, edition: lecture.edition });
   // ⚠️ Une collecte en échec ne coûte que sa rubrique (elle retombe sur le fil), mais elle ne
@@ -185,15 +212,21 @@ export async function GET(req: Request) {
       if (!nom) continue;
       // Course retirée à la demande de Chronométrage.com, encore en base : jamais dans la lettre.
       if (ligneChronometrageExclue(r)) continue;
+      // Course retirée à la demande de NextRun, encore en base : jamais dans la lettre non plus.
+      if (ligneNextrunExclue(r)) continue;
       const cle = `${nom.toLowerCase()}::${String(r.city ?? "").toLowerCase()}`;
       if (vues.has(cle)) continue;
       vues.add(cle);
       const tick = mentionTickRace(r);
       const chronoInscription = mentionChronometrage(r);
+      // NextRun (accord du 17/12/2026) : même règle que Chronométrage.com.
+      const nextrunInscription = mentionNextrun(r);
       const urlCourse = estLienTickRacePacevo(r.inscription_url) ? String(r.inscription_url)
-        : chronoInscription ?? (r.registration_url ? String(r.registration_url) : null);
+        : chronoInscription ?? nextrunInscription ?? (r.registration_url ? String(r.registration_url) : null);
       // Un lien Chronométrage.com AFFICHÉ porte toujours sa mention, d'où qu'il vienne.
       const chrono = chronoInscription ?? lienChronometrageDuLien(urlCourse);
+      // Un lien NextRun AFFICHÉ aussi.
+      const nextrun = nextrunInscription ?? lienNextrunDuLien(urlCourse);
       courses.push({
         nom,
         date: String(r.date),
@@ -203,7 +236,8 @@ export async function GET(req: Request) {
         // par Chronométrage.com (course enrichie) passe devant le lien de l'autre source.
         url: urlCourse,
         // Mention promise à la source (TickRace ou Chronométrage.com, accords du 14/12/2026), avec son lien.
-        source: tick ? { nom: "TickRace", lien: tick.lien } : chrono ? { nom: SOURCE_CHRONOMETRAGE, lien: chrono } : null,
+        source: tick ? { nom: "TickRace", lien: tick.lien } : chrono ? { nom: SOURCE_CHRONOMETRAGE, lien: chrono }
+          : nextrun ? { nom: SOURCE_NEXTRUN, lien: nextrun } : null,
       });
       if (courses.length >= 6) break;
     }

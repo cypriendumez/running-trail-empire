@@ -15,6 +15,7 @@
  *
  *   npx tsx tests/transparence-ia.test.ts
  */
+import { LANDING } from "../src/components/landing/landingI18n";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -223,8 +224,23 @@ const APPELANTS: Record<string, (src: string) => void> = {
   "src/components/support/SupportBubble.tsx": (src) => assert.match(src, /\{t\("ia"\)\}/),
 };
 
+// Appelants qui ne RENDENT aucun texte : ils préparent l'analyse, que l'écran marqué affiche ensuite.
+// AutoSync (21/12/2026) : l'analyse Premium d'office ; AnalyseCoach la montre, avec la mention IA.
+const PREPARE_SANS_AFFICHER: Record<string, string> = { "src/components/AutoSync.tsx": "analyse-seance" };
+
+t("un appelant qui prépare l'analyse sans l'afficher ne lit jamais la réponse", () => {
+  for (const [f, route] of Object.entries(PREPARE_SANS_AFFICHER)) {
+    const src = code(f);
+    const i = src.indexOf(`/api/ai/${route}"`);
+    assert.ok(i > 0, `${f} n'appelle plus /api/ai/${route}`);
+    assert.doesNotMatch(src.slice(i, i + 300), /\.json\(\)|\.text\(\)|\.then\(/, `${f} lit la réponse de l'IA : il doit alors l'afficher marquée (data-ai-generated)`);
+  }
+});
+
 t("tout écran qui appelle une route IA affiche « rédigé par IA » dans les 5 langues", () => {
-  const appelants = fichiers("src").filter((f) => !f.includes("/api/"))
+  const appelants = fichiers("src").filter((f) => !f.includes("/api/") && !(f in PREPARE_SANS_AFFICHER))
+    // Le module serveur de l'analyse : il ne cite l'adresse que dans le journal des pannes.
+    .filter((f) => f !== "src/lib/ai/analyserSeance.ts")
     .filter((f) => { const c = code(f); return ROUTES_IA.some((r) => c.includes(`/api/ai/${r}"`)); }).sort();
   assert.deepEqual(appelants, Object.keys(APPELANTS).sort(), "un écran appelle une route IA sans être vérifié ici (ou un appelant a disparu)");
   for (const f of appelants) {
@@ -269,9 +285,15 @@ t("« anthropic » est introuvable dans src/ (le seul appel, claude-advice, est 
 });
 
 t("la ligne Premium des offres ne présente plus un « coach IA » : des textes rédigés par IA", () => {
-  const lignes = [...code("src/components/profile/ProfileSettings.tsx").matchAll(/"feat\.coach": "([^"]*)"/g)].map((m) => m[1]);
-  assert.equal(lignes.length, 5, "la ligne manque dans une langue");
-  for (const s of lignes) { assert.ok(!COACH.test(s), `« ${s} » présente de nouveau un coach`); assert.match(s, IA); }
+  // Depuis le 22/12/2026, l'onglet Abonnement affiche la liste de /pricing (`LANDING`) : la règle
+  // s'applique donc à cette liste, seule source. Une ligne qui nomme l'IA ne nomme pas un coach.
+  for (const lg of LANGUES) {
+    const premium = LANDING[lg].pricing.plans.find((p) => p.cle === "premium");
+    assert.ok(premium, `${lg} : la formule Premium a disparu`);
+    const lignes = premium.features.filter((f) => IA.test(f));
+    assert.ok(lignes.length >= 3, `${lg} : ${lignes.length} ligne(s) Premium nomment l'IA, il en faut au moins 3`);
+    for (const f of lignes) assert.ok(!COACH.test(f), `${lg} : « ${f} » présente de nouveau un coach`);
+  }
 });
 
 console.log("\n=== DEUXIÈME RELECTURE DU 30/11 : LE WORKFLOW « CONSEIL DU COACH » ET L'INVITE DES COURS ===\n");

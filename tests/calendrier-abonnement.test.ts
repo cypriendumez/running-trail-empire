@@ -122,7 +122,9 @@ await test("marche-course SANS étiquette (conseillée après coup) : le corps e
 });
 
 await test("une fourchette compte pour sa borne haute (vélo « 1h30 à 2h » : 2 h 20, pas 3 h 50)", () => {
-  assert.equal(dureeEvenementMin(seance({ type: "Vélo", texte: PLAN_T.fr.veloLongDetail(10, "1h30", "") })), 140);
+  // Le texte d'avant le 23/12/2026, encore présent dans les plans déjà enregistrés.
+  assert.equal(dureeEvenementMin(seance({ type: "Vélo", texte: "Échauffement 10 min très facile → 1h30 à 2h en FC Z2, allure conversationnelle → 10 min de retour au calme." })), 140);
+  assert.equal(dureeEvenementMin(seance({ type: "Vélo", texte: PLAN_T.fr.veloLongDetail(10, "1h30", 15, "") })), 115);
 });
 
 await test("le jour de course est une JOURNÉE ENTIÈRE : ni midi ni durée inventée", () => {

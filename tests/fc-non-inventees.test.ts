@@ -285,7 +285,7 @@ async function main() {
 
   await test("le code : ni « : 190 » ni « 220 − âge » nulle part où une FC max se calcule", () => {
     for (const f of ["src/lib/ai/coachContext.ts", "src/lib/coach/fcCible.ts", "src/app/dashboard/jour-j/page.tsx",
-      "src/lib/ai/bilanDonnees.ts", "src/app/api/ai/analyse-seance/route.ts", "src/components/ghost-runner/GhostRunner.tsx"]) {
+      "src/lib/ai/bilanDonnees.ts", "src/lib/ai/analyserSeance.ts", "src/components/ghost-runner/GhostRunner.tsx"]) {
       const src = codeNu(f);
       assert.doesNotMatch(src, /:\s*190\s*\)?;/, `${f} : un repli « : 190 » est de retour`);
       assert.doesNotMatch(src, /220\s*-\s*[\w(]/, `${f} : 220 − âge est de retour`);
@@ -314,8 +314,8 @@ async function main() {
     // La décision, côté serveur : montre reliée (identifiants À LUI) ET test permis (règle de santé partagée).
     const page = codeNu("src/app/dashboard/ghost-runner/page.tsx");
     assert.match(page, /const montreReliee = identifiantsDe\(profileRes\.data as never\) != null;/, "la montre reliée n'est plus lue par identifiantsDe");
-    assert.match(page, /if \(!vmaConnue && montreReliee && !testDejaFait\) \{\s*proposerTestVma = !\(await testVmaAEviter\(supabase, user!\.id\)/, "le test est proposé sans montre, ou sans la règle de santé (avis médical, antécédent, reprise)");
-    assert.match(page, /testVmaAEviter\(supabase, user!\.id\)\.catch\(\(e\) => \{[\s\S]{0,220}?return true;\s*\}\)\);/, "une lecture en panne pousse un effort maximal");
+    assert.match(page, /if \(!vmaConnue && montreReliee && !testDejaFait\) \{\s*const jourCoureur = [^\n]*\n\s*proposerTestVma = !\(await testVmaAEviter\(supabase, user!\.id, jourCoureur\)/, "le test est proposé sans montre, ou sans la règle de santé (avis médical, antécédent, reprise)");
+    assert.match(page, /testVmaAEviter\(supabase, user!\.id, jourCoureur\)\.catch\(\(e\) => \{[\s\S]{0,220}?return true;\s*\}\)\);/, "une lecture en panne pousse un effort maximal");
     assert.match(page, /proposerTestVma=\{proposerTestVma\}/, "la décision n'arrive plus jusqu'à l'écran");
   });
 

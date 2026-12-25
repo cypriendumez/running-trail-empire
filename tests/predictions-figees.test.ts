@@ -1,8 +1,8 @@
 /**
- * « C'EST NORMAL QUE LES PRÉDICTIONS NE BOUGENT PLUS ? » (Cyprien, 15/12/2026)
+ * « C'EST NORMAL QUE LES PRÉDICTIONS NE BOUGENT PLUS ? » (15/12/2026)
  *
  * Oui, c'est la règle : la VMA « séances » est le MEILLEUR effort des 120 derniers jours (JOURS_VMA).
- * La sienne (19,5 km/h) venait du marathon de Lille du 25/10, ses 10 km du moment ne le battent pas,
+ * Celle d'un coureur venait de son marathon du 25/10, ses 10 km du moment ne le battent pas,
  * et les prédictions sont restées les mêmes pendant des semaines. Le défaut était à l'écran : la carte
  * disait « recalculée à chaque synchro », ce qui fait attendre un chiffre qui bouge. Elle dit
  * désormais jusqu'à quand le chiffre tient (`dernierJourEffort`) et comment le faire évoluer.
@@ -24,7 +24,7 @@ function test(nom: string, fn: () => void) {
 const codeNu = (p: string) => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
   .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
 const midi = (jour: string) => Date.parse(`${jour}T12:00:00Z`);
-// Le marathon de Lille de Cyprien, tel qu'il est en base : 42,467 km en 9 696 s, FC moy. 189 (FC max 212).
+// Un marathon réel, tel qu'il est en base.
 const marathon = { date: "2026-10-25", sport: "Run", type: "Run", distance_km: 42.467, duration_seconds: 9696, avg_hr: 189, max_hr: 204, weather_temp_c: null };
 
 console.log("\n=== LES PRÉDICTIONS FIGÉES DISENT JUSQU'À QUAND ===\n");
@@ -52,7 +52,7 @@ test("été comme hiver, et sur d'autres dates : annonce et calcul ne divergent 
   assert.equal(dernierJourEffort("pas une date"), null);
 });
 
-test("le cas de Cyprien : 10 km en 49 min ne déplacent pas la VMA du marathon, et la source dit jusqu'à quand", () => {
+test("le cas réel : 10 km en 49 min ne déplacent pas la VMA du marathon, et la source dit jusqu'à quand", () => {
   const dixKm = { date: "2026-12-15", sport: "Run", type: "Run", distance_km: 10.012, duration_seconds: 2954, avg_hr: 170, max_hr: 184, weather_temp_c: null };
   // Ses footings de reprise, tous les trois jours après ses 11 jours d'arrêt (du 06/11 au 12/12) : sans eux, la
   // fixture montrait 50 jours sans courir, une coupure (règle du 16/12/2026) qui efface le marathon. Un arrêt
@@ -70,10 +70,12 @@ test("le cas de Cyprien : 10 km en 49 min ne déplacent pas la VMA du marathon, 
 test("la carte n'annonce plus « recalculée à chaque synchro » pour un chiffre figé", () => {
   const carte = codeNu("src/components/dashboard/BentoDashboard.tsx");
   // Depuis le 16/12/2026 : « 2e meilleur effort » quand il y en a deux ou plus (jusqua2), sinon le texte d'avant.
-  assert.match(carte, /sourceVma\.jusquAu\s*\?\s*t\(\(sourceVma\.efforts \?\? 1\) >= 2 \? "dash\.vma\.jusqua2" : "dash\.vma\.jusqua", \{ d: formatDateCivile\(sourceVma\.jusquAu/, "la carte doit dire jusqu'à quand tient la VMA « séances »");
+  // Depuis le 23/12/2026 : la même phrase sans « sauf si tu fais mieux » pour qui l'effort maximal est interdit, ou vit un cadre de
+  // santé qui écarte l'effort dur (`horsEffortDur`, tests/fiches-sante) ; les autres gardent la leur.
+  assert.match(carte, /sourceVma\.jusquAu\s*\?\s*t\(effortMaximalInterdit\([^\n]*\) \|\| effortDurExclu\s*\? \(\(sourceVma\.efforts \?\? 1\) >= 2 \? "dash\.vma\.jusqua2SansEffort" : "dash\.vma\.jusquaSansEffort"\)\s*: \(\(sourceVma\.efforts \?\? 1\) >= 2 \? "dash\.vma\.jusqua2" : "dash\.vma\.jusqua"\), \{ d: formatDateCivile\(sourceVma\.jusquAu/, "la carte doit dire jusqu'à quand tient la VMA « séances »");
   assert.match(carte, /sourceVma\.type === "test" && sourceVma\.date \? t\("dash\.vma\.figeTest"\)/, "la carte doit dire qu'une VMA de test ne bouge qu'au test suivant");
   const fiche = codeNu("src/lib/indicateurs/fiches.ts");
-  assert.match(fiche, /src\.jusquAu \? \[\(\(src\.efforts \?\? 1\) >= 2 \? t\.conseilFige2 : t\.conseilFige\)\(dateCourte\(L, src\.jusquAu\)\)\]/, "la fiche « Vitesse & prédictions » doit l'expliquer aussi");
+  assert.match(fiche, /src\.jusquAu \? \[\(\(src\.efforts \?\? 1\) >= 2 \? \(horsEffortDur\(d\) \? t\.conseilFige2SansEffort : t\.conseilFige2\) : \(horsEffortDur\(d\) \? t\.conseilFigeSansEffort : t\.conseilFige\)\)\(dateCourte\(L, src\.jusquAu\)\)\]/, "la fiche « Vitesse & prédictions » doit l'expliquer aussi");
 });
 
 test("les cinq langues disent la fenêtre réelle et la date", () => {

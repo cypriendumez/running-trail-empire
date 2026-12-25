@@ -84,7 +84,7 @@ export async function actualiserRappelPremium(admin: SupabaseClient, o: {
       return "echec";
     }
     const ligne = ligneRes.data as { id: string; data: Partial<DonneesRappel> | null } | null;
-    const jour = aujourdhui(FUSEAU_DEFAUT, o.maintenant);
+    const jour = aujourdhui(o.ctx.fuseau ?? FUSEAU_DEFAUT, o.maintenant);
     // La dernière mesure, par la même série que le coach (une seule métrique, rMSSD ou SDNN).
     const vfc = vfcRes.error ? null : serieVfc((vfcRes.data ?? []) as { date: string; rmssd: number | null; sdnn: number | null }[]);
     const empreinte = empreinteRappel({

@@ -56,8 +56,8 @@ export const METHODE: Record<Lang, PageMethode> = {
         "Les allures d'entraînement viennent d'ailleurs : l'allure seuil d'un test de lactate si tu en as fait un, sinon de ta vitesse critique calculée sur tes efforts, sinon d'un pourcentage de ta VMA ; les séances de qualité, d'un pourcentage de ta VMA ; le footing, de l'allure à laquelle tu cours vraiment en endurance, mesurée par ta fréquence cardiaque quand ta montre la donne.",
       ] },
       { id: "fc", titre: "Tes zones cardiaques", paras: [
-        "Ta fréquence cardiaque maximale est la plus haute entre ce que tu as déclaré et ce que ta montre a mesuré (une valeur sous 150 battements est écartée : c'est un capteur qui décroche). Sans l'une ni l'autre, elle se déduit de ton seuil mesuré, et seulement en dernier recours de ton âge.",
-        "Sous le seuil, avec ta fréquence cardiaque de repos, les zones utilisent ta réserve cardiaque (méthode de Karvonen) ; sans fréquence de repos, un pourcentage de ta FC max. Au seuil et au-dessus, c'est ton seuil mesuré qui sert. Sans aucune référence, Pacevo ne te donne pas de cible cardiaque.",
+        "Ta fréquence cardiaque maximale est la plus haute entre ce que tu as déclaré et ce que ta montre a mesuré (une valeur sous 150 battements est écartée : c'est un capteur qui décroche). Sans l'une ni l'autre, elle se déduit de ton seuil mesuré ; sans aucune mesure, elle reste inconnue.",
+        "Sous le seuil, avec ta fréquence cardiaque de repos, les cibles de tes séances utilisent ta réserve cardiaque (méthode de Karvonen) ; sans fréquence de repos, un pourcentage de ta FC max. Au seuil et au-dessus, c'est ton seuil mesuré qui sert. Sans aucune référence, Pacevo ne te donne pas de cible cardiaque.",
       ] },
       { id: "charge", titre: "Ta charge et ta fraîcheur", paras: [
         "Chaque séance a une charge. Ta forme est une moyenne de ta charge qui pèse davantage les jours récents, sur une constante de 42 jours ; ta fatigue, la même sur 7 jours ; ta fraîcheur, l'écart entre les deux. C'est l'adaptation courante du modèle de Banister.",
@@ -73,14 +73,15 @@ export const METHODE: Record<Lang, PageMethode> = {
       { id: "semaine", titre: "Comment ta semaine est construite", paras: ["Le moteur pose d'abord ta course s'il y en a une, puis la sortie longue, les jours de repos, les séances de qualité, les footings et le renforcement. Ses règles :"],
         points: [
           "ton volume de référence est la médiane de tes semaines réellement courues (fenêtres de 7 jours sur 8 semaines, dès 3 semaines courues), pas une moyenne qu'une coupure écraserait ;",
-          "le volume monte de 10 % par semaine au plus (5 % la première année de course ou après une fracture de fatigue), moins si ta charge monte déjà vite ;",
+          "le volume monte de 10 % par semaine au plus (5 % la première année de course, après une fracture de fatigue ou avec un antécédent au tibia ; c'est un choix de prudence ; plus vite seulement pour retrouver ton volume d'avant un arrêt ou une douleur), moins si ta charge monte déjà vite ;",
           "une semaine sur quatre est allégée de 20 %, et l'affûtage avant une course dépend de sa distance ;",
           "avec un objectif de course, la sortie longue se déduit de la distance visée et monte de 2 km par semaine au plus depuis ta plus longue sortie réelle ; elle ne dépasse pas la moitié de ton volume, sauf si tu cours déjà plus long ;",
+          "la sortie longue proposée ne dépasse pas ta plus longue sortie des 30 derniers jours de plus de 10 % (ou de 1,5 km, si cette sortie fait moins de 15 km), au kilomètre près : les blessures sont plus fréquentes quand une seule sortie s'allonge d'un coup (Frandsen et coll., 2025 ; les 1,5 km sont un choix de Pacevo) ;",
           "jusqu'à 1, 2 ou 3 séances de qualité selon le nombre de sorties par semaine (moins si la fatigue, le volume ou l'affûtage l'imposent), séparées de 48 à 96 heures selon ton âge, y compris par rapport à ta dernière séance dure déjà courue.",
         ] },
       { id: "sante", titre: "Ta santé passe avant ton objectif", paras: ["Pacevo ne pose aucun diagnostic et ne propose aucun soin. Il ajuste ta charge d'entraînement à ce que tu déclares :"],
         points: [
-          "une douleur à 4 sur 10 ou plus retire une séance de qualité de ta semaine et rend facile la séance dure du jour, le temps qu'elle passe ; l'écran te dit de consulter si elle dure ou s'aggrave ;",
+          "une douleur à 4 sur 10 ou plus, ou cochée après une séance, retire une séance de qualité de ta semaine et rend facile la séance dure du jour, le temps qu'elle passe ; au tibia, au pied, à la cheville ou à la hanche, elle les retire toutes, car l'os peut être en cause ; l'écran te dit de consulter si elle dure ou s'aggrave ;",
           "les consignes de ton kinésithérapeute (durée maximale, nombre de sorties, pas d'intensité) sont appliquées à chaque séance jusqu'à la date indiquée ;",
           "le questionnaire d'aptitude : si tu signales une situation à faire voir à un médecin, ton plan ne contient plus aucune sortie de course à pied jusqu'à ce que tu déclares son avis.",
         ] },
@@ -121,8 +122,8 @@ export const METHODE: Record<Lang, PageMethode> = {
         "Training paces come from elsewhere: threshold pace from a lactate test if you have done one, otherwise from your critical speed calculated on your efforts, otherwise from a percentage of your MAS; quality sessions from a percentage of your MAS; easy runs from the pace you actually run at in your endurance zone, measured by your heart rate when your watch provides it.",
       ] },
       { id: "fc", titre: "Your heart-rate zones", paras: [
-        "Your maximum heart rate is the higher of what you declared and what your watch measured (a value under 150 bpm is discarded: it is a sensor dropping out). Without either, it is derived from your measured threshold, and only as a last resort from your age.",
-        "Below threshold, with your resting heart rate, zones use your heart-rate reserve (Karvonen method); without a resting heart rate, a percentage of your maximum. At threshold and above, your measured threshold is used. With no reference at all, Pacevo gives you no heart-rate target.",
+        "Your maximum heart rate is the higher of what you declared and what your watch measured (a value under 150 bpm is discarded: it is a sensor dropping out). Without either, it is derived from your measured threshold; with no measurement at all, it stays unknown.",
+        "Below threshold, with your resting heart rate, your session targets use your heart-rate reserve (Karvonen method); without a resting heart rate, a percentage of your maximum. At threshold and above, your measured threshold is used. With no reference at all, Pacevo gives you no heart-rate target.",
       ] },
       { id: "charge", titre: "Your load and freshness", paras: [
         "Every session has a load. Your fitness is an average of your load that weighs recent days more, with a 42-day constant; your fatigue, the same over 7 days; your freshness, the gap between the two. This is the common adaptation of the Banister model.",
@@ -138,14 +139,15 @@ export const METHODE: Record<Lang, PageMethode> = {
       { id: "semaine", titre: "How your week is built", paras: ["The engine first places your race if there is one, then the long run, rest days, quality sessions, easy runs and strength work. Its rules:"],
         points: [
           "your reference volume is the median of the weeks you actually ran (7-day windows over 8 weeks, from 3 weeks run), not an average that a break would crush;",
-          "volume rises by 10% a week at most (5% in your first year of running or after a stress fracture), less if your load is already rising fast;",
+          "volume rises by 10% a week at most (5% in your first year of running, after a stress fracture or with past shin problems; a cautious choice; faster only to get back to your volume from before a break or pain), less if your load is already rising fast;",
           "one week in four is lightened by 20%, and the taper before a race depends on its distance;",
           "with a race goal, the long run is derived from the target distance and grows by 2 km a week at most from your longest real run; it does not exceed half your volume, unless you already run longer;",
+          "the long run we suggest does not exceed your longest run of the last 30 days by more than 10% (or 1.5 km, if that run is under 15 km), rounded to the nearest km: injuries are more frequent when a single run suddenly gets longer (Frandsen et al., 2025; the 1.5 km is Pacevo's choice);",
           "up to 1, 2 or 3 quality sessions depending on how many runs you do a week (fewer if fatigue, volume or the taper require it), 48 to 96 hours apart depending on your age, including from your last hard session already run.",
         ] },
       { id: "sante", titre: "Your health comes before your goal", paras: ["Pacevo makes no diagnosis and offers no treatment. It adjusts your training load to what you report:"],
         points: [
-          "a pain at 4 out of 10 or more removes one quality session from your week and makes today's hard session easy, while it lasts; the screen tells you to see someone if it lasts or gets worse;",
+          "a pain at 4 out of 10 or more, or ticked after a session, removes one quality session from your week and makes today's hard session easy, while it lasts; in the shin, foot, ankle or hip it removes them all, because bone may be involved; the screen tells you to see someone if it lasts or gets worse;",
           "your physiotherapist's instructions (maximum duration, number of runs, no intensity) are applied to every session until the date you set;",
           "the fitness questionnaire: if you report something a doctor should look at, your plan has no running at all until you declare their opinion.",
         ] },
@@ -186,8 +188,8 @@ export const METHODE: Record<Lang, PageMethode> = {
         "Die Trainingstempi kommen von anderswo: das Schwellentempo aus einem Laktattest, falls du einen gemacht hast, sonst aus deiner kritischen Geschwindigkeit, berechnet aus deinen Leistungen, sonst aus einem Prozentsatz deiner VMA; Qualitätseinheiten aus einem Prozentsatz deiner VMA; lockere Läufe aus dem Tempo, das du im Ausdauerbereich tatsächlich läufst, gemessen an deiner Herzfrequenz, wenn deine Uhr sie liefert.",
       ] },
       { id: "fc", titre: "Deine Herzfrequenzzonen", paras: [
-        "Deine maximale Herzfrequenz ist der höhere Wert aus deiner Angabe und der Messung deiner Uhr (ein Wert unter 150 Schlägen wird verworfen: Das ist ein aussetzender Sensor). Ohne beides wird sie aus deiner gemessenen Schwelle abgeleitet und erst zuletzt aus deinem Alter.",
-        "Unterhalb der Schwelle nutzen die Zonen mit deinem Ruhepuls deine Herzfrequenzreserve (Karvonen-Methode); ohne Ruhepuls einen Prozentsatz deines Maximums. An und über der Schwelle gilt deine gemessene Schwelle. Ohne jede Referenz gibt Pacevo dir kein Herzfrequenzziel.",
+        "Deine maximale Herzfrequenz ist der höhere Wert aus deiner Angabe und der Messung deiner Uhr (ein Wert unter 150 Schlägen wird verworfen: Das ist ein aussetzender Sensor). Ohne beides wird sie aus deiner gemessenen Schwelle abgeleitet; ganz ohne Messung bleibt sie unbekannt.",
+        "Unterhalb der Schwelle nutzen die Zielbereiche deiner Einheiten mit deinem Ruhepuls deine Herzfrequenzreserve (Karvonen-Methode); ohne Ruhepuls einen Prozentsatz deines Maximums. An und über der Schwelle gilt deine gemessene Schwelle. Ohne jede Referenz gibt Pacevo dir kein Herzfrequenzziel.",
       ] },
       { id: "charge", titre: "Deine Belastung und Frische", paras: [
         "Jede Einheit hat eine Belastung. Deine Form ist ein Mittelwert deiner Belastung, der die letzten Tage stärker gewichtet, mit einer Konstante von 42 Tagen; deine Ermüdung dasselbe über 7 Tage; deine Frische der Unterschied zwischen beiden. Das ist die gängige Anpassung des Banister-Modells.",
@@ -203,14 +205,15 @@ export const METHODE: Record<Lang, PageMethode> = {
       { id: "semaine", titre: "So wird deine Woche aufgebaut", paras: ["Die Engine setzt zuerst deinen Wettkampf, falls es einen gibt, dann den langen Lauf, Ruhetage, Qualitätseinheiten, lockere Läufe und Krafttraining. Ihre Regeln:"],
         points: [
           "dein Referenzumfang ist der Median deiner tatsächlich gelaufenen Wochen (7-Tage-Fenster über 8 Wochen, ab 3 gelaufenen Wochen), kein Durchschnitt, den eine Pause zerdrückt;",
-          "der Umfang steigt höchstens um 10 % pro Woche (5 % im ersten Laufjahr oder nach einer Ermüdungsfraktur), weniger, wenn deine Belastung schon schnell steigt;",
+          "der Umfang steigt höchstens um 10 % pro Woche (5 % im ersten Laufjahr, nach einer Ermüdungsfraktur oder bei früheren Schienbeinproblemen; eine vorsichtige Wahl; schneller nur, um nach einer Pause oder Schmerzen zum früheren Umfang zurückzukehren), weniger, wenn deine Belastung schon schnell steigt;",
           "jede vierte Woche wird um 20 % erleichtert, und das Tapering vor einem Wettkampf hängt von dessen Distanz ab;",
           "mit einem Wettkampfziel leitet sich der lange Lauf aus der Zieldistanz ab und wächst höchstens um 2 km pro Woche ab deinem längsten echten Lauf; er übersteigt nicht die Hälfte deines Umfangs, außer du läufst schon länger;",
+          "verglichen mit deinem längsten Lauf der letzten 30 Tage ist der vorgeschlagene lange Lauf höchstens 10 % länger (oder 1,5 km, wenn dieser Lauf unter 15 km liegt), auf ganze km gerundet: Verletzungen sind häufiger, wenn ein einzelner Lauf plötzlich länger wird (Frandsen et al., 2025; die 1,5 km sind eine Entscheidung von Pacevo);",
           "bis zu 1, 2 oder 3 Qualitätseinheiten je nach Anzahl deiner Läufe pro Woche (weniger, wenn Ermüdung, Umfang oder Tapering es verlangen), je nach Alter 48 bis 96 Stunden auseinander, auch zur letzten bereits gelaufenen harten Einheit.",
         ] },
       { id: "sante", titre: "Deine Gesundheit geht vor deinem Ziel", paras: ["Pacevo stellt keine Diagnose und bietet keine Behandlung an. Es passt deine Trainingsbelastung an deine Angaben an:"],
         points: [
-          "ein Schmerz ab 4 von 10 streicht eine Qualitätseinheit aus deiner Woche und macht die harte Einheit des Tages locker, solange er anhält; der Bildschirm rät dir zum Arzt, wenn er bleibt oder schlimmer wird;",
+          "ein Schmerz ab 4 von 10 oder einer, den du nach einer Einheit angibst, streicht eine Qualitätseinheit aus deiner Woche und macht die harte Einheit des Tages locker, solange er anhält; an Schienbein, Fuß, Knöchel oder Hüfte streicht er alle, weil der Knochen betroffen sein kann; der Bildschirm rät dir zum Arzt, wenn er bleibt oder schlimmer wird;",
           "die Vorgaben deiner Physiotherapie (maximale Dauer, Anzahl der Läufe, keine Intensität) gelten für jede Einheit bis zum gewählten Datum;",
           "der Fitness-Fragebogen: Meldest du etwas, das ärztlich abgeklärt werden sollte, enthält dein Plan kein Laufen mehr, bis du die ärztliche Einschätzung angibst.",
         ] },
@@ -251,8 +254,8 @@ export const METHODE: Record<Lang, PageMethode> = {
         "Los ritmos de entrenamiento vienen de otro sitio: el ritmo umbral de un test de lactato si lo has hecho, si no de tu velocidad crítica calculada con tus esfuerzos, si no de un porcentaje de tu VAM; las sesiones de calidad, de un porcentaje de tu VAM; el rodaje, del ritmo al que realmente corres en resistencia, medido por tu frecuencia cardíaca cuando tu reloj la da.",
       ] },
       { id: "fc", titre: "Tus zonas cardíacas", paras: [
-        "Tu frecuencia cardíaca máxima es la más alta entre lo que declaraste y lo que midió tu reloj (un valor por debajo de 150 latidos se descarta: es un sensor que falla). Sin ninguno de los dos, se deduce de tu umbral medido y, solo en último recurso, de tu edad.",
-        "Por debajo del umbral, con tu frecuencia cardíaca en reposo, las zonas usan tu reserva cardíaca (método de Karvonen); sin frecuencia en reposo, un porcentaje de tu máxima. En el umbral y por encima, se usa tu umbral medido. Sin ninguna referencia, Pacevo no te da objetivo cardíaco.",
+        "Tu frecuencia cardíaca máxima es la más alta entre lo que declaraste y lo que midió tu reloj (un valor por debajo de 150 latidos se descarta: es un sensor que falla). Sin ninguno de los dos, se deduce de tu umbral medido; sin ninguna medida, queda como desconocida.",
+        "Por debajo del umbral, con tu frecuencia cardíaca en reposo, los objetivos de tus sesiones usan tu reserva cardíaca (método de Karvonen); sin frecuencia en reposo, un porcentaje de tu máxima. En el umbral y por encima, se usa tu umbral medido. Sin ninguna referencia, Pacevo no te da objetivo cardíaco.",
       ] },
       { id: "charge", titre: "Tu carga y tu frescura", paras: [
         "Cada sesión tiene una carga. Tu forma es una media de tu carga que pesa más los días recientes, con una constante de 42 días; tu fatiga, lo mismo en 7 días; tu frescura, la diferencia entre ambas. Es la adaptación habitual del modelo de Banister.",
@@ -268,14 +271,15 @@ export const METHODE: Record<Lang, PageMethode> = {
       { id: "semaine", titre: "Cómo se construye tu semana", paras: ["El motor coloca primero tu carrera si la hay, luego la tirada larga, los días de descanso, las sesiones de calidad, los rodajes y la fuerza. Sus reglas:"],
         points: [
           "tu volumen de referencia es la mediana de las semanas que realmente corriste (ventanas de 7 días en 8 semanas, desde 3 semanas corridas), no una media que un parón aplastaría;",
-          "el volumen sube un 10 % por semana como máximo (5 % el primer año de carrera o tras una fractura por estrés), menos si tu carga ya sube rápido;",
+          "el volumen sube un 10 % por semana como máximo (5 % el primer año de carrera, tras una fractura por estrés o con antecedentes en la tibia; es una elección prudente; más rápido solo para recuperar tu volumen de antes de un parón o un dolor), menos si tu carga ya sube rápido;",
           "una semana de cada cuatro se aligera un 20 %, y la puesta a punto antes de una carrera depende de su distancia;",
           "con un objetivo de carrera, la tirada larga se deduce de la distancia objetivo y sube 2 km por semana como máximo desde tu tirada real más larga; no supera la mitad de tu volumen, salvo si ya corres más largo;",
+          "respecto a tu salida más larga de los últimos 30 días, la tirada larga propuesta aumenta como máximo un 10 % (o 1,5 km, si esa salida tiene menos de 15 km), redondeado al km: las lesiones son más frecuentes cuando una sola salida se alarga de golpe (Frandsen et al., 2025; los 1,5 km son una elección de Pacevo);",
           "hasta 1, 2 o 3 sesiones de calidad según tus salidas por semana (menos si la fatiga, el volumen o la puesta a punto lo imponen), separadas de 48 a 96 horas según tu edad, también respecto a tu última sesión dura ya corrida.",
         ] },
       { id: "sante", titre: "Tu salud va antes que tu objetivo", paras: ["Pacevo no hace ningún diagnóstico ni propone ningún tratamiento. Ajusta tu carga de entrenamiento a lo que declaras:"],
         points: [
-          "un dolor de 4 sobre 10 o más quita una sesión de calidad de tu semana y hace suave la sesión dura del día, mientras dure; la pantalla te dice que consultes si persiste o empeora;",
+          "un dolor de 4 sobre 10 o más, o marcado después de una sesión, quita una sesión de calidad de tu semana y hace suave la sesión dura del día, mientras dure; en la espinilla, el pie, el tobillo o la cadera las quita todas, porque el hueso puede estar afectado; la pantalla te dice que consultes si persiste o empeora;",
           "las indicaciones de tu fisioterapeuta (duración máxima, número de salidas, sin intensidad) se aplican a cada sesión hasta la fecha indicada;",
           "el cuestionario de aptitud: si señalas algo que debe ver un médico, tu plan ya no tiene ninguna salida de carrera hasta que declares su opinión.",
         ] },
@@ -316,8 +320,8 @@ export const METHODE: Record<Lang, PageMethode> = {
         "Os ritmos de treino vêm de outro lado: o ritmo de limiar de um teste de lactato se o fizeste, senão da tua velocidade crítica calculada nos teus esforços, senão de uma percentagem da tua VAM; os treinos de qualidade, de uma percentagem da tua VAM; a corrida fácil, do ritmo a que realmente corres em resistência, medido pela tua frequência cardíaca quando o relógio a fornece.",
       ] },
       { id: "fc", titre: "As tuas zonas cardíacas", paras: [
-        "A tua frequência cardíaca máxima é a mais alta entre o que declaraste e o que o teu relógio mediu (um valor abaixo de 150 batimentos é descartado: é um sensor que falha). Sem nenhum dos dois, deduz-se do teu limiar medido e, só em último recurso, da tua idade.",
-        "Abaixo do limiar, com a tua frequência cardíaca em repouso, as zonas usam a tua reserva cardíaca (método de Karvonen); sem frequência em repouso, uma percentagem da tua máxima. No limiar e acima, usa-se o teu limiar medido. Sem nenhuma referência, o Pacevo não te dá alvo cardíaco.",
+        "A tua frequência cardíaca máxima é a mais alta entre o que declaraste e o que o teu relógio mediu (um valor abaixo de 150 batimentos é descartado: é um sensor que falha). Sem nenhum dos dois, deduz-se do teu limiar medido; sem nenhuma medição, fica desconhecida.",
+        "Abaixo do limiar, com a tua frequência cardíaca em repouso, os alvos das tuas sessões usam a tua reserva cardíaca (método de Karvonen); sem frequência em repouso, uma percentagem da tua máxima. No limiar e acima, usa-se o teu limiar medido. Sem nenhuma referência, o Pacevo não te dá alvo cardíaco.",
       ] },
       { id: "charge", titre: "A tua carga e a tua frescura", paras: [
         "Cada treino tem uma carga. A tua forma é uma média da tua carga que pesa mais os dias recentes, com uma constante de 42 dias; o teu cansaço, o mesmo em 7 dias; a tua frescura, a diferença entre os dois. É a adaptação habitual do modelo de Banister.",
@@ -333,14 +337,15 @@ export const METHODE: Record<Lang, PageMethode> = {
       { id: "semaine", titre: "Como a tua semana é construída", paras: ["O motor coloca primeiro a tua prova, se houver, depois o treino longo, os dias de descanso, os treinos de qualidade, as corridas fáceis e o reforço. As suas regras:"],
         points: [
           "o teu volume de referência é a mediana das semanas que realmente correste (janelas de 7 dias em 8 semanas, a partir de 3 semanas corridas), não uma média que uma paragem esmagaria;",
-          "o volume sobe no máximo 10 % por semana (5 % no primeiro ano de corrida ou após uma fratura de stress), menos se a tua carga já estiver a subir depressa;",
+          "o volume sobe no máximo 10 % por semana (5 % no primeiro ano de corrida, após uma fratura de stress ou com antecedentes na tíbia; é uma escolha de prudência; mais depressa só para recuperar o teu volume de antes de uma paragem ou dor), menos se a tua carga já estiver a subir depressa;",
           "uma semana em cada quatro é aliviada em 20 %, e o afinamento antes de uma prova depende da distância;",
           "com um objetivo de prova, o treino longo deduz-se da distância visada e sobe no máximo 2 km por semana a partir do teu treino real mais longo; não passa de metade do teu volume, a não ser que já corras mais longo;",
+          "em relação à tua corrida mais longa dos últimos 30 dias, o treino longo proposto aumenta no máximo 10 % (ou 1,5 km, se essa corrida tiver menos de 15 km), arredondado ao km: as lesões são mais frequentes quando uma única corrida se alonga de repente (Frandsen et al., 2025; os 1,5 km são uma escolha do Pacevo);",
           "até 1, 2 ou 3 treinos de qualidade conforme as corridas por semana (menos se o cansaço, o volume ou o afinamento o impuserem), separados de 48 a 96 horas conforme a idade, também em relação ao teu último treino duro já corrido.",
         ] },
       { id: "sante", titre: "A tua saúde vem antes do teu objetivo", paras: ["O Pacevo não faz nenhum diagnóstico nem propõe nenhum tratamento. Ajusta a tua carga de treino ao que declaras:"],
         points: [
-          "uma dor de 4 em 10 ou mais retira um treino de qualidade da tua semana e torna fácil o treino duro do dia, enquanto durar; o ecrã diz-te para consultares se persistir ou piorar;",
+          "uma dor de 4 em 10 ou mais, ou assinalada depois de um treino, retira um treino de qualidade da tua semana e torna fácil o treino duro do dia, enquanto durar; na canela, no pé, no tornozelo ou na anca retira-os todos, porque o osso pode estar em causa; o ecrã diz-te para consultares se persistir ou piorar;",
           "as indicações do teu fisioterapeuta (duração máxima, número de corridas, sem intensidade) aplicam-se a cada treino até à data indicada;",
           "o questionário de aptidão: se assinalares algo que um médico deve ver, o teu plano deixa de ter qualquer corrida até declarares a opinião dele.",
         ] },

@@ -10,6 +10,7 @@ import { nettoyerPieces } from "@/lib/messages/piecesJointes";
 import { verdictGrossierete } from "@/lib/social/moderation";
 import { TYPES_MESSAGES, validerEnvoi, cadenceDepassee, CADENCE_FENETRE_MS, CADENCE_MAX } from "@/lib/messages/conversation";
 import { chargerMessages } from "@/lib/messages/charger";
+import { bloqueEntre } from "@/lib/social/blocages";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 /**
@@ -122,7 +123,12 @@ export async function POST(req: Request) {
     // ⚠️ Une panne n'est pas un refus de droit (08/11/2026) : elle répondait « Vous ne pouvez
     // pas écrire à cet athlète » (403, que personne ne journalise). 503, réessayable.
     if (eLiens) return echec("Envoi momentanément impossible, réessaie dans un instant.", "panne", 503);
-    if (!peutEcrire(user.id, destinataire, (liens ?? []) as Lien[])) {
+    // ⚠️ UN BLOCAGE, DANS UN SENS OU DANS L'AUTRE, INTERDIT L'ENVOI (17/12/2026, audit Apple 1.2).
+    // Bloquer retire les abonnements, mais un retrait raté (journalisé) laissait l'écriture
+    // ouverte. Même réponse que « pas ami » : le bloqué n'apprend pas qu'il l'est.
+    const bloque = await bloqueEntre(admin, user.id, destinataire);
+    if (bloque === null) return echec("Envoi momentanément impossible, réessaie dans un instant.", "panne", 503);
+    if (bloque || !peutEcrire(user.id, destinataire, (liens ?? []) as Lien[])) {
       // On ne dit pas si la personne existe : répondre « athlète inconnu » d'un côté et
       // « pas ami » de l'autre laisserait deviner qui est inscrit.
       return echec("Vous ne pouvez pas écrire à cet athlète.", "pas_ami", 403);
@@ -234,13 +240,13 @@ export async function POST(req: Request) {
     // coach connecté : un e-mail transféré ou lu par un tiers n'ouvre rien.
     const liens = atts
       .map((a) => `<a href="${esc(`${APP_URL}${a.url}`)}" style="color:#047857">${esc(a.name)}</a>`).join("<br>");
-    const attLine = atts.length ? `<p style="color:#666;font-size:13px">📎 ${atts.length} pièce(s) jointe(s)${liens ? `<br>${liens}` : ""}</p>` : "";
+    const attLine = atts.length ? `<p style="color:#666;font-size:13px">${atts.length} pièce(s) jointe(s)${liens ? `<br>${liens}` : ""}</p>` : "";
     const repondre = emailAthlete
       ? `<p style="color:#999;font-size:12px;margin-top:18px">Répondre à cet e-mail écrit directement à ${esc(emailAthlete)} — hors de l'application. Le bouton, lui, répond dans la messagerie Pacevo.</p>`
       : `<p style="color:#999;font-size:12px;margin-top:18px">Ce bouton ouvre directement la conversation dans ton espace coach.</p>`;
     await envoyerEmail("messages", {
       to: [COACH_EMAIL], reply_to: emailAthlete || undefined,
-      subject: `📩 ${name} t'a écrit : ${objet}`,
+      subject: `${name} t'a écrit : ${objet}`,
       html: `<div style="font-family:system-ui,-apple-system,sans-serif;max-width:540px;color:#18181b"><p style="font-size:15px"><b>${esc(name)}</b> t'a envoyé un message via Pacevo :</p><blockquote style="border-left:3px solid #10b981;margin:14px 0;padding:8px 16px;color:#333;background:#f6fdf9;border-radius:0 8px 8px 0;white-space:pre-wrap">${esc(texte) || "(pièce jointe)"}</blockquote>${attLine}<p style="margin-top:20px"><a href="${link}" style="background:#059669;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600;display:inline-block">Répondre à ${esc(name)} →</a></p>${repondre}</div>`,
     }, { userId: user.id, url: "/api/messages" });
   }

@@ -168,15 +168,20 @@ export function metriquesMixtesSupportees(montre: string | null): boolean {
  * `null` si illisible : les étapes repartent alors en zones, jamais sur une FC max supposée.
  */
 export async function fcMaxMontre(opts: { athleteId: string; apiKey: string }): Promise<number | null> {
+  return (await lireFcMaxMontre(opts)).max;
+}
+
+/** La même, en disant si elle a pu être LUE : « pas réglée » et « intervals.icu n'a pas répondu » ne s'expliquent pas pareil au coureur. */
+export async function lireFcMaxMontre(opts: { athleteId: string; apiKey: string }): Promise<{ max: number | null; lue: boolean }> {
   try {
     const res = await fetchIntervals(`${BASE}/athlete/${opts.athleteId}`, { headers: authHeader(opts.apiKey), cache: "no-store" });
-    if (!res.ok) return null;
+    if (!res.ok) return { max: null, lue: false };
     const a = (await res.json()) as { sportSettings?: { types?: string[]; max_hr?: number | null }[] };
     const course = (a.sportSettings ?? []).find((x) => (x.types ?? []).includes("Run"));
     const m = Number(course?.max_hr);
-    return Number.isFinite(m) && m > 100 && m < 240 ? m : null;
+    return { max: Number.isFinite(m) && m > 100 && m < 240 ? m : null, lue: true };
   } catch {
-    return null;
+    return { max: null, lue: false };
   }
 }
 
@@ -246,7 +251,7 @@ function zoneStep(durMin: number | string, zone: number, vmaKmh: number | null, 
  * LA FOURCHETTE D'ALLURE QUE LA MONTRE AFFICHE autour d'une cible (± s/km). L'analyse d'une
  * séance juge « dans la cible » avec la MÊME fourchette que l'athlète voyait au poignet.
  *
- * ⚠️ DEUX LARGEURS (07/11/2026, Cyprien : « je préférerais 3'45 à 3'55 plutôt que 3'40 à 4'00 »).
+ * ⚠️ DEUX LARGEURS (07/11/2026 : mieux vaut 10 s d'écart, 3'45 à 3'55 par exemple, que 3'40 à 4'00).
  * Une seule fourchette de ±8 s donnait 16 s d'écart à TOUTES les séances : sur une répétition au
  * seuil ou à l'allure spécifique, c'est trop lâche pour se caler. Les séances de QUALITÉ (zone 3
  * et plus : tempo, seuil, spécifique, VMA, répétitions) passent à ±5 s, soit 10 s d'écart.
@@ -669,10 +674,47 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
   if (/marche\/course/.test(s)) return etapesMarcheCourse(rawDetail ?? "");
   if (/vélo|velo|bike|cycl|home ?trainer|\bride\b/.test(s)) {
     // Vélo (cross-training) : tout piloté à la FRÉQUENCE CARDIAQUE (pas d'allure course à vélo).
-    const main = Math.max(15, d - warm - cool);
+    // ⚠️ SORTIE LONGUE À VÉLO : LA DURÉE ÉCRITE EST CELLE DU CORPS (23/12/2026). Prise pour toute la séance, « 1h31 » donnait
+    // 61 min à la montre, et « 43 min » en donnait 15 (la première durée du texte est celle de l'échauffement). « à la sensation » : le même texte, grossesse (`lib/coach/sensation`).
+    const corpsVelo = (rawDetail ?? "").match(/→ (?:(\d{1,2})h(\d{2})|(\d{1,3}) min) (?:en FC Z2|à la sensation)/);
+    const main = corpsVelo ? (corpsVelo[3] ? Number(corpsVelo[3]) : Number(corpsVelo[1]) * 60 + Number(corpsVelo[2])) : Math.max(15, d - warm - cool);
     return [zoneStep(warm, 1, v, "Échauffement", null, true), zoneStep(main, 2, v, "Vélo endurance", null, true), zoneStep(cool, 1, v, "Retour au calme", null, true)].join("\n");
   }
   if (/récup|recup/.test(s)) {
+    /**
+     * ⚠️ VEILLE ET AVANT-VEILLE DE COURSE : LA DURÉE DU TEXTE EST CELLE DE TOUTE LA SÉANCE
+     * (17/12/2026). « 20 min de footing très facile FC Z1 + 3 lignes droites de 80 m » n'a
+     * ni échauffement ni retour au calme : on lui ajoutait ceux du profil (15 + 10) autour
+     * d'un corps de 10 min, et la montre proposait 35 min la veille d'une course, sans les
+     * lignes droites. Ici : un footing de la durée écrite, les lignes droites À LA FIN, en
+     * distance et sans cible d'allure (le texte n'en chiffre aucune), séparées d'une minute
+     * de trot. Le tout tient dans la durée écrite (≈ 20 s par ligne droite comptées).
+     */
+    const footing = (rawDetail || "").replace(/ /g, " ").match(/^\s*(\d{1,3})\s*min de footing\b/i);
+    const totalMin = footing ? Number(footing[1]) : 0;
+    if (!corpsTete && totalMin >= 10 && totalMin <= 90) {
+      const libelle = /très facile/i.test(rawDetail || "") ? "Footing très facile" : "Footing facile";
+      // La zone du TEXTE : « FC Z1 » (veille) en récupération, « FC Z1-Z2 » (avant-veille) en endurance
+      // facile, comme la branche des footings (relecture @HeadCoach, 17/12/2026).
+      const enZ2 = /\bZ1\s*-\s*Z2\b/i.test(rawDetail || "");
+      const doux = (min: number, label: string) => enZ2
+        ? (fc ? etapeBpm(min, fc.endurance, label, maxFc) : zoneStep(min, 2, v, label, null, true))
+        : (fc ? etapeBpm(min, fc.recup, label, maxFc) : zoneStep(min, 1, v, label, null, true));
+      const ld = (rawDetail || "").match(/(\d{1,2})\s*lignes?\s+droites?\s+de\s+(\d{2,3})\s*m\b/i);
+      const n = ld ? Math.min(10, Number(ld[1])) : 0;
+      if (!n) return doux(totalMin, libelle);
+      const metres = Number(ld![2]);
+      const footingMin = Math.max(5, totalMin - n - Math.ceil((n * 20) / 60));
+      const lignes: string[] = [];
+      for (let i = 1; i <= n; i++) {
+        // Distance en MÈTRES au format documenté d'intervals.icu : « For meters, use `mtr` » (« 500mtr »),
+        // forum.intervals.icu/t/workout-builder-syntax-quick-guide/123701, § 2 « Duration and distance »
+        // (vérifié le 17/12/2026). « 0.08km » n'était écrit nulle part ailleurs ni prouvé.
+        lignes.push(`- ${metres}mtr Ligne droite ${i}/${n} allure de course`);
+        lignes.push(doux(1, "Trot"));
+      }
+      return [doux(footingMin, libelle), ...lignes].join("\n");
+    }
     const main = bodyMin ?? Math.max(10, d - warm - cool);
     // Récupération : pilotée à la FRÉQUENCE CARDIAQUE, comme l'annonce son propre texte
     // (« Z1 très facile »). Y mettre une cible d'allure transformait une séance de
@@ -764,6 +806,8 @@ export type Creneau = "matin" | "soir";
 export function idSeanceCoach(userId: string, date: string, creneau?: Creneau | null): string {
   return creneau ? `rte-coach-${userId}-${date}-${creneau}` : `rte-coach-${userId}-${date}`;
 }
+/** L'IDENTIFIANT D'UN DÉFI envoyé depuis « Enregistrer » (`/api/watch/push`), distinct de celui d'une séance du coach. */
+export const idDefi = (userId: string, date: string): string => `rte-objective-${userId}-${date}`;
 const TOUS_CRENEAUX = [null, "matin", "soir"] as const;
 
 // Crée (en remplaçant l'éventuelle séance coach déjà présente) une séance dans le
@@ -918,6 +962,51 @@ export async function supprimerIntervalsWorkout(opts: {
     return { ok: true, supprimees: faites };
   } catch (e) {
     // Coupure : passagère ; toute autre exception (erreur de code) : durable, journalisée.
+    return { ok: false, supprimees: 0, error: (e as Error)?.message ?? String(e), status: null, coupure: estCoupureReseau(e) };
+  }
+}
+
+/**
+ * RETIRE DE LA MONTRE TOUTES LES SÉANCES DU COACH ENTRE DEUX DATES (20/12/2026).
+ *
+ * ⚠️ À LA FIN DE L'ESSAI, LES SÉANCES DÉJÀ ENVOYÉES RESTAIENT SUR LA MONTRE. Le bloc qui envoie et nettoie
+ * ne tourne que pour un plan complet (abonné ou essai) : passé en gratuit, le coureur gardait au poignet
+ * les jours confirmés de son dernier plan payant, pendant que son calendrier, recalculé sur son seul
+ * objectif, disait autre chose. La page tarifs promet pourtant que l'envoi sur la montre s'arrête.
+ * Une seule lecture pour toute la période ; seules les séances dont l'`external_id` est celui du coach
+ * POUR CE COUREUR (`idSeanceCoach`) partent : jamais une séance qu'il a posée lui-même.
+ */
+export async function retirerSeancesCoachDesJours(opts: PeriodeMontre): Promise<Retrait> {
+  return retirerDesJours(opts, idSeanceCoach(opts.userId, ""));
+}
+
+/**
+ * RETIRE DE LA MONTRE LES DÉFIS DU COUREUR ENTRE DEUX DATES (24/12/2026). Le coach n'y touche jamais, sauf quand l'avis
+ * d'un médecin est attendu ou que le plan se court à la sensation : un défi envoyé avant la déclaration gardait sa cible au poignet, alors que l'appli n'en montre plus.
+ */
+export async function retirerDefisDesJours(opts: PeriodeMontre): Promise<Retrait> {
+  return retirerDesJours(opts, idDefi(opts.userId, ""));
+}
+
+type PeriodeMontre = { athleteId: string; apiKey: string; userId: string; oldest: string; newest: string };
+type Retrait = { ok: boolean; supprimees: number; error?: string; status?: number | null; coupure?: boolean };
+
+async function retirerDesJours(opts: PeriodeMontre, prefixe: string): Promise<Retrait> {
+  const { athleteId, apiKey, oldest, newest } = opts;
+  try {
+    const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/events?oldest=${oldest}&newest=${newest}`, { headers: authHeader(apiKey) });
+    if (!res.ok) return { ok: false, supprimees: 0, error: `HTTP ${res.status}`, status: res.status };
+    const existing = await res.json().catch(() => null);
+    if (!Array.isArray(existing)) return { ok: false, supprimees: 0, error: "réponse inattendue", status: res.status };
+    const miennes = (existing as { id: number; external_id?: string }[]).filter((e) => typeof e.external_id === "string" && e.external_id.startsWith(prefixe));
+    if (!miennes.length) return { ok: true, supprimees: 0 };
+    const suppr = await Promise.all(miennes.map((e) =>
+      fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).then((r) => r.status).catch(() => 0)));
+    const faites = suppr.filter((st) => (st >= 200 && st < 300) || st === 404).length;
+    const rate = suppr.find((st) => !(st >= 200 && st < 300) && st !== 404);
+    if (rate !== undefined) return { ok: false, supprimees: faites, error: `HTTP ${rate || "réseau"} à la suppression`, status: rate || null, coupure: rate === 0 };
+    return { ok: true, supprimees: faites };
+  } catch (e) {
     return { ok: false, supprimees: 0, error: (e as Error)?.message ?? String(e), status: null, coupure: estCoupureReseau(e) };
   }
 }

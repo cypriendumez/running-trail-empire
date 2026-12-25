@@ -4,9 +4,12 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estJetonOAuth, jetonDe } from "@/lib/intervals/auth";
 import { revoquer } from "@/lib/intervals/oauth";
+import { supprimerUtilisateur } from "@/lib/polar/oauth";
+import { lireLiaison } from "@/lib/polar/synchro";
 import { stripe, stripeConfigured } from "@/lib/stripe/client";
 import { SEAU_PJ } from "@/lib/messages/piecesJointes";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { supprimerClientRevenueCat, NOM_CLE_REVENUECAT } from "@/lib/natif/revenuecatServeur";
 import { pseudonymeCompte, selVisites } from "@/lib/visites/empreinte";
 
 /**
@@ -74,6 +77,21 @@ export async function POST() {
   };
   const { data: montre, error: eMontre } = await admin.from("profiles").select("intervals_api_key").eq("id", user.id).maybeSingle();
   if (eMontre) return echec("lecture du profil", `${eMontre.code ?? "?"} ${eMontre.message}`);
+  // La liaison Polar aussi est lue AVANT l'effacement (sa ligne part avec le profil) : le coureur doit
+  // être supprimé chez Polar, sinon l'accès de Pacevo y survivrait au compte (contrat AccessLink, §3.3).
+  const polar = await lireLiaison(admin, user.id);
+  if (polar.etat === "illisible") return echec("lecture de la liaison Polar", polar.cause);
+  // ⚠️ POLAR D'ABORD, AVANT TOUT EFFACEMENT. Retirer l'accès exige le jeton, et le jeton part avec le
+  // profil : tenté après, un Polar injoignable laissait un accès que plus personne ne pouvait retirer.
+  // Polar occupé ou injoignable (5xx, 429, 408, réseau) : on s'arrête sans rien effacer, le coureur
+  // réessaie. Tout autre refus (403, 400, 410…) ne changera pas en réessayant : il ne doit PAS bloquer
+  // le droit à l'effacement. On continue, le jeton sera effacé, et c'est écrit pour finir à la main.
+  if (polar.etat === "reliee") {
+    const r = await supprimerUtilisateur({ jeton: polar.liaison.jeton, polarUserId: polar.liaison.polar_user_id });
+    const passager = r.status >= 500 || r.status === 429 || r.status === 408;
+    if (r.etat !== "fait" && passager) return echec("retrait de l'accès Polar", `HTTP ${r.status}`);
+    if (r.etat !== "fait") await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Utilisateur Polar ${polar.liaison.polar_user_id} : Polar répond ${r.status} au retrait, à la suppression du compte ; désinscription à vérifier dans l'outil AccessLink` });
+  }
 
   // 1. Les fichiers : avatar public et pièces jointes, rangés sous `<compte>/`, retirés par
   //    lots jusqu'au dernier (`list` n'en rend que 1 000 à la fois).
@@ -150,6 +168,23 @@ export async function POST() {
   if (estJetonOAuth(jeton) && !(await revoquer(jetonDe(String(jeton))))) {
     // Pacevo reste autorisé chez intervals.icu pour un compte effacé : écrit, pour finir à la main.
     await journaliserEchec(admin, { source: "compte", userId: user.id, url: "/api/account/delete", message: "Autorisation intervals.icu non révoquée à la suppression du compte" });
+  }
+
+  // ⚠️ LE CLIENT REVENUECAT AUSSI (audit App Store, 17/12/2026) : l'appli iPhone l'a créé sous
+  // l'identifiant du compte (`lib/natif/achat.ts`). APRÈS le profil (les données de Pacevo d'abord),
+  // et sans jamais retenir la suppression. Clé absente, refus ou panne : une ligne PAR COMPTE, pour
+  // finir à la main dans le tableau de bord RevenueCat (seconde relecture, 17/12/2026).
+  // ⚠️ L'IDENTIFIANT VA DANS LE MESSAGE, PAS DANS `user_id` : aucune migration du dépôt ne montre
+  // comment `error_logs` a été créée, donc rien ne prouve que `user_id` ne cascade pas depuis
+  // `auth.users` — la ligne partirait avec le compte, deux lignes plus bas (et cette route efface
+  // déjà les lignes `user_id = compte`, plus haut). C'est l'identifiant de compte (une suite
+  // aléatoire, ni nom ni adresse) : le seul que RevenueCat connaît (`app_user_id`). Le pseudonyme
+  // des visites, lui, ne permettrait pas de retrouver la fiche.
+  const rc = await supprimerClientRevenueCat(user.id);
+  if (!rc.ok) {
+    const cause = rc.raison === "cle_absente" ? `${NOM_CLE_REVENUECAT} absente sur ce serveur`
+      : rc.raison === "refus" ? `HTTP ${rc.statut}` : `réseau : ${rc.cause}`;
+    await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Client RevenueCat ${user.id} non supprimé à la suppression du compte (${cause}) : à effacer à la main dans RevenueCat` });
   }
 
   // Seconde passe sur les visites (3e verdict de @Trésorier) : une page vue PENDANT la suppression a pu

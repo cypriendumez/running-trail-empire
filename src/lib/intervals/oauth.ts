@@ -18,6 +18,7 @@
  * Tout ce qui se teste est ici, sans Next ni Supabase : les routes ne font que l'assembler.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { marqueConnue, type MarqueId } from "@/app/onboarding/marquesMontre";
 
 export const URL_AUTORISATION = "https://intervals.icu/oauth/authorize";
 export const URL_JETON = "https://intervals.icu/api/oauth/token";
@@ -32,10 +33,11 @@ export const URL_DECONNEXION = "https://intervals.icu/api/v1/disconnect-app";
 export const PORTEES = ["ACTIVITY:READ", "WELLNESS:READ", "CALENDAR:WRITE", "SETTINGS:WRITE"] as const;
 export type Portee = (typeof PORTEES)[number];
 
-/** Le cookie qui porte le `state` entre le départ et le retour (10 minutes, httpOnly). */
+/** Le cookie qui porte le `state` entre le départ et le retour (30 minutes, httpOnly). Dix ne
+ *  suffisaient plus : la personne peut créer son compte intervals.icu pendant le trajet (22/12/2026). */
 export const COOKIE_ETAT = "pacevo_oauth_intervals";
 export const CHEMIN_COOKIE = "/api/intervals/oauth";
-export const DUREE_COOKIE_S = 600;
+export const DUREE_COOKIE_S = 1800;
 
 /** D'où l'athlète est parti : on ne revient JAMAIS vers une adresse lue dans l'URL. */
 export type Retour = "sync" | "inscription";
@@ -66,14 +68,19 @@ export function etatsEgaux(recu: string, attendu: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function valeurCookie(etat: string, retour: Retour): string {
-  return `${etat}.${retour}`;
+/** `marque` : la montre choisie au questionnaire, pour montrer au retour SES gestes à elle. */
+export function valeurCookie(etat: string, retour: Retour, marque?: MarqueId | null): string {
+  return `${etat}.${retour}${marque ? `.${marque}` : ""}`;
 }
 
 /** Le contenu du cookie, ou `null` s'il est absent, abîmé ou forgé. */
-export function lireCookie(valeur: string | undefined | null): { etat: string; retour: Retour } | null {
-  const m = /^([0-9a-f]{48})\.(sync|inscription)$/.exec(valeur ?? "");
-  return m ? { etat: m[1], retour: m[2] as Retour } : null;
+export function lireCookie(valeur: string | undefined | null): { etat: string; retour: Retour; marque?: MarqueId } | null {
+  const m = /^([0-9a-f]{48})\.(sync|inscription)(?:\.([a-z]+))?$/.exec(valeur ?? "");
+  if (!m) return null;
+  const lu = { etat: m[1], retour: m[2] as Retour };
+  if (m[3] === undefined) return lu;
+  const marque = marqueConnue(m[3]);
+  return marque ? { ...lu, marque } : null;
 }
 
 /** L'adresse de retour déclarée chez intervals.icu (`https://pacevo.fr/api/intervals/oauth/callback`). */

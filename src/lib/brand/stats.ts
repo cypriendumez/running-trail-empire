@@ -8,7 +8,6 @@
  * leur propre copie : corrigé d'un côté, intact de l'autre. Même défaut que les photos.
  *
  * Chaque entrée ci-dessous est RECOMPTABLE. Relevé du 20/08/2026 :
- *  · courses  → 14 430 lignes de `races` portent une date à venir (17 027 au total) ;
  *  · parcours → `data/parcours_certifies.json` contient 15 708 entrées (39 000 au
  *               29/11/2026, après l'import national et les sources de @Cartographe) ;
  *  · plan     → `buildWeekPlan` pose 7 jours de plan glissant ;
@@ -24,13 +23,12 @@
  * place que le jour où quelque chose les mesure vraiment.
  */
 export const CHIFFRES = {
-  // ⚠️ PLUS AUCUN CHIFFRE DE COURSES (30/11/2026). Le site annonçait « 10 000+ courses à
+  // ⚠️ PAS DE NOMBRE DE COURSES ÉCRIT EN DUR ICI (30/11/2026) : la connexion l'affiche, compté en
+  // base chaque jour (`nombreCoursesAVenir`, 22/12/2026). Le site annonçait « 10 000+ courses à
   // venir », mais 14 239 des 14 331 lignes de `races` venaient de finishers.com (CGU du
   // 27/10/2026 : calendrier protégé, robots interdits sans accord écrit) et de
   // jogging-plus / running.life (aucune licence). Sur décision de Cyprien, ces lignes sont
-  // mises de côté dans `races_reserve` (hors ligne) en attendant un accord écrit. Il reste
-  // quelques dizaines de courses DATAtourisme : un chiffre ne reviendra ici que recompté
-  // en base, arrondi vers le bas, et vérifié par `tests/chiffres.test.ts`.
+  // mises de côté dans `races_reserve` (hors ligne) en attendant un accord écrit.
   /**
    * Parcours du catalogue servi en production : `data/parcours_certifies.min.json.gz`
    * (le seul embarqué) compte 39 000 entrées au 29/11/2026 (PR 103, 22e893f7).
@@ -59,8 +57,12 @@ export const CHIFFRES = {
    * ne lisait pas leur format avant le 16/10/2026 — et du sondage de l'onglet ouvert.)
    */
   modeles: "300+",
-  /** Langues de l'interface : `LANGS` de `src/lib/i18n` (fr, en, de, es, pt). */
-  langues: "5",
+  /**
+   * Le compte gratuit : sans carte ni limite de durée (`lib/billing/access`).
+   * ⚠️ A remplacé « 5 langues » le 22/12/2026 (Cyprien : « c'est nul un peu ») : personne ne
+   * choisit un coach pour le nombre de langues de son menu.
+   */
+  gratuit: "0 €",
 } as const;
 
 /** Ordre d'affichage du bandeau de la page d'accueil (4 chiffres). */
@@ -68,17 +70,25 @@ export const CHIFFRES_LANDING = [
   CHIFFRES.parcours,
   CHIFFRES.plan,
   CHIFFRES.modeles,
-  CHIFFRES.langues,
+  CHIFFRES.gratuit,
 ] as const;
 
 /**
- * Les 3 chiffres du panneau de marque des pages d'auth.
- * ⚠️ « 300+ chaussures comparées » y était FAUX depuis le 14/12/2026 : le comparateur de
- * prix est masqué (`COMPARATEUR_ACTIF`), rien n'est comparé. Remplacé le 16/12/2026 par
- * les langues, recomptées sur `LANGS` par `tests/chiffres.test.ts`.
+ * Le chiffre FIXE du panneau de marque des pages de compte. L'autre, les courses à venir, est
+ * compté en base par `nombreCoursesAVenir` (`lib/races/catalogue`) : il bouge chaque jour.
+ * « 7 j de plan glissant » en est sorti le 23/12/2026 : il décrit une fonction, il ne compte rien.
  */
 export const CHIFFRES_AUTH = [
   CHIFFRES.parcours,
-  CHIFFRES.plan,
-  CHIFFRES.langues,
 ] as const;
+
+/**
+ * « 7 j » s'affichait tel quel en anglais, allemand, espagnol et portugais (audit du
+ * 18/12/2026). Le chiffre reste celui de `CHIFFRES.plan` ; seule l'abréviation du jour suit
+ * la langue de l'écran.
+ */
+const JOUR_ABREGE: Record<string, string> = { fr: "j", en: "d", de: "T", es: "d", pt: "d" };
+export function chiffreAffiche(valeur: string, lang: string): string {
+  if (valeur !== CHIFFRES.plan) return valeur;
+  return valeur.replace(/ j$/, ` ${JOUR_ABREGE[lang] ?? "j"}`);
+}

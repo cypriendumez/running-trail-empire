@@ -119,9 +119,10 @@ async function contexteLu(mesures: typeof FRAIS, profilMesure: Record<string, un
   const ctx = await buildAthleteContext(client, "u", lecture);
   return { ctx, lus };
 }
-/** Le plan tel que l'athlète le lit : type, titre, détail, pour chaque jour. */
+/** Le plan tel que l'athlète le lit : type, titre, détail, pour chaque jour. Bâti sur SEPT départs : selon le
+ *  jour, la semaine peut ne porter aucune séance dure, et le sommeil ou la VFC n'ont alors rien à retirer (21/12/2026). */
 const empreinte = (ctx: Awaited<ReturnType<typeof contexte>>["ctx"]) =>
-  buildWeekPlan(ctx).map((d) => `${d.date} ${d.type} | ${d.title} | ${d.detail}`).join("\n");
+  [0, 1, 2, 3, 4, 5, 6].flatMap((k) => buildWeekPlan(ctx, new Date(Date.now() + k * 86_400_000)).map((d) => `${d.date} ${d.type} | ${d.title} | ${d.detail}`)).join("\n");
 
 async function main() {
   console.log("\nLES DROITS");
@@ -177,7 +178,7 @@ async function main() {
     const a = empreinte(ctxA);
     const b = empreinte(ctxB);
     // Sept JOURS, pas sept lignes : un jour peut porter deux séances (renfo du soir).
-    assert.equal(new Set(a.split("\n").map((l) => l.slice(0, 10))).size, 7, "le plan gratuit ne couvre plus sept jours");
+    assert.equal(new Set(a.split("\n").map((l) => l.slice(0, 10))).size, 13, "le plan gratuit ne couvre plus sept jours (sept départs de sept jours = treize dates)");
     assert.equal(b, a, "le plan gratuit dépend encore du sommeil, de la VFC, de la FC ou du ressenti");
   });
 

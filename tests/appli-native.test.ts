@@ -23,13 +23,27 @@
  *   · la fiche du store (`appli/store/`) tient dans les limites d'Apple et reprend les
  *     identifiants de produit, les prix et la durée d'essai du code.
  *
+ * Avant la soumission (17/12/2026), règles ajoutées :
+ *   · le manifeste de confidentialité (`PrivacyInfo.xcprivacy`) existe, suit la section 7 de la
+ *     fiche et est embarqué dans l'appli ;
+ *   · le GPS ne demande que « Pendant l'utilisation » : le module demandait « Toujours » dès
+ *     qu'une sortie démarrait (correctif rejoué ici sur le vrai fichier du module 1.3.2) ;
+ *   · l'archive est signée de l'intérieur vers l'extérieur (cadres embarqués d'abord), dès la
+ *     pull request (signature rejouée ici sur une appli factice, sur un Mac) ;
+ *   · aucun lien vers Pacevo n'ouvre un nouvel onglet dans l'appli : Capacitor l'enverrait
+ *     dans Safari, sans session, et une page tarifs y montrerait le paiement du site.
+ *
  *   npx tsx tests/appli-native.test.ts
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import vm from "node:vm";
 import { estAppliNativeUA, SIGNATURE_APPLI } from "../src/lib/natif/appli";
+import { cibleLien, estLienInterne } from "../src/lib/natif/liens";
 import { LANGS } from "../src/lib/i18n/base";
 import { AUTH } from "../src/components/auth/authI18n";
 import { TB } from "../src/components/trail/trailI18n";
@@ -243,7 +257,9 @@ async function main() {
     assert.match(src, /if \(natif\) return souscrireDansLAppli\(formule\);/, "le bouton d'abonnement de l'appli ouvrirait Stripe");
     assert.match(src, /\{natif \? \(/, "l'offre étudiante (achat par e-mail) n'est plus masquée dans l'appli");
     assert.match(src, /onClick=\{restaurer\}/, "pas de « Restaurer mes achats » (exigé par Apple)");
-    assert.match(src, /natif \? \(prixStore\[PRODUITS_STORES/, "l'appli afficherait le prix du site au lieu de celui du store");
+    // Depuis le 17/12/2026, les deux prix sont rendus et le SERVEUR choisit lequel se voit (`data-appli`).
+    assert.match(src, /prixDuStore = plan\.cle === "gratuit" \? undefined : prixStore\[PRODUITS_STORES\[plan\.cle\]\[periode\]\]/, "l'appli afficherait le prix du site au lieu de celui du store");
+    assert.match(src, /<span data-seul-appli className="text-5xl[^"]*">\s*\{prixDuStore \?\?/, "le prix du store n'est plus réservé à l'appli");
   });
 
   await test("le site n'importe aucun paquet natif (la coquille fournit le pont)", () => {
@@ -601,6 +617,16 @@ async function main() {
       `« ${chezSoi} » est dans allowNavigation : Capacitor l'accepte alors quel que soit le protocole, et le lien d'agenda webcal://${chezSoi}/… se charge dans la fenêtre web (qui ne sait pas le lire) au lieu de s'ouvrir dans Calendrier`);
     assert.deepEqual(hotes, ["*.pacevo.fr", "intervals.icu"],
       "chaque domaine listé reçoit le pont natif (achat intégré, notifications) : n'en ajouter un qu'en connaissance de cause");
+  });
+
+  await test("iPhone sans réseau : pages gardées permises, et aucun domaine de l'appli oublié (21/12/2026)", () => {
+    const conf = codeNu(CONF_COQUILLE);
+    assert.match(conf, /ios: \{[^}]*limitsNavigationsToAppBoundDomains: true/, "sans ce réglage, iOS refuse le service worker : l'appli ne s'ouvre plus sans réseau");
+    const lies = clePlist(plist(), "WKAppBoundDomains") as string[];
+    assert.ok(Array.isArray(lies) && lies.length <= 10, "WKAppBoundDomains manque, ou dépasse les 10 qu'iOS lit");
+    const voulus = [/url:\s*"https:\/\/([^"/]+)/.exec(conf)![1], ...[.../allowNavigation:\s*\[([^\]]*)\]/.exec(conf)![1].matchAll(/"([^"]+)"/g)].map((m) => m[1].replace(/^\*\./, ""))];
+    for (const h of voulus) assert.ok(lies.includes(h), `« ${h} » n'est pas dans WKAppBoundDomains : iOS refuserait d'y aller`);
+    assert.ok(lies.includes("capacitor:"), "la page de secours (capacitor://localhost) serait refusée : écran vide");
   });
 
   console.log("\nLE PROJET IPHONE");
@@ -1186,6 +1212,353 @@ async function main() {
     for (const dossier of ["values", "values-fr", "values-de", "values-es", "values-pt"]) {
       assert.match(readFileSync(`appli/android/app/src/main/res/${dossier}/strings.xml`, "utf8"), /<string name="webview_trop_ancienne">[^<]*Android System WebView[^<]*<\/string>/, `${dossier} : message « mettre à jour la WebView » absent`);
     }
+  });
+
+  console.log("\nAVANT LA SOUMISSION : MANIFESTE DE CONFIDENTIALITÉ (17/12/2026)");
+
+  // Les valeurs admises par Apple (documentation « NSPrivacyCollectedDataType » et
+  // « NSPrivacyCollectedDataTypePurposes », relue le 17/12/2026) : une valeur inventée casse le
+  // rapport de confidentialité de Xcode sans aucune erreur.
+  const TYPES_APPLE = ["Name", "EmailAddress", "PhoneNumber", "PhysicalAddress", "OtherUserContactInfo", "Health", "Fitness",
+    "PaymentInfo", "CreditInfo", "OtherFinancialInfo", "PreciseLocation", "CoarseLocation", "SensitiveInfo", "Contacts",
+    "EmailsOrTextMessages", "PhotosorVideos", "AudioData", "GameplayContent", "CustomerSupport", "OtherUserContent",
+    "BrowsingHistory", "SearchHistory", "UserID", "DeviceID", "PurchaseHistory", "ProductInteraction", "AdvertisingData",
+    "OtherUsageData", "CrashData", "PerformanceData", "OtherDiagnosticData", "EnvironmentScanning", "Hands", "Head", "OtherDataTypes"]
+    .map((t) => "NSPrivacyCollectedDataType" + t);
+  const FINALITES_APPLE = ["ThirdPartyAdvertising", "DeveloperAdvertising", "Analytics", "ProductPersonalization", "AppFunctionality", "Other"]
+    .map((f) => "NSPrivacyCollectedDataTypePurpose" + f);
+  const MANIFESTE = `${IOS}/App/PrivacyInfo.xcprivacy`;
+  /** Les dictionnaires d'un tableau du manifeste (un niveau d'imbrication suffit ici). */
+  const dictsDe = (xml: string, cle: string) => {
+    const bloc = new RegExp(`<key>${cle}</key>\\s*<array>([\\s\\S]*?)</array>\\s*(?:<key>|</dict>\\s*</plist>)`).exec(xml)?.[1] ?? "";
+    return [...bloc.matchAll(/<dict>([\s\S]*?)<\/dict>/g)].map((m) => m[1]);
+  };
+
+  await test("le manifeste de confidentialité : aucun suivi, les données de la section 7 de la fiche, liées au compte, finalités d'Apple", () => {
+    assert.ok(existsSync(MANIFESTE), "PrivacyInfo.xcprivacy manque : App Store Connect le réclame (données collectées, API à motif requis)");
+    const xml = readFileSync(MANIFESTE, "utf8");
+    assert.equal(clePlist(xml, "NSPrivacyTracking"), false, "le manifeste déclare un suivi publicitaire (« tracking ») : la fiche dit non");
+    assert.match(xml, /<key>NSPrivacyTrackingDomains<\/key>\s*<array\/>/, "des domaines de suivi sont déclarés");
+    const donnees = dictsDe(xml, "NSPrivacyCollectedDataTypes");
+    const types = donnees.map((d) => /<key>NSPrivacyCollectedDataType<\/key>\s*<string>([^<]+)<\/string>/.exec(d)?.[1] ?? "?");
+    // Ce que demande la section 7 de appli/store/fiche-app-store.md (santé et forme, position
+    // précise, photos, identifiant, achats, contenu, diagnostic, et le reste de son tableau).
+    for (const t of ["Health", "Fitness", "PreciseLocation", "CoarseLocation", "PhotosorVideos", "UserID", "PurchaseHistory",
+      "OtherUserContent", "EmailsOrTextMessages", "CustomerSupport", "OtherDiagnosticData", "Name", "EmailAddress", "SensitiveInfo", "Contacts",
+      "OtherDataTypes"]) {
+      assert.ok(types.includes("NSPrivacyCollectedDataType" + t), `${t} manque au manifeste, alors que la section 7 de la fiche le déclare`);
+    }
+    // 22/12/2026 : l'appli n'est plus mesurée (components/Visite), donc ni pages vues ni finalité « Statistiques » pour le lieu.
+    assert.ok(!types.includes("NSPrivacyCollectedDataTypeProductInteraction"), "le manifeste déclare une mesure d'audience que l'appli ne fait plus");
+    assert.doesNotMatch(donnees[types.indexOf("NSPrivacyCollectedDataTypeCoarseLocation")], /PurposeAnalytics/);
+    assert.equal(new Set(types).size, types.length, "un type de donnée est déclaré deux fois");
+    const fiche = readFileSync("appli/store/fiche-app-store.md", "utf8");
+    assert.match(fiche, /\*\*Suivi publicitaire \(« tracking »\) : non\.\*\*/, "la fiche ne dit plus « pas de suivi » : relire le manifeste");
+    for (const [i, d] of donnees.entries()) {
+      assert.ok(TYPES_APPLE.includes(types[i]), `type inconnu d'Apple : ${types[i]}`);
+      assert.match(d, /<key>NSPrivacyCollectedDataTypeLinked<\/key>\s*<true\/>/, `${types[i]} : non lié au compte, alors que la fiche le dit lié`);
+      assert.match(d, /<key>NSPrivacyCollectedDataTypeTracking<\/key>\s*<false\/>/, `${types[i]} : servirait au suivi`);
+      const finalites = [.../<key>NSPrivacyCollectedDataTypePurposes<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(d)?.[1].matchAll(/<string>([^<]+)<\/string>/g) ?? []].map((m) => m[1]);
+      assert.ok(finalites.length > 0, `${types[i]} : aucune finalité`);
+      for (const f of finalites) assert.ok(FINALITES_APPLE.includes(f), `${types[i]} : finalité inconnue d'Apple (${f})`);
+      // L'adresse sert AUSSI à la lettre et aux annonces de l'éditeur (Apple : « sending marketing communications »).
+      const pub = finalites.filter((f) => /Advertising/.test(f));
+      assert.deepEqual(pub, types[i] === "NSPrivacyCollectedDataTypeEmailAddress" ? ["NSPrivacyCollectedDataTypePurposeDeveloperAdvertising"] : [], `${types[i]} : finalité publicitaire inattendue ou manquante`);
+      const attendue = "AppFunctionality";
+      assert.ok(finalites.includes("NSPrivacyCollectedDataTypePurpose" + attendue), `${types[i]} : la finalité « ${attendue} » de la fiche manque`);
+    }
+  });
+
+  await test("le manifeste déclare l'API à motif requis réellement appelée (UserDefaults, module d'achat RevenueCat) et rien d'autre", () => {
+    // Relu dans les sources iOS des modules installés par appli/package.json (17/12/2026) :
+    // seul PurchasesHybridCommon 19.12.0 (dépendance de @revenuecat/purchases-capacitor 13.7.4,
+    // compilé DANS l'appli par le paquet Swift) appelle une API de la liste d'Apple :
+    // `UserDefaults(suiteName:)`, pour ses propres réglages (motif CA92.1). Le manifeste de ce
+    // module n'est pas déclaré comme ressource de son paquet Swift : l'appli le déclare donc.
+    // Capacitor, Cordova et RevenueCat (cadres et paquets) portent leurs propres manifestes.
+    const xml = readFileSync(MANIFESTE, "utf8");
+    const api = dictsDe(xml, "NSPrivacyAccessedAPITypes").map((d) => ({
+      type: /<key>NSPrivacyAccessedAPIType<\/key>\s*<string>([^<]+)<\/string>/.exec(d)?.[1],
+      motifs: [.../<key>NSPrivacyAccessedAPITypeReasons<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(d)?.[1].matchAll(/<string>([^<]+)<\/string>/g) ?? []].map((m) => m[1]),
+    }));
+    assert.deepEqual(api, [{ type: "NSPrivacyAccessedAPICategoryUserDefaults", motifs: ["CA92.1"] }],
+      "API à motif requis : relire les sources des modules avant d'en ajouter ou d'en retirer une (un motif faux vaut un refus)");
+    const pkg = JSON.parse(readFileSync("appli/package.json", "utf8"));
+    assert.equal(pkg.dependencies["@revenuecat/purchases-capacitor"], "13.7.4", "le module d'achat a changé de version : relire ses sources iOS et le manifeste");
+  });
+
+  await test("le manifeste est embarqué dans l'appli (référence, groupe App et phase Resources du projet Xcode)", () => {
+    const pbx = readFileSync(`${IOS}/App.xcodeproj/project.pbxproj`, "utf8");
+    const ref = /\n\t\t(\w{24}) \/\* PrivacyInfo\.xcprivacy \*\/ = \{isa = PBXFileReference;[^\n]*path = PrivacyInfo\.xcprivacy; sourceTree = "<group>"; \};/.exec(pbx)?.[1];
+    assert.ok(ref, "PrivacyInfo.xcprivacy n'est pas une référence du projet Xcode : le fichier existe mais n'est pas embarqué");
+    const construit = new RegExp(`\\n\\t\\t(\\w{24}) /\\* PrivacyInfo\\.xcprivacy in Resources \\*/ = \\{isa = PBXBuildFile; fileRef = ${ref} `).exec(pbx)?.[1];
+    assert.ok(construit, "aucune entrée de construction ne copie PrivacyInfo.xcprivacy");
+    const groupeApp = /\/\* App \*\/ = \{\s*isa = PBXGroup;\s*children = \(([\s\S]*?)\);\s*path = App;/.exec(pbx)?.[1] ?? "";
+    assert.ok(groupeApp.includes(`${ref} /* PrivacyInfo.xcprivacy */,`), "le manifeste n'est pas dans le groupe App (dossier App/)");
+    const ressources = /\/\* Resources \*\/ = \{\s*isa = PBXResourcesBuildPhase;[\s\S]*?files = \(([\s\S]*?)\);/.exec(pbx)?.[1] ?? "";
+    assert.ok(ressources.includes(`${construit} /* PrivacyInfo.xcprivacy in Resources */,`), "le manifeste n'est pas dans la phase Resources de la cible App");
+    assert.equal(pbx.split(ref).length - 1, 3, "la référence du manifeste doit apparaître trois fois (référence, construction, groupe)");
+    assert.equal(pbx.split(construit).length - 1, 2, "l'entrée de construction du manifeste doit apparaître deux fois (déclaration, phase Resources)");
+  });
+
+  console.log("\nAVANT LA SOUMISSION : LA POSITION « PENDANT L'UTILISATION » SEULEMENT");
+
+  const MODULE_GPS_REF = "tests/fixtures/background-geolocation-1.3.2/Plugin.swift";
+  /** Un faux `appli/` : le crochet, et le module GPS 1.3.2 tel que npm l'installe (copie du vrai fichier). */
+  function fauxAppli(version = "1.3.2", source = readFileSync(MODULE_GPS_REF, "utf8")) {
+    const racine = mkdtempSync(join(tmpdir(), "pacevo-gps-"));
+    const mod = join(racine, "node_modules", "@capacitor-community", "background-geolocation");
+    mkdirSync(join(mod, "ios", "Plugin", "Swift"), { recursive: true });
+    mkdirSync(join(racine, "scripts"));
+    cpSync("appli/scripts/gps-pendant-utilisation.cjs", join(racine, "scripts", "gps-pendant-utilisation.cjs"));
+    writeFileSync(join(mod, "package.json"), JSON.stringify({ name: "@capacitor-community/background-geolocation", version }));
+    writeFileSync(join(mod, "ios", "Plugin", "Swift", "Plugin.swift"), source);
+    const lancer = () => spawnSync(process.execPath, [join(racine, "scripts", "gps-pendant-utilisation.cjs")], { encoding: "utf8" });
+    return { racine, swift: join(mod, "ios", "Plugin", "Swift", "Plugin.swift"), lancer };
+  }
+
+  await test("le crochet corrige le VRAI module 1.3.2 : plus aucune demande « Toujours », le suivi en arrière-plan reste", () => {
+    // Le fichier de référence est celui du paquet npm 1.3.2 : son empreinte est celle que publie
+    // le registre (fichier ios/Plugin/Swift/Plugin.swift, sha256 relu le 17/12/2026).
+    const ref = readFileSync(MODULE_GPS_REF);
+    assert.equal(createHash("sha256").update(ref).digest("base64"), "cUGHi0HILeolr8jBusScByeK9r9EqwNvc49TkT+PWBI=", "la copie de référence n'est plus le fichier publié du module 1.3.2");
+    assert.equal(ref.toString("utf8").split("requestAlwaysAuthorization()").length - 1, 2, "le module de référence ne demande plus « Toujours » : ce test ne prouverait rien");
+    const f = fauxAppli();
+    try {
+      const r = f.lancer();
+      assert.equal(r.status, 0, `le crochet échoue sur le vrai module : ${r.stderr}`);
+      const corrige = readFileSync(f.swift, "utf8");
+      assert.doesNotMatch(corrige, /requestAlwaysAuthorization/, "le module corrigé demande encore « Toujours »");
+      assert.equal(corrige.split("manager.requestWhenInUseAuthorization()").length - 1, 1, "le module ne demande plus « Pendant l'utilisation »");
+      // Ce qui fait marcher le suivi écran verrouillé avec « Pendant l'utilisation » est intact.
+      assert.match(corrige, /manager\.allowsBackgroundLocationUpdates = background\n/);
+      assert.match(corrige, /manager\.showsBackgroundLocationIndicator = background\n/);
+      assert.match(corrige, /return watcher\.start\(\)/);
+      const r2 = f.lancer();
+      assert.equal(r2.status, 0, "relancé (seconde synchro), le crochet échoue");
+      assert.equal(readFileSync(f.swift, "utf8"), corrige, "relancé, le crochet modifie encore le module");
+    } finally { rmSync(f.racine, { recursive: true, force: true }); }
+  });
+
+  await test("le crochet ÉCHOUE (code 1) sur une autre version du module ou un texte qui a bougé, au lieu de laisser « Toujours »", () => {
+    const autres = [
+      fauxAppli("1.3.3"),
+      fauxAppli("1.3.2", readFileSync(MODULE_GPS_REF, "utf8").replace("? manager.requestAlwaysAuthorization()", "?  manager.requestAlwaysAuthorization()")),
+      fauxAppli("1.3.2", readFileSync(MODULE_GPS_REF, "utf8").replace("// Attempt to escalate.", "// Escalate.")),
+    ];
+    try {
+      for (const f of autres) {
+        const r = f.lancer();
+        assert.equal(r.status, 1, `le crochet laisse passer un module qu'il ne reconnaît pas (code ${r.status})`);
+      }
+    } finally { for (const f of autres) rmSync(f.racine, { recursive: true, force: true }); }
+  });
+
+  await test("le crochet est branché sur la mise à jour de Capacitor, et le flux relit le module corrigé après chaque synchro", () => {
+    const pkg = JSON.parse(readFileSync("appli/package.json", "utf8"));
+    // `capacitor:update:before` : lancé par Capacitor à chaque `cap sync` et `cap update`, et son
+    // échec arrête la synchro (contrairement aux crochets de copie, dont l'erreur est journalisée).
+    assert.equal(pkg.scripts?.["capacitor:update:before"], "node scripts/gps-pendant-utilisation.cjs", "le correctif du module GPS n'est plus lancé par Capacitor");
+    assert.equal(pkg.dependencies["@capacitor-community/background-geolocation"], "1.3.2", "le module GPS a changé de version : relire son Plugin.swift et le crochet");
+    const syncs = etapesDuFlux().filter((e) => /npx cap sync ios/.test(e));
+    assert.ok(syncs.length >= 2, "les synchros du flux ne sont plus reconnues");
+    for (const e of syncs) {
+      assert.match(e, /if grep -q "requestAlwaysAuthorization" node_modules\/@capacitor-community\/background-geolocation\/ios\/Plugin\/Swift\/Plugin\.swift; then\n\s*echo "::error::[^"]*"\n\s*exit 1/, "une synchro du flux ne relit plus le module GPS corrigé");
+    }
+  });
+
+  await test("plus rien ne demande « Toujours » : ni Info.plist, ni ses cinq langues, ni le site", () => {
+    for (const cle of ["NSLocationAlwaysAndWhenInUseUsageDescription", "NSLocationAlwaysUsageDescription"]) {
+      assert.equal(clePlist(plist(), cle), undefined, `Info.plist déclare ${cle} : l'appli annoncerait une demande « Toujours » qu'elle ne fait plus`);
+      for (const l of LANGUES) assert.equal(textesStrings(`${IOS}/App/${l}.lproj/InfoPlist.strings`)[cle], undefined, `${l}.lproj déclare ${cle}`);
+    }
+    // Le texte « Pendant l'utilisation » couvre maintenant le suivi écran verrouillé : il le dit.
+    const fr = clePlist(plist(), "NSLocationWhenInUseUsageDescription");
+    assert.ok(typeof fr === "string" && /écran verrouillé/.test(fr), "le texte de la demande de position ne dit plus le suivi écran verrouillé");
+    for (const f of fichiersDe("src", /\.tsx?$/)) assert.doesNotMatch(codeNu(f), /requestAlwaysAuthorization|LocationAlways/, `${f} demande la position « Toujours »`);
+  });
+
+  console.log("\nAVANT LA SOUMISSION : SIGNER L'ARCHIVE COMME XCODE, DÈS LA PULL REQUEST");
+
+  const SIGNER = "appli/scripts/signer-archive.sh";
+  await test("les deux tâches du flux signent l'archive Release par le même script ; le contrôle des pull requests le fait sans secret", () => {
+    const [controle, envoi] = tachesDuFlux();
+    const appel = 'bash ../../scripts/signer-archive.sh "$APP" App/App.entitlements';
+    for (const [nom, t] of [["contrôle", controle], ["envoi", envoi]] as const) {
+      const etape = t.split(/\n(?= {6}- )/).find((e) => e.includes(appel));
+      assert.ok(etape, `la tâche « ${nom} » ne signe plus l'archive par ${SIGNER}`);
+      assert.match(etape, /xcodebuild archive \\\n\s*-project App\.xcodeproj -scheme App -configuration Release \\\n\s*-destination 'generic\/platform=iOS' \\/, `${nom} : l'archive signée n'est plus l'archive Release pour iPhone`);
+      assert.match(etape, /CODE_SIGNING_ALLOWED=NO \\/, `${nom} : archive signée par Xcode (il faudrait un certificat sur la machine)`);
+      assert.ok(etape.indexOf("xcodebuild archive") < etape.indexOf(appel), `${nom} : signature avant l'archive`);
+    }
+    assert.doesNotMatch(controle, /secrets\./, "le contrôle des pull requests lit un secret");
+    assert.ok(envoi.indexOf(appel) < envoi.indexOf("xcodebuild -exportArchive"), "l'envoi exporte avant d'avoir signé l'archive");
+    assert.doesNotMatch(flux(), /codesign --force/, "une signature hors du script commun : la pull request ne contrôlerait plus ce que fait l'envoi");
+    assert.match(controle, /\$\{\{ runner\.temp \}\}\/archive\.log/, "le journal de l'archive du contrôle n'est plus gardé");
+  });
+
+  await test("le script signe chaque cadre embarqué AVANT l'appli, vérifie chacun, et contrôle le manifeste et l'absence de « Toujours »", () => {
+    const sh = readFileSync(SIGNER, "utf8").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+    assert.match(sh, /^set -euo pipefail$/m, "une commande en échec ne ferait plus échouer le script");
+    const cadres = sh.indexOf('for code in "$APP"/Frameworks/*.framework "$APP"/Frameworks/*.dylib; do\n  codesign --force --sign - --timestamp=none "$code"');
+    const appli = sh.indexOf('codesign --force --sign - --timestamp=none --entitlements "$DROITS" "$APP"');
+    assert.ok(cadres > -1, "les cadres embarqués (Capacitor, Cordova…) ne sont plus signés");
+    assert.ok(appli > cadres, "l'appli est signée avant ses cadres : sa signature scellerait du code non signé, ou serait cassée par la suivante");
+    assert.doesNotMatch(sh, /codesign --force[^\n]*--deep/, "--deep pour signer : Apple le déconseille (mêmes droits sur tout le code)");
+    assert.match(sh, /for cadre in Capacitor Cordova; do\n\s*if \[ ! -d "\$APP\/Frameworks\/\$cadre\.framework" \]; then[\s\S]*?exit 1/, "le script ne vérifie plus que Capacitor et Cordova sont embarqués (sa boucle pourrait tourner à vide)");
+    assert.match(sh, /for code in [^\n]*; do\n\s*if ! codesign --verify --strict "\$code"; then[\s\S]*?exit 1/, "chaque cadre n'est plus vérifié seul (la vérification --deep de l'appli ne voit pas un cadre non signé)");
+    assert.match(sh, /if ! codesign -d --entitlements - "\$APP" 2>\/dev\/null \| grep -q "aps-environment"; then\s*echo "::error::[^"]*"\s*exit 1/, "le droit des notifications n'est plus contrôlé");
+    assert.match(sh, /plutil -convert xml1 -o "\$DROITS" "\$DROITS_SOURCE"/, "le fichier de droits (avec ses commentaires) passerait tel quel à codesign");
+    assert.match(sh, /if \[ ! -f "\$APP\/PrivacyInfo\.xcprivacy" \]; then[\s\S]*?exit 1/, "le script ne vérifie plus que le manifeste de confidentialité est dans l'appli");
+    assert.match(sh, /toujours=\$\(grep -rl --binary-files=text "requestAlwaysAuthorization" "\$APP" \|\| true\)\nif \[ -n "\$toujours" \]; then[\s\S]*?exit 1/, "le script ne cherche plus de demande « Toujours » dans le code compilé");
+  });
+
+  await test("signature rejouée sur une appli factice (Mac) : le script passe ; l'appli signée seule laisse ses cadres sans signature et le script l'attrape", () => {
+    // Banc : une App.app à la façon d'iOS, binaires iOS NON signés, Capacitor et Cordova embarqués.
+    const outils = process.platform === "darwin" && ["clang", "codesign", "plutil"].every((o) => spawnSync("/usr/bin/which", [o]).status === 0);
+    if (!outils) { console.log("      (ignoré : il faut un Mac avec clang, codesign et plutil ; le flux GitHub le fait à chaque pull request)"); return; }
+    const banc = mkdtempSync(join(tmpdir(), "pacevo-signature-"));
+    try {
+      const c = (args: string[]) => execFileSync("clang", ["-target", "arm64-apple-ios15.0", "-nostdlib", "-Wl,-no_adhoc_codesign", "-Wno-incompatible-sysroot", ...args], { cwd: banc, stdio: "pipe" });
+      writeFileSync(join(banc, "f.c"), "int f(void){return 1;}\n");
+      writeFileSync(join(banc, "m.c"), "extern int f(void); int main(void){return f()-1;}\n");
+      c(["-dynamiclib", "-o", "Cadre", "f.c", "-install_name", "@rpath/Cadre.framework/Cadre"]);
+      c(["-o", "App", "m.c", "Cadre", "-Wl,-e,_main"]);
+      const info = (exe: string, id: string, type: string) => `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleExecutable</key><string>${exe}</string><key>CFBundleIdentifier</key><string>${id}</string><key>CFBundlePackageType</key><string>${type}</string></dict></plist>`;
+      const fabriquer = (nom: string) => {
+        const app = join(banc, nom, "App.app");
+        for (const cadre of ["Capacitor", "Cordova"]) {
+          const d = join(app, "Frameworks", `${cadre}.framework`);
+          mkdirSync(d, { recursive: true });
+          cpSync(join(banc, "Cadre"), join(d, cadre));
+          writeFileSync(join(d, "Info.plist"), info(cadre, `fr.essai.${cadre}`, "FMWK"));
+        }
+        cpSync(join(banc, "App"), join(app, "App"));
+        const avec = (x: string, ajout: string) => x.replace("</dict></plist>", `<key>CFBundleShortVersionString</key><string>1.0.0</string><key>CFBundleVersion</key><string>7.1</string>${ajout}</dict></plist>`);
+        writeFileSync(join(app, "Info.plist"), avec(info("App", "fr.essai.app", "APPL"), "<key>NSSupportsLiveActivities</key><true/>"));
+        cpSync(MANIFESTE, join(app, "PrivacyInfo.xcprivacy"));
+        // La course sur l'écran verrouillé (22/12/2026) : une extension, elle aussi à signer avant l'appli.
+        const ext = join(app, "PlugIns", "CourseEcran.appex");
+        mkdirSync(ext, { recursive: true });
+        cpSync(join(banc, "App"), join(ext, "CourseEcran"));
+        writeFileSync(join(ext, "Info.plist"), avec(info("CourseEcran", "fr.essai.app.course", "XPC!"), ""));
+        return app;
+      };
+      const lancer = (script: string, app: string) => spawnSync("bash", [script, app, `${IOS}/App/App.entitlements`], { encoding: "utf8", env: { ...process.env, RUNNER_TEMP: banc } });
+      const bon = lancer(SIGNER, fabriquer("bon"));
+      assert.equal(bon.status, 0, `le script échoue sur une appli correcte : ${bon.stdout}${bon.stderr}`);
+      // L'extension de la course en direct : absente, ou d'une autre version que l'appli, elle arrête tout.
+      const sansExt = fabriquer("sans-extension");
+      rmSync(join(sansExt, "PlugIns"), { recursive: true });
+      const rExt = lancer(SIGNER, sansExt);
+      assert.equal(rExt.status, 1, "une appli sans l'extension de course passe le script");
+      assert.match(rExt.stdout, /CourseEcran\.appex n'est pas dans l'appli/);
+      const decalee = fabriquer("decalee");
+      const plistExt = join(decalee, "PlugIns", "CourseEcran.appex", "Info.plist");
+      writeFileSync(plistExt, readFileSync(plistExt, "utf8").replace("7.1", "7.0"));
+      const rDec = lancer(SIGNER, decalee);
+      assert.equal(rDec.status, 1, "une extension d'une autre version passe le script");
+      assert.match(rDec.stdout, /CFBundleVersion diffère/);
+      // L'ancienne méthode : l'appli signée seule, sans ses cadres.
+      const ancien = join(banc, "ancien.sh");
+      const texte = readFileSync(SIGNER, "utf8");
+      const sansCadres = texte.replace(/for code in "\$APP"\/Frameworks\/\*\.framework "\$APP"\/Frameworks\/\*\.dylib; do\n  codesign --force --sign - --timestamp=none "\$code"\n  embarques=\$\(\(embarques \+ 1\)\)\ndone\n/, "");
+      assert.notEqual(sansCadres, texte, "la boucle de signature des cadres n'est plus reconnue : le banc ne prouverait rien");
+      writeFileSync(ancien, sansCadres);
+      const appAncien = fabriquer("ancien");
+      const r = lancer(ancien, appAncien);
+      assert.equal(r.status, 1, "l'appli signée sans ses cadres passe le script");
+      assert.match(r.stdout + r.stderr, /Code embarqué sans signature valable : [^\n]*Capacitor\.framework/);
+      // Et ce que `codesign` seul en dit : l'appli « valide », son cadre jamais signé.
+      assert.equal(spawnSync("codesign", ["--verify", "--deep", "--strict", appAncien]).status, 0, "codesign voit maintenant le cadre non signé : la vérification cadre par cadre est-elle encore utile ?");
+      assert.notEqual(spawnSync("codesign", ["--verify", "--strict", join(appAncien, "Frameworks", "Capacitor.framework")]).status, 0);
+    } finally { rmSync(banc, { recursive: true, force: true }); }
+  });
+
+  console.log("\nAVANT LA SOUMISSION : AUCUN LIEN VERS PACEVO N'OUVRE UN NOUVEL ONGLET DANS L'APPLI");
+
+  await test("un lien interne garde sa cible au navigateur et la perd dans l'appli ; un lien externe garde la sienne partout", () => {
+    for (const h of ["/pricing", "/api/messages/piece?c=abc", "https://pacevo.fr/pricing", "https://www.pacevo.fr/x", "//pacevo.fr/y", "HTTPS://PACEVO.FR", "https://pacevo.fr:443/a"]) {
+      assert.equal(estLienInterne(h), true, `${h} n'est pas reconnu comme un lien vers Pacevo`);
+      assert.equal(cibleLien(h, true), undefined, `${h} ouvrirait Safari depuis l'appli`);
+      assert.equal(cibleLien(h, false), "_blank", `${h} : le navigateur perdrait son nouvel onglet`);
+    }
+    for (const h of ["https://intervals.icu", "//cdn.exemple.com/a", "https://pacevo.fr.exemple.com/", "https://exemple.com/?u=https://pacevo.fr", "https://notpacevo.fr", "mailto:x@pacevo.fr"]) {
+      assert.equal(estLienInterne(h), false, `${h} pris pour un lien vers Pacevo`);
+      assert.equal(cibleLien(h, true), "_blank", `${h} : un lien externe resterait dans la fenêtre de l'appli`);
+    }
+  });
+
+  await test("aucun lien vers Pacevo en nouvel onglet ni `window.open` vers Pacevo dans src/ (sauf exceptions listées), et chaque lien dynamique en nouvel onglet a été relu", () => {
+    // Capacitor iOS 8.5.3 (`WebViewDelegationHandler`, `createWebViewWith`) confie à Safari TOUTE
+    // nouvelle fenêtre, pacevo.fr compris. Un lien vers Pacevo y perd la session ; une page tarifs
+    // y montrerait le paiement du site (règle 3.1.1). `cibleLien` (src/lib/natif/liens.ts) le règle.
+    /** Liens INTERNES admis en nouvel onglet : écrans d'administration, utilisés sur ordinateur. */
+    const INTERNES_ADMIS: Record<string, string[]> = {
+      "src/components/admin/ComptaClient.tsx": ["/api/admin/compta/piece?chemin=${encodeURIComponent(e.pieceFichier)}"],
+    };
+    /** Adresses CALCULÉES en nouvel onglet, relues le 17/12/2026 : toutes externes, sauf mention. */
+    const DYNAMIQUES_RELUS: Record<string, string[]> = {
+      // 23/12/2026 : « Ouvrir ma boîte Gmail/Outlook… » après l'inscription. Adresses CONSTANTES de
+      // `src/lib/auth/messagerie.ts`, toutes externes (jamais pacevo.fr : `tests/inscription-reprise`
+      // le vérifie) ; le bouton porte `data-hors-appli`, il n'existe pas dans l'appli.
+      "src/app/(auth)/signup/page.tsx": ["boite.url"],
+      "src/app/blog/[slug]/VueArticle.tsx": ["s.url"], // sources scientifiques de l'article
+      "src/app/courses/[slug]/page.tsx": ["sasdepart", "topchrono", "tickrace.lien", "chronometrage", "nextrun", "insc.url", "classement.url", "parcours", "e.url"], // partenaires, organisateurs
+      "src/app/dashboard/pps/page.tsx": ["PPS_URL"], // pps.athle.fr
+      "src/components/intervals/GestesMontre.tsx": ["adresseConnexions(m.id)", "APP_STORE_COMPANION"], // page Connexions d'intervals.icu (23/12/2026), App Store
+      "src/components/admin/AdminMessages.tsx": ["a.url"], // admin (ordinateur) : pièces jointes internes
+      "src/components/admin/ConnexionsHelloAsso.tsx": ["e.url"],
+      "src/components/admin/CoursesProposees.tsx": ["p.siteOfficiel", "p.inscriptionUrl"],
+      "src/components/admin/MicroPanel.tsx": ["URSSAF"],
+      "src/components/brand/SocialLinks.tsx": ["r.url"], // réseaux sociaux
+      "src/components/community/CommunityFeed.tsx": ["tete.link", "it.link"], // articles de presse
+      "src/components/health/HealthCenter.tsx": ["ANNUAIRE_KINE", "ANNUAIRE_KINE"], // ordremk.fr
+      "src/components/layout/StoreBadges.tsx": ["href"], // App Store, Google Play
+      "src/components/parcours/ParcoursBrowser.tsx": ["LIEN_CC_BY_ND"],
+      "src/components/pps/PpsStatusCard.tsx": ["PPS_URL"],
+      "src/components/profile/ProfileSettings.tsx": ["GESTION_ABONNEMENTS.ios", "GESTION_ABONNEMENTS.android"], // apps.apple.com, play.google.com (masqués dans l'appli)
+      "src/components/races/InscriptionHelloAsso.tsx": ["url", "url"],
+      "src/components/races/LiensCourse.tsx": ["insc.url", "tickrace.lien", "chronometrage", "nextrun", "site", "parcours", "classement.url", "e.url"],
+      "src/components/races/RacesHub.tsx": ["m.lien", "m.lien"], // Sas Depart, Top Chrono
+      "src/components/shop/FicheModele.tsx": ["o.url"], // marchands
+      "src/components/shop/GearHub.tsx": ["parModele.get(m.slug)!.offre.url"],
+      "src/components/shop/PrixOffre.tsx": ["offre.url"],
+      "src/components/trail/Relief3D.tsx": ["m.lien"], // mentions de licence des fonds de carte
+      "src/components/trail/TrailBuilder.tsx": ["LIEN_CC_BY_ND"],
+    };
+    /** `window.open` relus : partage vers des sites tiers (WhatsApp, Telegram…), jamais pacevo.fr. */
+    const WINDOW_OPEN_RELUS: Record<string, string[]> = {
+      "src/components/social/FeuilleInvitation.tsx": ["a.href", "repli"],
+    };
+    const internes: Record<string, string[]> = {}, dynamiques: Record<string, string[]> = {}, ouvertures: Record<string, string[]> = {};
+    let nouveauxOnglets = 0;
+    for (const f of fichiersDe("src", /\.(tsx?|jsx?)$/)) {
+      const src = codeNuJsx(f);
+      for (const balise of src.match(/<(?:a|Link)\b(?:=>|[^>])*?>/g) ?? []) {
+        if (!/\btarget=(?:["']_blank["']|\{[^}]*["'`]_blank["'`][^}]*\})/.test(balise)) continue;
+        nouveauxOnglets++;
+        const h = /\bhref=(?:"([^"]*)"|'([^']*)'|\{\s*`([^`]*)`\s*\}|\{\s*"([^"]*)"\s*\}|\{([^}]*)\})/.exec(balise);
+        assert.ok(h, `${f} : un lien en nouvel onglet dont l'adresse n'est pas lisible ici : ${balise.slice(0, 120)}`);
+        if (h[5] !== undefined) (dynamiques[f] ??= []).push(h[5].trim());
+        else { const adr = h[1] ?? h[2] ?? h[3] ?? h[4]; if (estLienInterne(adr)) (internes[f] ??= []).push(adr); }
+      }
+      for (const m of src.matchAll(/\bwindow\.open\s*\(\s*([^,)]*)/g)) {
+        const arg = m[1].trim();
+        const lit = /^["'`](.*)["'`]$/.exec(arg)?.[1];
+        assert.ok(lit === undefined || !estLienInterne(lit), `${f} : window.open vers Pacevo (${arg}) ouvrirait Safari depuis l'appli`);
+        (ouvertures[f] ??= []).push(arg);
+      }
+    }
+    assert.ok(nouveauxOnglets >= 50, `seulement ${nouveauxOnglets} lien(s) en nouvel onglet trouvé(s) : la recherche ne voit plus les balises`);
+    assert.deepEqual(internes, INTERNES_ADMIS, "un lien vers Pacevo s'ouvre en nouvel onglet : dans l'appli, Capacitor l'enverrait dans Safari. Utiliser `target={cibleLien(href, natif)}` (src/lib/natif/liens.ts), ou justifier l'exception ici");
+    assert.deepEqual(dynamiques, DYNAMIQUES_RELUS, "un lien en nouvel onglet vers une adresse calculée est apparu ou a changé : vérifier qu'elle ne mène jamais à pacevo.fr (sinon `cibleLien`), puis l'ajouter à la liste");
+    assert.deepEqual(ouvertures, WINDOW_OPEN_RELUS, "un `window.open` est apparu ou a changé : vers pacevo.fr, il ouvrirait Safari depuis l'appli");
+    // Les liens de la messagerie (pièces jointes /api/messages/piece, adresses collées) passent par `cibleLien`.
+    const fil = codeNuJsx("src/components/messages/MessageThread.tsx");
+    assert.match(fil, /const natif = useAppliNative\(\);/);
+    assert.equal(fil.split("target={cibleLien(a.url, natif)}").length - 1, 2, "une pièce jointe (interne) s'ouvrirait dans Safari, sans la session");
+    assert.equal(fil.split("target={cibleLien(p.lien, natif)}").length - 1, 1, "un lien pacevo.fr collé dans un message s'ouvrirait dans Safari");
   });
 
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

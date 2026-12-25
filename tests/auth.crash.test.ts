@@ -376,7 +376,9 @@ console.log(`  ✓ e-mail : ${rendus} rendus (${LANGS.length} langues × ${LIENS
   if (!/<BoutonsOAuth/.test(pLogin) || !/<BoutonsOAuth/.test(pSignup)) fail("la connexion et l'inscription n'offrent pas les mêmes boutons", "« fais vraiment les mêmes modes » (Cyprien, 11/10/2026)");
   if (!/<BoutonsOAuth[^>]*avant=\{accordDonne\}/.test(pSignup)) fail("« Continuer avec Google » sur l'inscription contourne la case d'accord", "consentement aux données de santé non recueilli");
   if (!/fetch\("\/api\/auth\/statut"/.test(pLogin)) fail("la connexion ne cherche pas la vraie cause de l'échec", "« incorrect » pour un compte qui s'ouvre avec Google");
-  if (!/onBlur=\{verifierAdresse\}/.test(pSignup)) fail("l'inscription n'avertit pas dès la saisie de l'adresse", "");
+  // Inversé le 17/12/2026 (audit App Store / RGPD) : demander le statut à la sortie du champ e-mail,
+  // sans mot de passe ni CAPTCHA, disait à n'importe qui si une adresse avait un compte.
+  if (/fetch\("\/api\/auth\/statut"/.test(pSignup) || /onBlur=\{verifierAdresse\}/.test(pSignup)) fail("l'inscription interroge /api/auth/statut avant tout envoi", "énumération des comptes par adresse");
   if (!/"compte_existant"/.test(pSignup) || !/<AideCompte/.test(pSignup)) fail("l'inscription n'affiche pas « compte existant »", "");
   if (!/"aucun_compte"/.test(pForgot) || !/<AideCompte/.test(pForgot)) fail("« mot de passe oublié » n'affiche pas « aucun compte »", "");
   for (const c of ["compte_existant", "aucun_compte", "via_oauth", "mauvais_mot_de_passe", "a_confirmer"]) {
@@ -396,6 +398,20 @@ console.log(`  ✓ e-mail : ${rendus} rendus (${LANGS.length} langues × ${LIENS
     }
   }
   ex++;
+  // e bis) Une seule consigne à la fois, et elle cite le VRAI bouton de l'e-mail (22/12/2026 : l'encadré
+  // disait « clique sur le lien reçu » ET « c'est renvoyé », en orange, sur la même boîte).
+  if (!/corps = renvoiFait \? <p>\{A\.renvoye\}<\/p> : \(/.test(pAide)) fail("après le renvoi, l'encadré garde l'ancienne consigne", "deux consignes qui se contredisent");
+  if (/amber-/.test(pAide) || /amber-/.test(pSignup)) fail("un encadré de compte est redevenu orange", "une étape normale n'est pas une alerte");
+  for (const lg of ["fr", "en", "de", "es", "pt"] as const) {
+    const bouton = /« ?([^»]+?) ?»|“([^”]+)”|„([^“]+)“|«([^»]+)»/;
+    const texteMail = emailInscription(lg, "https://pacevo.fr", "https://x.fr/c").html;
+    for (const cle of ["aConfirmer", "renvoye"] as const) {
+      const m = AUTH[lg].aide[cle].replace(/\u00a0/g, " ").match(bouton);
+      const nom = m?.slice(1).find(Boolean)?.trim();
+      if (!nom || !texteMail.includes(nom)) fail(`${lg} : aide.${cle} cite un bouton absent de l'e-mail`, String(nom));
+    }
+  }
+  ex += 3;
   // f) Le premier mot de passe d'un compte Google : un e-mail qui ne parle pas de « réinitialiser ».
   for (const lg of ["fr", "en", "de", "es", "pt", "xx"]) {
     const e = emailReinitialisation(lg, "https://pacevo.fr", 'https://x.fr/c?t=<a"&b', "google");

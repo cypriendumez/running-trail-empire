@@ -10,12 +10,16 @@
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { TEXTES_DONNEES_DEMANDEES } from "@/lib/intervals/donneesDemandeesI18n";
 
-export function DonneesDemandees({ className = "" }: { className?: string }) {
+export function DonneesDemandees({ className = "", sansCadre = false }: {
+  className?: string;
+  /** Dans une carte qui a déjà son cadre (inscription) : un trait au lieu d'une boîte dans la boîte, et 13 px au lieu de 12. */
+  sansCadre?: boolean;
+}) {
   const { lang } = useT();
   const t = TEXTES_DONNEES_DEMANDEES[lang] ?? TEXTES_DONNEES_DEMANDEES.fr;
   return (
-    <div className={`mt-3 max-w-prose rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs leading-relaxed text-zinc-600 ${className}`}>
-      <p className="font-semibold text-zinc-800">{t.titre}</p>
+    <div className={`${sansCadre ? "border-t border-zinc-200 pt-4 text-[13px] text-zinc-700" : "mt-3 max-w-prose rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-600"} leading-relaxed ${className}`}>
+      <p className={sansCadre ? "text-sm font-semibold text-zinc-900" : "font-semibold text-zinc-800"}>{t.titre}</p>
       <ul className="mt-1.5 list-disc space-y-1 pl-4">
         <li>{t.activites}</li>
         <li>{t.bienEtre}</li>

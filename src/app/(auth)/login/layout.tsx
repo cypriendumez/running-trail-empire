@@ -9,7 +9,7 @@ import { metadataTitre } from "@/lib/i18n/titresPages";
  * C'est ce qui distingue `npm run verify` de `npm run build`.
  */
 // Titre dans la langue du visiteur (16/12/2026), comme ceux du tableau de bord.
-export const generateMetadata = metadataTitre("connexion");
+export const generateMetadata = metadataTitre("connexion", { horsMoteurs: true });
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return <>{children}</>;

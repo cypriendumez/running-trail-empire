@@ -33,6 +33,9 @@ export async function importMissingTracks(
   const [{ data: workouts, error: eSeances }, { data: done, error: eFaites }] = await Promise.all([
     sb.from("workouts").select("id, external_id")
       .eq("user_id", opts.userId).not("external_id", "is", null)
+      // Une séance lue en direct chez Polar n'a pas de trace chez intervals.icu : la demander échouait
+      // à chaque passage et, à partir d'un lot entier, bouchait l'import des vraies traces.
+      .not("external_id", "like", "polar:%")
       .order("date", { ascending: false }).limit(1000),
     sb.from("activity_tracks").select("workout_id").eq("user_id", opts.userId),
   ]);

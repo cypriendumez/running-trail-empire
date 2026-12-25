@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import {
+  conseilContredit, conseilsEncoreValables, inviteRelecture,
   joursARelire, empreinte, chiffresInconnus, raccourcir, validerConseils, composerPourquoi,
   appliquerConseils, decisionRelecture, JOURS_MAX, APPELS_MAX_JOUR, LONGUEUR_MAX, ETIQUETTE_IA, type JourPlan,
 } from "../src/lib/ai/relectureSemaine";
@@ -191,6 +192,30 @@ test("plus d'onglet ni de conversation « Coach IA »", () => {
   assert.equal(existsSync("src/app/api/ai/coach/route.ts"), false);
   assert.doesNotMatch(codeNu("src/components/layout/navigation.ts"), /\/dashboard\/coach/);
   assert.doesNotMatch(codeNu("src/components/dashboard/BentoDashboard.tsx"), /\/dashboard\/coach/);
+});
+
+test("22/12/2026 : ni mauvais jour, ni « sous » une allure, ni VFC sans tendance lisible", () => {
+  const lisible = "- Tendance VFC (7 j contre les 21 j d'avant) : stable", muette = "- Tendance VFC (7 j contre les 21 j d'avant) : non lisible (3 mesure(s))";
+  const c = (t: string, lang: "fr" | "en" | "de" | "es" | "pt" = "fr", source = lisible) => conseilContredit(t, "2026-12-25", lang, source);
+  assert.match(c("Pour cette sortie longue de jeudi, garde ton souffle.") ?? "", /jeudi/); assert.equal(c("Vendredi, garde ton souffle."), null);
+  assert.match(c("On Thursday, stay relaxed.", "en") ?? "", /thursday/); assert.match(c("Am Donnerstag locker bleiben.", "de") ?? "", /donnerstag/); assert.match(c("El sábado, suave.", "es") ?? "", /sábado/); assert.match(c("Na quinta-feira, calma.", "pt") ?? "", /quinta-feira/);
+  for (const [t, l] of [["reste sous 4'50/km", "fr"], ["reste en dessous de 4'50/km", "fr"], ["stay under 4'50/km", "en"], ["bleib unter 4'50/km", "de"], ["por debajo de 4'50/km", "es"], ["abaixo de 4'50/km", "pt"]] as const) assert.match(c(t, l) ?? "", /allure/, t);
+  assert.equal(c("tiens 4'50/km, reste sous contrôle"), null); assert.equal(c("pour finir sous les 40:00"), null, "un chrono visé n'est pas une allure");
+  for (const [t, l] of [["ta VFC haute montre que tu es frais", "fr"], ["your HRV is high", "en"], ["deine HFV ist hoch", "de"], ["tu VRC es alta", "es"], ["a variabilidade está alta", "pt"]] as const) { assert.match(c(t, l, muette) ?? "", /VFC/, t); assert.equal(c(t, l), null, t); }
+  const jours = [{ date: "2026-12-25", type: "Sortie longue", title: "Sortie longue", detail: "~7,5 km (~4'50/km)", why: "x" }], motifs: string[] = [];
+  const brut = (t: string) => JSON.stringify({ conseils: [{ date: "2026-12-25", conseil: t }] });
+  assert.equal(validerConseils(brut("Pour cette sortie longue de jeudi, garde ton souffle du début à la fin."), jours, "fr", SOURCE, motifs).length, 0); assert.match(motifs.join(), /mauvais jour/);
+  assert.equal(validerConseils(brut("Pour cette sortie longue de vendredi, garde ton souffle du début à la fin."), jours, "fr", SOURCE).length, 1);
+  assert.match(inviteRelecture({ systeme: "", contexte: "", jours, lang: "fr" }), /2026-12-25 \(vendredi\)/);
+});
+
+test("23/12/2026 : les conseils mémorisés repassent le filtre à chaque réutilisation", () => {
+  const lisible = "- Tendance VFC (7 j contre les 21 j d'avant) : stable", muette = "- Tendance VFC (7 j contre les 21 j d'avant) : non lisible (3 mesure(s))";
+  // Mémoire : un conseil écrit avant la règle ne se réaffiche pas ; un bon conseil reste.
+  const bon = { date: "2026-12-25", lang: "fr" as const, texte: "Garde ton souffle du début à la fin." };
+  const vieux = [bon, { ...bon, texte: "Comme jeudi, pars doucement." }, { ...bon, texte: "Reste sous 4'50/km." }, { ...bon, texte: "Ta VFC est haute." }, { ...bon, texte: "Ton feu vert le permet." }];
+  assert.deepEqual(conseilsEncoreValables(vieux, muette), [bon]); assert.deepEqual(conseilsEncoreValables(vieux, lisible).map((x) => x.texte), [bon.texte, "Ta VFC est haute."]);
+  assert.match(codeNu("src/lib/ai/relectureServeur.ts"), /if \(decision === "reutiliser"\) return prec \? \{ \.\.\.prec, conseils: conseilsEncoreValables\(prec\.conseils, source\) \} : prec;/);
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

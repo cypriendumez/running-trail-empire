@@ -1,0 +1,294 @@
+/**
+ * REFAIRE UN TEST VMA À LA DEMANDE (20/12/2026, `lib/coach/testVmaDemande`).
+ *
+ * Défaut constaté : le test 6 min n'existait qu'au tout début. Le coach ne le prescrivait qu'à un coureur sans VMA
+ * mesurée, et sa saisie disparaissait dès le premier test : un coureur qui voulait se tester chaque année n'avait
+ * aucun moyen de le faire. Ces tests figent : où le coach pose le test (un jour calme, jamais près d'une course ni
+ * à côté d'une séance dure), qu'il ne recule pas chaque jour, quand la demande s'éteint, et que chaque interdit
+ * du test du départ s'applique aussi au test redemandé.
+ */
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import type { PlanDay } from "../src/lib/ai/autoPlan";
+import {
+  placerTestVma, demandeEnCours, jourDeLaDemande, TEST_VMA_REFAIT, DUREE_DEMANDE_JOURS, TYPE_TEST_VMA_DEMANDE,
+} from "../src/lib/coach/testVmaDemande";
+import { testVmaAEviterDe } from "../src/lib/health/testVmaAEviter";
+import { TYPES_NOTIFIES } from "../src/lib/notifications/panneau";
+import { jourVouluDe, jourVouluValide } from "../src/lib/coach/testVmaDemande";
+import { estQualitePrescrite } from "../src/lib/coach/qualiteRecente";
+
+let passed = 0; const fails: string[] = [];
+function test(nom: string, fn: () => void) {
+  try { fn(); passed++; console.log("  ✓ " + nom); }
+  catch (e) { fails.push(`${nom} — ${(e as Error).message}`); console.log("  ✗ " + nom + "\n      " + (e as Error).message); }
+}
+const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+const J0 = "2026-12-21";
+const j = (n: number) => { const d = new Date(`${J0}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const jourPlan = (n: number, type: string, o: Partial<PlanDay> = {}): PlanDay =>
+  ({ date: j(n), type, title: type, detail: type, why: "", tags: [], confirmed: n < 5, ...o });
+/** Lun. footing, mar. VMA, mer. footing, jeu. footing, ven. repos, sam. sortie longue, dim. footing. */
+const semaine = (): PlanDay[] => [
+  jourPlan(0, "Endurance"), jourPlan(1, "VMA"), jourPlan(2, "Endurance"), jourPlan(3, "Endurance"),
+  jourPlan(4, "Repos"), jourPlan(5, "Sortie longue"), jourPlan(6, "Endurance"),
+];
+const SANS_COURSE = { prochaineCourse: null, derniereCoursePassee: null, recuperation: null };
+
+test("le test prend la place de la séance VMA de la semaine, rien d'autre ne bouge", () => {
+  const r = placerTestVma(semaine(), j(0), SANS_COURSE, TEST_VMA_REFAIT);
+  assert.equal(r.date, j(1), "la séance VMA du mardi");
+  const test = r.semaine.find((d) => d.date === j(1))!;
+  assert.equal(test.type, "Test");
+  assert.match(test.detail, /6 min À FOND/);
+  assert.match(test.detail, /3 accélérations progressives/, "échauffement terminé par des accélérations");
+  assert.match(test.detail, /Arrête-toi si une douleur apparaît, en cas de malaise ou de douleur dans la poitrine, et consulte un médecin/);
+  assert.match(test.detail, /Profil/, "la séance dit où saisir le résultat");
+  assert.ok(test.tags.includes("Qualité"), "tag « Qualité » : le test compte comme séance dure les jours suivants");
+  assert.ok(estQualitePrescrite({ sessionType: test.type, tags: test.tags }), "le moteur voit le test passé comme une qualité");
+  assert.equal(test.i18n?.en?.title, TEST_VMA_REFAIT.en.title, "les autres langues suivent");
+  assert.equal(r.semaine.length, 7, "une séance remplacée, aucune ajoutée ni retirée");
+  assert.deepEqual(r.semaine.filter((d) => d.date !== j(1)), semaine().filter((d) => d.date !== j(1)), "le reste du plan est intact");
+  assert.equal(r.semaine.filter((d) => d.type === "Endurance").length, 4, "les quatre footings faciles restent");
+});
+
+test("pas de séance VMA (seuil seul, budget à zéro, semaine allégée) : pas de test, la demande attend", () => {
+  const sansVma = semaine().map((d) => (d.type === "VMA" ? jourPlan(1, "Seuil") : d));
+  const r = placerTestVma(sansVma, j(0), SANS_COURSE, TEST_VMA_REFAIT);
+  assert.equal(r.date, null);
+  assert.deepEqual(r.semaine, sansVma);
+  const footings = [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, "Endurance"));
+  assert.equal(placerTestVma(footings, j(0), SANS_COURSE, TEST_VMA_REFAIT).date, null, "jamais à la place d'un footing");
+});
+
+test("jamais un jour doublé, un jour déjà couru, ni le lendemain d'une course de la semaine", () => {
+  assert.equal(placerTestVma(semaine(), j(2), SANS_COURSE, TEST_VMA_REFAIT).date, null, "la VMA est avant `from` (jour déjà couru)");
+  const doublee = [...semaine().filter((d) => d.date !== j(1)), jourPlan(1, "VMA", { moment: "matin" }), jourPlan(1, "Endurance", { moment: "soir" })];
+  assert.equal(placerTestVma(doublee, j(0), SANS_COURSE, TEST_VMA_REFAIT).date, null);
+  const apresCourse = semaine().map((d) => (d.date === j(0) ? jourPlan(0, "Course") : d));
+  assert.equal(placerTestVma(apresCourse, j(0), SANS_COURSE, TEST_VMA_REFAIT).date, null, "VMA au lendemain d'une course : pas de test");
+  // La course de la semaine, pas encore courue, à J-2 et J-3 de la VMA : le moteur y pose sa VMA (relecture du 20/12/2026).
+  const vmaA = (n: number) => [0, 1, 2, 3, 4, 5, 6].map((k) => jourPlan(k, k === 0 ? "Course" : k === n ? "VMA" : "Endurance"));
+  assert.equal(placerTestVma(vmaA(2), j(0), SANS_COURSE, TEST_VMA_REFAIT).date, null, "J+2 d'une course de la semaine : pas de test");
+  assert.equal(placerTestVma(vmaA(3), j(0), SANS_COURSE, TEST_VMA_REFAIT).date, null, "J+3 d'une course de la semaine : pas de test");
+  assert.equal(placerTestVma(vmaA(4), j(0), SANS_COURSE, TEST_VMA_REFAIT).date, j(4), "J+4 : permis");
+});
+
+test("pas de test dans les 10 jours avant une course, ni dans les 3 jours après", () => {
+  assert.equal(placerTestVma(semaine(), j(0), { ...SANS_COURSE, prochaineCourse: { date: j(12) } }, TEST_VMA_REFAIT).date, j(1), "j1 à 11 jours de la course : permis");
+  assert.equal(placerTestVma(semaine(), j(0), { ...SANS_COURSE, prochaineCourse: { date: j(11) } }, TEST_VMA_REFAIT).date, null, "j1 à 10 jours : écarté");
+  assert.equal(placerTestVma(semaine(), j(0), { ...SANS_COURSE, derniereCoursePassee: { date: j(-2) } }, TEST_VMA_REFAIT).date, null, "j1 = 3 jours après une course : écarté");
+  assert.equal(placerTestVma(semaine(), j(0), { ...SANS_COURSE, derniereCoursePassee: { date: j(-3) } }, TEST_VMA_REFAIT).date, j(1), "4 jours après : permis");
+});
+
+test("un test déjà posé garde sa date tant qu'elle porte la séance VMA, sinon il suit la séance VMA", () => {
+  const deuxVma = semaine().map((d) => (d.date === j(3) ? jourPlan(3, "VMA") : d));
+  assert.equal(placerTestVma(deuxVma, j(0), SANS_COURSE, TEST_VMA_REFAIT, j(3)).date, j(3), "gardé");
+  assert.equal(placerTestVma(deuxVma, j(0), SANS_COURSE, TEST_VMA_REFAIT, j(2)).date, j(1), "le jour gardé est un footing : la VMA du mardi");
+});
+
+test("une course proche ne bloque pas la DEMANDE (seulement le jour du test) ; la santé, si", () => {
+  // Cas réel du 21/12/2026 : objectif 5 km le 19/12, le Profil cachait le bouton jusqu'au 23/12 et le coureur
+  // voyait un bloc sans bouton. La course n'interdit que le JOUR du test (`placerTestVma`, testé plus haut).
+  const ok = { data: null, error: null };
+  const etat = (e: Record<string, unknown>) => ({ data: { data: e }, error: null });
+  assert.equal(testVmaAEviterDe(ok, etat({ courseProche: true }), ok), true, "le test du départ attend toujours la course");
+  assert.equal(testVmaAEviterDe(ok, etat({ courseProche: true }), ok, undefined, undefined, { course: false }), false, "la demande, non");
+  for (const e of [{ repriseArret: "2026-12-01" }, { marcheCourse: { etape: 1 } }, { douleurActive: true }])
+    assert.equal(testVmaAEviterDe(ok, etat({ ...e, courseProche: true }), ok, undefined, undefined, { course: false }), true, `la santé bloque la demande : ${Object.keys(e)[0]}`);
+  assert.equal(testVmaAEviterDe(ok, { data: null, error: { message: "panne" } }, ok, undefined, undefined, { course: false }), true, "panne : bloquée");
+  const route = code("src/app/api/vma/programmer/route.ts");
+  assert.match(route, /lecturesSante\(admin, user\.id\)\.then\(\(l\) => testVmaAEviterDe\(\.\.\.l, \{ course: false, jour: demandeLe \}\)\)\.catch\(\(\) => true\)/, "la route ne refuse plus une demande pour une course proche");
+  assert.match(code("src/app/dashboard/profile/page.tsx"), /const testDemandeExclu = testVmaAEviterDe\(\.\.\.lectSante, \{ course: false, jour \}\);/);
+  assert.match(code("src/components/profile/ProfileSettings.tsx"), /<TestVmaALaDemande exclu=\{!!\(\(fitness\?\.testDemandeExclu \?\? fitness\?\.testVmaExclu\) \|\| fitness\?\.douleurActive\)\}/, "le Profil cache le bouton pour une course proche");
+});
+
+test("jour choisi : échange avec la séance VMA, charge identique, voisins et course respectés", () => {
+  // Plan simple : j1 VMA, j5 Sortie longue, le reste en footing.
+  const plan = () => [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n === 1 ? "VMA" : n === 5 ? "Sortie longue" : "Endurance"));
+  const r = placerTestVma(plan(), j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(3) });
+  assert.equal(r.date, j(3), "le jour choisi");
+  assert.equal(r.semaine.find((d) => d.date === j(3))!.type, "Test");
+  assert.equal(r.semaine.find((d) => d.date === j(1))!.type, "Endurance", "la séance VMA devient le footing du jour choisi");
+  assert.equal(r.semaine.filter((d) => d.type === "VMA").length, 0, "pas de VMA en plus du test");
+  assert.equal(r.semaine.filter((d) => d.type === "Endurance").length, 5, "autant de footings qu'avant (5)");
+  assert.equal(r.semaine.length, 7);
+  // La veille de la sortie longue (j4) : refusé, le test suit la séance VMA… mais jamais avant le jour choisi.
+  assert.equal(placerTestVma(plan(), j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(4) }).date, null, "j4 veille de sortie longue, et aucune VMA après : pas de test");
+  const deuxVma = plan().map((d) => (d.date === j(6) ? jourPlan(6, "VMA") : d));
+  assert.equal(placerTestVma(deuxVma, j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(4) }).date, j(6), "jour refusé : la séance VMA suivante, pas celle d'avant");
+  // Un jour sans séance VMA dans la semaine : pas d'échange possible.
+  const sansVma = plan().map((d) => (d.type === "VMA" ? jourPlan(1, "Endurance") : d));
+  assert.equal(placerTestVma(sansVma, j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(3) }).date, null);
+  // La course : 3 jours après une course de la semaine, ou à 10 jours d'une course à venir.
+  const avecCourse = plan().map((d) => (d.date === j(0) ? jourPlan(0, "Course") : d));
+  assert.equal(placerTestVma(avecCourse, j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(3) }).date, null, "J+3 d'une course");
+  assert.equal(placerTestVma(plan(), j(0), { ...SANS_COURSE, prochaineCourse: { date: j(12) } }, TEST_VMA_REFAIT, null, { jourVoulu: j(3) }).date, null, "à 9 jours d'une course");
+  // Un jour doublé, ou une séance dure : pas d'échange.
+  const seuil = plan().map((d) => (d.date === j(3) ? jourPlan(3, "Seuil") : d));
+  assert.equal(placerTestVma(seuil, j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(3) }).date, null, "jamais à la place d'un seuil");
+  // Jour choisi au-delà de la semaine : rien cette semaine, même s'il y a une séance VMA.
+  assert.equal(placerTestVma(plan(), j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(9) }).date, null, "jour choisi plus tard : on attend");
+  // Le jour choisi passe avant le jour déjà posé (le coureur a changé d'avis).
+  assert.equal(placerTestVma(deuxVma, j(0), SANS_COURSE, TEST_VMA_REFAIT, j(6), { jourVoulu: j(3) }).date, j(3), "posé hier au j6, choisi maintenant au j3 : j3");
+  // Jour choisi passé (déjà couru) : le placement ordinaire reprend, sur la séance VMA suivante.
+  const vmaPlusTard = plan().map((d) => (d.date === j(6) ? jourPlan(6, "VMA") : d));
+  assert.equal(placerTestVma(vmaPlusTard, j(2), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(1) }).date, j(6), "jour choisi passé : la VMA suivante");
+});
+
+test("jour choisi au premier jour de la semaine : la veille se lit dans l'historique ; jamais sans VMA cédée ; dernier jour exclu", () => {
+  // Relectures du 21/12/2026 : choisi lundi, sortie longue dimanche. Le lundi, dimanche est passé et sort de la semaine.
+  const plan = () => [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n === 2 ? "VMA" : "Endurance"));
+  assert.equal(placerTestVma(plan(), j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(0) }).date, j(0), "veille calme : le jour choisi");
+  assert.equal(placerTestVma(plan(), j(0), { ...SANS_COURSE, qualiteRecente: { jours: [j(-1)] } }, TEST_VMA_REFAIT, null, { jourVoulu: j(0) }).date, j(2), "qualité prévue hier : la séance VMA suivante");
+  assert.equal(placerTestVma(plan(), j(0), { ...SANS_COURSE, lastHardDaysAgo: 1 }, TEST_VMA_REFAIT, null, { jourVoulu: j(0) }).date, j(2), "séance dure courue hier");
+  assert.equal(placerTestVma(plan(), j(0), { ...SANS_COURSE, lastHardDaysAgo: 0 }, TEST_VMA_REFAIT, null, { jourVoulu: j(0) }).date, j(2), "séance dure courue aujourd'hui");
+  assert.equal(placerTestVma(plan(), j(0), { ...SANS_COURSE, lastHardDaysAgo: 2 }, TEST_VMA_REFAIT, null, { jourVoulu: j(0) }).date, j(0), "avant-hier : permis");
+  // Semaine rebâtie sans séance VMA (allégée, seuil à la place…) : pas de test, même déjà posé, avec ou sans jour
+  // choisi (avis @HeadCoach, 21/12/2026 : gardé « sur place », il s'ajoutait à la qualité du moteur).
+  const sansVma = [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n === 5 ? "Seuil" : "Endurance"));
+  assert.equal(placerTestVma(sansVma, j(0), SANS_COURSE, TEST_VMA_REFAIT, j(3), { jourVoulu: j(3) }).date, null, "déjà posé, aucune VMA à céder : retiré");
+  assert.equal(placerTestVma(sansVma, j(0), SANS_COURSE, TEST_VMA_REFAIT, j(3)).date, null, "sans jour choisi non plus");
+  assert.equal(placerTestVma(sansVma, j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(3) }).date, null, "jamais posé : il faut une séance VMA à échanger");
+  // Le dernier jour de la semaine : son lendemain n'est pas bâti.
+  const vmaTot = [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n === 1 ? "VMA" : "Endurance"));
+  assert.equal(placerTestVma(vmaTot, j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(6) }).date, null, "dernier jour : on attend");
+  assert.equal(placerTestVma(vmaTot, j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(5) }).date, j(5), "l'avant-dernier : permis");
+});
+
+test("jour choisi : séance dure la veille dans la semaine, jour 0 gelé après une séance dure, VMA du bloc suivant", () => {
+  const plan = () => [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n === 4 ? "VMA" : "Endurance"));
+  // Un seuil la veille du jour choisi, dans la semaine : refusé, le test va sur la séance VMA.
+  const seuilVeille = plan().map((d) => (d.date === j(1) ? jourPlan(1, "Seuil") : d));
+  assert.equal(placerTestVma(seuilVeille, j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(2) }).date, j(4), "seuil la veille");
+  assert.equal(placerTestVma(plan(), j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(2) }).date, j(2), "veille calme");
+  // Jour 0 gelé (from = demain) : aujourd'hui figure en « Récup » alors qu'une séance dure vient d'être courue.
+  const gele = plan().map((d) => (d.date === j(0) ? jourPlan(0, "Récup") : d));
+  assert.equal(placerTestVma(gele, j(1), { ...SANS_COURSE, lastHardDaysAgo: 0 }, TEST_VMA_REFAIT, null, { jourVoulu: j(1) }).date, j(4), "séance dure courue aujourd'hui : pas de test demain");
+  assert.equal(placerTestVma(gele, j(1), { ...SANS_COURSE, qualiteRecente: { jours: [j(0)] } }, TEST_VMA_REFAIT, null, { jourVoulu: j(1) }).date, j(4), "qualité due aujourd'hui");
+  assert.equal(placerTestVma(gele, j(1), { ...SANS_COURSE, lastHardDaysAgo: 2 }, TEST_VMA_REFAIT, null, { jourVoulu: j(1) }).date, j(1), "rien de dur aujourd'hui : demain");
+  // Test déjà posé au j1 ; le moteur a rebâti la VMA au j5 : elle est cédée (jamais de VMA en plus du test).
+  const bloc = [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n === 5 ? "VMA" : "Endurance"));
+  const r = placerTestVma(bloc, j(0), SANS_COURSE, TEST_VMA_REFAIT, j(1), { jourVoulu: j(1) });
+  assert.equal(r.date, j(1));
+  assert.equal(r.semaine.filter((d) => d.type === "VMA").length, 0, "la VMA est cédée au test, pas ajoutée");
+  // Le moteur a rebâti la VMA juste à côté (j3, même bloc) : échangée, pas de VMA en plus du test.
+  const memeBloc = [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n === 3 ? "VMA" : "Endurance"));
+  assert.equal(placerTestVma(memeBloc, j(0), SANS_COURSE, TEST_VMA_REFAIT, j(1), { jourVoulu: j(1) }).semaine.filter((d) => d.type === "VMA").length, 0);
+  // La plus proche est échangée (pas la première de la semaine).
+  const deux = [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n === 1 || n === 5 ? "VMA" : "Endurance"));
+  const p = placerTestVma(deux, j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(4) });
+  assert.equal(p.date, j(4));
+  assert.equal(p.semaine.find((d) => d.date === j(5))!.type, "Endurance", "la VMA la plus proche (j5) est échangée");
+  assert.equal(p.semaine.find((d) => d.date === j(1))!.type, "VMA", "pas la première de la semaine");
+  // À égale distance (j1 et j5 autour de j3) : la plus tôt.
+  const egal = placerTestVma(deux, j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(3) });
+  assert.equal(egal.date, j(3));
+  assert.equal(egal.semaine.find((d) => d.date === j(1))!.type, "Endurance", "à égalité, la plus tôt est cédée");
+  assert.equal(egal.semaine.find((d) => d.date === j(5))!.type, "VMA");
+});
+
+test("jour choisi : la route le valide (3 semaines), l'écrit, et le Profil l'affiche", () => {
+  assert.equal(jourVouluValide("2026-12-21", "2026-12-21"), "2026-12-21");
+  assert.equal(jourVouluValide("2027-01-10", "2026-12-21"), "2027-01-10", "20 jours");
+  assert.equal(jourVouluValide("2027-01-11", "2026-12-21"), null, "21 jours : au-delà de la demande");
+  assert.equal(jourVouluValide("2026-12-20", "2026-12-21"), null, "hier");
+  assert.equal(jourVouluValide("n'importe quoi", "2026-12-21"), null);
+  assert.equal(jourVouluValide("2026-12-32", "2026-12-21"), null, "jour inexistant");
+  assert.equal(jourVouluValide("2026-02-31", "2026-02-20"), null, "31 février : se lirait le 3 mars");
+  assert.equal(jourVouluDe({ data: { demandeLe: "2026-12-21", jourVoulu: "2026-12-24" } }), "2026-12-24");
+  assert.equal(jourVouluDe({ data: { demandeLe: "2026-12-21" } }), null);
+  const route = code("src/app/api/vma/programmer/route.ts");
+  assert.match(route, /if \(corps\?\.jour != null && corps\.jour !== "" && !jourDemande\) return NextResponse\.json\(\{ error: "jour_invalide" \}, \{ status: 400 \}\);/, "un jour invalide doit être refusé");
+  assert.match(route, /data: jourDemande \? \{ demandeLe, jourVoulu: jourDemande \} : \{ demandeLe \}/);
+  assert.match(route, /: jourVouluValide\(corps\.jour, demandeLe\);/, "la route doit valider le jour contre la date de la demande");
+  const comp = code("src/components/profile/TestVmaALaDemande.tsx");
+  assert.match(comp, /<input type="date" value=\{jour\} min=\{borne\(0\)\} max=\{borne\(20\)\}/, "le sélecteur borné à la durée d'une demande");
+  assert.match(comp, /className="[^"]*text-base[^"]*"/, "16 px sur téléphone : sinon iOS zoome");
+  assert.match(comp, /\{jour && \(\s*<button type="button" onClick=\{\(\) => setJour\(""\)\}/, "le jour choisi doit pouvoir s'effacer");
+  assert.match(comp, /<p className="[^"]*">\{t\.aide\}<\/p>/, "l'écran prévient avant le choix que le jour peut être refusé");
+  assert.match(comp, /jourVoulu && !prevuLe && !passeLe && aujourdhui && jourVoulu < aujourdhui \? ` \$\{t\.voulupasse\}` : ""/, "jour choisi passé sans test : l'écran le dit");
+  assert.match(comp, /body: JSON\.stringify\(\{ jour: jour \|\| null \}\)/);
+  assert.match(comp, /jourVoulu && prevuLe && prevuLe !== jourVoulu \? ` \$\{t\.nonRetenu\}` : ""/, "posé ailleurs : l'écran dit pourquoi");
+  assert.match(code("src/app/dashboard/profile/page.tsx"), /jourVoulu: jourVouluDe\(demandeRes\.data as/);
+  assert.match(code("src/app/dashboard/profile/page.tsx"), /aujourdhui: jour,/, "sans le jour du coureur, le sélecteur perd ses bornes");
+  assert.match(code("src/components/profile/ProfileSettings.tsx"), /aujourdhui=\{fitness\?\.testDemande\?\.aujourdhui \?\? null\}/);
+  assert.match(comp, /r\.status === 400 \? t\.jourInvalide/, "un 400 doit dire pourquoi");
+});
+
+test("la demande s'éteint quand un test est enregistré depuis, ou après 21 jours", () => {
+  assert.equal(DUREE_DEMANDE_JOURS, 21);
+  assert.equal(jourDeLaDemande({ data: { demandeLe: "2026-12-20" } }), "2026-12-20");
+  assert.equal(jourDeLaDemande({ data: { demandeLe: "n'importe quoi" } }), null);
+  assert.equal(jourDeLaDemande(null), null);
+  assert.equal(demandeEnCours("2026-12-20", "2025-12-01", "2026-12-21"), true, "ancien test : la demande court");
+  assert.equal(demandeEnCours("2026-12-20", null, "2026-12-21"), true, "aucun test : la demande court");
+  assert.equal(demandeEnCours("2026-12-20", "2026-12-20", "2026-12-21"), false, "test du jour de la demande : servie");
+  assert.equal(demandeEnCours("2026-12-20", "2026-12-24", "2026-12-25"), false, "test après la demande : servie");
+  assert.equal(demandeEnCours("2026-12-20", null, "2027-01-10"), true, "21 jours : encore");
+  assert.equal(demandeEnCours("2026-12-21", null, "2026-12-20"), true, "demande datée au fuseau du coureur, un jour d'avance sur le coach : gardée");
+  assert.equal(demandeEnCours("2026-12-22", null, "2026-12-20"), false, "deux jours d'avance : illisible");
+  assert.equal(demandeEnCours("2026-12-20", null, "2027-01-11"), false, "22 jours : éteinte");
+  assert.equal(demandeEnCours(null, null, "2026-12-21"), false);
+});
+
+test("le coach relit chaque interdit du test du départ avant de poser le test demandé", () => {
+  const c = code("src/lib/ai/autoCoach.ts");
+  const bloc = c.slice(c.indexOf("TYPE_TEST_VMA_DEMANDE).order"), c.indexOf("const week = semaineAvecTest"));
+  assert.ok(bloc.length > 100, "bloc du test demandé introuvable");
+  for (const garde of ["!testVmaAttendLeKine(ctx)", "(ctx.weekPlan.qBudget ?? 0) > 0", "!ctx.cycle.taper", "!avisMedicalAttendu", "!effortMaxInterdit", "!ctx.pilotageSensation", "!ctx.marcheCourse", "!testVmaAttendLaReprise(ctx.weekPlan)", "!testVmaAttendLaDouleur(ctx)"]) {
+    assert.ok(bloc.includes(garde), `interdit oublié : ${garde}`);
+  }
+  assert.match(bloc, /if \(eDemande\) \{\s*await journaliserEchecUneFois/, "une demande illisible doit se journaliser, sans test");
+  assert.match(bloc, /if \(!demandeEnCours\(demandeLe, dernierTestLe, today\)\) \{\s*const \{ error: eRetrait \}/, "une demande servie ou trop ancienne doit être retirée");
+  assert.match(bloc, /placerTestVma\(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours\.find\(\(d\) => d >= from\) \?\? null, \{ jourVoulu: jourVouluDe\(ligneDemande\), joursBloques: ctx\.joursBloques, pasAvant: ctx\.testVmaDesLe \?\? null, sansEchange: ctx\.consignes\?\.seancesMaxSemaine != null \}\)/, "le jour déjà posé et le jour choisi doivent être transmis");
+  // Un jour de test déjà PASSÉ depuis la demande (couru sans saisie, ou sauté) : aucun second test, ni le
+  // lendemain ni la semaine suivante (relecture du 20/12/2026).
+  assert.match(bloc, /\.gte\("data->>date", demandeLe!\)/, "les tests posés se relisent depuis la demande, passés compris");
+  assert.match(bloc, /if \(!jours\.some\(\(d\) => d < from\)\) \{\s*const place = placerTestVma/, "un jour de test passé doit bloquer tout nouveau test");
+  assert.match(bloc, /if \(eDejaPose\) \{\s*await journaliserEchecUneFois\([^\n]*\n\s*\} else \{/, "lecture en panne : pas de test");
+  assert.match(c, /\.select\("vma_kmh, tested_at"\)/, "la date du dernier test sert à éteindre la demande");
+  // Montre : séance libre, sans allure cible.
+  assert.match(c, /const built = ctx\.pilotageSensation \? null : d\.type === "Test" \? \{ name: d\.title, description: TEST_VMA_MONTRE, sport: "Run" as const \}/);
+  // Aucun conseil rédigé sur le jour du test.
+  assert.match(c, /\.map\(\(d\) => \(testPose && d\.date === testPose \? week\.find\(\(w\) => w\.date === testPose\) \?\? d : d\)\)/);
+});
+
+test("la route de demande refuse un test à éviter (409), lit chaque erreur, et la saisie retire la demande", () => {
+  const r = code("src/app/api/vma/programmer/route.ts");
+  assert.match(r, /const aEviter = await lecturesSante\(admin, user\.id\)\.then\(\(l\) => testVmaAEviterDe\(\.\.\.l, \{ course: false, jour: demandeLe \}\)\)\.catch\(\(\) => true\);\s*if \(aEviter\) return NextResponse\.json\(\{ error: "test_a_eviter" \}, \{ status: 409 \}\);/);
+  assert.equal((r.match(/if \((eRetrait|error)\) \{\s*await journaliserEchec/g) ?? []).length, 3, "chaque écriture lit son erreur");
+  assert.match(r, /const user = await utilisateur\(\);\s*if \(!user\) return NextResponse\.json\(\{ error: "Non authentifié" \}, \{ status: 401 \}\);/);
+  const v = code("src/app/api/vma/route.ts");
+  assert.match(v, /delete\(\)\.eq\("user_id", user\.id\)\.eq\("type", TYPE_TEST_VMA_DEMANDE\);\s*if \(eDemande\) await journaliserEchec/);
+});
+
+test("la demande n'apparaît pas dans la cloche", () => {
+  assert.equal(TYPE_TEST_VMA_DEMANDE, "test_vma_demande");
+  assert.ok(![...(TYPES_NOTIFIES as Iterable<string>)].includes(TYPE_TEST_VMA_DEMANDE));
+});
+
+test("le Profil montre le bloc à toutes les offres, sans bouton quand le test est à éviter", () => {
+  const p = code("src/components/profile/ProfileSettings.tsx");
+  assert.match(p, /<TestVmaALaDemande exclu=\{!!\(\(fitness\?\.testDemandeExclu \?\? fitness\?\.testVmaExclu\) \|\| fitness\?\.douleurActive\)\}/);
+  const page = code("src/app/dashboard/profile/page.tsx");
+  assert.match(page, /fitness=\{\{ estimatedVma, vmaSource, testVmaExclu, testDemandeExclu, testDemande,/);
+  assert.match(page, /if \(demandeRes\.error \|\| testsRes\.error\) await signalerLectures/, "une lecture en panne se signale");
+  const comp = code("src/components/profile/TestVmaALaDemande.tsx");
+  assert.match(comp, /\{exclu \? \(/, "test à éviter : la phrase, pas le bouton");
+  assert.match(comp, /\{t\.exclu\}<\/p>[\s\S]{0,120}?\{demandeLe && \(\s*<button type="button" onClick=\{\(\) => demander\("DELETE"\)\}/, "une demande devenue à éviter reste annulable");
+  assert.match(code("src/lib/ai/relectureSemaine.ts"), /const SANS_CONSEIL = \/\^\(repos\|renfo\|vélo\|velo\|test\)\$\/i;/, "la relecture Premium ne doit pas dépenser un appel sur le jour du test");
+  assert.match(comp, /\{!exclu && saisie && <div className="mt-4"><TestVmaBanner measured=\{false\} refaire \/><\/div>\}/);
+  assert.match(comp, /router\.refresh\(\);/, "après la demande, la page se relit");
+  assert.match(comp, /useState\(!!passeLe\)/, "jour du test passé : la saisie s'ouvre d'emblée");
+  assert.match(page, /passeLe: joursTest\.filter\(\(d\) => d < jour\)\.pop\(\) \?\? null/);
+  assert.match(code("src/app/api/vma/programmer/route.ts"), /const demandeLe = aujourdhui\(fuseauOuDefaut\(decodeURIComponent\(\(await cookies\(\)\)\.get\("pacevo_tz"\)/, "la demande se date au jour du coureur");
+  for (const l of ["fr", "en", "de", "es", "pt"]) assert.match(comp, new RegExp(`\\n  ${l}: \\{\\n    aide: "[^"]+", effacer: "[^"]+", voulupasse: "[^"]+",\\n    jourLabel: "[^"]+", voulu: "[^"]+\\{d\\}[^"]*", nonRetenu: "[^"]+", jourInvalide: "[^"]+",\\n    passe: "[^"]+", titre: "`), `langue absente : ${l}`);
+  const banniere = code("src/components/dashboard/TestVmaBanner.tsx");
+  for (const l of ["fr", "en", "de", "es", "pt"]) assert.match(banniere, new RegExp(`\\n  ${l}: \\{ eyebrow: "`), `texte « refaire » absent : ${l}`);
+});
+
+console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
+if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }

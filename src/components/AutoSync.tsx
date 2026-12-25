@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import {
-  CLE_PREMIER_IMPORT, EVENEMENT_SYNCHRO, decisionPremierImport, lireMarque,
+  CLE_PREMIER_IMPORT, EVENEMENT_IMPORT_DEMANDE, EVENEMENT_SYNCHRO, decisionPremierImport, demanderPremierImport, lireMarque,
   marqueApres, marqueAuLancement, tranchesPremierImport, type Marque,
 } from "@/lib/intervals/premierImport";
 
@@ -63,6 +63,18 @@ type Bandeau = { phase: "import"; fait: number; total: number } | { phase: "fini
  * plus récente d'abord, en le DISANT à l'écran. Les décisions sont dans
  * `lib/intervals/premierImport` ; ici, on les exécute.
  */
+/** Les séances que la synchro désigne (Premium, accord IA) : analysées en arrière-plan, sans bloquer l'écran. */
+function analyserDOffice(ids: unknown) {
+  if (!Array.isArray(ids) || !ids.length) return;
+  void (async () => {
+    for (const workoutId of ids.slice(0, 2)) {
+      if (typeof workoutId !== "string") continue;
+      // Un échec (plafond du jour, modèle injoignable) n'empêche rien : le coureur garde le bouton sur la séance.
+      await fetch("/api/ai/analyse-seance", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workoutId }) }).catch(() => null);
+    }
+  })();
+}
+
 export function AutoSync() {
   const router = useRouter();
   const { lang } = useT();
@@ -77,6 +89,8 @@ export function AutoSync() {
     // Propre à CE montage : en mode strict (dev), React monte, démonte, remonte. Un verrou
     // partagé entre les deux montages faisait perdre la synchronisation du chargement.
     const busy = { current: false };
+    /** Demande arrivée pendant un passage : celui-ci réécrit la marque en finissant, on la renote après lui. */
+    let demandeEnAttente = false;
     const minuteries: ReturnType<typeof setTimeout>[] = [];
     const plusTard = (f: () => void, ms: number) => { minuteries.push(setTimeout(() => { if (!stopped) f(); }, ms)); };
 
@@ -90,10 +104,16 @@ export function AutoSync() {
       } catch { /* stockage refusé */ }
     };
 
+    /**
+     * ⚠️ JAMAIS PENDANT UNE COURSE (21/12/2026) : si le réseau tombe entre la synchro et cette relecture,
+     * Next recharge la page ENTIÈRE, et l'enregistrement s'arrête. Rien n'est perdu : la page
+     * suivante, ou la prochaine synchro, relit tout.
+     */
+    const relire = () => { if (document.documentElement.dataset.pageGardee === undefined) router.refresh(); };
     /** Des séances inédites sont en base : les pages rendues par le serveur se relisent, et
      *  les listes chargées par le navigateur (page Sync Montre) aussi. */
     const seancesInedites = () => {
-      router.refresh();
+      relire();
       window.dispatchEvent(new Event(EVENEMENT_SYNCHRO));
     };
 
@@ -108,7 +128,7 @@ export function AutoSync() {
         const r = await fetch("/api/coach/generate", { method: "POST" });
         const j = r.ok ? await r.json() : null;
         if (j?.skipped === "trop_recent" && !dernierEssai) { plusTard(() => { void replanifier(true); }, 61_000); return; }
-        if (j?.ok && !stopped) router.refresh();
+        if (j?.ok && !stopped) relire();
       } catch { /* le passage de la nuit recalculera le plan */ }
     };
 
@@ -224,15 +244,24 @@ export function AutoSync() {
           // Une séance INÉDITE relit aussi les listes du navigateur ; un simple rafraîchissement
           // des trois derniers jours, non (la liste clignoterait toutes les 2 minutes).
           if ((data.freshWorkouts ?? 0) > 0) seancesInedites();
-          else if (total > 0) router.refresh(); // du neuf est arrivé → on met à jour l'écran
+          else if (total > 0) relire(); // du neuf est arrivé → on met à jour l'écran
+          // Premium : l'analyse de la séance qui vient d'arriver part sans attendre un geste (lib/ai/analyseAuto).
+          // La route vérifie encore l'accès, l'accord IA et la mémoire ; ici, on ne fait que demander, l'une après l'autre.
+          analyserDOffice(data.aAnalyser);
         }
       } catch { /* échec silencieux, on retentera au prochain tick */ }
-      finally { busy.current = false; }
+      finally {
+        busy.current = false;
+        if (demandeEnAttente && !stopped && premier.current !== false) { demandeEnAttente = false; demanderPremierImport(localStorage); void trigger(); }
+      }
     };
 
     trigger();
     const onVisible = () => { if (document.visibilityState === "visible") trigger(); };
     document.addEventListener("visibilitychange", onVisible);
+    // « C'est fait » sur la carte « Relie ta montre » (CarteRelierMontre), qui a déjà noté l'import comme dû.
+    const surDemande = () => { if (busy.current) demandeEnAttente = true; else void trigger(); };
+    window.addEventListener(EVENEMENT_IMPORT_DEMANDE, surDemande);
     const id = setInterval(() => { if (document.visibilityState === "visible") trigger(); }, POLL_MS);
     // L'écoute « montre reliée sans rechargement » a disparu avec le collage de clé (02/12/2026) :
     // l'autorisation OAuth revient toujours par un chargement complet de la page.
@@ -240,6 +269,7 @@ export function AutoSync() {
     return () => {
       stopped = true;
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(EVENEMENT_IMPORT_DEMANDE, surDemande);
       clearInterval(id);
       minuteries.forEach(clearTimeout);
     };

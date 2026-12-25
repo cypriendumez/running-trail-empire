@@ -86,6 +86,24 @@ export function referencesFc(e: {
 }
 
 /**
+ * Les références d'un athlète, lues dans SES lignes de base — pour la montre (`ciblesFcPour`) et Enregistrer.
+ * Le test d'abord, puis le profil, puis la montre. Enregistrer sautait la FC de repos du TEST : sa cible
+ * s'écartait de celle du coach (23/12/2026). Même ordre que `coachContext`.
+ */
+export function referencesAthlete(profil: unknown, test: unknown, picObserve: unknown): ReferencesFc {
+  const n = (v: unknown): number | null => { const x = Number(v); return v != null && v !== "" && Number.isFinite(x) && x > 0 ? x : null; };
+  const p = (profil ?? null) as Record<string, unknown> | null, b = (test ?? null) as Record<string, unknown> | null;
+  const garmin = (p?.garmin_metrics ?? null) as Record<string, unknown> | null;
+  return referencesFc({
+    maxDeclaree: maxDeReference(n(b?.max_hr) ?? n(p?.max_hr), garmin?.maxHR),
+    maxObservee: n(picObserve),
+    repos: n(b?.resting_hr) ?? n(p?.resting_hr) ?? n(garmin?.restingHR),
+    // 12/11/2026 : la MÊME source de seuil que le coach (test, puis montre).
+    seuil: seuilMesure(b?.lt_hr, garmin?.lthr),
+  });
+}
+
+/**
  * LA FC MAX CONNUE — UNE seule définition pour le coach (classement des séances, VMA estimée,
  * zones, discipline des footings), Jour J, le bilan de la semaine, le Ghost Runner et la montre.
  * Avant le 12/11/2026, quatre chaînes : déclarée/observée > 150/âge (coach), observée > 120
@@ -263,8 +281,8 @@ export function cibleEndurance(refs: ReferencesFc, observees: readonly number[],
 // ─────────────────────────────────────────────────────────────────────────────
 //  LES CIBLES DE FC ENVOYÉES À LA MONTRE, ET LE FOOTING « TROP INTENSE » (07/11/2026)
 //
-//  Cyprien : « est-ce que pour la fréquence cardiaque tu peux faire de même, ajuster s'il y
-//  a des différences trop majeures lors des séances ». Mesuré sur ses séances d'octobre :
+//  La demande : « est-ce que pour la fréquence cardiaque tu peux faire de même, ajuster s'il y
+//  a des différences trop majeures lors des séances ». Mesuré sur les séances d'octobre d'un coureur :
 //  des « Footing en endurance » courus à 164, 166 et 170 bpm, comptés FACILES par le plan
 //  (le seul seuil « dur » était 85 % de la FC max, 180 bpm chez lui), et une montre qui ne
 //  recevait que « Z1 HR / Z2 HR » — les zones d'intervals.icu, larges d'une vingtaine de
@@ -302,6 +320,22 @@ export function avecFcMaxMontre(cibles: CiblesFc | null, maxMontre: number | nul
   // alors ses zones plutôt qu'envoyer un pourcentage impossible.
   if (Math.max(cibles.endurance.hi, cibles.recup.hi) > maxMontre) return null;
   return { ...cibles, maxMontre };
+}
+
+/** Une fenêtre reçue d'un écran, si elle tient debout : entiers humains, 4 à 20 battements de large. Sinon `null`. */
+export function fenetreValide(lo: unknown, hi: unknown): PlageFc | null {
+  if (typeof lo !== "number" || typeof hi !== "number" || !Number.isInteger(lo) || !Number.isInteger(hi)) return null;
+  return lo >= 35 && hi <= 240 && hi - lo >= 4 && hi - lo <= 20 ? { lo, hi } : null;
+}
+
+/**
+ * L'étape d'une séance cardiaque d'Enregistrer : LA fenêtre affichée, en % de la FC max de la montre. « Z2 HR »
+ * envoyait la zone d'intervals.icu, large d'une vingtaine de battements et calée ailleurs (23/12/2026).
+ * `enBattements` faux : sans FC max réglée là-bas, ou plus basse que la cible, la montre garde SA zone (et l'écran le dit).
+ */
+export function etapeCardio(minutes: number, zone: number, fenetre: PlageFc | null, maxMontre: number | null): { etape: string; enBattements: boolean } {
+  const ok = fenetre != null && maxMontre != null && Number.isFinite(maxMontre) && maxMontre > 100 && fenetre.hi <= maxMontre;
+  return { etape: `- ${minutes}m ${ok ? plageEnPctMax(fenetre, maxMontre) : `Z${zone} HR`}`, enBattements: ok };
 }
 
 /** Une plage en battements, écrite en % de la FC max de la montre, au dixième (≈ 0,2 bpm). */
@@ -386,10 +420,10 @@ export const maxDeReference = (declaree: unknown, montre: unknown): number | nul
 };
 
 /**
- * LA FC MAX DE SAISON (Cyprien, 07/11/2026 : « c'était 209-212 quand il faisait chaud ; en
- * hiver ma FC max monte jusqu'à 205 à peu près »).
+ * LA FC MAX DE SAISON (07/11/2026 : un coureur constatait une FC max atteinte plus haute
+ * l'été que l'hiver).
  *
- * Mesuré sur son historique : pic du mois 202 en décembre, 199 en janvier, 198 en février,
+ * Mesuré sur un historique réel : pic du mois 202 en décembre, 199 en janvier, 198 en février,
  * 204 à 212 le reste de l'année. La FC max PHYSIOLOGIQUE bouge peu, mais celle qu'on ATTEINT
  * en séance suit la chaleur (le cœur bat plus vite pour refroidir le corps) : en hiver, des
  * zones calées sur le pic de l'été sont trop hautes de 2 à 4 battements.
@@ -403,7 +437,7 @@ export const maxDeReference = (declaree: unknown, montre: unknown): number | nul
  * dur, et ferait des zones trop basses. Une estimation inventée est pire que la référence.
  *
  * La température enregistrée sur une séance n'est PAS la température de l'air (capteur du
- * poignet, chauffé par le corps : 15-16 °C en moyenne en plein hiver à Lille) : on ne s'en
+ * poignet, chauffé par le corps : 15-16 °C en moyenne en plein hiver) : on ne s'en
  * sert pas, la période suffit.
  */
 export const FENETRE_SAISON_JOURS = 42;
@@ -411,15 +445,15 @@ export const FENETRE_SAISON_JOURS = 42;
 export const DEMI_FENETRE_AN_DERNIER_JOURS = 21;
 
 /**
- * ⚠️ ET SANS HIVER DÉJÀ ENREGISTRÉ, QUAND L'AIR EST FROID (Cyprien, 07/11/2026 : « fais baisser
+ * ⚠️ ET SANS HIVER DÉJÀ ENREGISTRÉ, QUAND L'AIR EST FROID (demande du 07/11/2026 : « fais baisser
  * d'à peu près 5 bpm quand l'individu arrive en hiver, malgré le fait qu'il n'a pas de donnée
  * d'avant »). C'est une ESTIMATION, pas une mesure — exception assumée à la règle « on ne
  * fabrique pas la donnée », pour trois raisons : le sens est PRUDENT (zones un peu plus basses,
- * footing compté dur un peu plus tôt), l'écart mesuré chez Cyprien est le double (198-202 l'hiver
+ * footing compté dur un peu plus tôt), l'écart mesuré sur un historique réel est le double (198-202 l'hiver
  * contre 209-212), et la baisse s'efface dès que l'athlète a ses propres données d'hiver.
  * « Froid » se lit dans l'AIR, à l'endroit où il court (prévisions MET Norway de la semaine,
  * moyenne des minimales et maximales sous {@link SEUIL_FROID_C} °C) — pas sur le calendrier :
- * novembre à Nice ou en Australie n'est pas l'hiver de Lille. Un effort récent plus haut que la
+ * novembre à Nice ou en Australie n'est pas l'hiver du nord de l'Europe. Un effort récent plus haut que la
  * baisse l'emporte : on ne descend jamais sous une FC réellement atteinte ces 6 semaines.
  *
  * ⚠️ POURQUOI 5, ET CE QUE DISENT LES SOURCES (recherche PubMed du 07/11/2026). Aucune ne donne
@@ -430,7 +464,7 @@ export const DEMI_FENETRE_AN_DERNIER_JOURS = 21;
  *    AUCUNE différence de FC maximale.
  *  · Pendergast 1988, Med Sci Sports Exerc (PMID 3057318) — la FC max baisse quand le CORPS se
  *    refroidit (température centrale), ce que l'air froid ne fait pas à un coureur habillé.
- * La donnée la plus sûre est l'athlète lui-même : chez Cyprien, les pics d'hiver (198-202)
+ * La donnée la plus sûre est l'athlète lui-même : sur cet historique, les pics d'hiver (198-202)
  * sont en moyenne ~7 bpm sous ceux d'été (202-209). 5 reste en deçà : une estimation prudente,
  * que SES données remplacent dès qu'il a un hiver enregistré.
  */

@@ -1,5 +1,8 @@
 "use client";
 
+import type { RecalageNuit } from "@/lib/coach/planDuMatin";
+import type { CourbeObjectif } from "@/lib/coach/courbeObjectif";
+import { CourbeObjectifCarte } from "@/components/dashboard/CourbeObjectifCarte";
 import { useState, useEffect } from "react";
 import { compteARebours, pourcent } from "@/lib/i18n/compteARebours";
 import { useRouter } from "next/navigation";
@@ -25,7 +28,9 @@ import type { SeanceRessenti } from "@/lib/dashboard/ressenti";
 import { ObjectiveCard, type Objective } from "@/components/dashboard/ObjectiveCard";
 import { cleanActivityName } from "@/lib/utils/activityName";
 import { isRun } from "@/lib/intervals/sport";
-import { computeHrZones, zoneDominante } from "@/lib/dashboard/zones";
+import { computeHrZones, zonesDeSeance, CLASSE_ZONE } from "@/lib/dashboard/zones";
+import { NoteReperesSensation } from "@/components/sante/NoteReperesSensation";
+import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { computeDiscipline, etatDuJour, etatPhysiologique, statsVfc, phraseDuJour, type PlanDuCoach } from "@/lib/dashboard/discipline";
 import type { MetriqueVfc } from "@/lib/health/vfc";
 import { computeWeeklyTrend } from "@/lib/dashboard/semaines";
@@ -70,7 +75,11 @@ interface Props {
   recordsDeclares?: RecordDeclare[];
   /** Date de la PLUS ANCIENNE séance connue — la profondeur réelle de l'historique. */
   premiereSeance?: string | null;
-  /** Un an de charge (date + TSS), chargé à part. Le modèle CTL/ATL a une constante de
+  /** Les séances des dix dernières semaines (`volumePourLaCarte`) ; vide en panne, ou sans activité depuis : on relit `workouts`. */
+  volumeHistory?: { date: string; sport?: string | null; distance_km: number | null }[];
+  /** Le volume démontré sur six mois (`volumeDemontre`), le même que sur la fiche. */
+  volumeDemontreKm?: number | null;
+  /** Un an de charge et la séance d'avant (date + TSS), chargé à part. Le modèle CTL/ATL a une constante de
    *  42 jours : nourri de 40 activités il ne converge pas, et l'amorce reste visible
    *  dans le chiffre affiché. Voir `computeLoad` dans TaperingWidget. */
   chargeHistory: { date: string; tss: number | null; type: string | null; duration_seconds: number | null }[];
@@ -94,7 +103,9 @@ interface Props {
   testVmaPerime?: { date: string | null; raison: string } | null;
   /** Ce qui remesurera une VMA « à remesurer », décidé côté serveur avec la règle du test (`modeRemesureDe`). */
   remesureVma?: ModeRemesure;
-  loadRisk?: { acwr: number; monotony: number; deload: boolean; level: string; reason: string; cause?: "charge" | "monotonie" | "hausse" | null; hausse?: number; base?: boolean };
+  /** Le cadre de santé du moment écarte tout effort dur (`effortDurExcluPour`, la règle des fiches). */
+  effortDurExclu?: boolean;
+  loadRisk?: { acwr: number; monotony: number; deload: boolean; level: string; reason: string; cause?: "charge" | "monotonie" | "hausse" | null; hausse?: number; base?: boolean; peuLisible?: boolean };
   /** Série calculée à la lecture (lib/streak) — jamais stockée, donc réparable. */
   streak?: StreakResult | null;
   /** État d'abonnement, déduit du profil (lib/billing/access). */
@@ -112,14 +123,24 @@ interface Props {
   /** Questionnaire d'aptitude en attente d'avis médical (ou illisible) : aucune séance proposée
    *  hors du plan — ni par l'IA, ni par le repli calculé, qui peuvent proposer de l'intensité. */
   sansCourse?: boolean;
+  /** Même refus, autre cause : ses données de santé n'ont pas pu être lues. La carte le dit, sans parler de médecin. */
+  santeIllisible?: boolean;
   /** La décision du coach pour la semaine : la phrase du jour ne doit pas la contredire. */
   planCoach?: PlanDuCoach;
+  /** Plan du matin (Premium) : la nuit est arrivée après le passage de nuit et a recalé la journée. */
+  nuitRecalee?: RecalageNuit | null;
+  /** Premium : le chrono prédit sur la course visée, un point par semaine (lib/coach/courbeObjectif). */
+  courbeObjectif?: CourbeObjectif | null;
   /** Une montre est reliée (clé API ou OAuth intervals.icu) — calculé côté serveur, la clé ne quitte pas le serveur. */
   montreReliee?: boolean;
+  /** La VFC ou le sommeil arrivaient, et n'arrivent plus (lib/health/mesureArretee). */
+  mesureArretee?: { quoi: "vfc" | "sommeil" | "deux"; depuis: string } | null;
   /** Analyses de séance MÉMORISÉES (`seance_analyse`) — la carte « Analyse IA » n'en déclenche aucune. */
   analyses?: AnalyseMemorisee[];
   /** La cible de volume de la semaine fixée par le coach (`auto_coach_state.targetKm`). */
   cibleVolumeKm?: number | null;
+  /** Un départ coupe la semaine (`auto_coach_state.semaineCoupee`) : sans kilomètre posé, il n'y a pas d'objectif à annoncer. */
+  semaineCoupee?: boolean;
   /**
    * Les lectures qui ont RÉELLEMENT échoué (identifiants stables, traduits ici).
    * Vide dans le cas normal — y compris pour un compte sans historique : une absence
@@ -218,7 +239,7 @@ import type { CleIndicateur } from "@/lib/indicateurs/types";
 /** Une distance, un dénivelé : une valeur absente, négative ou illisible compte pour 0. */
 const positif = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, montreReliee = false, analyses = [], cibleVolumeKm = null, sansCourse = false }: Props) {
+export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], volumeDemontreKm = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", effortDurExclu = true, loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, semaineCoupee = false, sansCourse = false, santeIllisible = false }: Props) {
   const { t, lang } = useT();
   // ⚠️ LES NOMBRES À LA LANGUE (06/11/2026). `toFixed` écrivait « 11.4 km/h » et « 15.0 km »
   // en allemand, espagnol, portugais et français, où la décimale est une virgule. Et
@@ -254,7 +275,13 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
   //    et sortait selon le moment de la journée. Mesuré sur ce compte : 47,7 km affichés
   //    à 00 h 30, 37,5 km le même jour quelques heures plus tard, sans qu'une seule
   //    séance ait changé. Voir `lib/dashboard/fenetre`.
-  const weeklyKm = runs
+  // ⚠️ LE VOLUME SE LIT SUR DIX SEMAINES, PAS SUR LES 40 DERNIÈRES SÉANCES (22/12/2026) : elles ne couvrent pas les neuf
+  // semaines comparées dès une séance par jour (médiane de 62 km au lieu de 42 après une montée). La semaine en cours et
+  // sa référence lisent la MÊME source : sinon, une lecture en panne afficherait « 0 km, −42 km ».
+  const seancesVolume = volumeHistory.length ? volumeHistory : workouts;
+  const volumeLu = { seances: volumeHistory, demontreKm: volumeDemontreKm };
+  const coursesVolume = seancesVolume.filter((w) => isRun(w.sport));
+  const weeklyKm = coursesVolume
     .filter(w => dansFenetre(w.date, 7, jour))
     .reduce((sum, w) => sum + positif(w.distance_km), 0);
 
@@ -332,7 +359,11 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
   }, [coachSession]);
   // ⚠️ SANS PLAN DU JOUR ET AVIS MÉDICAL ATTENDU : ni l'IA ni le repli calculé (qui proposent
   // VMA ou seuil) — la carte dit de ne pas courir (questionnaire d'aptitude, 10/11/2026).
-  const sessionAttente: KeySession = {
+  // Lecture en panne : rien n'est proposé non plus, mais la carte dit la panne, pas une situation médicale (23/12/2026).
+  const sessionAttente: KeySession = santeIllisible ? {
+    title: t("dash.key.illTitle"), accent: "#52525B", subtitle: t("dash.key.illSub"),
+    tags: [], why: t("dash.key.illWhy"),
+  } : {
     title: t("dash.key.aptTitle"), accent: "#B91C1C", subtitle: t("dash.key.aptSub"),
     tags: [{ l: t("dash.key.aptTag"), c: "bg-red-50 text-red-700" }], why: t("dash.key.aptWhy"),
   };
@@ -359,8 +390,10 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
   // ── Données dérivées (toutes calculées depuis le réel — rien d'inventé) ──────────
   // ⚠️ LE SOCLE RÉEL (02/10/2026) : sans lui, le marathon était prédit pour un coureur
   // sans sortie longue ni volume — la prédiction prudente, servie à tout le monde.
-  const predictions = currentVma && currentVma > 0 ? racePredictions(currentVma, socleDesSeances(workouts, jour, seancesChronos)) : null;
-  const volumeTrend = computeWeeklyTrend(workouts, 6, jour);
+  // Ni chrono ni allure de course tant que l'avis d'un médecin est attendu, ou sur une santé illisible (23/12/2026).
+  const sansChrono = !sansCourse ? null : santeIllisible ? "illisible" as const : "attente" as const;
+  const predictions = currentVma && currentVma > 0 ? racePredictions(currentVma, socleDesSeances(workouts, jour, seancesChronos, volumeLu)) : null;
+  const volumeTrend = computeWeeklyTrend(seancesVolume, 6, jour);
   const trendMax = Math.max(1, ...volumeTrend.map((v) => v.km));
   const prevWeeks = volumeTrend.slice(0, -1);
   const prevAvg = prevWeeks.length ? prevWeeks.reduce((s, v) => s + v.km, 0) / prevWeeks.length : 0;
@@ -373,7 +406,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
   //    courues, les semaines à zéro écartées. Fenêtre arrêtée il y a 7 jours pour ne
   //    pas comparer la semaine en cours à une référence qui la contient déjà.
   // Ancré sur le jour de l'athlète, pas l'horloge : même référence au rendu et dans le navigateur.
-  const volRef = robustWeeklyKm(runs, Date.parse(`${jour}T12:00:00Z`) - 7 * 86400000, 8);
+  const volRef = robustWeeklyKm(coursesVolume, Date.parse(`${jour}T12:00:00Z`) - 7 * 86400000, 8);
   // Moins de 3 semaines courues : une médiane ne veut rien dire, on garde l'ancien
   // calcul plutôt que d'afficher une référence bâtie sur deux points.
   const volumeDelta = volRef ? weeklyKm - volRef.km : prevAvg > 0 ? weeklyKm - prevAvg : null;
@@ -411,7 +444,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             { label: t("dash.sleep.light"), min: Math.max(0, freshSleep.total_sleep_min - freshSleep.deep_sleep_min - freshSleep.rem_sleep_min), color: "bg-zinc-300" },
           ].map((s) => (
             <div key={s.label} className="flex items-center gap-2 text-xs">
-              <span className="w-12 text-zinc-500">{s.label}</span>
+              <span className="w-14 text-zinc-500">{s.label}</span>
               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-100">
                 <div className={`h-full ${s.color} rounded-full`} style={{ width: `${Math.min(100, (s.min / freshSleep.total_sleep_min) * 100)}%` }} />
               </div>
@@ -500,7 +533,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
       </div>
       <p className="text-sm font-medium leading-relaxed text-zinc-700">{readiness.tagline}</p>
       <div className="mt-auto space-y-1.5 pt-4 text-xs">
-        {/* ⚠️ L'ÉCART DE VFC SEULEMENT S'IL EST FRAIS (09/11/2026, capture de Cyprien). La carte
+        {/* ⚠️ L'ÉCART DE VFC SEULEMENT S'IL EST FRAIS (09/11/2026, capture réelle). La carte
             disait « Rien de récent reçu de ta montre (VFC…) » et affichait juste dessous
             « VFC ↑ 1 ms » : l'écart de la mesure du 30/10, dix jours plus tôt, présenté comme
             celui du jour. Même règle que la phrase : une mesure périmée ne décide plus de la
@@ -526,9 +559,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
 
   // Score de forme — 4 axes réels (endurance + vitesse dérivées des séances/VMA).
   const forme = computeForme(workouts, currentVma ?? 0, disc.recovery, disc.consistency,
-    objective ? { distanceKm: objective.distanceKm ?? null, targetSeconds: objective.targetSeconds ?? null } : null, jour);
-  // La référence de la barre de volume (voir la carte) : cible du coach, sinon capacité démontrée.
-  const refVolume: number | null = cibleVolumeKm != null && cibleVolumeKm > 0 ? cibleVolumeKm : forme.cibleVolumeKm;
+    objective ? { distanceKm: objective.distanceKm ?? null, targetSeconds: objective.targetSeconds ?? null } : null, jour, volumeLu);
+  // La référence de la barre de volume (voir la carte) : cible du coach, sinon capacité démontrée. Rien à courir avant un départ : aucune.
+  const refVolume: number | null = semaineCoupee && !cibleVolumeKm ? null : cibleVolumeKm != null && cibleVolumeKm > 0 ? cibleVolumeKm : volumeDemontreKm ?? forme.cibleVolumeKm;
   /**
    * LE PLUS HAUT ET LE PLUS BAS DES QUATRE COMPOSANTES.
    *
@@ -637,6 +670,20 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
         </div>
       )}
 
+      {/* Une mesure qui n'arrive plus se dit : le coach lit la forme sans elle, et le coureur l'ignorait. */}
+      {mesureArretee && montreReliee && !enPanne && !noData && (
+        <div className="mb-5 flex items-center gap-3 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-sm">
+          <AlertTriangle className="h-5 w-5 flex-shrink-0 text-amber-500" />
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold text-amber-800">{t(`dash.arret.${mesureArretee.quoi}`)}</p>
+            <p className="text-amber-700 text-xs mt-0.5">{fill(t("dash.arret.desc"), { date: formatDateCivile(mesureArretee.depuis, lang, { day: "numeric", month: "long" }) })}</p>
+          </div>
+          <Link href="/dashboard/sync" className="flex-shrink-0 px-3 py-1.5 bg-amber-500 text-white text-xs font-semibold rounded-xl hover:bg-amber-600 transition-colors">
+            {t("dash.arret.cta")}
+          </Link>
+        </div>
+      )}
+
       {/* Header élite — carte premium (3 zones : salutation · objectif · photo)
           ⚠️ COMPACTE SUR TÉLÉPHONE (Cyprien, 21/09/2026) : empilée, elle prenait plus de la
           moitié de l'écran — titre à 2 rem, cinq pastilles sur quatre lignes, anneau de
@@ -665,6 +712,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
               <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: readiness.pastille }} />
               {readiness.tagline}
             </p>
+            {nuitRecalee && (
+              <p className="mt-1 text-[13px] text-zinc-500 sm:text-sm">{t(nuitRecalee.change ? "dash.nuit.change" : "dash.nuit.confirme")}</p>
+            )}
             {/* Les pastilles passent à la ligne au lieu de défiler (06/12/2026, Cyprien) : sur iPhone,
                 il fallait faire glisser la rangée pour lire la météo, coupée au bord de l'écran. */}
             <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4">
@@ -745,7 +795,13 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
       </div>
 
       {/* ── Contenu principal + rail de droite (3 colonnes avec la sidebar) ── */}
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
+      {/* ⚠️ LE RAIL NE SE MET À DROITE QU'À PARTIR DE `xl` (1280 px), PAS DE `lg` (23/12/2026). À 1024 px, le menu latéral
+          (≈ 230 px) et le rail (320 px) ne laissaient que ≈ 400 px à la colonne principale : ses cartes en tiers tombaient
+          à 123 px, chiffres et libellés se chevauchaient (mesuré sur une tablette en paysage). Entre 1024 et 1279 px, le
+          rail passe donc SOUS la colonne, comme sur tablette ; ses classes collantes suivent le même seuil.
+          LES TROIS CARTES du haut se mettent côte à côte à partir de `lg` (à 768 px, menu compris, elles faisaient 152 px),
+          et leur contenu PASSE À LA LIGNE quand la carte est étroite (208 px à 1280, rail compris) au lieu de déborder. */}
+      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-6">
       {/* ⚠️ LA SÉANCE VIENT EN DEUXIÈME, juste sous « Bonjour », SUR TÉLÉPHONE (21/09/2026 :
           « c'est ce qui est très important sur mon application ») ET DÉSORMAIS SUR ORDINATEUR
           (07/11/2026 : « avoir la séance juste en dessous de l'onglet Bonjour Cyprien »). La
@@ -757,15 +813,15 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
       {/* Ressenti post-séance — demandé après la dernière séance */}
       {ressenti && <SessionFeedback seances={ressenti.seances} chaussures={ressenti.chaussures} />}
 
-      {/* Anti-blessure proactif — déload auto si la charge devient risquée */}
+      {/* Charge qui monte trop vite, ou semaine trop monotone : un repère, pas une prédiction de blessure */}
       {loadRisk?.deload && (
-        <div className="mb-5 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3.5">
-          <Shield className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-500" />
+        <div className="mb-5 flex items-start gap-3 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3.5">
+          <Shield className="mt-0.5 h-5 w-5 flex-shrink-0 text-orange-500" />
           <div className="flex-1">
-            <p className="font-semibold text-red-800">{t("dash.deload.title")}</p>
+            <p className="font-semibold text-orange-900">{t("dash.deload.title")}</p>
             {/* La cause, composée dans la langue du coureur : `reason` est une phrase française
                 (audit du 17/12/2026, elle s'affichait telle quelle en anglais). */}
-            <p className="mt-0.5 text-sm text-red-600">{loadRisk.cause ? `${t(`dash.deload.why.${loadRisk.cause}`, { pct: pourcent(loadRisk.hausse ?? 0, lang) })}. ` : ""}{t("dash.deload.desc")}</p>
+            <p className="mt-0.5 text-sm text-orange-800">{loadRisk.cause ? `${t(`dash.deload.why.${loadRisk.cause}`, { pct: pourcent(loadRisk.hausse ?? 0, lang) })}. ` : ""}{t("dash.deload.desc")}</p>
           </div>
         </div>
       )}
@@ -913,7 +969,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
 
         {/* Discipline Score — large card */}
         <motion.div
-          className="group relative col-span-12 md:col-span-4 bento-card"
+          className="group relative col-span-12 lg:col-span-4 bento-card"
         >
           <div className="flex items-center justify-between mb-4">
             <div className="metric-label">{fl.title}</div>
@@ -921,7 +977,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           </div>
           {forme.hasData ? (
             <>
-            <div className="flex items-center gap-5">
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-4">
               {/* Le verdict (« Bonne forme ») vit SOUS l'anneau (09/11/2026) : en troisième
                   ligne dedans, il tombait là où le cercle se resserre et touchait le trait
                   (capture de Cyprien). Dedans : le chiffre et « / 100 », rien d'autre. */}
@@ -941,7 +997,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 </div>
                 <span className="text-[11px] font-medium leading-none text-zinc-500">{fl.rate(forme.total)}</span>
               </div>
-              <div className="flex-1 space-y-2.5">
+              <div className="min-w-[7rem] flex-1 space-y-2.5">
                 {[
                   { label: fl.endurance, val: forme.endurance, c: "#3f3f46" },
                   { label: fl.speed, val: forme.speed, c: "#3f3f46" },
@@ -987,17 +1043,17 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 est homogène ferait sauter la carte d'une visite à l'autre. Quand l'écart
                 est négligeable, on le DIT (« profil équilibré ») au lieu de désigner un
                 point faible qui n'en est pas un. */}
-            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-zinc-100 pt-3.5">
+            <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(5.75rem,1fr))] gap-3 border-t border-zinc-100 pt-3.5">
               <div>
                 <div className="text-[11px] font-medium text-zinc-500">{fl.fort}</div>
-                <div className="mt-0.5 flex items-baseline gap-1.5">
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
                   <span className="text-sm font-semibold text-zinc-900">{formeExtremes.fort.label}</span>
                   <span className="text-xs tabular-nums text-zinc-500">{pourcent(formeExtremes.fort.val, lang)}</span>
                 </div>
               </div>
               <div>
                 <div className="text-[11px] font-medium text-zinc-500">{formeExtremes.plat ? "\u00a0" : fl.faible}</div>
-                <div className="mt-0.5 flex items-baseline gap-1.5">
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
                   {formeExtremes.plat ? (
                     <span className="text-sm font-semibold text-zinc-500">{fl.equilibre}</span>
                   ) : (
@@ -1029,7 +1085,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             n'est pas lisible — c'est pourtant le seul contenu de cette carte. En
             `flex-col`, le graphique prend la place que la rangée lui donne. */}
         <motion.div
-          className="group relative col-span-12 md:col-span-4 bento-card flex flex-col"
+          className="group relative col-span-12 lg:col-span-4 bento-card flex flex-col"
         >
           <div className="flex items-start justify-between mb-3">
             <div>
@@ -1078,7 +1134,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             </div>
           )}
           {(restingHr > 0 || freshSleep) && (
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(7.25rem,1fr))] gap-2.5">
               {restingHr > 0 && (
                 <div className="flex items-center gap-2.5 rounded-xl bg-zinc-50 px-3 py-2.5">
                   <Heart className="h-4 w-4 flex-shrink-0 text-zinc-400" strokeWidth={1.5} />
@@ -1103,7 +1159,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
 
         {/* VMA & prédictions de course — depuis la VMA estimée (modèle % VMA) */}
         <motion.div
-          className="group relative col-span-12 md:col-span-4 bento-card"
+          className="group relative col-span-12 lg:col-span-4 bento-card"
         >
           <div className="mb-3 flex items-center justify-between">
             <div className="metric-label">{t("dash.vma.title")}</div>
@@ -1126,16 +1182,29 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                       })
                     : sourceVma.type === "test" && sourceVma.date
                       ? t("dash.vma.src.test", { d: formatDateCivile(sourceVma.date, lang, { day: "numeric", month: "long", year: "numeric" }) })
+                      // Après une coupure : le dernier effort d'avant, moins 7 % (lib/dashboard/vmaAffichee › vmaAvantReprise).
+                      : sourceVma.type === "avantReprise" && sourceVma.date ? t("dash.vma.src.avantReprise", {
+                        d: formatDateCivile(sourceVma.date, lang, { day: "numeric", month: "long" }),
+                        km: (Math.round((sourceVma.km ?? 0) * 10) / 10).toLocaleString(lang),
+                      })
                       : sourceVma.type === "estimee" ? t("dash.vma.src.estimee")
                       : sourceVma.type === "courbe" ? t("dash.vma.src.courbe")
                       : sourceVma.type === "vo2max" ? t("dash.vma.src.vo2max") : null}
                   {/* « Recalculée à chaque synchro » faisait attendre un chiffre qui bouge (Cyprien,
                       15/12/2026) : une VMA tirée du MEILLEUR effort des 120 jours, ou d'un test, ne
                       bouge pas tant qu'on ne fait pas mieux. On dit jusqu'à quand, et comment la faire évoluer. */}
-                  {" · "}{sourceVma.type === "seances" && sourceVma.date && (sourceVma.km ?? 0) > 0 && sourceVma.jusquAu
+                  {/* Rien de tout cela en attendant l'avis d'un médecin : « refais un effort à fond » (23/12/2026). */}
+                  {!sansChrono && " · "}{sansChrono ? null : sourceVma.type === "seances" && sourceVma.date && (sourceVma.km ?? 0) > 0 && sourceVma.jusquAu
                     // Depuis le 16/12/2026, c'est le 2e meilleur effort (un effort isolé ne suffit plus) ; avec un seul, lui.
-                    ? t((sourceVma.efforts ?? 1) >= 2 ? "dash.vma.jusqua2" : "dash.vma.jusqua", { d: formatDateCivile(sourceVma.jusquAu, lang, { day: "numeric", month: "long" }) })
+                    // « Sauf si tu fais mieux d'ici là » ne se dit ni à qui l'effort maximal est interdit, ni pendant un avis
+                    // médical attendu, une douleur active, la marche-course ou une reprise (`effortDurExcluDe`, 23/12/2026).
+                    ? t(effortMaximalInterdit((profile as { health_conditions?: unknown } | null)?.health_conditions) || effortDurExclu
+                      ? ((sourceVma.efforts ?? 1) >= 2 ? "dash.vma.jusqua2SansEffort" : "dash.vma.jusquaSansEffort")
+                      : ((sourceVma.efforts ?? 1) >= 2 ? "dash.vma.jusqua2" : "dash.vma.jusqua"), { d: formatDateCivile(sourceVma.jusquAu, lang, { day: "numeric", month: "long" }) })
                     : sourceVma.type === "test" && sourceVma.date ? t("dash.vma.figeTest")
+                    // « Refais un effort à fond » ne se dit qu'à qui peut le faire (23/12/2026) : sinon, la phrase de
+                    // remesure de son cas (accord du médecin, douleur, marche-course…), comme la carte sans VMA.
+                    : sourceVma.type === "avantReprise" ? (remesureVma === "effort-test" ? t("dash.vma.confirmer") : REMESURE_T[lang][remesureVma])
                     : t("dash.vma.maj")}
                 </div>
               )}
@@ -1144,15 +1213,22 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   {t("dash.vma.testPerime", { d: testVmaPerime.date ? formatDateCivile(testVmaPerime.date, lang, { day: "numeric", month: "long", year: "numeric" }) : "—" })}
                 </div>
               )}
+              {/* La VMA reste (une mesure) ; les chronos et allures de course se taisent, comme la carte Objectif (23/12/2026). */}
+              {sansChrono ? <p className="mt-4 text-[13px] leading-snug text-zinc-600">{t(sansChrono === "attente" ? "obj.sansChronoAttente" : "obj.sansChronoIllisible")}</p> : (
+              <>
               <div className="mt-4 grid grid-cols-2 gap-2.5">
                 {predictions.map((p) => (
-                  <div key={p.label} className="rounded-xl bg-zinc-50 px-3 py-2.5">
-                    <div className="text-[12px] text-zinc-500">{nomDistance(p.cle, lang)}</div>
+                  <div key={p.label} className="rounded-xl bg-zinc-50 px-3 py-2.5 lg:px-2.5">
+                    <div className="hyphens-auto text-[12px] leading-tight text-zinc-500 [overflow-wrap:anywhere]">{nomDistance(p.cle, lang)}</div>
                     <div className="mt-0.5 text-lg font-semibold tabular-nums text-zinc-900">{p.time}</div>
                     <div className="text-[11px] tabular-nums text-zinc-500">{p.pace}</div>
                   </div>
                 ))}
               </div>
+              {/* Coureur guidé à la sensation : ces temps et ces allures sont des repères, pas des cibles. */}
+              <NoteReperesSensation conditions={(profile as { health_conditions?: unknown } | null)?.health_conditions} lang={lang} className="mt-3" />
+              </>
+              )}
             </>
           ) : (
             <div className="flex flex-col items-center justify-center py-8 text-center">
@@ -1169,8 +1245,15 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             suis » — utile, mais moins que la séance et l'état du jour. Pleine largeur dans la
             grille ; sa marge propre est neutralisée, la grille espace déjà ses cartes. */}
         <div className="col-span-12 [&>div]:mb-0">
-          <ObjectiveCard objective={objective ?? null} derniereCourse={derniereCourse} currentVma={currentVma ?? null} aujourdhui={jour} />
+          <ObjectiveCard objective={objective ?? null} derniereCourse={derniereCourse} currentVma={currentVma ?? null} aujourdhui={jour}
+            sansChrono={sansChrono} />
         </div>
+        {/* Le chrono prédit suit la même règle que la carte : rien tant que l'avis d'un médecin est attendu (23/12/2026). */}
+        {courbeObjectif && !sansChrono && (
+          <div className="col-span-12">
+            <CourbeObjectifCarte courbe={courbeObjectif} />
+          </div>
+        )}
 
         <SectionLabel>{t("dash.sec.activity")}</SectionLabel>
 
@@ -1305,9 +1388,12 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                     <span className="tabular-nums text-zinc-400 sm:w-14 sm:text-right">{Number(w.duration_seconds) > 0 ? duree(Number(w.duration_seconds) / 60) : ""}</span>
                   </div>
                   {(() => {
-                    // La zone où la séance a le plus duré, MESURÉE (lib/dashboard/zones) — sinon rien.
-                    const z = zoneDominante(w.hr_zone_seconds);
-                    return z ? <span className={`px-2 py-1 rounded-lg text-xs font-medium zone-z${z}`}>Z{z}</span> : null;
+                    // La zone de la séance, MESURÉE (lib/dashboard/zones) — une étendue quand aucune ne domine, sinon rien.
+                    const z = zonesDeSeance(w.hr_zone_seconds);
+                    if (!z) return null;
+                    return z.de === z.a
+                      ? <span className={`px-2 py-1 rounded-lg text-xs font-medium ${CLASSE_ZONE[z.a - 1]}`}>Z{z.a}</span>
+                      : <span className="whitespace-nowrap px-2 py-1 rounded-lg text-xs font-medium bg-zinc-100 text-zinc-700">Z{z.de}–Z{z.a}</span>;
                   })()}
                   <ChevronRight className="w-4 h-4 text-zinc-300 group-hover:text-emerald-600 flex-shrink-0" />
                 </Link>
@@ -1326,7 +1412,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           <VersFiche cle="charge" titre={t("tap.title")} lang={lang} />
         </motion.div>
 
-        {/* Charge aiguë / chronique (ACWR) — prévention blessure (modèle Gabbett) */}
+        {/* Charge aiguë / chronique (ACWR) — repère de progression, pas une mesure du risque de blessure */}
         <motion.div
           className="group relative col-span-12 md:col-span-6 bento-card flex flex-col"
         >
@@ -1344,8 +1430,10 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           {acwr > 0 || loadRisk?.base ? (() => {
             const zone = acwr < 0.8 ? { l: t("dash.acwr.under"), c: "#0284C7" }
               : acwr <= 1.3 ? { l: t("dash.acwr.optimal"), c: "#059669" }
-              : acwr <= 1.5 ? { l: t("dash.acwr.caution"), c: "#EA580C" }
-              : { l: t("dash.acwr.high"), c: "#DC2626" };
+              // Un arrêt récent gonfle le ratio : ni couleur d'alerte, ni verdict (`loadRisk`).
+              : loadRisk?.peuLisible ? { l: t("dash.acwr.unclear"), c: "#52525B" }
+              : acwr <= 1.5 ? { l: t("dash.acwr.caution"), c: "#B45309" }
+              : { l: t("dash.acwr.high"), c: "#C2410C" };
             const pos = Math.max(0, Math.min(1, (acwr - 0.5) / 1.3)) * 100;
             const ticks = [{ v: nf(0.8), p: 23.08 }, { v: nf(1.3), p: 61.54 }, { v: nf(1.5), p: 76.92 }];
             return (
@@ -1358,8 +1446,8 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   <div className="flex h-2.5 w-full overflow-hidden rounded-full">
                     <div style={{ width: "23.08%", background: "#BAE6FD" }} />
                     <div style={{ width: "38.46%", background: "#A7F3D0" }} />
-                    <div style={{ width: "15.38%", background: "#FED7AA" }} />
-                    <div style={{ width: "23.08%", background: "#FECACA" }} />
+                    <div style={{ width: "15.38%", background: "#FDE68A" }} />
+                    <div style={{ width: "23.08%", background: "#FDBA74" }} />
                   </div>
                   <div className="absolute h-4 w-1.5 rounded-full bg-zinc-900 ring-2 ring-white" style={{ top: -3, left: `calc(${pos}% - 3px)` }} />
                   {ticks.map((tk) => (
@@ -1371,6 +1459,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   <span className="text-zinc-300">·</span>
                   <span className="text-zinc-500">{t("dash.acwr.sweet")}</span>
                 </div>
+                {loadRisk?.peuLisible && <p className="mt-2 text-xs text-zinc-600">{t("dash.acwr.unclear.why")}</p>}
               </div>
             );
           })() : (
@@ -1505,7 +1594,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
       </div>
 
       {/* ── Rail de droite ── */}
-      {/* ⚠️ `lg:sticky` — SANS LUI, LE RAIL LAISSAIT UN TROU BLANC. Il mesure 1371 px
+      {/* ⚠️ `xl:sticky` — SANS LUI, LE RAIL LAISSAIT UN TROU BLANC. Il mesure 1371 px
           quand la colonne principale en fait 2619 : une fois ses cartes passées, la
           moitié droite de l'écran restait vide sur 1248 px de défilement. Rendu
           collant, il accompagne la lecture au lieu de s'arrêter. La hauteur est
@@ -1516,7 +1605,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           fois le bas du rail atteint, sinon la molette se bloque dans le rail.
           `top-[5.5rem]` : depuis que la PAGE défile (27/11/2026), l'entête collant (4 rem)
           couvre le haut de la fenêtre ; le rail se colle sous lui, pas derrière. */}
-      <aside className="mt-4 space-y-4 lg:sticky lg:top-[5.5rem] lg:mt-0 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:pr-1">
+      <aside className="mt-4 space-y-4 xl:sticky xl:top-[5.5rem] xl:mt-0 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto xl:pr-1">
         {/* ORDRE DU RAIL, du plus utile au moins utile (07/11/2026, Cyprien : « du plus important
             au moins ») : ce que le coach dit de la dernière séance, le bilan chiffré de la
             semaine, la discipline, les records, puis le bilan Premium, les badges et la
@@ -1620,7 +1709,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                     {/* « Déclaré » : saisi par l'athlète, pas mesuré — on ne le fait jamais
                         passer pour une donnée de montre. */}
                     {pr.source === "declare" ? (
-                      <button type="button" onClick={() => retirerRecord(pr.cle)} disabled={retrait === pr.cle}
+                      <button type="button" data-reseau onClick={() => retirerRecord(pr.cle)} disabled={retrait === pr.cle}
                         title={t("dash.rec.retirer")}
                         className="rounded px-1 text-[11px] text-zinc-500 underline decoration-zinc-300 underline-offset-2 transition-colors hover:text-zinc-900 disabled:opacity-50">
                         {t("dash.rec.declare")}
@@ -1632,8 +1721,8 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 </div>
               ))}
             </div>
-            {/* ⚠️ « RECORD PERSONNEL » SOUS-ENTEND « DE TOUJOURS ». Cyprien, 23/09/2026 :
-                « mon record au semi est de 1h15 » — l'app affichait 1h19. Elle ne se
+            {/* ⚠️ « RECORD PERSONNEL » SOUS-ENTEND « DE TOUJOURS ». Cas réel, 23/09/2026 :
+                un coureur citait un record au semi plus rapide que celui affiché par l'app. Elle ne se
                 trompait pas de calcul : la séance la plus ancienne de sa base date du
                 03/07/2025, et son semi de 2024 n'y est pas. Un record calculé sur un
                 historique partiel n'est pas faux, il est INCOMPLET — et le dire est la

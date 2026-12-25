@@ -74,7 +74,7 @@ test("le moteur ne compte que la course, écrit le palier en lisant son erreur, 
   assert.match(moteur, /\.order\("id", \{ ascending: true \}\)\s*\.range\(page \* PAGE, page \* PAGE \+ PAGE - 1\)/, "lecture paginée dans un ordre stable");
   assert.match(moteur, /if \(lignes\.length < PAGE\) break;/, "on lit jusqu'à une page incomplète");
   assert.match(moteur, /if \(pErr\) \{\s*await journaliserEchecUneFois\(admin, \{ source: "ligues", message: `profiles:/, "profils illisibles : cause dans error_logs");
-  assert.match(moteur, /from\("profiles"\)\.select\("id, league"\)\s*\.order\("id", \{ ascending: true \}\)\.range\(/, "profils paginés");
+  assert.match(moteur, /from\("profiles"\)\.select\("id, league, email"\)\s*\.order\("id", \{ ascending: true \}\)\.range\(/, "profils paginés");
   assert.match(moteur, /from\("league_members"\)\.upsert\(rows, \{ onConflict: "league_id,user_id" \}\)/, "membres et rangs en une écriture");
   assert.doesNotMatch(moteur, /\.update\(\{ rank:/, "plus d'update de rang membre par membre");
   assert.match(moteur, /from\("league_members"\)\.delete\(\)\.eq\("user_id", id\)\.in\("league_id", anciennes\)/, "l'ancienne ligue de la semaine est quittée");

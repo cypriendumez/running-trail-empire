@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { choixSansObjectif } from "@/lib/coach/joursBloques";
+import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
 import { estVisibiliteActivites, normaliserDetails } from "@/lib/social/confidentialite";
 
 // POST /api/settings — enregistre les préférences (couleur d'avatar, unités, début de semaine…)
@@ -17,6 +19,8 @@ export async function POST(req: Request) {
   if (typeof body.avatarColor === "string") patch.avatarColor = body.avatarColor.slice(0, 20);
   if (body.unitSystem === "metric" || body.unitSystem === "imperial") patch.unitSystem = body.unitSystem;
   if (body.weekStart === "mon" || body.weekStart === "sun") patch.weekStart = body.weekStart;
+  // Ce que le coureur veut sans objectif (lib/coach/joursBloques) ; `null` : il laisse le coach décider.
+  if (body.sansObjectif === null || choixSansObjectif(body)) patch.sansObjectif = body.sansObjectif;
   // L'avertissement de réalisme que l'athlète a choisi de ne plus voir : la CLÉ de cet
   // avertissement-là (objectif + contenu), pas un booléen — cf. lib/coach/realismeCle.
   if (typeof body.realismeMasque === "string") patch.realismeMasque = body.realismeMasque.slice(0, 160);
@@ -96,6 +100,9 @@ export async function POST(req: Request) {
     console.error("[réglages] écriture refusée :", eEcriture.message);
     return NextResponse.json({ error: "Réglages non enregistrés" }, { status: 500 });
   }
+
+  // Ce choix-là change les séances : le plan suit tout de suite.
+  if ("sansObjectif" in patch) await replanifierApresAction(admin, { userId: user.id, source: "reglages", url: "/api/settings", apres: "un choix sans objectif", notify: false });
 
   return NextResponse.json({ ok: true, settings: merged });
 }

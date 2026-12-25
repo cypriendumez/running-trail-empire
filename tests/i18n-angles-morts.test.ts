@@ -185,7 +185,6 @@ function releverFichier(fichier: string): { jsx: Releve[]; attributs: Releve[]; 
  */
 const PERMIS: Record<string, string> = {
   "src/components/settings/SettingsView.tsx :: intervals.icu / Garmin": "noms de services",
-  "src/app/dashboard/sync/page.tsx :: Garmin · COROS · Polar via": "noms de marques",
   "src/components/trail/TrailBuilder.tsx :: name: \"Tour du Mont-Blanc\"": "nom de lieu (itinéraire célèbre)",
   "src/components/trail/TrailBuilder.tsx :: name: \"GR10 Pyrénées\"": "nom de lieu (itinéraire célèbre)",
   "src/components/trail/TrailBuilder.tsx :: name: \"GR34 Sentier des Douaniers\"": "nom de lieu (itinéraire célèbre)",

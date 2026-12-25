@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, CheckCircle2, Footprints, Loader2, MessageSquareHeart } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
@@ -70,7 +71,21 @@ const allure = (s: SeanceRessenti) => {
  */
 export function SessionFeedback({ seances, chaussures }: { seances: SeanceRessenti[]; chaussures: ChaussureGarage[] }) {
   const { t, lang } = useT();
-  const [index, setIndex] = useState(0);
+  const router = useRouter();
+  /**
+   * ⚠️ CYPRIEN, 20/12/2026 : « je valide, je mets ma note, j'actualise, et ils me le redemandent ».
+   * Les réponses étaient bien enregistrées (vérifié en base). Deux défauts d'écran les faisaient revenir :
+   *  1. le routeur garde chaque page du tableau de bord 30 s en mémoire (`staleTimes`, next.config.ts),
+   *     et « une action qui change les données appelle router.refresh() » : celle-ci ne le faisait pas.
+   *     Un aller-retour vers un autre onglet ressortait la page d'AVANT, questionnaire compris ;
+   *  2. la séance en cours était repérée par sa POSITION (`index`) dans la liste reçue du serveur. Un
+   *     rafraîchissement (AutoSync, ou le 1) retire de la liste les séances déjà notées : la position
+   *     visait alors la mauvaise séance, ou plus rien.
+   * Désormais chaque séance traitée (notée, ou repoussée par « Plus tard ») est retenue par son
+   * IDENTIFIANT, et chaque réponse enregistrée rafraîchit la page.
+   */
+  const [traitees, setTraitees] = useState<string[]>([]);
+  const [repondues, setRepondues] = useState(0);
   const [garage, setGarage] = useState(chaussures);
   const [rpe, setRpe] = useState<number | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
@@ -78,15 +93,15 @@ export function SessionFeedback({ seances, chaussures }: { seances: SeanceRessen
   const [note, setNote] = useState("");
   const [chaussure, setChaussure] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [done, setDone] = useState(false);
-  const [masque, setMasque] = useState(false);
-  const seance = seances[index];
+  const restantes = seances.filter((s) => !traitees.includes(s.id));
+  const seance = restantes[0];
 
   /** Séance suivante — ou fin du questionnaire. Le formulaire repart de zéro. « Plus tard »
-   *  sur la dernière ferme la carte sans dire « merci » : rien n'a été répondu. */
-  const suivante = (repondu: boolean) => {
-    if (index + 1 >= seances.length) { if (repondu) setDone(true); else setMasque(true); return; }
-    setIndex(index + 1); setRpe(null); setHovered(null); setPain([]); setNote(""); setChaussure(null);
+   *  sur la dernière ferme la carte sans dire « merci » si rien n'a été répondu. */
+  const suivante = (id: string, repondu: boolean) => {
+    setTraitees((tt) => (tt.includes(id) ? tt : [...tt, id]));
+    if (repondu) setRepondues((n) => n + 1);
+    setRpe(null); setHovered(null); setPain([]); setNote(""); setChaussure(null);
   };
 
   const togglePain = (p: string) => {
@@ -112,14 +127,16 @@ export function SessionFeedback({ seances, chaussures }: { seances: SeanceRessen
         if (j.chaussure?.id) setGarage((g) => g.map((c) => (c.id === j.chaussure.id ? { ...c, km: Number(j.chaussure.km) || c.km } : c)));
         if (j.chaussureErreur) toast.warning(t("fb.shoeFail"));
         toast.success(t("fb.ok"));
-        suivante(true);
+        suivante(seance.id, true);
+        // La page en mémoire porte encore cette séance « à noter » : on la redemande au serveur.
+        router.refresh();
       } else toast.error(erreurServeur(j.error, lang, t("fb.fail")));
     } catch { toast.error(t("fb.fail")); }
     finally { setSending(false); }
   };
 
-  if (!seance || masque) return null;
-  if (done) {
+  if (!seance) {
+    if (repondues === 0) return null;
     return (
       <div className="mb-6 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-5 py-4">
         <CheckCircle2 className="h-6 w-6 flex-shrink-0 text-emerald-600" />
@@ -135,9 +152,9 @@ export function SessionFeedback({ seances, chaussures }: { seances: SeanceRessen
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-semibold text-zinc-900">{t("fb.title")}</h3>
-            {seances.length > 1 && (
+            {traitees.length + restantes.length > 1 && (
               <span className="flex-shrink-0 rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-600">
-                {t("fb.of", { i: index + 1, n: seances.length })}
+                {t("fb.of", { i: traitees.length + 1, n: traitees.length + restantes.length })}
               </span>
             )}
           </div>
@@ -274,12 +291,12 @@ export function SessionFeedback({ seances, chaussures }: { seances: SeanceRessen
           className="w-full rounded-xl border border-zinc-200 px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100" />
 
         <div className="flex gap-2">
-          <button onClick={submit} disabled={sending}
+          <button data-reseau onClick={submit} disabled={sending}
             className="flex min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-emerald-600 px-3 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50 sm:text-base">
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} {t("fb.submit")}
           </button>
           {/* « Plus tard » : cette séance est reposée à la prochaine visite, rien n'est enregistré. */}
-          <button type="button" onClick={() => suivante(false)} disabled={sending}
+          <button type="button" onClick={() => suivante(seance.id, false)} disabled={sending}
             className="flex-shrink-0 whitespace-nowrap rounded-xl px-3 py-3 text-sm font-semibold text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50">
             {t("fb.later")}
           </button>

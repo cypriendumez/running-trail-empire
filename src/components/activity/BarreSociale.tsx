@@ -19,6 +19,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { timeAgo } from "@/lib/utils/time";
 import { SOCIAL_I18N, phraseAimes } from "./socialI18n";
 import { AjoutPhotos } from "./PhotosSeance";
+import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 
 type Fiche = { id: string; nom: string; avatar: string | null };
 export type SocialSeanceClient = { postId: string | null; kudos: number; commentaires: number; aime: boolean; aimeurs: Fiche[]; nbAimeurs: number; masquee: boolean };
@@ -164,6 +165,8 @@ export function BarreSociale({ workoutId, social, mien, ouvertAuDepart = false, 
             {L.partager}
           </button>
         )}
+        {/* Apple 1.2 (17/12/2026) : la séance d'un autre se signale (titre, description, photos). */}
+        {!mien && <BoutonSignaler type="seance" id={workoutId} className="mx-1" />}
       </div>
       {ouvert && <Commentaires workoutId={workoutId} seanceMienne={mien} onNombre={(d) => setNbCom((n) => Math.max(0, n + d))} />}
     </div>
@@ -271,6 +274,8 @@ function Commentaires({ workoutId, seanceMienne, onNombre }: { workoutId: string
                   <p className="whitespace-pre-line break-words text-sm text-zinc-700"><TexteAvecMentions texte={c.texte} /></p>
                 </div>
                 <span className="ml-2 text-[11px] text-zinc-500">{timeAgo(c.at, lang)}</span>
+                {/* Apple 1.2 (17/12/2026) : le commentaire d'un autre se signale. */}
+                {!c.mien && <BoutonSignaler type="commentaire" id={c.id} className="ml-1 align-middle" />}
                 {(c.mien || seanceMienne) && (
                   <button type="button" onClick={() => void supprimer(c.id)} aria-label={L.supprimer}
                     className="ml-2 inline-flex align-middle text-zinc-400 transition hover:text-red-600">

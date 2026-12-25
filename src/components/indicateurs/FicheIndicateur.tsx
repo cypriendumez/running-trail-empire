@@ -31,8 +31,10 @@ function Section({ icone: Icone, titre, children, className = "", id }: { icone:
   );
 }
 
-export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = [] }: {
+export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = [], note = null }: {
   fiche: Fiche; titres: Record<CleIndicateur, string>; textes: Textes["commun"]; lang: string; pannes?: string[];
+  /** Une note propre au coureur, posée avant les chiffres de la fiche (ex. repères d'un coureur guidé à la sensation). */
+  note?: React.ReactNode;
 }) {
   const ton = TON[f.statut?.ton ?? "neutre"];
   return (
@@ -42,15 +44,18 @@ export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = []
         <Link href="/dashboard" className="inline-flex w-fit flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-3.5 py-2 text-sm font-semibold text-zinc-600 ring-1 ring-zinc-200 transition-colors hover:text-zinc-900 hover:ring-zinc-300">
           <ArrowLeft className="h-4 w-4" aria-hidden /> {c.retour}
         </Link>
-        <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 sm:mx-0 sm:px-0" aria-label={c.toutesLesFiches}>
+        {/* Barre de défilement cachée sur petit écran : Safari la comptait DANS la hauteur et rognait les pastilles (23/12/2026). */}
+        <div className="-mx-3 flex shrink-0 gap-1.5 overflow-x-auto px-3 py-1 max-sm:[scrollbar-width:none] sm:mx-0 sm:shrink sm:px-1 max-sm:[&::-webkit-scrollbar]:hidden" aria-label={c.toutesLesFiches}>
           {(Object.keys(titres) as CleIndicateur[]).map((k) => (
             <Link key={k} href={`/dashboard/indicateurs/${k}`} aria-current={k === f.cle ? "page" : undefined}
-              className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${k === f.cle ? "bg-zinc-900 text-white" : "bg-white text-zinc-500 ring-1 ring-zinc-200 hover:text-zinc-900"}`}>
+              className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${k === f.cle ? "bg-zinc-900 text-white" : "bg-white text-zinc-500 ring-1 ring-zinc-200 hover:text-zinc-900"}`}>
               {titres[k]}
             </Link>
           ))}
         </div>
       </nav>
+
+      {note}
 
       {pannes.length > 0 && (
         <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{pannes.join(" · ")}</p>
@@ -141,8 +146,9 @@ export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = []
             </Section>
           ))}
 
-          <div className="grid gap-5 lg:grid-cols-5">
-            <Section icone={Calculator} titre={c.calcul} className="lg:col-span-3">
+          {/* Une fiche sans calcul (objectif à effort contrôlé) n'affiche pas un titre « calcul » au-dessus de rien. */}
+          {(f.calcul.length > 0 || f.reperes) && <div className="grid gap-5 lg:grid-cols-5">
+            {f.calcul.length > 0 && <Section icone={Calculator} titre={c.calcul} className="lg:col-span-3">
               <ol className="space-y-3">
                 {f.calcul.map((ligne, i) => (
                   <li key={i} className="flex gap-3">
@@ -151,7 +157,7 @@ export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = []
                   </li>
                 ))}
               </ol>
-            </Section>
+            </Section>}
             {f.reperes && (
               <Section icone={Ruler} titre={f.reperes.titre} className="lg:col-span-2">
                 <ul className="space-y-2">
@@ -170,7 +176,7 @@ export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = []
                 </ul>
               </Section>
             )}
-          </div>
+          </div>}
 
           {f.conseils.length > 0 && (
             /* `id` : le bouton « Voir les recommandations » du tableau de bord y mène directement. */

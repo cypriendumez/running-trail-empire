@@ -33,7 +33,7 @@ test("les seuils du coach : 13, 16 et 19 km/h", () => {
   assert.equal(niveauDeVma(16), "confirme");
   assert.equal(niveauDeVma(18.9), "confirme");
   assert.equal(niveauDeVma(19), "elite");
-  assert.equal(niveauDeVma(20.1), "elite", "la VMA de Cyprien (20,1 km/h) n'est plus élite");
+  assert.equal(niveauDeVma(20.1), "elite", "une VMA de 20,1 km/h n'est plus élite");
 });
 
 test("une VMA inconnue ne devient pas un niveau inventé", () => {

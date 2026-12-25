@@ -19,6 +19,7 @@ import { estSortieFacile } from "@/lib/coach/fcCible";
 import { formatDateCivile } from "@/lib/time/fuseau";
 import { decaleJour, ecartJours } from "@/lib/streak/compute";
 import { isRun } from "@/lib/intervals/sport";
+import { prevuContreRealise, type PrescriptionJour, type PrevuRealise } from "@/lib/coach/prevuRealise";
 
 export type SeanceBilan = {
   date: string; sport?: string | null; distance_km?: number | null; duration_seconds?: number | null;
@@ -35,10 +36,17 @@ export type EntreeBilan = {
   vfc: readonly { date: string; hrv_ms?: number | null }[];
   fcMax: number | null;
   objectif: { nom: string; date: string; distanceKm: number; viseSec: number; predictionSec: number | null } | null;
+  /** Avis d'un médecin attendu ou santé illisible : ni temps visé, ni prédiction (24/12/2026). */
+  sansChrono?: boolean;
   /** Récupération après une course courue (lib/coach/apresCourse) : la course, et la reprise de l'intensité. */
   recuperation: { course: string; reprise: string } | null;
   /** Les courses connues (objectif, course précédente) : celle COURUE cette semaine est nommée. */
   courses: readonly { nom: string; date: string; distanceKm: number }[];
+  /**
+   * Les séances que le coach avait prescrites (`coach_session`), pour le prévu contre réalisé (20/12/2026).
+   * `null` : lecture en panne, le prévu est dit inconnu. Absent : non demandé.
+   */
+  prescrits?: readonly PrescriptionJour[] | null;
 };
 
 export type FaitsBilan = {
@@ -50,10 +58,13 @@ export type FaitsBilan = {
   efficaciteParSemaine: number | null;
   sommeil: { semaine: number | null; avant: number | null };
   vfc: { semaine: number | null; avant: number | null };
-  objectif: (NonNullable<EntreeBilan["objectif"]> & { joursRestants: number }) | null;
+  objectif: (Omit<NonNullable<EntreeBilan["objectif"]>, "viseSec"> & { viseSec: number | null; joursRestants: number }) | null;
+  sansChrono?: boolean;
   recuperation: { course: string; reprise: string } | null;
   /** La course courue cette semaine (une sortie d'au moins la moitié de sa distance ce jour-là). */
   course: { nom: string; date: string; distanceKm: number; couruKm: number } | null;
+  /** Ce que le plan prévoyait cette semaine, face à ce qui a été couru (`null` : rien de prescrit, ou inconnu). */
+  prevu?: PrevuRealise | null;
   inconnus: string[];
 };
 
@@ -127,9 +138,17 @@ export function faitsDuBilan(e: EntreeBilan): FaitsBilan {
   }).find((c) => c.distanceKm > 0 && c.couruKm >= c.distanceKm * 0.5) ?? null;
 
   const joursRestants = e.objectif ? ecartJours(e.aujourdhui, e.objectif.date) : null;
-  const objectif = e.objectif && joursRestants != null && joursRestants >= 0 ? { ...e.objectif, joursRestants } : null;
+  const objectif = e.objectif && joursRestants != null && joursRestants >= 0
+    ? { ...e.objectif, joursRestants, ...(e.sansChrono ? { viseSec: null, predictionSec: null } : {}) } : null;
   if (!objectif) inconnus.push("un objectif à venir");
-  else if (objectif.predictionSec == null) inconnus.push("une prédiction de chrono (VMA inconnue)");
+  else if (objectif.predictionSec == null && !e.sansChrono) inconnus.push("une prédiction de chrono (VMA inconnue)");
+
+  // PRÉVU CONTRE RÉALISÉ (lib/coach/prevuRealise) : les sept mêmes jours que le reste du bilan.
+  const joursSemaine = [6, 5, 4, 3, 2, 1, 0].map((n) => decaleJour(e.aujourdhui, -n));
+  const prevu = e.prescrits === undefined ? undefined
+    : e.prescrits === null ? null
+    : prevuContreRealise({ jours: joursSemaine, prescrits: e.prescrits, sorties: e.seances, aujourdhui: e.aujourdhui });
+  if (e.prescrits === null) inconnus.push("ce que le plan prévoyait cette semaine (lecture impossible)");
 
   return {
     debut: decaleJour(e.aujourdhui, -6), fin: e.aujourdhui,
@@ -144,8 +163,11 @@ export function faitsDuBilan(e: EntreeBilan): FaitsBilan {
     sommeil: { semaine: arrondi(sommeilSemaine), avant: arrondi(sommeilAvant) },
     vfc: { semaine: arrondi(vfcSemaine), avant: arrondi(vfcAvant) },
     objectif,
-    recuperation: e.recuperation && e.recuperation.reprise > e.aujourdhui ? e.recuperation : null,
+    ...(e.sansChrono ? { sansChrono: true } : {}),
+    // « Footings seulement » laisserait entendre qu'il peut courir : tu lui aussi en attendant l'avis d'un médecin.
+    recuperation: !e.sansChrono && e.recuperation && e.recuperation.reprise > e.aujourdhui ? e.recuperation : null,
     course,
+    prevu,
     inconnus,
   };
 }
@@ -178,13 +200,22 @@ export function lignesDuBilan(f: FaitsBilan): string {
   if (f.vfc.semaine != null) l.push(`VFC moyenne : ${f.vfc.semaine} ms cette semaine${f.vfc.avant != null ? `, ${f.vfc.avant} ms les 4 semaines précédentes` : ""}.`);
   if (f.objectif) {
     const o = f.objectif;
-    l.push(`Objectif : ${o.nom}, ${nf(o.distanceKm)} km le ${jourLisible(o.date)}, dans ${o.joursRestants} jours, visé en ${chrono(o.viseSec)}.`);
-    if (o.predictionSec != null) {
+    l.push(`Objectif : ${o.nom}, ${nf(o.distanceKm)} km le ${jourLisible(o.date)}, dans ${o.joursRestants} jours${o.viseSec != null ? `, visé en ${chrono(o.viseSec)}` : ""}.`);
+    if (o.predictionSec != null && o.viseSec != null) {
       const ecart = Math.round(o.predictionSec - o.viseSec);
       l.push(`Prédiction actuelle d'après sa VMA et son volume : ${chrono(o.predictionSec)}, soit ${ecart === 0 ? "exactement l'objectif" : `${Math.abs(ecart)} s ${ecart > 0 ? "plus lent" : "plus rapide"} que l'objectif`}.`);
     }
   }
+  if (f.prevu) {
+    const p = f.prevu;
+    if (p.prevues > 0) l.push(`Prévu contre réalisé : ${p.faites} séance(s) de course faite(s) sur ${p.prevues} prévue(s)${p.qualitesPrevues ? `, dont ${p.qualitesFaites} séance(s) de qualité ou course sur ${p.qualitesPrevues}` : ""}.`);
+    if (p.manquees.length) l.push(`Séances prévues non courues : ${p.manquees.map((m) => `${m.type || "séance"} le ${jourLisible(m.date)}`).join(", ")}.`);
+    if (p.reposCourus.length) l.push(`Jours de repos prescrits où il a couru : ${p.reposCourus.map((r) => `${nf(r.km)} km le ${jourLisible(r.date)}`).join(", ")}.`);
+    if (p.plusLongues.length) l.push(`Sorties nettement plus longues que prévu : ${p.plusLongues.map((x) => `${nf(x.faitKm)} km pour ${nf(x.prevuKm)} km prévus le ${jourLisible(x.date)}`).join(", ")}.`);
+  }
   if (f.recuperation) l.push(`Récupération après ${f.recuperation.course} en cours : footings seulement, pas d'intensité avant le ${jourLisible(f.recuperation.reprise)}.`);
+  // La raison (santé) n'est pas dite au modèle ; la ligne change aussi l'empreinte : un ancien bilan qui cite un chrono n'est pas resservi.
+  if (f.sansChrono) l.push(`${SANS_SUITE} : ne parle ni de temps visé, ni d'allure, ni d'entraînement à venir, et ne donne aucune priorité pour la semaine qui vient : arrête-toi à la semaine écoulée.`);
   if (f.inconnus.length) l.push(`CE QU'ON NE SAIT PAS : ${f.inconnus.join(" ; ")}.`);
   return l.join("\n");
 }
@@ -194,7 +225,11 @@ const LANGUE: Record<string, string> = {
   de: "auf Deutsch, mit Du-Anrede", es: "en español, tuteando", pt: "em português, tratando o atleta por tu",
 };
 
+/** L'en-tête de la consigne « rien sur la suite » : la structure demandée au modèle s'y accorde, sinon elle réclame une priorité. */
+const SANS_SUITE = "CONSIGNE";
+
 export function inviteBilan(lignes: string, lang: string): string {
+  const sansSuite = lignes.includes(`${SANS_SUITE} : `);
   return [
     "Tu es une IA (Gemini) qui rédige avec les connaissances d'un entraîneur de course à pied ; tu ne te présentes jamais comme une personne ni comme le coach de l'athlète. Tu écris le BILAN DE LA SEMAINE de cet athlète : ce que ses séances, lues ENSEMBLE, disent de sa forme et de sa préparation.",
     "",
@@ -202,10 +237,10 @@ export function inviteBilan(lignes: string, lang: string): string {
     "- N'écris AUCUN chiffre qui ne figure pas dans les faits ci-dessous. Aucune estimation, aucun ordre de grandeur.",
     "- Ce qui est listé comme inconnu doit être DIT inconnu, jamais comblé.",
     "- Pas de diagnostic médical, pas de « tu es apte ».",
-    "- Ne prescris aucune séance : le plan s'en charge. Tu dis ce qu'il faut surveiller ou privilégier.",
+    sansSuite ? "- Ne prescris aucune séance et ne conseille rien pour la suite." : "- Ne prescris aucune séance : le plan s'en charge. Tu dis ce qu'il faut surveiller ou privilégier.",
     `- Cinq à sept phrases, ${LANGUE[lang] ?? LANGUE.fr}. Pas de titre, pas de liste, pas de salutation. Chaque mot est facturé.`,
     "",
-    "STRUCTURE : la semaine en bref · ce que disent les tendances (intensité, dérive cardiaque, efficacité, sommeil et VFC) · où il en est pour son objectif · UNE priorité pour la semaine qui vient.",
+    `STRUCTURE : la semaine en bref · ce que disent les tendances (intensité, dérive cardiaque, efficacité, sommeil et VFC)${sansSuite ? "" : " · où il en est pour son objectif · UNE priorité pour la semaine qui vient"}.`,
     "",
     "LES FAITS :",
     lignes,

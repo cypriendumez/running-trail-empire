@@ -355,14 +355,17 @@ async function main() {
     assert.doesNotMatch(c, /activerPushNatif|requestPermissions/, "permission demandée à l'ouverture");
   });
 
-  await test("la course guidée : GPS par startRunTracking, sans démo inventée dans l'appli, horloge en temps réel", () => {
+  await test("la course guidée : GPS par startRunTracking, sans démo inventée NULLE PART (21/12/2026), horloge en temps réel", () => {
     const src = codeOf("src/components/ghost-runner/GhostRunner.tsx");
     assert.doesNotMatch(src, /watchPosition|clearWatch/, "le GPS du navigateur appelé en direct : rien en arrière-plan");
-    assert.equal(src.split("demarrerGps(() =>").length - 1, 2, "les deux séances ne passent pas par demarrerGps");
-    assert.match(src, /startRunTracking\(onGpsPosition, (?:\(\) => enErreur\(\)|\(e: ErreurGps\) => \{ if \(e === "refus"\) setGpsRefus\(true\); enErreur\(\); \})\)\s*\.then\(\(arret\) => \{ if \(annule\) arret\(\); else arretGpsRef\.current = arret; \}\)\s*\.catch\(\(\) => enErreur\(\)\)/);
-    assert.equal(src.split("if (!natif) window.setTimeout(").length - 1, 2, "la démo de 8 s s'enclenche dans l'appli");
+    assert.equal(src.split(/(?<!function )demarrerGps\(\);/).length - 1, 2, "les deux séances ne passent pas par demarrerGps");
+    assert.match(src, /startRunTracking\(onGpsPosition, \(e: ErreurGps\) => \{ if \(e === "refus"\) \{ setGpsRefus\(true\); abandon\(\); \} \}\)\s*\.then\(\(arret\) => \{ if \(annule\) arret\(\); else arretGpsRef\.current = arret; \}\)\s*\.catch\(abandon\)/);
+    // La démo de 8 s est supprimée partout : sans 4G, le premier point arrive souvent plus tard.
+    assert.doesNotMatch(src, /"sim"|window\.setTimeout\([^\n]*modeRef/, "la distance avance de nouveau toute seule quand le GPS tarde");
     assert.equal(src.split("for (let k = secondesEcoulees(); k > 0 && intervalRef.current !== null; k--) {").length - 1, 2);
-    assert.equal(src.split("horlogeRef.current = Date.now();").length - 1, 2);
+    // Deux départs, et la remise à plat de la pause automatique (21/12/2026) : le temps arrêté n'est pas rattrapé.
+    assert.equal(src.split("horlogeRef.current = Date.now();").length - 1, 3);
+    assert.match(src, /if \(pauseAutoRef\.current\.enPause\) horlogeRef\.current = Date\.now\(\);/);
     assert.match(src, /const n = Math\.floor\(\(Date\.now\(\) - horlogeRef\.current\) \/ 1000\);\s*if \(n <= 0\) return 0;\s*horlogeRef\.current \+= n \* 1000;/);
     // Six : demarrerGps (repartir propre), les quatre fins de séance et le démontage de la page.
     assert.equal(src.split("arreterGps();").length - 1, 6, "un arrêt de séance laisse le GPS tourner");
@@ -373,12 +376,18 @@ async function main() {
 
   console.log("\nLA COQUILLE IPHONE (appli/)");
 
-  await test("Info.plist et les 5 langues : arrière-plan « location » seul, et la phrase de l'autorisation « Toujours »", () => {
-    const plist = brut("appli/ios/App/App/Info.plist");
+  await test("Info.plist et les 5 langues : arrière-plan « location » seul, et la phrase de « Pendant l'utilisation » (plus de « Toujours » depuis le 17/12/2026)", () => {
+    // Le suivi écran verrouillé tourne avec « Pendant l'utilisation » : le module GPS est corrigé
+    // pour ne plus demander « Toujours » (appli/scripts/gps-pendant-utilisation.cjs, gardé par
+    // tests/appli-native.test.ts), et la phrase de « Toujours » a quitté l'appli.
+    const plist = brut("appli/ios/App/App/Info.plist").replace(/<!--[\s\S]*?-->/g, "");
     assert.match(plist, /<key>UIBackgroundModes<\/key>\s*<array>\s*<string>location<\/string>\s*<\/array>/);
-    assert.match(plist, /<key>NSLocationAlwaysAndWhenInUseUsageDescription<\/key>\s*<string>[^<]{40,}<\/string>/);
+    assert.doesNotMatch(plist, /NSLocationAlways/, "l'appli déclare de nouveau une autorisation « Toujours »");
+    assert.match(plist, /<key>NSLocationWhenInUseUsageDescription<\/key>\s*<string>[^<]{40,}<\/string>/);
     for (const l of ["fr", "en", "de", "es", "pt"]) {
-      assert.match(brut(`appli/ios/App/App/${l}.lproj/InfoPlist.strings`), /"NSLocationAlwaysAndWhenInUseUsageDescription" = "[^"]{40,}";/, `langue ${l}`);
+      const strings = brut(`appli/ios/App/App/${l}.lproj/InfoPlist.strings`);
+      assert.match(strings, /"NSLocationWhenInUseUsageDescription" = "[^"]{40,}";/, `langue ${l}`);
+      assert.doesNotMatch(strings, /NSLocationAlways/, `langue ${l} : phrase de « Toujours » revenue`);
     }
   });
 
@@ -407,11 +416,16 @@ async function main() {
   });
 
   await test("le flux remet les droits dans l'archive non signée et échoue s'ils manquent", () => {
+    // Depuis le 17/12/2026, la signature est dans un script commun aux deux tâches du flux
+    // (appli/scripts/signer-archive.sh, détaillé et rejoué par tests/appli-native.test.ts).
     const y = brut(".github/workflows/appli-ios.yml");
-    const i = y.indexOf('codesign --force --sign - --entitlements App/App.entitlements "$APP"');
+    const i = y.indexOf('bash ../../scripts/signer-archive.sh "$APP" App/App.entitlements', y.indexOf("Pacevo.xcarchive"));
     assert.ok(i > -1, "archive sans droits : aucune notification n'arriverait");
     assert.ok(i < y.indexOf("xcodebuild -exportArchive"), "droits remis après l'export");
-    assert.match(y, /if ! codesign -d --entitlements - "\$APP" 2>\/dev\/null \| grep -q "aps-environment"; then\s*echo "::error::[^"]*"\s*exit 1/);
+    const sh = brut("appli/scripts/signer-archive.sh");
+    assert.match(sh, /codesign --force --sign - --timestamp=none --entitlements "\$DROITS" "\$APP"/);
+    assert.match(sh, /plutil -convert xml1 -o "\$DROITS" "\$DROITS_SOURCE"/);
+    assert.match(sh, /if ! codesign -d --entitlements - "\$APP" 2>\/dev\/null \| grep -q "aps-environment"; then\s*echo "::error::[^"]*"\s*exit 1/);
   });
 
   await test("la table : jeton unique, RLS avec politique, aucun « drop »", () => {
@@ -429,7 +443,7 @@ async function main() {
     const appel = src.slice(src.indexOf("await envoyerPush("), src.indexOf("}).catch(", src.indexOf("await envoyerPush(")));
     assert.ok(appel.length > 0, "l'envoi de la notification a disparu de planReady");
     assert.doesNotMatch(appel, /firstName|email/, "la notification reprend un prénom tiré de l'adresse");
-    assert.match(appel, /body: prenomProfil \? `\$\{prenomProfil\}, ta séance du jour t'attend\.` : "Ta séance du jour t'attend\.",/);
+    assert.match(appel, /body: corpsPlanPret\(lang, prenomProfil\),/);
     assert.match(src, /const prenomProfil = String\(p\.full_name \?\? ""\)\.trim\(\)\.split\(\/\\s\+\/\)\[0\];/, "le prénom de la notification ne vient plus du seul profil");
   });
 

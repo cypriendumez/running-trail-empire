@@ -18,13 +18,13 @@ export type TexteDonneesDemandees = {
 export const TEXTES_DONNEES_DEMANDEES: Record<Lang, TexteDonneesDemandees> = {
   fr: {
     titre: "Ce que Pacevo demande à intervals.icu, et pourquoi",
-    activites: "Lire les activités (distance, allure, fréquence cardiaque, tracé GPS) : pour suivre l'entraînement réalisé et adapter le plan.",
-    bienEtre: "Lire le bien-être (VFC, sommeil, FC de repos) : pour ajuster la charge à la récupération.",
-    calendrier: "Écrire dans le calendrier : pour envoyer les séances prévues vers la montre.",
-    reglages: "Régler l'allure seuil quand elle est vide : pour que les cibles d'allure s'affichent sur la montre.",
-    strava: "Les séances arrivées sur intervals.icu depuis Strava ne sont pas transmises aux autres applications : elles n'arrivent pas dans Pacevo.",
+    activites: "Lire les activités (distance, allure, fréquence cardiaque, tracé GPS)\u00a0: pour suivre l'entraînement réalisé et adapter le plan.",
+    bienEtre: "Lire le bien-être (VFC, sommeil, FC de repos)\u00a0: pour ajuster la charge à la récupération.",
+    calendrier: "Écrire dans le calendrier\u00a0: pour envoyer les séances prévues vers la montre.",
+    reglages: "Régler l'allure seuil quand elle est vide\u00a0: pour que les cibles d'allure s'affichent sur la montre.",
+    strava: "Les séances arrivées sur intervals.icu depuis Strava ne sont pas transmises aux autres applications\u00a0: elles n'arrivent pas dans Pacevo.",
     ia: "Si tu l'as accepté (Paramètres › Compte), Gemini (Google) rédige l'analyse de certaines séances à partir de ces données. Pacevo n'entraîne aucun modèle d'intelligence artificielle avec elles.",
-    retrait: "Retirer l'autorisation, dans Pacevo ou sur intervals.icu, coupe aussitôt l'accès ; les séances déjà importées restent dans Pacevo jusqu'à la suppression du compte.",
+    retrait: "Retirer l'autorisation, dans Pacevo ou sur intervals.icu, coupe aussitôt l'accès\u00a0; les séances déjà importées restent dans Pacevo jusqu'à la suppression du compte.",
     lien: "Politique de confidentialité",
   },
   en: {

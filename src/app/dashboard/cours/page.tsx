@@ -20,6 +20,8 @@ import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
+import { ZONES_FC, bornesZone } from "@/lib/coach/zonesFc";
+import { NoteReperesSensation } from "@/components/sante/NoteReperesSensation";
 import { isRun } from "@/lib/intervals/sport";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
@@ -56,12 +58,14 @@ export default async function CoursPage() {
   let lang = "fr";
   let vma: number | null = null, maxHr: number | null = null, cadence: number | null = null;
   let pannes: string[] = [];
+  // Antécédents du profil : un coureur guidé à la sensation lit ses allures et ses zones comme des repères.
+  let conditions: unknown = null;
   let langBandeau: Awaited<ReturnType<typeof langueEcran>> | null = null;
   if (user) {
     // VMA et FC max : les MÊMES que le coach et le tableau de bord (06/12/2026). La page lisait le
     // dernier test seul : sans test, aucun repère, alors que le plan, lui, roulait sur une VMA estimée.
     const [profileRes, baselineRes, seancesRes, workoutsRes, fcMaxLue] = await Promise.all([
-      supabase.from("profiles").select("preferred_language, garmin_vo2max, pace_curve").eq("id", user.id).single(),
+      supabase.from("profiles").select("preferred_language, garmin_vo2max, pace_curve, health_conditions").eq("id", user.id).single(),
       supabase.from("performance_baselines").select("vma_kmh,tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
       lireSeancesVma(supabase, user.id),
       // Cadence : COURSE À PIED seulement. Le vélo et la marche ont leur propre cadence (tours de
@@ -74,13 +78,14 @@ export default async function CoursPage() {
     // FC max illisible (`undefined`, déjà journalisée) : ce n'est pas « FC max inconnue », on le dit.
     if (fcMaxLue === undefined) pannes.push("fc-profil");
     lang = normLang(profileRes.data?.preferred_language ?? "fr");
+    conditions = (profileRes.data as { health_conditions?: unknown } | null)?.health_conditions ?? null;
     langBandeau = await langueEcran(profileRes.data?.preferred_language);
     maxHr = fcMaxLue ?? null;
     const v = vmaAffichee({
       seances: (seancesRes.data ?? []) as Parameters<typeof vmaAffichee>[0]["seances"],
       baseline: baselineRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
       profil: profileRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
-      fcMax: fcMaxLue, blessureAu: seancesRes.blessureAu,
+      fcMax: fcMaxLue, blessureAu: seancesRes.blessureAu, blessureNonGuerieAu: seancesRes.blessureNonGuerieAu,
     }).vma;
     vma = v > 0 ? Math.round(v * 10) / 10 : null;
     const cads = (workoutsRes.data ?? []).filter((w) => isRun(w.sport ?? w.type)).slice(0, 12)
@@ -91,7 +96,6 @@ export default async function CoursPage() {
 
   // ── Repères personnalisés : calculés depuis TES données, par (chapitre, index de notion) ──
   const pace = (pct: number) => (vma ? fmtPaceSec(3600 / (vma * pct)) : "");
-  const bpm = (pct: number) => (maxHr ? Math.round(maxHr * pct) : 0);
   const perso: Record<string, string> = {};
   if (vma) {
     perso["physio:1"] = fill(ui.perso.vma, { vma, pace: pace(1) });
@@ -100,16 +104,19 @@ export default async function CoursPage() {
     perso["seances:4"] = fill(ui.perso.zonePace, { lo: pace(0.88), hi: pace(0.82) });
   }
   if (maxHr) {
-    const z = (i: number, lo: number, hi: number, label: string) => {
-      perso[`zones:${i}`] = fill(ui.perso.zoneBpm, { zone: label, lo: bpm(lo), hi: bpm(hi) });
-    };
-    z(0, 0.6, 0.7, "Z1"); z(1, 0.7, 0.8, "Z2"); z(2, 0.8, 0.87, "Z3"); z(3, 0.87, 0.92, "Z4"); z(4, 0.92, 1.0, "Z5");
+    for (const { z } of ZONES_FC) {
+      const b = bornesZone(z, maxHr);
+      perso[`zones:${z - 1}`] = fill(ui.perso.zoneBpm, { zone: `Z${z}`, lo: b.lo, hi: b.hi });
+    }
     if (vma) {
       perso["zones:1"] += ` · ${fill(ui.perso.zonePace, { lo: pace(0.75), hi: pace(0.65) })}`;
       perso["zones:3"] += ` · ${fill(ui.perso.zonePace, { lo: pace(0.88), hi: pace(0.82) })}`;
       perso["zones:4"] += ` · ${fill(ui.perso.zonePace, { lo: pace(1.05), hi: pace(0.95) })}`;
     }
   }
+  // Les chapitres qui portent une allure ou une zone cardiaque personnalisée (posées ci-dessus, AVANT la cadence) :
+  // un coureur guidé à la sensation y lit une note, à côté des chiffres qu'elle qualifie.
+  const chapitresAvecReperes = new Set(Object.keys(perso).map((k) => k.split(":")[0]));
   if (cadence) perso["techni:0"] = fill(ui.perso.cadence, { spm: cadence });
 
   const totalNotions = chapters.reduce((s, c) => s + c.concepts.length, 0);
@@ -121,7 +128,7 @@ export default async function CoursPage() {
       {/* Hero — resserré le 21/09/2026 (Cyprien : « trop grand, il prend trop de place ») :
           padding 40→20 px, titre 4xl→3xl, sous-titre plus petit et limité à 2 lignes sur
           téléphone. */}
-      <div className="relative overflow-hidden" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>
+      <div className="relative overflow-hidden rounded-2xl" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>
         <div className="relative z-10 mx-auto max-w-6xl px-5 py-5 sm:py-7 text-white">
           {/* Ni pastille ni puces en verre (06/12/2026, relecture @Maestro) : la pastille répétait le titre,
               et « Coach IA personnalisé » était promis à des comptes qui ne l'ont pas. Une ligne de faits. */}
@@ -185,6 +192,7 @@ export default async function CoursPage() {
                       <p className="text-zinc-800"><b className={m.accent}>{ui.objectifLabel}</b> {ch.objectif}</p>
                     </div>
                   )}
+                  {chapitresAvecReperes.has(ch.id) && <NoteReperesSensation conditions={conditions} lang={normLang(lang)} className="mb-3" />}
                   <div className="grid gap-3 sm:grid-cols-2">
                     {ch.concepts.map((c, i) => (
                       /* La pastille vit DANS le titre (06/12/2026) : posée à côté, dans une rangée qui passe à la

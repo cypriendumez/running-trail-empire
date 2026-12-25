@@ -141,6 +141,40 @@ export function dureeSeance(jour: PlanDay, allureFacile: string | null): number 
   return lu(/(\d+)(?:\s*(?:à|-)\s*\d+)?\s*min/);
 }
 
+/**
+ * Les kilomètres de course que la semaine pose VRAIMENT (une récupération en minutes compte à l'allure facile), ou `null`
+ * dès qu'une séance ne se mesure pas. Avec une douleur, le plan pose de 53 à 80 % de ce qu'il vise : le calendrier
+ * annonçait « volume cible ~30 km » au-dessus de 18 km de séances (22/12/2026). `kmDure` : ce que le plan compte pour une
+ * séance dure (`coutQualiteKm`), qui n'affiche pas de distance.
+ */
+export function kmPoses(semaine: readonly PlanDay[], allureFacile: string | null, kmDure: number | null = null): number | null {
+  const sec = secParKm(allureFacile);
+  let total = 0;
+  for (const j of semaine) {
+    if (/Repos|Renfo|Vélo/i.test(j.type)) continue;
+    // Le footing du matin d'un jour doublé : l'étiquette du soir compte déjà la distance des deux.
+    if (j.type === "Endurance" && j.moment === "matin") continue;
+    // Une séance dure sans distance ne se mesure pas : sa durée lue peut n'être que l'échauffement.
+    const min = /VMA|Seuil|Spécifique|Côtes|Course|Test/.test(j.type) ? null : dureeSeance(j, allureFacile), km = kmDeTags(j.tags ?? []) ?? (min != null && sec ? (min * 60) / sec : /VMA|Seuil|Spécifique|Côtes/.test(j.type) ? kmDure : null);
+    if (km == null) return null;
+    total += km;
+  }
+  return total > 0 ? Math.round(total) : null;
+}
+
+/**
+ * La cible de la semaine que l'écran annonce. Avec une douleur, ou quand la borne de `sautSortie` retient la sortie longue ou un
+ * footing : ce que le plan pose, jamais plus (70 km annoncés au-dessus de 57 posés, relecture du 22/12/2026).
+ */
+export function cibleAffichee(semaine: readonly PlanDay[], o: { targetKm: number; douleur: boolean; retireParSautKm?: number; sortieMaxKm?: number; allureFacile: string | null; kmDure: number; /** Un départ coupe la semaine : la cible est ce que ses jours d'avant portent. */ avantDepart?: boolean }): number {
+  // Rien de posé, ou une séance qui ne se mesure pas : 0, et la ligne disparaît. Se replier sur `targetKm` annonçait 44 km au-dessus
+  // de sept jours de repos (c'est la cible de la semaine ENTIÈRE, sans le départ).
+  if (o.avantDepart) return kmPoses(semaine, o.allureFacile, o.kmDure) ?? 0;
+  const borne = !!o.retireParSautKm || semaine.some((j) => j.type === "Endurance" && (kmDeTags(j.tags ?? []) ?? 0) >= (o.sortieMaxKm ?? Infinity));
+  if (!o.douleur && !borne) return o.targetKm;
+  return Math.min(o.targetKm, kmPoses(semaine, o.allureFacile, borne ? o.kmDure : null) ?? o.targetKm);
+}
+
 /** Durée totale retenue quand rien ne dit celle de la séance remplacée : courte, jamais 40 min de corps. */
 export const REPLI_TOTAL_MIN = 25;
 
@@ -307,30 +341,33 @@ export function appliquerConsignes(plan: readonly PlanDay[], c: ContexteConsigne
 //  facile garde une forte charge cardiovasculaire). Jours de repos, une marche tranquille reste
 //  possible ; le renforcement reste, sans saut. La course du jour elle-même est retirée du plan.
 // ─────────────────────────────────────────────────────────────────────────────
+// « Ton profil OU ton questionnaire » : l'attente vient aussi d'une pathologie du profil (cardiaque, hypertension), même avec
+// « Aucune » au questionnaire. « Ton questionnaire signale » attribuait à la personne une réponse qu'elle n'a pas donnée
+// (relecture du 23/12/2026).
 const SANS_COURSE: Record<Lang, { why: string; course: string; renfo: string }> = {
   fr: {
-    why: "Ton questionnaire d'aptitude signale une situation à faire voir à un médecin : en attendant son avis, pas de course. Une marche tranquille reste possible.",
-    course: "Course retirée de ton plan : ton questionnaire d'aptitude demande l'avis d'un médecin avant de la courir.",
+    why: "Ton profil ou ton questionnaire d'aptitude signale une situation à faire voir à un médecin : en attendant son avis, pas de course. Une marche tranquille reste possible.",
+    course: "Course retirée de ton plan : ton profil ou ton questionnaire d'aptitude demande l'avis d'un médecin avant de la courir.",
     renfo: "20 min, renforcement DOUX en attendant l'avis d'un médecin : mobilité des hanches et des chevilles, gainage 3×30 s (planche, latéral), pont fessier 2×12, montées de mollets lentes 2×12, équilibre sur une jambe 2×30 s. Rien d'explosif : reste à un effort où tu peux parler.",
   },
   en: {
-    why: "Your fitness questionnaire flags something a doctor should look at: until then, no running. A gentle walk is still fine.",
-    course: "Race removed from your plan: your fitness questionnaire calls for a doctor's opinion before running it.",
+    why: "Your profile or your fitness questionnaire flags something a doctor should look at: until then, no running. A gentle walk is still fine.",
+    course: "Race removed from your plan: your profile or your fitness questionnaire calls for a doctor's opinion before running it.",
     renfo: "20 min, GENTLE strength work until a doctor has seen you: hip and ankle mobility, core 3×30 s (plank, side plank), glute bridges 2×12, slow calf raises 2×12, single-leg balance 2×30 s. Nothing explosive: stay at an effort where you can talk.",
   },
   de: {
-    why: "Dein Fitness-Fragebogen nennt etwas, das ärztlich abgeklärt werden sollte: Bis dahin kein Laufen. Ein ruhiger Spaziergang ist möglich.",
-    course: "Wettkampf aus deinem Plan entfernt: Dein Fitness-Fragebogen verlangt vorher eine ärztliche Einschätzung.",
+    why: "Dein Profil oder dein Fitness-Fragebogen nennt etwas, das ärztlich abgeklärt werden sollte: Bis dahin kein Laufen. Ein ruhiger Spaziergang ist möglich.",
+    course: "Wettkampf aus deinem Plan entfernt: Dein Profil oder dein Fitness-Fragebogen verlangt vorher eine ärztliche Einschätzung.",
     renfo: "20 min SANFTES Krafttraining bis zur ärztlichen Einschätzung: Mobilität für Hüfte und Sprunggelenke, Rumpfstabilität 3×30 s (Unterarmstütz, Seitstütz), Glute Bridge 2×12, langsames Wadenheben 2×12, Einbeinstand 2×30 s. Nichts Explosives: bleib bei einer Belastung, bei der du sprechen kannst.",
   },
   es: {
-    why: "Tu cuestionario de aptitud señala algo que debe ver un médico: hasta entonces, nada de correr. Un paseo tranquilo sigue siendo posible.",
-    course: "Carrera retirada de tu plan: tu cuestionario de aptitud pide la opinión de un médico antes de correrla.",
+    why: "Tu perfil o tu cuestionario de aptitud señala algo que debe ver un médico: hasta entonces, nada de correr. Un paseo tranquilo sigue siendo posible.",
+    course: "Carrera retirada de tu plan: tu perfil o tu cuestionario de aptitud pide la opinión de un médico antes de correrla.",
     renfo: "20 min de fuerza SUAVE hasta que te vea un médico: movilidad de caderas y tobillos, core 3×30 s (plancha, lateral), puente de glúteos 2×12, elevaciones lentas de gemelos 2×12, equilibrio sobre una pierna 2×30 s. Nada explosivo: mantén un esfuerzo en el que puedas hablar.",
   },
   pt: {
-    why: "O teu questionário de aptidão assinala algo que um médico deve ver: até lá, nada de corrida. Uma caminhada tranquila continua possível.",
-    course: "Prova retirada do teu plano: o teu questionário de aptidão pede a opinião de um médico antes de a correres.",
+    why: "O teu perfil ou o teu questionário de aptidão assinala algo que um médico deve ver: até lá, nada de corrida. Uma caminhada tranquila continua possível.",
+    course: "Prova retirada do teu plano: o teu perfil ou o teu questionário de aptidão pede a opinião de um médico antes de a correres.",
     renfo: "20 min de reforço SUAVE até um médico te ver: mobilidade das ancas e dos tornozelos, core 3×30 s (prancha, lateral), ponte de glúteos 2×12, elevações lentas dos gémeos 2×12, equilíbrio numa perna 2×30 s. Nada explosivo: mantém um esforço em que consigas falar.",
   },
 };
@@ -375,6 +412,18 @@ export const phraseAccordKine = (l: Lang, jusquAu: string): string => T[l].cours
  * recoupe (vérifié le 30/11/2026).
  */
 export const POURQUOI_MAX = 700;
+
+/**
+ * LONGUEUR MAXIMALE DU DÉTAIL D'UNE SÉANCE ENREGISTRÉE (`data.subtitle`, français et autres langues). Elle valait
+ * 500, écrite en dur dans lib/ai/autoCoach. Or un renforcement cumule sa base, jusqu'à deux axes de foulée (« 🎯 EN
+ * PLUS… »), la phrase de douleur, et EN DERNIER la consigne du kiné « aucun saut ni bondissement » : 742 caractères
+ * mesurés en français le 23/12/2026. Coupé à 500, le texte perdait cette consigne (« … Consigne de ton ki »), et le
+ * calendrier, qui la lit pour taire son guide d'exercices avec sauts (lib/coach/guideRenfo), le réaffichait
+ * (4e relecture). 1200 laisse de la marge ; `tests/sante-questionnaire.test.ts` mesure les plans réels, dans les
+ * cinq langues, et rougit si un détail approche cette borne. `notifications.data` est du jsonb : aucune colonne plus
+ * courte ne le recoupe.
+ */
+export const DETAIL_MAX = 1200;
 const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Les motifs d'un feu rouge, séparés par les virgules HORS parenthèses : « douleur en cours (genou (7/10), en
  *  aggravation selon l'athlète) » reste entier (relecteur K, @HeadCoach, 6e tour). */

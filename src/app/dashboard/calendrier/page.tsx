@@ -5,9 +5,13 @@ import { createClient } from "@/lib/supabase/server";
 import { CalendarView, type Planned, type PlannedText, type CalNote, type CalRace, type CoachState } from "@/components/training/CalendarView";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { estUnePanne } from "@/lib/dashboard/lectures";
-import { COLONNES_ACCES, rappelPremiumPour, type ProfilAcces } from "@/lib/billing/access";
+import { COLONNES_ACCES, profilPeut, rappelPremiumPour, type ProfilAcces } from "@/lib/billing/access";
 import { rappelAffichable, TYPE_RAPPEL_PREMIUM } from "@/lib/coach/rappelPremium";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
+import { absencesDe } from "@/lib/coach/absences";
+import { isRun } from "@/lib/intervals/sport";
+import { decaleJour } from "@/lib/streak/compute";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
@@ -18,14 +22,14 @@ export default async function CalendrierPage() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) redirect("/login");
 
-  const [seancesRes, { data: settingsRow }, { data: profileRow }, { data: objRow }, { data: stateRow }, { data: rappelRow }] = await Promise.all([
+  const [seancesRes, { data: settingsRow }, { data: profileRow }, { data: objRow }, { data: stateRow }, { data: rappelRow }, bloquesRes, courusRes] = await Promise.all([
     sb.from("notifications").select("id, type, title, data, created_at")
       .eq("user_id", user.id).in("type", ["coach_session", "client_note", "planned_race"])
       .order("created_at", { ascending: false }).limit(200),
     sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "user_settings").maybeSingle(),
-    sb.from("profiles").select(`warmup_min, cooldown_min, ${COLONNES_ACCES}`).eq("id", user.id).maybeSingle(),
+    sb.from("profiles").select(`warmup_min, cooldown_min, available_days, ${COLONNES_ACCES}`).eq("id", user.id).maybeSingle(),
     // L'OBJECTIF DE COURSE. Il n'était pas lu ici : le calendrier n'affichait que les
-    // `planned_race`, si bien qu'un athlète ayant fixé « Marathon de Lille le 25 octobre »
+    // `planned_race`, si bien qu'un athlète ayant fixé « un marathon le 25 octobre »
     // lisait « Aucune course » sur son propre calendrier, et ne voyait nulle part la date
     // qui structure pourtant toute sa préparation.
     sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
@@ -35,6 +39,12 @@ export default async function CalendrierPage() {
     // Ce que Premium aurait changé à ce plan, calculé par le même passage du coach.
     sb.from("notifications").select("data").eq("user_id", user.id).eq("type", TYPE_RAPPEL_PREMIUM)
       .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    // À part : les 200 lignes ci-dessus sont les plus récentes, un jour bloqué des mois à l'avance en sortirait.
+    sb.from("notifications").select("id, data").eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE)
+      .order("data->>date", { ascending: false }).limit(800),
+    // Les jours courus : l'effet d'une absence se compte depuis la dernière sortie, comme chez le coach (sans borne basse : un arrêt de cinq mois compte).
+    sb.from("workouts").select("date, sport").eq("user_id", user.id)
+      .order("date", { ascending: false }).limit(1000),
   ]);
 
   /**
@@ -50,8 +60,11 @@ export default async function CalendrierPage() {
    * juge que le tableau de bord pour qu'il n'existe qu'une définition de « panne ».
    */
   const data = seancesRes.data;
-  const lectureEnPanne = estUnePanne(seancesRes);
-  if (lectureEnPanne) console.error("[calendrier] séances illisibles :", seancesRes.error?.message);
+  const lectureEnPanne = estUnePanne(seancesRes) || estUnePanne(bloquesRes);
+  if (lectureEnPanne) console.error("[calendrier] séances ou jours bloqués illisibles :", seancesRes.error?.message ?? bloquesRes.error?.message);
+  // En panne, l'aperçu d'une absence compte ses seuls jours déclarés ; le plan, lui, relit tout.
+  if (courusRes.error) console.error("[calendrier] jours courus illisibles :", courusRes.error.message);
+  const joursCourus = courusRes.error ? null : [...new Set(((courusRes.data ?? []) as { date: string; sport: string | null }[]).filter((w) => isRun(w.sport)).map((w) => String(w.date).slice(0, 10)))];
   const us = (settingsRow?.data ?? {}) as Record<string, unknown>;
   // Téléphone → vue Agenda d'abord. L'agent utilisateur suffit pour un DÉFAUT d'onglet :
   // se tromper coûte un clic, pas une fonctionnalité.
@@ -83,6 +96,9 @@ export default async function CalendrierPage() {
     const d = (r.data ?? {}) as { date?: string; text?: string };
     return { id: String(r.id), date: String(d.date ?? "").slice(0, 10), text: d.text || "" };
   }).filter((n) => n.date);
+  const absencesParId = new Map(absencesDe(bloquesRes.data as { data?: unknown }[] | null).map((a) => [a.id, a]));
+  const bloques = ((bloquesRes.data ?? []) as { id: string; data?: { date?: string } | null }[])
+    .map((r) => ({ id: String(r.id), date: String(r.data?.date ?? "").slice(0, 10), absence: absencesParId.get(String((r.data as { absence?: unknown } | null)?.absence ?? "")) ?? null })).filter((b) => b.date);
   const racesPlanned: CalRace[] = rows.filter((r) => r.type === "planned_race").map((r) => {
     const d = (r.data ?? {}) as { date?: string; name?: string; location?: string; distanceKm?: number | null; priorite?: unknown };
     return { id: String(r.id), date: String(d.date ?? "").slice(0, 10), name: d.name || r.title || "Course", location: d.location || "", distanceKm: d.distanceKm ?? null, priorite: prioriteDe(d.priorite) };
@@ -111,7 +127,7 @@ export default async function CalendrierPage() {
   // Le hero (présentation + détail réactif de la séance sélectionnée) vit désormais dans CalendarView.
   return (
     <>
-      <CalendarView enPanne={lectureEnPanne} sessions={sessions} notes={notes} races={races} coachState={coachState} rappelPremium={rappelPremium} weekStart={weekStart} units={units} warmupMin={warmupMin} cooldownMin={cooldownMin} realismeMasque={typeof us.realismeMasque === "string" ? us.realismeMasque : null} vueParDefaut={surTelephone ? "agenda" : "month"} />
+      <CalendarView enPanne={lectureEnPanne} sessions={sessions} bloques={bloques} joursCourus={joursCourus} joursDispo={Array.isArray((profileRow as { available_days?: unknown } | null)?.available_days) ? (profileRow as unknown as { available_days: number[] }).available_days.map(Number) : null} absencesOuvertes={profilPeut(profileRow as ProfilAcces | null, "plan")} notes={notes} races={races} coachState={coachState} rappelPremium={rappelPremium} weekStart={weekStart} units={units} warmupMin={warmupMin} cooldownMin={cooldownMin} realismeMasque={typeof us.realismeMasque === "string" ? us.realismeMasque : null} vueParDefaut={surTelephone ? "agenda" : "month"} />
     </>
   );
 }

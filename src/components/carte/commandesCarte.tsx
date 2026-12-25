@@ -1,8 +1,9 @@
 "use client";
-import type { ReactNode } from "react";
-import { Check, MapPin, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Check, Download, MapPin, X } from "lucide-react";
+import { carteGardeeExiste, garderCarteAutour, partDuTelechargement, suivreTelechargement, CLE_CARTE_GARDEE, RAYON_KM, type IssueGarde } from "@/lib/carte/carteHorsLigne";
 import { useT } from "@/lib/i18n/LanguageProvider";
-import { GX } from "@/components/ghost-runner/ghostI18n";
+import { GX, fillG } from "@/components/ghost-runner/ghostI18n";
 import { tuileDe, type CalqueCarte, type FondCarte, type IdCalque, type IdFond } from "@/lib/courses/fondsCarte";
 import { vignetteDessinee, VIGNETTE_RUES } from "@/components/ghost-runner/vignettes";
 
@@ -65,7 +66,7 @@ export function ActionCarte({ label, onClick, coche, disabled, danger, etroit, c
         {/* La coche dit « c'est ce qui est choisi », comme le sport chez Strava. */}
         {coche && <span className="absolute -right-0.5 -top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white ring-2 ring-white"><Check className="h-3 w-3" strokeWidth={3} /></span>}
       </span>
-      <span className={`w-full truncate text-center text-[12px] font-semibold text-zinc-700 ${compact ? "md:text-[11px]" : ""}`}>{label}</span>
+      <span className={`w-full text-center font-semibold text-zinc-700 ${etroit ? "truncate text-[11px] md:text-[12px]" : "line-clamp-2 text-[12px] leading-tight md:leading-normal"} ${compact ? "md:!text-[11px]" : ""}`}>{label}</span>
     </button>
   );
 }
@@ -78,7 +79,7 @@ export function GrosBouton({ label, teinte, onClick, disabled, compact, children
       <span className={`flex h-[76px] w-[76px] items-center ${compact ? "md:h-12 md:w-12" : ""} justify-center rounded-full text-white transition-transform active:scale-95 ${vert ? "bg-emerald-600 shadow-[0_10px_24px_-10px_rgba(5,150,105,0.9)]" : "bg-red-600 shadow-[0_2px_8px_rgba(0,0,0,0.15)]"}`}>
         {children}
       </span>
-      <span className={`w-full truncate text-center text-[14px] font-bold ${compact ? "md:w-auto md:overflow-visible md:text-[12px]" : ""} ${vert ? "text-emerald-700" : "text-red-700"}`}>{label}</span>
+      <span className={`line-clamp-2 w-full text-center text-[14px] font-bold leading-tight md:whitespace-nowrap md:leading-normal ${compact ? "md:w-auto md:overflow-visible md:text-[12px]" : ""} ${vert ? "text-emerald-700" : "text-red-700"}`}>{label}</span>
     </button>
   );
 }
@@ -91,7 +92,7 @@ export function GrosBouton({ label, teinte, onClick, disabled, compact, children
  * `sections` : ce que l'écran ajoute après les fonds (« Mes sorties » dans Enregistrer).
  */
 export function TiroirModeles({
-  fonds, calques, fondChoisi, onFond, calquesActifs, onCalque, relief3d, onRelief, reliefDispo, coin, onFermer, sections,
+  fonds, calques, fondChoisi, onFond, calquesActifs, onCalque, relief3d, onRelief, reliefDispo, coin, onFermer, sections, garderAutour,
 }: {
   fonds: FondCarte[];
   calques: CalqueCarte[];
@@ -106,6 +107,8 @@ export function TiroirModeles({
   coin: [number, number];
   onFermer: () => void;
   sections?: ReactNode;
+  /** La position du coureur, pour garder la carte autour d'elle (absente : le bouton dit pourquoi). */
+  garderAutour?: [number, number] | null;
 }) {
   const { lang } = useT();
   const d = GX[lang] ?? GX.fr;
@@ -168,6 +171,63 @@ export function TiroirModeles({
           </div>
         );
       })}
+
+      {garderAutour !== undefined && <GarderCarte position={garderAutour} />}
+    </div>
+  );
+}
+
+/**
+ * « GARDER LA CARTE AUTOUR DE MOI » (21/12/2026) : le plan d'OpenFreeMap sur ~8 km, pour le voir sans réseau
+ * (lib/carte/carteHorsLigne). Toujours lancé par un appui, comme l'exigent les conditions d'OpenFreeMap.
+ */
+const MESSAGE_ISSUE: Record<Exclude<IssueGarde, "ok" | "borne">, string> = {
+  partiel: "map.hl.partiel", trop: "map.hl.trop", "sans-worker": "map.hl.impossible", "sans-reseau": "map.hl.sansReseau", "sans-style": "map.hl.sansReseau",
+};
+function GarderCarte({ position }: { position: [number, number] | null }) {
+  const { lang } = useT();
+  const d = GX[lang] ?? GX.fr;
+  // La progression vit dans lib/carte/carteHorsLigne : un tiroir rouvert la retrouve.
+  const [part, setPart] = useState<number | null>(() => partDuTelechargement());
+  const [gardee, setGardee] = useState<string | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const dire = (quand: number, km: number) => fillG(d["map.hl.ok"], { km, date: new Date(quand).toLocaleDateString(lang, { day: "numeric", month: "long" }) });
+  /** « Carte gardée le … » seulement si la carte est vraiment encore là (le navigateur peut l'avoir effacée). */
+  async function relire() {
+    let q = 0, km = 0;
+    try { [q, km] = (localStorage.getItem(CLE_CARTE_GARDEE) ?? "").split("|").map(Number); } catch { /* stockage refusé */ }
+    setGardee(q > 0 && km >= 1 && (await carteGardeeExiste()) ? dire(q, km) : null);
+  }
+  useEffect(() => {
+    void relire();
+    return suivreTelechargement((p) => { setPart(p); if (p === null) void relire(); });
+  }, [lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function garder() {
+    if (!position) { setErreur(d["map.hl.sansPosition"]); return; }
+    setErreur(null);
+    const { issue, rayonKm } = await garderCarteAutour(position[0], position[1]);
+    const km = issue === "ok" ? RAYON_KM : issue === "borne" ? Math.floor(rayonKm ?? 0) : 0;
+    if (km >= 1) {
+      try { localStorage.setItem(CLE_CARTE_GARDEE, `${Date.now()}|${km}`); } catch { /* stockage refusé */ }
+    } else setErreur(d[MESSAGE_ISSUE[issue === "ok" || issue === "borne" ? "partiel" : issue]]);
+    await relire();
+  }
+  // Annoncée par paliers de 25 % : un lecteur d'écran n'est pas noyé sous les chiffres.
+  const palier = part !== null ? fillG(d["map.hl.encours"], { p: Math.floor(part * 4) * 25 }) : "";
+  return (
+    <div aria-busy={part !== null}>
+      <p className="mt-5 text-[15px] font-bold text-zinc-900">{d["map.hl.titre"]}</p>
+      <p className="mt-0.5 text-[12px] text-zinc-500">{fillG(d["map.hl.aide"], { km: RAYON_KM })}</p>
+      <button type="button" onClick={() => void garder()} disabled={part !== null}
+        className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-full bg-zinc-900 px-4 py-3 text-[14px] font-bold text-white hover:bg-zinc-800 disabled:opacity-70">
+        <Download className="h-4 w-4 shrink-0" aria-hidden />
+        <span aria-hidden>{part !== null ? fillG(d["map.hl.encours"], { p: Math.round(part * 100) }) : d["map.hl.garder"]}</span>
+        <span className="sr-only">{d["map.hl.garder"]}</span>
+      </button>
+      {/* Lue à voix haute, toujours dans la page : une zone d'annonce insérée avec son texte n'est pas lue (VoiceOver).
+          Invisible : à l'écran, le seul % est celui du bouton. */}
+      <p role="status" aria-live="polite" className="sr-only">{[palier, erreur, gardee].filter(Boolean).join(" ")}</p>
+      <p aria-hidden className="mt-2 text-[12.5px] font-semibold text-zinc-700 empty:hidden">{[erreur, gardee].filter(Boolean).join(" ")}</p>
     </div>
   );
 }
