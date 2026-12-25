@@ -268,7 +268,7 @@ test("le reste de l'écran : essai dit clairement, CGU demandées une seule fois
   assert.equal(AUTH.fr.signup.email, "Adresse e-mail");
 });
 
-test("panneau de gauche : logo à sa taille, slogan, les trois étapes sur l'inscription seulement, deux chiffres", () => {
+test("panneau de gauche : logo à sa taille, slogan, les trois étapes sur l'inscription seulement, trois chiffres", () => {
   const panneau = (lg: (typeof LG)[number], etapes: boolean, courses: number | null) => rendre(
     h(LanguageProvider, { initialLang: lg, dict: T[lg], children: h(CoursesAVenirProvider, { nombre: courses, children: h(AuthShell, { etapes, children: h("p", null, "formulaire") }) }) }));
   for (const lg of LG) {
@@ -289,11 +289,11 @@ test("panneau de gauche : logo à sa taille, slogan, les trois étapes sur l'ins
     const sans = panneau(lg, false, 5100);
     assert.equal(sans("ol").length, 0, `${lg} : les étapes de l'inscription s'affichent sur la connexion`);
     for (const p of [$, sans]) {
-      assert.equal(p(".tabular-nums.text-white").length, 2, `${lg} : pas deux chiffres (courses à venir, parcours)`);
+      assert.equal(p(".tabular-nums.text-white").length, 3, `${lg} : pas trois chiffres (courses à venir, parcours, montres)`);
       assert.equal(Number(p('img[alt="Pacevo"]').first().attr("width")), 48, `${lg} : le logo du panneau est revenu à sa petite taille`);
     }
     // Compte des courses illisible : un chiffre de moins, jamais une valeur de repli.
-    assert.equal(panneau(lg, true, null)(".tabular-nums.text-white").length, 1, `${lg} : un chiffre inventé remplace le compte absent`);
+    assert.equal(panneau(lg, true, null)(".tabular-nums.text-white").length, 2, `${lg} : un chiffre inventé remplace le compte absent`);
   }
   const src = code("src/app/(auth)/signup/page.tsx");
   assert.equal((src.match(/<AuthShell etapes>/g) ?? []).length, 2, "l'inscription (formulaire ET « vérifie ton e-mail ») ne montre plus les étapes");

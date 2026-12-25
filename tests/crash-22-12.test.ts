@@ -57,6 +57,11 @@ test("le nombre de courses annoncé est compté, arrondi vers le bas, et absent 
   const src = code("src/components/auth/AuthShell.tsx");
   assert.match(src, /courses != null \? \[\{ valeur: fmtNombre\(courses, lang, 0\), nom: s\.courses \}\] : \[\]/);
   for (const l of LANGUES) assert.ok(AUTH[l].shell.courses, `${l} : libellé des courses absent`);
+  // L'accueil l'annonce aussi, à la place des « 300+ fiches chaussures » (Cyprien, 25/12/2026).
+  assert.match(code("src/app/(accueil)/layout.tsx"), /nombre=\{await nombreCoursesAVenir\(\)\}/);
+  const accueil = code("src/app/(accueil)/page.tsx");
+  assert.match(accueil, /courses != null \? \[\{ valeur: fmtNombre\(courses, lang, 0\), nom: L\.stats\.races \}\] : \[\]/);
+  assert.doesNotMatch(accueil, /CHIFFRES\.modeles/, "les « 300+ » chaussures sont revenues à l'accueil");
 });
 
 test("le palier de ligue se lit dans la langue de l'athlète", () => {

@@ -121,7 +121,7 @@ verifier("la description par défaut commence par la marque", /description:\s*m\
 
 // ── 6. L'accueil ──────────────────────────────────────────────────────────────
 console.log("\n— Accueil");
-const accueil = code("src/app/page.tsx");
+const accueil = code("src/app/(accueil)/page.tsx");
 verifier("canonique de l'accueil sur SITE_URL", /<link rel="canonical" href=\{SITE_URL\}\s*\/>/.test(accueil));
 verifier("données structurées de la marque posées", /<script type="application\/ld\+json" dangerouslySetInnerHTML=\{\{ __html: jsonLdMarque\(\) \}\}\s*\/>/.test(accueil));
 const h1 = accueil.slice(accueil.indexOf("<h1"), accueil.indexOf("</h1>"));

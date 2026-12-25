@@ -63,23 +63,19 @@ export const CHIFFRES = {
    * choisit un coach pour le nombre de langues de son menu.
    */
   gratuit: "0 €",
+  /** Marques de montres reliées : les pastilles de l'accueil (`SYNC`), recomptées par `tests/chiffres.test.ts`. */
+  montres: "8",
 } as const;
 
-/** Ordre d'affichage du bandeau de la page d'accueil (4 chiffres). */
-export const CHIFFRES_LANDING = [
-  CHIFFRES.parcours,
-  CHIFFRES.plan,
-  CHIFFRES.modeles,
-  CHIFFRES.gratuit,
-] as const;
-
 /**
- * Le chiffre FIXE du panneau de marque des pages de compte. L'autre, les courses à venir, est
+ * Les chiffres FIXES du panneau de marque des pages de compte. Le premier affiché, les courses à venir, est
  * compté en base par `nombreCoursesAVenir` (`lib/races/catalogue`) : il bouge chaque jour.
  * « 7 j de plan glissant » en est sorti le 23/12/2026 : il décrit une fonction, il ne compte rien.
+ * Les marques de montres y sont entrées le 25/12/2026 (Cyprien : « ça fait un petit peu vide »).
  */
 export const CHIFFRES_AUTH = [
   CHIFFRES.parcours,
+  CHIFFRES.montres,
 ] as const;
 
 /**

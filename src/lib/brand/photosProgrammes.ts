@@ -1,7 +1,7 @@
 /**
  * PHOTOS DES PROGRAMMES — une seule liste, pour la page d'accueil ET la page « Plans ».
  *
- * Sorties de `app/page.tsx` le 28/09/2026, quand la page Plans du tableau de bord les a
+ * Sorties de `app/(accueil)/page.tsx` le 28/09/2026, quand la page Plans du tableau de bord les a
  * reprises (Cyprien : « améliore le design, tu peux remettre ces images »). Deux copies
  * d'une liste de photos auditées finissent par diverger — et une photo retirée d'un
  * endroit restait servie ailleurs (voir la mémoire du projet sur l'audit des photos).
