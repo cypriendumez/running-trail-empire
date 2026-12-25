@@ -42,7 +42,7 @@ const COURBES = Array.from({ length: 17 }, (_, i) => {
  * Trois défauts relevés à l'écran : le logo « tout petit » en haut, un grand vide entre lui et
  * le slogan, et un troisième chiffre (« 7 j de plan glissant ») qui décrit une fonction au lieu
  * de compter quelque chose. Désormais : le logo à sa taille, le slogan au milieu, et tout en
- * bas les deux chiffres qui se recomptent (les courses à venir, les parcours).
+ * bas les chiffres qui se recomptent (les courses à venir, les parcours, les marques de montres).
  *
  * `etapes` (l'inscription) ajoute, sous le slogan, ce qui attend la personne : elle ne sait pas
  * ce qu'on va lui demander après son mot de passe. L'ordre est celui du parcours réel (le
@@ -90,15 +90,13 @@ function Chiffres() {
     ...CHIFFRES_AUTH.map((valeur, i) => ({ valeur: chiffreAffiche(valeur, lang), nom: s.stats[i] })),
   ];
   return (
-    <div className="flex items-end gap-12 border-t border-white/10 pt-6">
+    <div className="grid grid-cols-3 items-start gap-6 border-t border-white/10 pt-6">
       {chiffres.map((c) => (
         <div key={c.nom}>
           <div className="text-[1.75rem] font-semibold leading-none tabular-nums text-white">{c.valeur}</div>
           <div className="mt-2 text-sm leading-tight text-white/60">{c.nom}</div>
         </div>
       ))}
-      {/* Le copyright partage la ligne des chiffres : une ligne de moins, tout tient sur un portable. */}
-      <p className="ml-auto text-xs leading-tight text-white/60">© 2026 Pacevo</p>
     </div>
   );
 }
@@ -165,10 +163,12 @@ export function AuthShell({ children, etapes = false }: { children: ReactNode; e
         <div className="w-full max-w-md">
           {children}
           {/* Les trois liens légaux, sur chaque page de compte (22/12/2026) : la connexion n'en portait aucun. */}
+          {/* Le copyright les rejoint le 25/12/2026 : la ligne des chiffres en porte trois. */}
           <nav className="mt-10 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-zinc-500">
             <Link href="/mentions-legales" className="hover:text-zinc-900">{f.legal}</Link>
             <Link href="/confidentialite" className="hover:text-zinc-900">{f.privacy}</Link>
             <Link href="/terms" className="hover:text-zinc-900">{f.cgu}</Link>
+            <span>© 2026 Pacevo</span>
           </nav>
         </div>
       </div>

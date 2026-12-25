@@ -125,7 +125,7 @@ test("les chiffres publiés sont ceux de la source", () => {
   // Et l'arrondi doit rester PRUDENT : on n'annonce jamais plus qu'on n'a.
   assert.ok(annonce > 0 && annonce <= Object.keys(catalogue).length);
 
-  assert.equal(CHIFFRES_AUTH.length, 1); // l'autre, les courses à venir, est compté en base ; « 7 j » retiré le 23/12/2026
+  assert.equal(CHIFFRES_AUTH.length, 2); // le troisième, les courses à venir, est compté en base ; « 7 j » retiré le 23/12/2026
   for (const v of CHIFFRES_AUTH) {
     assert.ok(Object.values(CHIFFRES).includes(v as never), `« ${v} » ne vient pas de CHIFFRES`);
     void 0;
@@ -1674,12 +1674,17 @@ test("chaque chiffre des pages de connexion porte le libellé de ce qu'il compte
   // « replanification » sur les pages de connexion et d'inscription, dans les 5 langues :
   // la valeur avait été remplacée le 02/09/2026, le libellé était resté. On confronte
   // donc chaque libellé d'auth à celui de l'accueil pour la MÊME valeur.
-  // Depuis le 23/12/2026, le panneau ne garde qu'UN chiffre fixe, les parcours (« 7 j de plan
-  // glissant » décrivait une fonction) : un seul libellé par langue, celui de l'accueil.
-  assert.deepEqual([...CHIFFRES_AUTH], [CHIFFRES.parcours]);
+  // Depuis le 25/12/2026, le panneau porte DEUX chiffres fixes : les parcours, et les marques de
+  // montres, recomptées sur les pastilles de l'accueil (Zwift n'est pas une montre).
+  assert.deepEqual([...CHIFFRES_AUTH], [CHIFFRES.parcours, CHIFFRES.montres]);
+  const accueil = sansCommentaires(readFileSync(join(ROOT, "src/app/(accueil)/page.tsx"), "utf8"));
+  const bloc = accueil.slice(accueil.indexOf("const SYNC:"), accueil.indexOf("export default function LandingPage"));
+  const montres = [...bloc.matchAll(/\{\s*nom:\s*"[^"]+"([^}]*)\}/g)].filter((m) => !/appli:\s*true/.test(m[1])).length;
+  assert.equal(Number(CHIFFRES.montres), montres, `la connexion annonce ${CHIFFRES.montres} marques, l'accueil en montre ${montres}`);
   for (const lg of Object.keys(LANDING) as (keyof typeof LANDING)[]) {
     assert.equal(AUTH[lg].shell.stats.length, CHIFFRES_AUTH.length, `${lg} : autant de libellés que de chiffres`);
-    const [parcours] = AUTH[lg].shell.stats;
+    const [parcours, marques] = AUTH[lg].shell.stats;
+    assert.match(marques, /montres|watch|Uhren|relojes|relógios/, `${lg} : « ${CHIFFRES.montres} » s'affiche sous « ${marques} »`);
     assert.equal(parcours.toLowerCase(), LANDING[lg].stats.routes.toLowerCase(),
       `${lg} : « ${CHIFFRES.parcours} » s'affiche sous « ${parcours} » à la connexion`);
   }
