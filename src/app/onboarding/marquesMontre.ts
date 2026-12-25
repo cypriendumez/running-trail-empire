@@ -37,7 +37,7 @@ export const MARQUES: readonly Marque[] = [
   { id: "coros", nom: "COROS", logo: "/brands/coros.png", chemin: "connexion", recoit: true },
   { id: "suunto", nom: "Suunto", logo: "/brands/suunto.svg", chemin: "connexion", recoit: true },
   // Polar LIT sans jamais recevoir : son API n'accepte pas les séances planifiées.
-  { id: "polar", nom: "Polar", chemin: "connexion", recoit: false },
+  { id: "polar", nom: "Polar", logo: "/brands/polar.svg", chemin: "connexion", recoit: false },
   // Wahoo, Amazfit (`zepp_*`), Huawei : reliées comme les autres, séance reçue.
   { id: "autre", nom: null, chemin: "connexion", recoit: true },
   { id: "aucune", nom: null, chemin: "aucun", recoit: false },
