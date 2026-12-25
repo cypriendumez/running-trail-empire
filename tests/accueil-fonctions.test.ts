@@ -1,0 +1,106 @@
+/**
+ * LA SECTION « CE QUE FAIT PACEVO » DE L'ACCUEIL (25/12/2026).
+ *
+ * Elle promettait : une voix qui annonce le chrono projeté (elle ne le dit jamais), un palier
+ * « Élite » (les ligues vont de Bronze à Diamant), des segments « détectés automatiquement »
+ * (aucun code n'appelle la détection), « 10 min » en guise de rapidité (c'est un écart MINIMUM
+ * entre deux calculs), et l'envoi à la montre sans dire qu'il est payant après l'essai.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { LANDING } from "../src/components/landing/landingI18n";
+import { CHIFFRES } from "../src/lib/brand/stats";
+import { peut } from "../src/lib/billing/access";
+import { getCoursContent } from "../src/data/cours";
+import { SEUIL_DOULEUR_DECLAREE } from "../src/lib/health/seuilDouleur";
+import { ARTICLES } from "../src/app/blog/articles";
+
+let passed = 0; const fails: string[] = [];
+function test(nom: string, fn: () => void) {
+  try { fn(); passed++; console.log(`  OK ${nom}`); }
+  catch (e) { fails.push(`${nom} — ${(e as Error).message}`); console.log(`  ✗ ${nom}`); }
+}
+const nu = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+const page = nu("src/app/(accueil)/page.tsx");
+const listeReperes = (nom: string) => {
+  const bloc = page.match(new RegExp(`const ${nom} = \\[([\\s\\S]*?)\\] as const;`))?.[1] ?? "";
+  return [...bloc.matchAll(/cle: "(\w+)", acces: "(\w+)"/g)].map((m) => ({ cle: m[1], acces: m[2] }));
+};
+const piliers = listeReperes("PILIERS"), lignes = listeReperes("LIGNES");
+const langues = Object.entries(LANDING);
+
+test("autant de textes que de repères gratuit / abonnement, dans les 5 langues", () => {
+  assert.equal(langues.length, 5);
+  assert.equal(piliers.length, 3); assert.equal(lignes.length, 6);
+  for (const [l, d] of langues) {
+    assert.equal(d.features.pillars.length, piliers.length, l);
+    assert.equal(d.features.items.length, lignes.length, l);
+  }
+});
+
+test("chaque repère dit la formule que le code exige vraiment", () => {
+  // La capacité que chaque repère engage (`lib/billing/access`) : relevé en relecture, le pack jour J
+  // s'annonçait « Avec l'abonnement » alors que Starter ne l'a pas.
+  const CAPACITE = { replanification: "plan_objectif", montre: "plan", jourJ: "jour_j", analyse: "ia", douleur: "lecture", voix: "lecture", courses: "lecture", parcours: "lecture", cours: "lecture" } as const;
+  const tous = [...piliers, ...lignes];
+  assert.deepEqual(tous.map((x) => x.cle), Object.keys(CAPACITE));
+  for (const { cle, acces } of tous) {
+    const c = CAPACITE[cle as keyof typeof CAPACITE];
+    const attendu = peut("gratuit", c) ? "gratuit" : peut("starter", c) ? "abonnement" : "premium";
+    assert.equal(acces, attendu, `${cle} : annoncé « ${acces} », le code dit « ${attendu} »`);
+    assert.ok(peut("premium", c) && peut("essai", c), `${cle} : la note promet que l'essai l'ouvre`);
+  }
+  assert.match(page, /\{L\.features\[acces\]\}/);
+  assert.match(page, /f\.acces !== "gratuit" && <p[^>]*>\{L\.features\[f\.acces\]\}/);
+  // L'ordre des textes suit celui des repères : la marque de montre est sur la carte « montre », etc.
+  for (const [l, d] of langues) {
+    assert.match(d.features.pillars[1].desc, /Garmin/, `${l} : la carte 2 n'est plus celle de la montre`);
+    assert.match(d.features.pillars[2].desc, /trail/i, `${l} : la carte 3 n'est plus celle du jour J`);
+    assert.match(d.features.items[0].desc, /\b(IA|AI|KI)\b/, `${l} : la ligne 1 n'est plus l'analyse`);
+  }
+});
+
+test("les marques qui reçoivent la séance sont celles de la bande des montres", () => {
+  const sync = page.slice(page.indexOf("const SYNC:"), page.indexOf("export default function LandingPage"));
+  const m = [...sync.matchAll(/\{\s*nom:\s*"([^"]+)"([^}]*)\}/g)];
+  const recoivent = m.filter((x) => /pousse: true/.test(x[2]) && !/appli: true/.test(x[2])).map((x) => x[1]);
+  const autres = m.map((x) => x[1]).filter((n) => !recoivent.includes(n));
+  assert.ok(recoivent.length >= 6 && autres.includes("Polar"), "prémisse : la bande des montres ne se lit plus");
+  for (const [l, d] of langues) {
+    for (const n of recoivent) assert.ok(d.features.pillars[1].desc.includes(n), `${l} : ${n} manque`);
+    for (const n of autres) assert.ok(!d.features.pillars[1].desc.includes(n), `${l} : ${n} ne reçoit pas la séance directement`);
+  }
+});
+
+test("les nombres viennent des compteurs, et celui des chapitres est juste", () => {
+  for (const [l, d] of langues) {
+    const t = d.features;
+    assert.match(t.items[3].desc, /\{courses\}/, l); assert.match(t.items[4].desc, /\{parcours\}/, l); assert.match(t.items[5].desc, /\{chapitres\}/, l);
+    assert.doesNotMatch(t.coursesSansCompte, /\d|\{/, `${l} : la phrase sans compte annonce un nombre`);
+    assert.match(t.note, /\{n\}/, l);
+    assert.equal(getCoursContent(l as "fr").chapters.length, Number(CHIFFRES.chapitres), `${l} : nombre de chapitres`);
+    assert.match(t.items[1].desc, new RegExp(`\\b${SEUIL_DOULEUR_DECLAREE}\\b`), `${l} : le seuil de douleur affiché n'est plus celui du code`);
+  }
+  assert.match(page, /courses != null \? f\.desc\.replace\("\{courses\}"/);
+});
+
+test("aucune des promesses retirées ne revient", () => {
+  const retirees = /chrono projet|projected finish|hochrechnung|crono proyectado|tempo projetado|[ée]lite|segment|banister|CTL|TSB|ratio|rácio|bless|injur|verletz|lesi[oó]n|les[aã]o|10 min|—/i;
+  for (const [l, d] of langues) {
+    const t = d.features;
+    const visible = [t.title, t.subtitle, t.note, t.coursesSansCompte, ...t.pillars, ...t.items].map((x) => typeof x === "string" ? x : `${x.title} ${x.desc}`).join("\n");
+    assert.doesNotMatch(visible, retirees, l);
+  }
+});
+
+test("blog : la voix du Ghost Runner n'annonce pas le temps d'arrivée", () => {
+  // Prémisse : la voix ne lit aucune phrase portant l'estimation d'arrivée.
+  const ghost = nu("src/components/ghost-runner/GhostRunner.tsx");
+  assert.doesNotMatch(ghost, /speak\([^;]*(predictedFinish|lv\.eta)/, "la voix dit désormais l'arrivée estimée : l'accueil et l'article peuvent le dire");
+  assert.match(JSON.stringify(ARTICLES.find((x) => x.cle === "p6")!.blocs), /la voix ne le dit pas/);
+  const faux = /annonce trois choses|announces three things|nennt eine Stimme drei Dinge|anuncia tres cosas|anuncia três coisas|projet[ée]s? annonc|projected finish announced|Hochrechnung — jeden|crono previsto anunciados|tempo previsto anunciados/;
+  for (const f of ["articles.ts", "articlesI18n.ts", "blogI18n.ts"]) assert.doesNotMatch(readFileSync(`src/app/blog/${f}`, "utf8"), faux, f);
+});
+
+console.log(`\n${passed} test(s) de la section « Ce que fait Pacevo » passé(s), ${fails.length} échec(s)`);
+if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }
