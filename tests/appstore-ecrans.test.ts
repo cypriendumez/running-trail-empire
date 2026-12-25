@@ -231,7 +231,7 @@ async function main() {
 
   await test("après une suppression réussie, la page de connexion dit « compte supprimé »", () => {
     const ecran = codeNu("src/components/settings/SettingsView.tsx");
-    assert.match(ecran, /await deconnexion\(\{ compteSupprime: true \}\); router\.push\(j\.ok \? "\/login\?compte=supprime" : "\/login"\); \}/, "la suppression réussie ne mène plus au message de confirmation");
+    assert.match(ecran, /await deconnexion\(\{ compteSupprime: true \}\);\s*(?:if \(j\.\w+AVerifier\) toast\.warning\([^;]*\);\s*)*router\.push\(j\.ok \? "\/login\?compte=supprime" : "\/login"\); \}/, "la suppression réussie ne mène plus au message de confirmation");
     const login = codeNu("src/app/(auth)/login/page.tsx");
     assert.match(login, /setAnnonce\(p\.get\("compte"\) === "supprime" \? L\.compteSupprime : p\.get\("mdp"\) === "change" \? L\.mdpChange : null\);/);
     assert.match(login, /\{annonce && \(\s*<p role="status"[^>]*>\{annonce\}<\/p>/, "la page de connexion n'affiche pas l'annonce");

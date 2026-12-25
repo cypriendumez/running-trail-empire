@@ -36,7 +36,7 @@ export async function importMissingTracks(
       .eq("user_id", opts.userId).not("external_id", "is", null)
       // Une séance lue en direct chez Polar n'a pas de trace chez intervals.icu : la demander échouait
       // à chaque passage et, à partir d'un lot entier, bouchait l'import des vraies traces.
-      .not("external_id", "like", "polar:%")
+      .not("external_id", "like", "polar:%").not("external_id", "like", "garmin:%").not("external_id", "like", "hammerhead:%").not("external_id", "like", "wahoo:%")
       .order("date", { ascending: false }).limit(1000),
     tracesFaites(sb, opts.userId),
   ]);

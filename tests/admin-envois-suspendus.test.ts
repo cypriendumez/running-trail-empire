@@ -30,13 +30,15 @@ const COUREUR = "coureur-test";
 /** L'état du coureur, et ce que la route a écrit dans la base factice. */
 let conditions: string[] = [], aptitude: Reponse = ok([]), profilSante: Reponse | null = null;
 let ecrits: string[] = [], journal: { message: string; url?: string; user_id?: string }[] = [], envois: string[] = [], appels = 0;
+/** Sans intervals.icu : ce que la route confie au compte Garmin relié en direct. */
+let sansIntervals = false, planIllisible = false, typeSeance = "Seuil", versGarmin: { test?: boolean }[][] = [];
 const base = { auth: { getUser: async () => ({ data: { user: { id: "editeur", email: "editeur@exemple.test" } } }) }, from: (table: string) => {
   let type = "", unique = false, colonnes = "", quiFiltre = "";
   const lire = (): Reponse => {
     if (table === "profiles" && colonnes === "health_conditions") return quiFiltre === COUREUR ? profilSante ?? ok({ health_conditions: conditions }) : ok(null);
-    if (table === "profiles") return ok({ id: COUREUR, intervals_athlete_id: "i1", intervals_api_key: "cle", health_conditions: conditions, preferred_language: "fr", max_hr: 190 });
+    if (table === "profiles") return ok({ id: COUREUR, intervals_athlete_id: sansIntervals ? null : "i1", intervals_api_key: sansIntervals ? null : "cle", health_conditions: conditions, preferred_language: "fr", max_hr: 190 });
     if (type === "aptitude") return quiFiltre === COUREUR ? aptitude : ok([]);
-    if (type === "coach_session" && !unique) return ok([{ id: "s1", title: "Seuil", created_at: `${DEMAIN}T00:00:00Z`, data: { date: DEMAIN, sessionType: "Seuil", subtitle: "3×2 km à 3'45/km" } }]);
+    if (type === "coach_session" && !unique) return planIllisible ? PANNE : ok([{ id: "s1", title: "Seuil", created_at: `${DEMAIN}T00:00:00Z`, data: { date: DEMAIN, sessionType: typeSeance, subtitle: "3×2 km à 3'45/km" } }]);
     if (table === "performance_baselines") return ok(unique ? { vma_kmh: 17.5, tested_at: DEMAIN } : [{ vma_kmh: 17.5, tested_at: DEMAIN }]);
     return { data: unique ? null : [], error: null, count: 0 };
   };
@@ -59,6 +61,7 @@ const poser = (module: string, exports: object) => { const c = require.resolve(m
 poser("../src/lib/supabase/server", { createClient: async () => base });
 poser("../src/lib/supabase/admin", { createAdminClient: () => base });
 poser("../src/lib/ai/accordIA", { ...require("../src/lib/ai/accordIA"), accordIADuCompte: async () => true });
+poser("../src/lib/garmin/envoiDirect", { ...require("../src/lib/garmin/envoiDirect"), envoyerSeancesEditeur: async (_a: unknown, _u: string, _p: unknown, s: { test?: boolean }[]) => { versGarmin.push(s); return s.length; } });
 process.env.GEMINI_API_KEY = "cle-de-test";
 poser("../src/lib/admin/acces", { estAdmin: () => true, appareilRefuse: async () => false });
 
@@ -120,6 +123,19 @@ void (async () => {
       }
     });
   }
+
+  await test("⚠️ renvoi du plan, calendrier illisible : 503, et rien n'est confié à Garmin, qui retirerait toute la semaine", async () => {
+    for (const s of [true, false]) {
+      sansIntervals = s; planIllisible = true; versGarmin = [];
+      const r = await appeler("repush-watch", {}, [], ok([])); planIllisible = false;
+      assert.deepEqual([r.statut, versGarmin.length, appels, journal.length], [503, 0, 0, 1], s ? "Garmin" : "intervals.icu");
+    }
+  });
+  await test("renvoi du plan vers Garmin : le test VMA part comme un test, une séance ordinaire non", async () => {
+    sansIntervals = true; versGarmin = [];
+    for (const t of ["Test", "Seuil"]) { typeSeance = t; await appeler("repush-watch", {}, [], ok([])); }
+    sansIntervals = false; typeSeance = "Seuil"; assert.deepEqual(versGarmin.map((x) => x.map((s) => s.test)), [[true], [false]]);
+  });
 
   console.log("\nLES GARDE-FOUS");
   await test("le message de l'éditeur ne donne aucun motif de santé", () => {

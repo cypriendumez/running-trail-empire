@@ -220,6 +220,9 @@ const flux = (gps: boolean) => gps ? [{ type: "latlng", data: [50, 50.01, 50.02]
     for (const d of [undefined, null, 9999]) { await polar([], { start_time_utc_offset: d }); assert.ok(!("debut" in tables.workouts[0])); }
     sansColonne = true; try { await polar([]); assert.equal(tables.workouts.length, 1); assert.ok(!("debut" in tables.workouts[0])); } finally { sansColonne = false; }
     await polar([montre({ external_id: "polar:P1", distance_km: 12.1, elevation_gain_m: 77 })], { distance: undefined }); assert.deepEqual([tables.workouts[0].distance_km, tables.workouts[0].elevation_gain_m], [12.1, 77], "Polar efface ce que le téléphone a ajouté");
+    // Un autre passage écrit la même séance sous un autre jour : 23505, puis la même mise à jour, sans rien effacer.
+    await polar([montre({ external_id: "polar:P1", date: "2026-11-01", distance_km: 12.1 })], { distance: undefined }); assert.deepEqual(tables.workouts.map((w) => w.distance_km), [12.1]);
+    panne = true; try { const r = await polar([tel()]); assert.match(String(r.error), /Heures de départ illisibles/); assert.equal(tables.workouts.length, 1, "lecture en panne : on s'arrête, sans doubler"); } finally { panne = false; }
   });
 
   await test("l'écran envoie l'heure du départ, aussi pour une course gardée hors ligne ou retrouvée ; le SQL crée les deux colonnes", () => {

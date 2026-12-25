@@ -5,6 +5,7 @@ import { estCoupureReseau, fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
+import { envoyerDefiGarmin, montreGarmin, type Defi } from "@/lib/garmin/envoiDirect";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { idDefi, lireFcMaxMontre, montreDe } from "@/lib/watch/intervals";
 import { etapeCardio, fenetreValide } from "@/lib/coach/fcCible";
@@ -105,6 +106,17 @@ export async function POST(req: Request) {
   const API_KEY = ids?.apiKey;
 
   if (!ATHLETE_ID || !API_KEY) {
+    // Sans intervals.icu : le compte Garmin relié en direct, s'il y en a un (25/12/2026).
+    const g = await montreGarmin(user.id);
+    if (g.etat === "illisible") return NextResponse.json({ ok: false, inconnu: true, error: "Liaison Garmin illisible pour le moment. Réessaie dans une minute." }, { status: 503, headers: { "Retry-After": "60" } });
+    if (g.etat === "aRelier") return NextResponse.json({ ok: false, aRelier: true, error: "Garmin n'accepte plus l'accès de Pacevo : relie ton compte à nouveau, dans Sync Montre." }, { status: 200 });
+    if (g.etat === "sansAccord") return NextResponse.json({ ok: false, sansAccordEnvoi: true, error: "Autorise d'abord l'envoi vers ta montre, dans Sync Montre." }, { status: 200 });
+    if (g.etat === "prete") {
+      const defi: Defi = targetType === "hr" ? { type: "hr", nom: name, durationMin, hrZone, fenetre: fenetreValide(body.fcLo, body.fcHi) } : { type: "pace", nom: name, distanceKm, targetSeconds };
+      const r = await envoyerDefiGarmin(user.id, date, defi);
+      if (!r.ok) return NextResponse.json({ ok: false, error: "Le défi n'a pas pu être envoyé à ta montre pour le moment. Réessaie dans un instant." }, { status: 502 });
+      return NextResponse.json({ ok: true, date, name, marque: "Garmin", cible: r.cible, raison: null });
+    }
     return NextResponse.json({
       ok: false,
       needsSetup: true,

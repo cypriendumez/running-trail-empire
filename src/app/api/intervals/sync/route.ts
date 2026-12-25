@@ -7,7 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { reserveTelephone, sansVides } from "@/lib/enregistrer/dejaMontre";
 import { lireDuTelephone } from "@/lib/enregistrer/traceMontre";
-import { buildWorkoutRow, reservePolar, PREFIXE_POLAR } from "@/lib/intervals/workoutRow";
+import { buildWorkoutRow, reservePolar, estLiaisonDirecte } from "@/lib/intervals/workoutRow";
 import { ligneSommeil, ligneVfc, type IcuWellness } from "@/lib/intervals/wellnessRow";
 import { roleOf, sportOf } from "@/lib/intervals/sport";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
@@ -176,7 +176,7 @@ export async function GET(req: Request) {
       if (w.external_id) byExt.set(w.external_id, w.id);
       // Une ligne Polar ne s'apparie JAMAIS par son titre (« Course à pied ») : seulement par
       // `reservePolar`, qui ne la cède qu'une fois. Sinon deux activités écrivaient la même ligne.
-      if (!w.external_id?.startsWith(PREFIXE_POLAR)) existingMap.set(`${w.date}__${w.title}`, w.id);
+      if (!estLiaisonDirecte(w.external_id)) existingMap.set(`${w.date}__${w.title}`, w.id);
     }
     // Une séance déjà lue en direct chez Polar est REPRISE par l'activité d'intervals.icu de même
     // jour et de même durée, au lieu d'être comptée deux fois (`reservePolar`).

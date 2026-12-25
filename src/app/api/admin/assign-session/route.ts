@@ -10,6 +10,7 @@ import { getEffectiveVma } from "@/lib/ai/coachContext";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
 import { refusEnvoiSuspendu } from "@/lib/admin/envoiSuspendu";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
+import { envoyerSeancesEditeur } from "@/lib/garmin/envoiDirect";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { mentionPlanIa } from "@/lib/ai/mentionIa";
 
@@ -80,6 +81,10 @@ export async function POST(req: Request) {
         const r = await pushIntervalsWorkout({ athleteId, apiKey, userId: user_id, name: built.name, date: today, description: built.description, sport: built.sport });
         watchSent = r.ok;
       }
+    } else {
+      // Sans intervals.icu : le compte Garmin relié en direct, s'il y en a un.
+      const type = `${title} ${(Array.isArray(tags) ? tags.join(" ") : "")}`;
+      watchSent = ((await envoyerSeancesEditeur(admin, user_id, prof, [{ date: today, title, detail: subtitle ?? "", type }], today, { jours: [today] })) ?? 0) > 0;
     }
   } catch { /* best effort */ }
 

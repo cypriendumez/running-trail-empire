@@ -2353,7 +2353,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
 
               <p className="text-sm font-semibold text-zinc-900">{tr("sub.inclus")}</p>
               <ul className="mt-2 space-y-2">
-                {fonctionsVisibles(formuleAffichee.features, (LANDING[lang as Lang] ?? LANDING.fr).features.items).map((f) => (
+                {fonctionsVisibles(formuleAffichee.features, (LANDING[lang as Lang] ?? LANDING.fr).features.comparateur).map((f) => (
                   <li key={f} className="flex items-start gap-2 text-sm text-zinc-700">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
                     <span>{f}</span>

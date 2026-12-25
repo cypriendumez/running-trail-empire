@@ -329,18 +329,19 @@ test("l'import GPX : cause traduite, accord santé, aucun message brut de la bas
 // Un nouveau coureur voyait « Intervals.icu connecté » en vert sans aucune montre, une barre de période grisée,
 // trois onglets vides, et le bouton pour relier sa montre caché derrière un onglet « Configuration ».
 /** Les conditions d'affichage, EXÉCUTÉES telles que la page les écrit (pas une copie, pas un simple grep). */
-type Vue = { aAutoriser: boolean; montreVue: boolean; pastille: string; boutonDansOnglet: boolean; barreVisible: boolean; ongletsVisibles: boolean; ongletVu: string; cacherPolar: boolean; carteMontre: boolean };
-function vuePour(p: { configured: boolean | null; polar: string | null; derniereSeance?: unknown; activites?: number; activeTab?: string; retourPolar?: boolean; statutIllisible?: boolean; ancien?: boolean; periodeChangee?: boolean; acces?: boolean }): Vue {
+type Vue = { aAutoriser: boolean; montreVue: boolean; pastille: string; boutonDansOnglet: boolean; barreVisible: boolean; ongletsVisibles: boolean; ongletVu: string; cacherPolar: boolean; cacherGarmin: boolean; cacherHammerhead: boolean; cacherWahoo: boolean; carteMontre: boolean };
+function vuePour(p: { configured: boolean | null; polar: string | null; derniereSeance?: unknown; activites?: number; activeTab?: string; retourPolar?: boolean; statutIllisible?: boolean; ancien?: boolean; periodeChangee?: boolean; acces?: boolean; garmin?: string | null; hammerhead?: string | null; wahoo?: string | null; retourWahoo?: boolean }): Vue {
   const src = code("src/app/dashboard/sync/page.tsx");
-  const noms = ["reliee", "liaisonIllisible", "polarSeul", "carteMontre", "aAutoriser", "seanceRecue", "montreVue", "pastille", "aDesDonnees", "barreVisible", "ongletsVisibles", "ongletVu", "cacherPolar", "boutonDansOnglet"];
+  const noms = ["directe", "reliee", "liaisonIllisible", "directSeul", "carteMontre", "aAutoriser", "seanceRecue", "montreVue", "pastille", "aDesDonnees", "barreVisible", "ongletsVisibles", "ongletVu", "sansCarteDirecte", "cacherPolar", "cacherGarmin", "cacherHammerhead", "cacherWahoo", "boutonDansOnglet"];
   const lignes = noms.map((n) => {
     const m = src.match(new RegExp(`^  const ${n}(?:: boolean \\| null)? = [^;]*;`, "m"));
     assert.ok(m, `la page n'a plus la condition « ${n} »`);
     return m[0].replace(": boolean | null", "");
   });
-  const f = new Function("configured", "polar", "derniereSeance", "activities", "wellness", "ancien", "periodeChangee", "activeTab", "retourPolar", "statutIllisible", "accesActivites", "oauth",
+  const f = new Function("configured", "polar", "derniereSeance", "activities", "wellness", "ancien", "periodeChangee", "activeTab", "retourPolar", "statutIllisible", "accesActivites", "oauth", "garmin", "hammerhead", "wahoo", "retourGarmin", "retourHammerhead", "retourWahoo",
     `${lignes.join("\n")}\nreturn { ${noms.join(", ")} };`);
-  return f(p.configured, p.polar, p.derniereSeance, Array(p.activites ?? 0).fill({}), [], p.ancien ?? false, p.periodeChangee ?? false, p.activeTab ?? "activities", p.retourPolar ?? false, p.statutIllisible ?? false, p.acces ?? true, true) as Vue;
+  return f(p.configured, p.polar, p.derniereSeance, Array(p.activites ?? 0).fill({}), [], p.ancien ?? false, p.periodeChangee ?? false, p.activeTab ?? "activities", p.retourPolar ?? false, p.statutIllisible ?? false, p.acces ?? true, true,
+    p.garmin === undefined ? "non" : p.garmin, p.hammerhead === undefined ? "non" : p.hammerhead, p.wahoo === undefined ? "non" : p.wahoo, false, false, p.retourWahoo ?? false) as Vue;
 }
 const SEANCE = { recueLe: "2026-12-24T08:00:00Z", date: "2026-12-24" };
 
@@ -395,7 +396,37 @@ test("Sync Montre : la pastille, dans chaque situation, pannes comprises", () =>
   assert.equal(p(null, "non").cacherPolar, true);
   assert.equal(p(null, "non", undefined, true).cacherPolar, false);
   const src = code("src/app/dashboard/sync/page.tsx");
-  assert.match(src, /\{pastille === "illisible" \? d\["st\.illisible"\] : pastille === "verif" \? d\["st\.checking"\]\s*: pastille === "polar" \? \(POLAR_I18N\[lang\] \?\? POLAR_I18N\.fr\)\.reliee\s*: pastille === "reliee" \? e\["st\.reliee"\] : pastille === "autorise" \? e\["st\.autorise"\] : e\["st\.nonReliee"\]\}/);
+  assert.match(src, /\{pastille === "illisible" \? d\["st\.illisible"\] : pastille === "verif" \? d\["st\.checking"\]\s*: pastille === "garmin" \? \(GARMIN_I18N\[lang\] \?\? GARMIN_I18N\.fr\)\.reliee\s*: pastille === "polar" \? \(POLAR_I18N\[lang\] \?\? POLAR_I18N\.fr\)\.reliee\s*: pastille === "hammerhead" \? \(HAMMERHEAD_I18N\[lang\] \?\? HAMMERHEAD_I18N\.fr\)\.reliee\s*: pastille === "wahoo" \? \(WAHOO_I18N\[lang\] \?\? WAHOO_I18N\.fr\)\.reliee\s*: pastille === "reliee" \? e\["st\.reliee"\] : pastille === "autorise" \? e\["st\.autorise"\] : pastille === "coupee" \? e\["st\.coupee"\] : e\["st\.nonReliee"\]\}/);
+});
+
+test("Sync Montre : Garmin relié en direct vaut une montre ; un compteur de vélo, non", () => {
+  const v = (o: object) => vuePour({ configured: false, polar: "non", ...o });
+  const g = v({ garmin: "reliee" });
+  assert.deepEqual([g.pastille, g.montreVue, g.aAutoriser, g.barreVisible, g.ongletsVisibles, g.cacherGarmin, g.boutonDansOnglet], ["garmin", true, false, false, true, false, true], "« Montre non reliée » à un coureur relié à Garmin");
+  assert.equal(v({ garmin: null }).aAutoriser, false, "la carte clignote avant que Garmin ait répondu");
+  assert.deepEqual([v({ garmin: "illisible" }).aAutoriser, v({ garmin: "illisible" }).pastille], [true, "illisible"], "une panne de Garmin cache le bouton, ou se lit « non reliée »");
+  // Accès coupé ou séances non partagées : jamais de vert, et la carte qui permet de relier à nouveau reste.
+  const k = v({ garmin: "coupee" });
+  assert.deepEqual([k.pastille, k.montreVue, k.aAutoriser, k.cacherGarmin], ["coupee", false, false, false], "« Compte Garmin relié » en vert alors que Garmin refuse l'accès");
+  assert.equal(vuePour({ configured: true, polar: "non", derniereSeance: SEANCE, garmin: "coupee" }).cacherGarmin, false);
+  for (const x of ["hammerhead", "wahoo"]) { const c = v({ [x]: "coupee" }); assert.deepEqual([c.pastille, c.montreVue, c.aAutoriser], ["coupee", false, true], x); }
+  assert.deepEqual([v({ garmin: "libre" }).pastille, v({ garmin: "libre" }).aAutoriser], ["nonReliee", true]);
+  assert.match(code("src/components/garmin/CarteGarmin.tsx"), /s\.accesPerdu \|\| s\.seances === false \? "coupee" : "reliee"/);
+  for (const X of ["hammerhead/CarteHammerhead", "wahoo/CarteWahoo"]) assert.match(code(`src/components/${X}.tsx`), /s\.accesPerdu \? "coupee" : "reliee"/, X);
+  // Deux boutons pour une même montre : la page dit lequel prendre, et le lien mène à la carte.
+  const pg = code("src/app/dashboard/sync/page.tsx");
+  assert.match(pg, /\{garmin === "libre" && <p data-hors-appli=""[^>]*>\{e\["garmin\.plutot"\]\} <a href="#garmin-direct"/); assert.match(pg, /id="garmin-direct"/);
+  // Un Karoo ou un ELEMNT n'est pas sa montre : le compte se dit relié, le bouton pour la montre reste.
+  for (const x of ["hammerhead", "wahoo"]) { const c = v({ [x]: "reliee" }); assert.deepEqual([c.pastille, c.montreVue, c.aAutoriser], [x, false, true], x); }
+  // Relié à intervals.icu : les cartes directes s'effacent, sauf reliées (sinon plus moyen de retirer l'accès) ou au retour.
+  const i = (o: object) => vuePour({ configured: true, polar: "non", derniereSeance: SEANCE, ...o });
+  assert.deepEqual([i({}).cacherGarmin, i({}).cacherHammerhead, i({}).cacherWahoo], [true, true, true]);
+  assert.deepEqual([i({ garmin: "reliee" }).cacherGarmin, i({ hammerhead: "reliee" }).cacherHammerhead, i({ wahoo: "reliee" }).cacherWahoo, i({ retourWahoo: true }).cacherWahoo], [false, false, false, false]);
+  const src = code("src/app/dashboard/sync/page.tsx");
+  for (const [x, X] of [["garmin", "Garmin"], ["hammerhead", "Hammerhead"], ["wahoo", "Wahoo"]]) {
+    assert.match(src, new RegExp(`<div key=\\{\`${x}-\\$\\{deconnexions\\}\`\\} hidden=\\{cacher${X}\\}[^>]*>\\s*<Carte${X} lang=\\{lang\\} onEtat=\\{set${X}\\} />`), `la carte ${X} n'est pas sur la page`);
+    assert.match(src, new RegExp(`if \\(q\\.has\\("${x}"\\)\\) setRetour${X}\\(true\\);`), `le retour de ${X} est masqué`);
+  }
 });
 
 test("Sync Montre : un refus mène toujours à un bouton, et les avis restent lisibles", () => {
@@ -404,7 +435,7 @@ test("Sync Montre : un refus mène toujours à un bouton, et les avis restent li
   assert.deepEqual([vuePour({ configured: true, polar: "non", derniereSeance: SEANCE }).boutonDansOnglet, vuePour({ configured: false, polar: "reliee" }).boutonDansOnglet, vuePour({ configured: false, polar: "non" }).boutonDansOnglet], [true, true, false]);
   assert.match(src, /boutonDansOnglet \? \(\s*<>\s*\{configured === true && <p [^>]*>\{e\["ret\.garde"\]\}<\/p>\}\s*<button type="button" onClick=\{\(\) => \{ setActiveTab\("setup"\); setAllerAutoriser\(\(n\) => n \+ 1\); \}\}/, "refus d'une nouvelle autorisation : plus aucun bouton à l'écran");
   assert.match(src, /\) : aAutoriser && oauth \? <p [^>]*>\{d\["ret\.retry"\]\}<\/p> : null/, "« le bouton ci-dessous » se dit sans bouton");
-  assert.match(src, /\{polarSeul && avisLiaison\}/, "relié à Polar : la clé coupée ou la montre détachée ne s'expliquent plus nulle part");
+  assert.match(src, /\{directSeul && avisLiaison\}/, "relié à Polar : la clé coupée ou la montre détachée ne s'expliquent plus nulle part");
   assert.match(src, /<div key=\{deconnexions\} hidden=\{cacherPolar\}/, "après « Déconnecter », la carte Polar dit encore « déjà reliée »");
   assert.match(src, /setDeconnexions\(\(n\) => n \+ 1\);\s*checkStatus\(\);/);
   // La liste vide se lit AUSSI sous « Ta COROS est reliée » : elle ne dit jamais que la montre reste à relier.
