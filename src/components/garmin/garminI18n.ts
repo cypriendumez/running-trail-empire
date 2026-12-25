@@ -2,7 +2,7 @@
 import type { Lang } from "@/lib/i18n/base";
 
 type Cles =
-  | "titre" | "desc" | "donnees" | "ia" | "bouton" | "confidentialite" | "reliee" | "source" | "derniere" | "jamais" | "intervals" | "pause"
+  | "titre" | "desc" | "donnees" | "ia" | "iaCourt" | "bouton" | "confidentialite" | "reliee" | "source" | "derniere" | "jamais" | "intervals" | "pause"
   | "envoiTitre" | "envoiQuoi" | "envoiFormule" | "envoiBloque" | "envoiInterdit" | "envoiLien" | "envoiOui" | "envoiActif" | "envoiNon" | "envoiErreur" | "envoiReste" | "perdu" | "relier" | "envoiOk" | "envoiRetire"
   | "retirer" | "retirerConfirme" | "retirerAVerifier" | "retirerErreur" | "illisible"
   | "retOk" | "retRefuse" | "retErreur" | "retIndisponible" | "retDejaRelie" | "retSansSeances";
@@ -15,6 +15,7 @@ export const GARMIN_I18N: Record<Lang, Record<Cles, string>> = {
     titre: "Garmin, en direct",
     desc: "Relie ton compte Garmin Connect, l'application de ta montre, à Pacevo. Pas besoin d'Intervals.icu. Seules les séances faites après la liaison arrivent : Garmin n'envoie pas les anciennes.",
     donnees: "Pacevo reçoit de Garmin tes séances, ton sommeil (durée, phases, score, oxygène du sang et respiration pendant la nuit), ta VFC (les petites variations de ton rythme cardiaque, un signe de récupération), ta fréquence cardiaque de repos et ta VO2max (ton niveau d'endurance estimé). Elles servent à adapter ton plan, sauf l'oxygène du sang et la respiration, que le plan n'utilise pas.",
+    iaCourt: "Les textes écrits par l'IA s'arrêteront définitivement sur ton compte.",
     ia: "Si tu relies Garmin ici, plus rien de ton compte n'est envoyé à l'IA de Google (Gemini), même si tu l'avais accepté. Les textes qu'elle rédige (analyse de séance, bilan, conseils) s'arrêtent, et ne reviennent pas si tu retires l'accès. Ton plan, calculé sans IA, continue.",
     bouton: "Relier mon compte Garmin", confidentialite: "Ce que Pacevo fait de tes données",
     reliee: "Compte Garmin relié", source: "Source des données : Garmin",
@@ -45,6 +46,7 @@ export const GARMIN_I18N: Record<Lang, Record<Cles, string>> = {
     titre: "Garmin, direct",
     desc: "Link your Garmin Connect account, your watch's app, to Pacevo. No need for Intervals.icu. Only workouts done after linking arrive: Garmin does not send earlier ones.",
     donnees: "Pacevo receives from Garmin your workouts, your sleep (duration, stages, score, blood oxygen and breathing during the night), your HRV (the small variations in your heart rhythm, a sign of recovery), your resting heart rate and your VO2max (your estimated endurance level). They are used to adapt your plan, except blood oxygen and breathing, which the plan does not use.",
+    iaCourt: "The texts written by AI will stop for good on your account.",
     ia: "If you link Garmin here, nothing from your account is sent to Google's AI (Gemini) any more, even if you had agreed to it. The texts it writes (workout analysis, review, advice) stop, and do not come back if you remove access. Your plan, calculated without AI, continues.",
     bouton: "Link my Garmin account", confidentialite: "What Pacevo does with your data",
     reliee: "Garmin account linked", source: "Data source: Garmin",
@@ -75,6 +77,7 @@ export const GARMIN_I18N: Record<Lang, Record<Cles, string>> = {
     titre: "Garmin, direkt",
     desc: "Verbinde dein Garmin-Connect-Konto, die App deiner Uhr, mit Pacevo. Intervals.icu brauchst du dafür nicht. Nur Einheiten nach der Verbindung kommen an: Garmin sendet die früheren nicht.",
     donnees: "Pacevo erhält von Garmin deine Einheiten, deinen Schlaf (Dauer, Phasen, Score, Blutsauerstoff und Atmung in der Nacht), deine HRV (die kleinen Schwankungen deines Herzrhythmus, ein Zeichen der Erholung), deinen Ruhepuls und deine VO2max (dein geschätztes Ausdauerniveau). Damit wird dein Plan angepasst, außer mit Blutsauerstoff und Atmung: Die nutzt der Plan nicht.",
+    iaCourt: "Die von der KI geschriebenen Texte enden auf deinem Konto endgültig.",
     ia: "Wenn du Garmin hier verbindest, wird nichts mehr aus deinem Konto an die KI von Google (Gemini) gesendet, auch wenn du zugestimmt hattest. Die Texte, die sie schreibt (Analyse der Einheit, Rückblick, Tipps), entfallen und kommen nicht zurück, wenn du den Zugriff entfernst. Dein Plan wird ohne KI berechnet und läuft weiter.",
     bouton: "Mein Garmin-Konto verbinden", confidentialite: "Was Pacevo mit deinen Daten macht",
     reliee: "Garmin-Konto verbunden", source: "Datenquelle: Garmin",
@@ -105,6 +108,7 @@ export const GARMIN_I18N: Record<Lang, Record<Cles, string>> = {
     titre: "Garmin, directo",
     desc: "Vincula tu cuenta de Garmin Connect, la aplicación de tu reloj, con Pacevo. No necesitas Intervals.icu. Solo llegan las sesiones hechas después de vincular: Garmin no envía las anteriores.",
     donnees: "Pacevo recibe de Garmin tus sesiones, tu sueño (duración, fases, puntuación, oxígeno en sangre y respiración durante la noche), tu VFC (las pequeñas variaciones de tu ritmo cardíaco, una señal de recuperación), tu frecuencia cardíaca en reposo y tu VO2max (tu nivel de resistencia estimado). Sirven para adaptar tu plan, salvo el oxígeno en sangre y la respiración, que el plan no utiliza.",
+    iaCourt: "Los textos escritos por la IA se detendrán para siempre en tu cuenta.",
     ia: "Si vinculas Garmin aquí, ya no se envía nada de tu cuenta a la IA de Google (Gemini), aunque lo hubieras aceptado. Los textos que redacta (análisis de sesión, balance, consejos) se detienen y no vuelven si retiras el acceso. Tu plan, calculado sin IA, continúa.",
     bouton: "Vincular mi cuenta de Garmin", confidentialite: "Qué hace Pacevo con tus datos",
     reliee: "Cuenta de Garmin vinculada", source: "Fuente de los datos: Garmin",
@@ -135,6 +139,7 @@ export const GARMIN_I18N: Record<Lang, Record<Cles, string>> = {
     titre: "Garmin, direto",
     desc: "Liga a tua conta Garmin Connect, a aplicação do teu relógio, ao Pacevo. Não precisas do Intervals.icu. Só chegam os treinos feitos depois da ligação: a Garmin não envia os anteriores.",
     donnees: "O Pacevo recebe da Garmin os teus treinos, o teu sono (duração, fases, pontuação, oxigénio no sangue e respiração durante a noite), a tua VFC (as pequenas variações do teu ritmo cardíaco, um sinal de recuperação), a tua frequência cardíaca de repouso e o teu VO2max (o teu nível de resistência estimado). Servem para adaptar o teu plano, exceto o oxigénio no sangue e a respiração, que o plano não utiliza.",
+    iaCourt: "Os textos escritos pela IA vão parar definitivamente na tua conta.",
     ia: "Se ligares a Garmin aqui, mais nada da tua conta é enviado à IA da Google (Gemini), mesmo que o tivesses aceitado. Os textos que ela escreve (análise do treino, balanço, conselhos) param e não voltam se retirares o acesso. O teu plano, calculado sem IA, continua.",
     bouton: "Ligar a minha conta Garmin", confidentialite: "O que o Pacevo faz com os teus dados",
     reliee: "Conta Garmin ligada", source: "Fonte dos dados: Garmin",

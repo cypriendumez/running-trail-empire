@@ -302,7 +302,7 @@ test("la page : double clic verrouillé, réponse HTML lue, cause traduite, pann
   assert.match(src, /const ok = await fetch\("\/api\/intervals\/credentials", \{ method: "DELETE" \}\)\.then\(r => r\.ok\)\.catch\(\(\) => false\);\s*if \(!ok\) \{ setDisconnectEchec\(true\); return; \}/, "« déconnecté » s'affiche alors que la montre reste reliée");
   assert.match(src, /\.catch\(\(\) => setCredsIllisibles\(true\)\)/);
   // 25/12/2026 : plus un bandeau dont le bouton changeait d'onglet, mais la carte qui PORTE le bouton d'autorisation.
-  assert.match(src, /\{aAutoriser && \(\s*<CarteAutoriser lang=\{lang\} bouton=\{oauth\} indispo=\{d\["oa\.indispo"\]\}>/, "sans montre, la page ne dit pas quoi faire");
+  assert.match(src, /\{aAutoriser && \(\s*<CarteAutoriser lang=\{lang\} bouton=\{oauth\} indispo=\{d\["oa\.indispo"\]\}\s*replie=/, "sans montre, la page ne dit pas quoi faire");
   assert.match(code("src/components/intervals/CarteAutoriser.tsx"), /<a href="\/api\/intervals\/oauth\/start\?retour=sync" className="btn-brand /, "la carte « Relie ta montre » n'a plus son bouton");
   // 375 px : les métriques secondaires d'une ligne d'activité se replient.
   assert.match(src, /\{act\.tss && \(\s*<div className="hidden text-center sm:block">/);
@@ -413,9 +413,14 @@ test("Sync Montre : Garmin relié en direct vaut une montre ; un compteur de vé
   assert.deepEqual([v({ garmin: "libre" }).pastille, v({ garmin: "libre" }).aAutoriser], ["nonReliee", true]);
   assert.match(code("src/components/garmin/CarteGarmin.tsx"), /s\.accesPerdu \|\| s\.seances === false \? "coupee" : "reliee"/);
   for (const X of ["hammerhead/CarteHammerhead", "wahoo/CarteWahoo"]) assert.match(code(`src/components/${X}.tsx`), /s\.accesPerdu \? "coupee" : "reliee"/, X);
-  // Deux boutons pour une même montre : la page dit lequel prendre, et le lien mène à la carte.
+  // Des tuiles (26/12/2026) : les marques reliées en direct d'abord, les autres montres dans une tuile qui OUVRE la carte
+  // entière. Un avis ou un refus à lire ne se cache jamais dans la tuile fermée.
   const pg = code("src/app/dashboard/sync/page.tsx");
-  assert.match(pg, /\{garmin === "libre" && <p data-hors-appli=""[^>]*>\{e\["garmin\.plutot"\]\} <a href="#garmin-direct"/); assert.match(pg, /id="garmin-direct"/);
+  assert.ok(pg.indexOf("<CarteGarmin ") > 0 && pg.indexOf("<CarteGarmin ") < pg.indexOf("<CartePolar ") && pg.indexOf("<CartePolar ") < pg.indexOf("<CarteAutoriser "));
+  assert.match(pg, /replie=\{garmin === "libre" && !retourOAuth && !credsIllisibles && !existingCreds\?\.detacheeLe && !existingCreds\?\.coupee\}/);
+  assert.match(pg, /<div hidden=\{cacherPolar && cacherGarmin && cacherHammerhead && cacherWahoo\}/);
+  const autre = code("src/components/intervals/CarteAutoriser.tsx");
+  assert.match(autre, /if \(replie && !ouverte && !dansAppli\) return \(/); assert.match(autre, /onClick=\{\(\) => setOuverte\(true\)\}/);
   // Un Karoo ou un ELEMNT n'est pas sa montre : le compte se dit relié, le bouton pour la montre reste.
   for (const x of ["hammerhead", "wahoo"]) { const c = v({ [x]: "reliee" }); assert.deepEqual([c.pastille, c.montreVue, c.aAutoriser], [x, false, true], x); }
   // Relié à intervals.icu : les cartes directes s'effacent, sauf reliées (sinon plus moyen de retirer l'accès) ou au retour.

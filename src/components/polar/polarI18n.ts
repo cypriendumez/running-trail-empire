@@ -2,7 +2,7 @@
 import type { Lang } from "@/lib/i18n/base";
 
 type Cles =
-  | "titre" | "desc" | "donnees" | "limites" | "bouton" | "reliee" | "source" | "derniere" | "jamais"
+  | "titre" | "desc" | "donnees" | "limites" | "confidentialite" | "bouton" | "reliee" | "source" | "derniere" | "jamais"
   | "lire" | "lecture" | "resN" | "res0" | "resEspace" | "resErreur" | "aRelier" | "pause" | "intervals"
   | "retirer" | "retirerConfirme" | "retirerErreur" | "illisible"
   | "retOk" | "retRefuse" | "retErreur" | "retIndisponible" | "retConsentement" | "retDejaRelie" | "resRefus" | "relierEncore";
@@ -13,6 +13,7 @@ export const POLAR_I18N: Record<Lang, Record<Cles, string>> = {
     desc: "Relie ton compte Polar à Pacevo en deux clics, sans passer par Intervals.icu.",
     donnees: "Pacevo lit tes séances (sport, durée, distance, fréquence cardiaque) et les enregistre pour adapter ton plan.",
     limites: "Seules les séances faites après la liaison arrivent, et elles sont lues quand tu ouvres Pacevo : ouvre-le au moins une fois tous les 30 jours, Polar ne garde pas les séances plus longtemps pour nous. Polar ne permet pas d'envoyer une séance sur la montre : ton plan se lit dans Pacevo.",
+    confidentialite: "Ce que Pacevo fait de tes données",
     bouton: "Relier mon compte Polar",
     reliee: "Compte Polar relié",
     source: "Source des données : Polar",
@@ -45,6 +46,7 @@ export const POLAR_I18N: Record<Lang, Record<Cles, string>> = {
     desc: "Link your Polar account to Pacevo in two clicks, without Intervals.icu.",
     donnees: "Pacevo reads your workouts (sport, duration, distance, heart rate) and stores them to adapt your plan.",
     limites: "Only workouts done after linking arrive, and they are read when you open Pacevo: open it at least once every 30 days, Polar does not keep workouts longer for us. Polar does not allow sending a workout to the watch: your plan is read in Pacevo.",
+    confidentialite: "What Pacevo does with your data",
     bouton: "Link my Polar account",
     reliee: "Polar account linked",
     source: "Data source: Polar",
@@ -77,6 +79,7 @@ export const POLAR_I18N: Record<Lang, Record<Cles, string>> = {
     desc: "Verbinde dein Polar-Konto in zwei Klicks mit Pacevo, ohne Intervals.icu.",
     donnees: "Pacevo liest deine Einheiten (Sportart, Dauer, Distanz, Herzfrequenz) und speichert sie, um deinen Plan anzupassen.",
     limites: "Nur Einheiten nach der Verbindung kommen an, und sie werden gelesen, wenn du Pacevo öffnest: Öffne es mindestens einmal alle 30 Tage, länger hält Polar die Einheiten für uns nicht bereit. Polar erlaubt nicht, eine Einheit an die Uhr zu senden: Deinen Plan liest du in Pacevo.",
+    confidentialite: "Was Pacevo mit deinen Daten macht",
     bouton: "Mein Polar-Konto verbinden",
     reliee: "Polar-Konto verbunden",
     source: "Datenquelle: Polar",
@@ -109,6 +112,7 @@ export const POLAR_I18N: Record<Lang, Record<Cles, string>> = {
     desc: "Vincula tu cuenta de Polar con Pacevo en dos clics, sin pasar por Intervals.icu.",
     donnees: "Pacevo lee tus sesiones (deporte, duración, distancia, frecuencia cardíaca) y las guarda para adaptar tu plan.",
     limites: "Solo llegan las sesiones hechas después de vincular, y se leen cuando abres Pacevo: ábrelo al menos una vez cada 30 días, Polar no nos guarda las sesiones más tiempo. Polar no permite enviar una sesión al reloj: tu plan se lee en Pacevo.",
+    confidentialite: "Qué hace Pacevo con tus datos",
     bouton: "Vincular mi cuenta de Polar",
     reliee: "Cuenta de Polar vinculada",
     source: "Fuente de los datos: Polar",
@@ -141,6 +145,7 @@ export const POLAR_I18N: Record<Lang, Record<Cles, string>> = {
     desc: "Liga a tua conta Polar ao Pacevo em dois cliques, sem passar pelo Intervals.icu.",
     donnees: "O Pacevo lê os teus treinos (desporto, duração, distância, frequência cardíaca) e guarda-os para adaptar o teu plano.",
     limites: "Só chegam os treinos feitos depois da ligação, e são lidos quando abres o Pacevo: abre-o pelo menos uma vez a cada 30 dias, a Polar não guarda os treinos mais tempo para nós. A Polar não permite enviar um treino para o relógio: o teu plano lê-se no Pacevo.",
+    confidentialite: "O que o Pacevo faz com os teus dados",
     bouton: "Ligar a minha conta Polar",
     reliee: "Conta Polar ligada",
     source: "Fonte dos dados: Polar",

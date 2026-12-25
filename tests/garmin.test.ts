@@ -16,7 +16,7 @@ import { accesValable, type LiaisonGarmin } from "../src/lib/garmin/liaison";
 import { rendreAccesGarmin } from "../src/lib/garmin/retrait";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CorpsGarmin, type StatutGarmin } from "../src/components/garmin/CarteGarmin";
+import { AccordEnvoi, CorpsGarmin, type StatutGarmin } from "../src/components/garmin/CarteGarmin";
 import { GARMIN_I18N, LIEN_GARMIN } from "../src/components/garmin/garminI18n";
 import { metriquesDe, nuitDe, remplaceNuit } from "../src/lib/garmin/sante";
 import { passageGarmin } from "../src/lib/garmin/passage";
@@ -461,14 +461,28 @@ async function main() {
   await test("avant de relier : données reçues et arrêt de l'IA, dans les 5 langues ; relié à intervals.icu, aucun bouton", () => {
     for (const l of Object.keys(GARMIN_I18N) as (keyof typeof GARMIN_I18N)[]) {
       const h = rendu({}, l), lien = h.indexOf('href="/api/garmin/oauth/start"');
-      for (const k of ["donnees", "ia"] as const) assert.ok(h.indexOf(GARMIN_I18N[l][k]) > 0 && h.indexOf(GARMIN_I18N[l][k]) < lien, `${l}.${k}`);
+      // 26/12/2026 (Cyprien : « trop de texte ») : le logo et le bouton ; ce qui est reçu et l'IA se déplient juste dessous.
+      const plie = h.slice(h.indexOf("<details"), h.indexOf("</details>")), visible = h.replace(/<details[\s\S]*<\/details>/, "");
+      assert.ok(lien > 0 && visible.includes('src="/brands/garmin.svg"'), l);
+      for (const k of ["desc", "donnees", "ia"] as const) assert.ok(plie.includes(GARMIN_I18N[l][k]) && !visible.includes(GARMIN_I18N[l][k]), `${l}.${k}`);
+      assert.ok(plie.includes('href="/confidentialite"'), l);
+      // Qui a accepté l'IA la perd pour de bon : dit en clair, AVANT le bouton. Aux autres, rien.
+      const ia = rendu({ iaActive: true }, l); assert.ok(ia.indexOf(GARMIN_I18N[l].iaCourt) > 0 && ia.indexOf(GARMIN_I18N[l].iaCourt) < ia.indexOf("oauth/start"), l); assert.ok(!h.includes(GARMIN_I18N[l].iaCourt), l);
       assert.deepEqual(Object.keys(GARMIN_I18N[l]).sort(), Object.keys(GARMIN_I18N.fr).sort()); assert.ok(Object.values(GARMIN_I18N[l]).every((v) => v.trim()));
     }
     assert.ok(!rendu({ intervals: true }).includes("oauth/start"));
   });
   await test("⚠️ l'accord d'envoi : ce qui part, l'interdiction et la politique de Garmin AVANT le bouton, jamais repliés", () => {
-    const h = rendu({ reliee: true }), d = GARMIN_I18N.fr, bouton = h.indexOf(d.envoiOui);
-    for (const x of [d.envoiQuoi, d.envoiFormule, d.envoiInterdit, `href="${LIEN_GARMIN}"`]) assert.ok(h.indexOf(x) > 0 && h.indexOf(x) < bouton, x);
+    const h = rendu({ reliee: true, envoiCompris: true }), d = GARMIN_I18N.fr;
+    // Le premier bouton OUVRE l'accord, il n'accepte rien.
+    assert.ok(h.includes(`>${d.envoiTitre}</button>`) && !h.includes(d.envoiOui));
+    const a = renderToStaticMarkup(createElement(AccordEnvoi, { d, occupe: false, onEnvoi: () => {}, ouvert: true })).replace(/&#x27;/g, "'"), bouton = a.indexOf(d.envoiOui);
+    for (const x of [d.envoiQuoi, d.envoiInterdit, `href="${LIEN_GARMIN}"`]) assert.ok(a.indexOf(x) > 0 && a.indexOf(x) < bouton, x);
+    assert.ok(!/<details|type="checkbox"/.test(a)); assert.match(code("src/components/garmin/CarteGarmin.tsx"), /if \(!ouvert\) return <button type="button" onClick=\{\(\) => setOuvert\(true\)\}/);
+    // Compte gratuit : rien ne part sur la montre, donc aucun bouton pour l'accepter ; un accord déjà donné reste retirable.
+    const g = rendu({ reliee: true, envoiCompris: false }); assert.ok(g.includes(d.envoiFormule) && !g.includes(d.envoiTitre) && !g.includes(d.envoiOui));
+    const ga = rendu({ reliee: true, envoiCompris: false, envoiAccepte: true }); assert.ok(ga.includes(d.envoiFormule) && ga.includes(d.envoiNon) && !ga.includes(d.envoiActif));
+    assert.match(code("src/app/api/garmin/status/route.ts"), /envoiCompris: profilPeut\(profil, "plan"\), iaActive: aAccordIA\(user\.app_metadata\)/);
     const p = rendu({ reliee: true, accesPerdu: true, envoiAccepte: true }); assert.ok(p.includes(d.perdu) && p.includes('data-hors-appli="" href="/api/garmin/oauth/start"') && !p.includes(d.reliee)); assert.ok(!h.includes(d.perdu));
     assert.ok(!/<details|type="checkbox"/.test(h)); assert.ok(h.includes(d.source));
     assert.ok(!rendu({ reliee: true, envoiAccepte: true }).includes(d.envoiOui)); assert.ok(!rendu({ reliee: true, intervals: true }).includes(d.envoiOui));

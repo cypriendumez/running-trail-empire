@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Link2, CheckCircle2, AlertCircle, Loader2, RefreshCw } from "lucide-react";
 import type { Lang } from "@/lib/i18n/base";
+import { LogoMarque, TuileMarque } from "@/components/watch/TuileMarque";
 import { POLAR_I18N } from "./polarI18n";
 import { EVENEMENT_SYNCHRO } from "@/lib/intervals/premierImport";
 
@@ -122,10 +123,11 @@ export function CartePolar({ lang, onEtat }: { lang: Lang; onEtat?: (etat: EtatP
     // masqué par `html[data-appli]`) ; une fois relié depuis le site, elle s'y affiche normalement.
     <section aria-labelledby="polar-titre" data-hors-appli={statut.reliee ? undefined : ""} className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5">
       {bandeau}
-      <h2 id="polar-titre" className="text-sm font-semibold text-zinc-900">{d.titre}</h2>
+      <h2 id="polar-titre" className="sr-only">{d.titre}</h2>
       {statut.reliee ? (
         <>
-          <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-emerald-700">
+          <LogoMarque nom="Polar" petit />
+          <p className="mt-3 flex items-center gap-1.5 text-sm font-medium text-emerald-700">
             <CheckCircle2 aria-hidden="true" className="h-4 w-4" /> {d.reliee}
           </p>
           <p className="mt-1 text-sm text-zinc-500">
@@ -160,14 +162,11 @@ export function CartePolar({ lang, onEtat }: { lang: Lang; onEtat?: (etat: EtatP
         <p className="mt-1 text-sm text-zinc-500">{d.intervals}</p>
       ) : (
         <>
-          <p className="mt-1 text-sm text-zinc-600">{d.desc}</p>
-          <p className="mt-2 text-sm text-zinc-500">{d.donnees}</p>
-          <p className="mt-1 text-sm text-zinc-500">{d.limites}</p>
-          {message && <p role="status" className="mt-2 text-sm text-amber-800">{message.texte}</p>}
-          <a href="/api/polar/oauth/start"
-            className="mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700">
-            <Link2 aria-hidden="true" className="h-4 w-4" /> {d.bouton}
-          </a>
+          {message && <p role="status" className="mb-2 text-sm text-amber-800">{message.texte}</p>}
+          <TuileMarque nom="Polar" href="/api/polar/oauth/start" bouton={d.bouton} resume={d.confidentialite}>
+            <p>{d.desc}</p><p>{d.donnees}</p><p>{d.limites}</p>
+            <p><a href="/confidentialite" className="font-medium text-zinc-800 underline underline-offset-2">{d.confidentialite}</a></p>
+          </TuileMarque>
         </>
       )}
     </section>

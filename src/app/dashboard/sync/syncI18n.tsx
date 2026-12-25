@@ -164,7 +164,7 @@ export type CleEtatSync =
   | "err.donnees" | "err.creds" | "err.disconnect"
   | "r.partial" | "r.details"
   | "st.lastSeance" | "st.noSeance" | "st.lastSeanceIllisible" | "st.lastCheck" | "st.auto"
-  | "st.reliee" | "ret.garde" | "st.autorise" | "st.nonReliee" | "st.coupee" | "garmin.plutot" | "garmin.voir"
+  | "st.reliee" | "ret.garde" | "st.autorise" | "st.nonReliee" | "st.coupee"
   | "gpx.sans_fichier" | "gpx.format" | "gpx.invalide" | "gpx.sans_points" | "gpx.sans_heures" | "gpx.illisible" | "gpx.deja" | "gpx.refus";
 
 export const SY_ETAT: Record<"fr" | "en" | "de" | "es" | "pt", Record<CleEtatSync, string>> = {
@@ -190,7 +190,7 @@ export const SY_ETAT: Record<"fr" | "en" | "de" | "es" | "pt", Record<CleEtatSyn
     "st.lastSeanceIllisible": "Dernière séance reçue : illisible pour le moment.",
     "st.lastCheck": "Dernière vérification : {t}",
     "st.auto": "Pacevo récupère tes séances tout seul. Le bouton sert à importer un historique plus ancien.",
-    "st.reliee": "Montre reliée", "ret.garde": "Ta liaison actuelle reste en place.", "st.autorise": "Pacevo est autorisé", "st.nonReliee": "Montre non reliée", "st.coupee": "Liaison à refaire", "garmin.plutot": "Tu as une montre Garmin ? Relie-la en direct, plus bas : tu n'as pas besoin de cette étape.", "garmin.voir": "Voir la carte Garmin",
+    "st.reliee": "Montre reliée", "ret.garde": "Ta liaison actuelle reste en place.", "st.autorise": "Pacevo est autorisé", "st.nonReliee": "Montre non reliée", "st.coupee": "Liaison à refaire",
     "gpx.sans_fichier": "Aucun fichier reçu. Choisis un fichier .gpx.",
     "gpx.format": "Seuls les fichiers GPX sont acceptés pour l'instant.",
     "gpx.invalide": "Ce fichier GPX est invalide ou vide.",
@@ -222,7 +222,7 @@ export const SY_ETAT: Record<"fr" | "en" | "de" | "es" | "pt", Record<CleEtatSyn
     "st.lastSeanceIllisible": "Last session received: cannot be read right now.",
     "st.lastCheck": "Last check: {t}",
     "st.auto": "Pacevo fetches your sessions on its own. The button is for importing older history.",
-    "st.reliee": "Watch linked", "ret.garde": "Your current link is still in place.", "st.autorise": "Pacevo is authorised", "st.nonReliee": "Watch not linked", "st.coupee": "Link needs redoing", "garmin.plutot": "Do you have a Garmin watch? Link it directly, further down: you do not need this step.", "garmin.voir": "See the Garmin card",
+    "st.reliee": "Watch linked", "ret.garde": "Your current link is still in place.", "st.autorise": "Pacevo is authorised", "st.nonReliee": "Watch not linked", "st.coupee": "Link needs redoing",
     "gpx.sans_fichier": "No file received. Choose a .gpx file.",
     "gpx.format": "Only GPX files are accepted for now.",
     "gpx.invalide": "This GPX file is invalid or empty.",
@@ -254,7 +254,7 @@ export const SY_ETAT: Record<"fr" | "en" | "de" | "es" | "pt", Record<CleEtatSyn
     "st.lastSeanceIllisible": "Letzte empfangene Einheit: gerade nicht lesbar.",
     "st.lastCheck": "Letzte Prüfung: {t}",
     "st.auto": "Pacevo holt deine Einheiten von selbst ab. Der Button dient dazu, ältere Einheiten zu importieren.",
-    "st.reliee": "Uhr verbunden", "ret.garde": "Deine aktuelle Verbindung bleibt bestehen.", "st.autorise": "Pacevo ist autorisiert", "st.nonReliee": "Uhr nicht verbunden", "st.coupee": "Neu verbinden", "garmin.plutot": "Hast du eine Garmin-Uhr? Verbinde sie direkt, weiter unten: Diesen Schritt brauchst du dann nicht.", "garmin.voir": "Zur Garmin-Karte",
+    "st.reliee": "Uhr verbunden", "ret.garde": "Deine aktuelle Verbindung bleibt bestehen.", "st.autorise": "Pacevo ist autorisiert", "st.nonReliee": "Uhr nicht verbunden", "st.coupee": "Neu verbinden",
     "gpx.sans_fichier": "Keine Datei empfangen. Wähle eine .gpx-Datei.",
     "gpx.format": "Derzeit werden nur GPX-Dateien akzeptiert.",
     "gpx.invalide": "Diese GPX-Datei ist ungültig oder leer.",
@@ -286,7 +286,7 @@ export const SY_ETAT: Record<"fr" | "en" | "de" | "es" | "pt", Record<CleEtatSyn
     "st.lastSeanceIllisible": "Última sesión recibida: no se puede leer en este momento.",
     "st.lastCheck": "Última comprobación: {t}",
     "st.auto": "Pacevo recoge tus sesiones solo. El botón sirve para importar un historial más antiguo.",
-    "st.reliee": "Reloj vinculado", "ret.garde": "Tu conexión actual sigue en pie.", "st.autorise": "Pacevo está autorizado", "st.nonReliee": "Reloj sin vincular", "st.coupee": "Hay que volver a vincular", "garmin.plutot": "¿Tienes un reloj Garmin? Vincúlalo directamente, más abajo: no necesitas este paso.", "garmin.voir": "Ver la tarjeta Garmin",
+    "st.reliee": "Reloj vinculado", "ret.garde": "Tu conexión actual sigue en pie.", "st.autorise": "Pacevo está autorizado", "st.nonReliee": "Reloj sin vincular", "st.coupee": "Hay que volver a vincular",
     "gpx.sans_fichier": "No se ha recibido ningún archivo. Elige un archivo .gpx.",
     "gpx.format": "Por ahora solo se aceptan archivos GPX.",
     "gpx.invalide": "Este archivo GPX no es válido o está vacío.",
@@ -318,7 +318,7 @@ export const SY_ETAT: Record<"fr" | "en" | "de" | "es" | "pt", Record<CleEtatSyn
     "st.lastSeanceIllisible": "Última sessão recebida: ilegível neste momento.",
     "st.lastCheck": "Última verificação: {t}",
     "st.auto": "O Pacevo recolhe as tuas sessões sozinho. O botão serve para importar um histórico mais antigo.",
-    "st.reliee": "Relógio ligado", "ret.garde": "A tua ligação atual mantém-se.", "st.autorise": "O Pacevo está autorizado", "st.nonReliee": "Relógio não ligado", "st.coupee": "Ligação a refazer", "garmin.plutot": "Tens um relógio Garmin? Liga-o diretamente, mais abaixo: não precisas deste passo.", "garmin.voir": "Ver o cartão Garmin",
+    "st.reliee": "Relógio ligado", "ret.garde": "A tua ligação atual mantém-se.", "st.autorise": "O Pacevo está autorizado", "st.nonReliee": "Relógio não ligado", "st.coupee": "Ligação a refazer",
     "gpx.sans_fichier": "Nenhum ficheiro recebido. Escolhe um ficheiro .gpx.",
     "gpx.format": "Por agora só são aceites ficheiros GPX.",
     "gpx.invalide": "Este ficheiro GPX é inválido ou está vazio.",

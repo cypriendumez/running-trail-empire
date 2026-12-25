@@ -583,34 +583,37 @@ export default function SyncPage() {
         )}
         {carteMontre && <CarteRelierMontre lang={lang} marque={marqueARelier} onMarque={choisirMarque} />}
 
+        {/* ── LES MARQUES (26/12/2026, demande de Cyprien) : un logo, un bouton. Une marque reliée passe devant, en pleine
+            largeur ; les autres restent en tuiles. Les autres montres passent par la carte d'autorisation, dessous. ── */}
+        <div hidden={cacherPolar && cacherGarmin && cacherHammerhead && cacherWahoo} className="grid max-w-3xl items-start gap-4 sm:grid-cols-2">
+          {/* Garmin en direct (25/12/2026) : même règle. Sans clés Garmin ni table 062, le serveur la dit indisponible et rien ne s'affiche. */}
+          <div key={`garmin-${deconnexions}`} hidden={cacherGarmin} className={`empty:hidden ${garmin === "reliee" || garmin === "coupee" ? "order-first sm:col-span-2" : ""}`}>
+            <CarteGarmin lang={lang} onEtat={setGarmin} />
+          </div>
+          {/* Polar en direct, sans intervals.icu (24/12/2026) : ne s'affiche que si le serveur dit la liaison disponible.
+              `empty:hidden` : la carte qui ne rend rien ne laisse pas de vide. */}
+          <div key={deconnexions} hidden={cacherPolar} className={`empty:hidden ${polar === "reliee" ? "order-first sm:col-span-2" : ""}`}>
+            <CartePolar lang={lang} onEtat={setPolar} />
+          </div>
+          {/* Hammerhead et Wahoo en direct (25/12/2026) : même règle, invisibles tant que leurs clés et leur table manquent. */}
+          <div key={`hammerhead-${deconnexions}`} hidden={cacherHammerhead} className={`empty:hidden ${hammerhead === "reliee" || hammerhead === "coupee" ? "order-first sm:col-span-2" : ""}`}>
+            <CarteHammerhead lang={lang} onEtat={setHammerhead} />
+          </div>
+          <div key={`wahoo-${deconnexions}`} hidden={cacherWahoo} className={`empty:hidden ${wahoo === "reliee" || wahoo === "coupee" ? "order-first sm:col-span-2" : ""}`}>
+            <CarteWahoo lang={lang} onEtat={setWahoo} />
+          </div>
+        </div>
+
         {/* ── Rien n'est relié : la carte d'autorisation, à la place du bandeau ambre dont le bouton ne faisait que
             changer d'onglet. Ce que la page a à dire avant (montre détachée, clé API coupée) se lit DANS la carte,
             au-dessus du bouton que ces deux textes désignent. ── */}
         {aAutoriser && (
-          <CarteAutoriser lang={lang} bouton={oauth} indispo={d["oa.indispo"]}>
+          <CarteAutoriser lang={lang} bouton={oauth} indispo={d["oa.indispo"]}
+            replie={garmin === "libre" && !retourOAuth && !credsIllisibles && !existingCreds?.detacheeLe && !existingCreds?.coupee}>
             {credsIllisibles && <p role="alert" className="mb-4 mt-3 max-w-prose rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{e["err.creds"]}</p>}
-            {/* Deux chemins pour une Garmin : dire lequel prendre AVANT le bouton. Absent de l'appli, où la carte Garmin l'est aussi. */}
-            {garmin === "libre" && <p data-hors-appli="" className="mt-3 max-w-prose rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2.5 text-sm text-zinc-700">{e["garmin.plutot"]} <a href="#garmin-direct" className="font-medium text-zinc-900 underline underline-offset-2">{e["garmin.voir"]}</a></p>}
             {avisLiaison}
           </CarteAutoriser>
         )}
-
-        {/* Polar en direct, sans intervals.icu (24/12/2026) : ne s'affiche que si le serveur dit la liaison disponible.
-            SOUS la carte d'autorisation, jamais au-dessus. `empty:hidden` : la carte qui ne rend rien ne laisse pas de vide. */}
-        <div key={deconnexions} hidden={cacherPolar} className="max-w-3xl empty:hidden">
-          <CartePolar lang={lang} onEtat={setPolar} />
-        </div>
-        {/* Garmin en direct (25/12/2026) : même règle. Sans clés Garmin ni table 062, le serveur la dit indisponible et rien ne s'affiche. */}
-        <div key={`garmin-${deconnexions}`} hidden={cacherGarmin} id="garmin-direct" className="scroll-mt-24 max-w-3xl empty:hidden">
-          <CarteGarmin lang={lang} onEtat={setGarmin} />
-        </div>
-        {/* Hammerhead et Wahoo en direct (25/12/2026) : même règle, invisibles tant que leurs clés et leur table manquent. */}
-        <div key={`hammerhead-${deconnexions}`} hidden={cacherHammerhead} className="max-w-3xl empty:hidden">
-          <CarteHammerhead lang={lang} onEtat={setHammerhead} />
-        </div>
-        <div key={`wahoo-${deconnexions}`} hidden={cacherWahoo} className="max-w-3xl empty:hidden">
-          <CarteWahoo lang={lang} onEtat={setWahoo} />
-        </div>
 
         {/* ── Où en est la connexion, pour un débutant (16/12/2026) ──
             « Connecté » ne disait pas si ça marchait : on montre QUAND la dernière séance est
