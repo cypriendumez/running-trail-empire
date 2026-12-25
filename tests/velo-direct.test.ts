@@ -76,7 +76,7 @@ async function main() {
     for (const o of ordres(envois)) { const t: Record<string, Ligne[]> = { workouts: [] }; for (const e of o) assert.equal((await envoyer(t, [e])).error, undefined); assert.equal(t.workouts.length, 2, o.map((e) => e.m + e.id).join()); assert.deepEqual(noms(t).map((x) => String(x).split(":")[1]).sort(), ["am", "pm"]); }
     const t: Record<string, Ligne[]> = { workouts: [] }, rs = await Promise.all(envois.map((e) => envoyer(t, [e]))); assert.ok(rs.every((r) => !r.error && !r.refus)); assert.equal(t.workouts.length, 2, "au même instant : comptée deux fois"); assert.equal(t.travaux_en_cours.length, 0);
     const d: Record<string, Ligne[]> = { workouts: [] }; await envoyer(d, [envois[1]]); await envoyer(d, [envois[3]]); assert.deepEqual(noms(d), ["garmin:am", "hammerhead:pm"], "l'aller de l'un pris pour le retour de l'autre");
-    assert.match(code("src/lib/watch/rangerSeances.ts"), /p\.uneParUne \? ", debut, created_at, source" : ""/, "sans ces colonnes, rien ne se départage ; Polar ne les demande pas");
+    assert.match(code("src/lib/watch/rangerSeances.ts"), /const sonde = p\.uneParUne \? null : await [\s\S]*\$\{aDebut \? ", debut" : ""\}\$\{p\.uneParUne \? ", created_at, source" : ""\}/, "sans ces colonnes, rien ne se départage ; Polar, ouvert avant la 064, sonde l'heure");
     assert.equal(ligneActivite({ summaryId: "x", activityType: "CYCLING", startTimeInSeconds: 1_766_217_600, startTimeOffsetInSeconds: 3600, durationInSeconds: 60 } as never, "u")!.debut, "2025-12-20T08:00:00.000Z");
     assert.equal(ligneSortie("x", "RIDE", { debut: 1_766_217_600, decalage: 3600, duree: 60 } as never, "u", "Europe/Paris")!.debut, "2025-12-20T08:00:00.000Z");
   });

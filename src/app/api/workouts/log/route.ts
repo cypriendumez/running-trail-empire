@@ -6,6 +6,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { echantillonnerTrace } from "@/lib/enregistrer/gps";
 import { PROFILS_SPORT, sportEnregistre } from "@/lib/enregistrer/sports";
+import { debutTelephone, joursVoisins, memeSortie, type Creneau } from "@/lib/enregistrer/dejaMontre";
+import { colonneAbsente, couvre, refusDeMarque } from "@/lib/enregistrer/traceMontre";
 import { ligneTrace, pointsHorodates, reliefDuTrace } from "@/lib/enregistrer/trace";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
@@ -62,6 +64,14 @@ export async function POST(req: Request) {
     notes,
   };
 
+  // ⚠️ DÉJÀ REÇUE DE LA MONTRE (25/12/2026) : si les horaires se recouvrent, c'est la même course (`dejaMontre`). Sa séance
+  // fait foi, le téléphone n'ajoute que ce qui lui manque. Cette lecture dit aussi si `debut` existe (064 ou 065).
+  const debut = debutTelephone(b.debut);
+  const jour = await sb.from("workouts").select("id, sport, duration_seconds, debut, distance_km, elevation_gain_m")
+    .eq("user_id", user.id).in("date", joursVoisins([date])).not("external_id", "is", null).not("debut", "is", null);
+  const aDebut = !jour.error;
+  if (jour.error && !colonneAbsente(jour.error)) await journaliserEchec(createAdminClient(), { source: "workouts/log", userId: user.id, url: "/api/workouts/log", message: `Séances de la montre illisibles, doublon non vérifié : ${causeStable(jour.error)}` });
+
   // ⚠️ UN RENVOI N'EST PAS UNE DEUXIÈME COURSE (21/12/2026) : si le réseau coupe après l'écriture
   // mais avant la réponse, le téléphone garde la course et la renvoie. Même jour, même durée à la
   // seconde, même distance : c'est elle. Une lecture en panne ne bloque pas l'enregistrement.
@@ -73,6 +83,18 @@ export async function POST(req: Request) {
     await garderTrace(sb, String(meme.id), user.id, b);
     return NextResponse.json({ ok: true, id: meme.id });
   }
+
+  const jumelle = memeSortie((jour.data ?? []) as SeanceMontre[], { debut, duration_seconds, sport: row.sport, distance_km: row.distance_km });
+  const montre = jumelle && !(await refusDeMarque(sb)) ? jumelle : null;
+  if (montre) {
+    if (montre.distance_km == null) {
+      const { error: eKm } = await sb.from("workouts").update({ distance_km: row.distance_km, avg_pace_min_km: row.avg_pace_min_km }).eq("id", montre.id).eq("user_id", user.id);
+      if (eKm) await journaliserEchec(createAdminClient(), { source: "workouts/log", userId: user.id, url: "/api/workouts/log", message: `Distance non ajoutée à la séance de la montre : ${causeStable(eKm)}` });
+    }
+    await garderTrace(sb, montre.id, user.id, b, montre);
+    return NextResponse.json({ ok: true, id: montre.id });
+  }
+  if (aDebut && debut) Object.assign(row, { debut });
 
   const tentative = await sb.from("workouts").insert(row).select("id").single();
   let { data, error } = tentative;
@@ -108,15 +130,36 @@ export async function POST(req: Request) {
   return NextResponse.json({ ok: true, id: data?.id });
 }
 
+type SeanceMontre = Creneau & { id: string; elevation_gain_m?: number | null };
+
 /** Range le tracé là où les écrans le lisent. La course est déjà enregistrée : un échec se journalise, il ne la refuse pas. */
-async function garderTrace(sb: Awaited<ReturnType<typeof createClient>>, workoutId: string, userId: string, b: { track?: unknown; temps?: unknown }) {
+async function garderTrace(sb: Awaited<ReturnType<typeof createClient>>, workoutId: string, userId: string, b: { track?: unknown; temps?: unknown }, montre?: SeanceMontre) {
   const pts = pointsHorodates(b.track, b.temps);
   if (!pts) return;
   const relief = await reliefDuTrace(pts);
-  if (relief) {
+  // Le dénivelé de la montre, même nul, reste le sien.
+  if (relief && montre?.elevation_gain_m == null) {
     const { error: e } = await sb.from("workouts").update({ elevation_gain_m: relief.gain, elevation_loss_m: relief.perte }).eq("id", workoutId).eq("user_id", userId);
     if (e) await journaliserEchec(createAdminClient(), { source: "workouts/log", userId, url: "/api/workouts/log", message: `Dénivelé non enregistré : ${causeStable(e)}`, meta: { workout_id: workoutId } });
   }
-  const { error } = await sb.from("activity_tracks").upsert(ligneTrace(workoutId, userId, relief?.pts ?? pts), { onConflict: "workout_id" });
-  if (error) await journaliserEchec(createAdminClient(), { source: "workouts/log", userId, url: "/api/workouts/log", message: `Tracé non enregistré : ${causeStable(error)}`, meta: { workout_id: workoutId } });
+  const trace = ligneTrace(workoutId, userId, relief?.pts ?? pts);
+  const refus = async (e: { message: string }) => journaliserEchec(createAdminClient(), { source: "workouts/log", userId, url: "/api/workouts/log", message: `Tracé non enregistré : ${causeStable(e)}`, meta: { workout_id: workoutId } });
+  if (montre) {
+    // La montre a déjà rangé une ligne vide (pas de GPS) ou un bout du parcours : le tracé entier du téléphone le remplace.
+    const lu = await sb.from("activity_tracks").select("points").eq("workout_id", workoutId).maybeSingle();
+    if (lu.error) await refus(lu.error);
+    else if (lu.data && !couvre(lu.data.points, trace.points)) {
+      const { error: eBout } = await sb.from("activity_tracks").update(trace).eq("workout_id", workoutId);
+      if (eBout) await refus(eBout);
+      return;
+    }
+  }
+  // Marqué : le tracé de la montre, avec sa FC, le remplacera s'il couvre le parcours. Le sien n'est jamais remplacé.
+  const { error: eMarque } = await sb.from("activity_tracks").upsert(
+    { ...trace, du_telephone: true },
+    { onConflict: "workout_id", ignoreDuplicates: montre != null });
+  if (!colonneAbsente(eMarque)) { if (eMarque) await refus(eMarque); return; }
+  // La 065 n'est pas passée : réécrit sans la marque. ⚠️ Sonder la colonne avant d'écrire perdait le tracé si la sonde tombait en panne.
+  const { error } = await sb.from("activity_tracks").upsert(trace, { onConflict: "workout_id", ignoreDuplicates: montre != null });
+  if (error) await refus(error);
 }

@@ -9,6 +9,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { fetchIntervals, pauseRestante } from "@/lib/intervals/limite";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { tracesFaites, rangerTrace } from "@/lib/enregistrer/traceMontre";
 import { simplify, encodePolyline, bboxOf, type TrackPoint } from "@/lib/segments/geo";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { lieuDuDepart } from "@/lib/social/lieu";
@@ -37,7 +38,7 @@ export async function importMissingTracks(
       // à chaque passage et, à partir d'un lot entier, bouchait l'import des vraies traces.
       .not("external_id", "like", "polar:%").not("external_id", "like", "garmin:%").not("external_id", "like", "hammerhead:%").not("external_id", "like", "wahoo:%")
       .order("date", { ascending: false }).limit(1000),
-    sb.from("activity_tracks").select("workout_id").eq("user_id", opts.userId),
+    tracesFaites(sb, opts.userId),
   ]);
   // ⚠️ UNE LECTURE EN PANNE N'EST NI « RIEN À IMPORTER » NI « RIEN DÉJÀ FAIT » (17/12/2026).
   // `done` illisible vidait `traitees` : le lot repartait chercher chez intervals.icu des traces
@@ -49,7 +50,9 @@ export async function importMissingTracks(
     return { imported: 0, withoutGps: 0, failed: 0, remaining: 0 };
   }
 
-  const traitees = new Set((done ?? []).map((t) => String((t as { workout_id: string }).workout_id)));
+  // Un tracé du téléphone attend celui de la montre (FC, altitude, cadence).
+  const duTelephone = new Set((done ?? []).filter((t) => t.du_telephone).map((t) => String(t.workout_id)));
+  const traitees = new Set((done ?? []).filter((t) => !t.du_telephone).map((t) => String(t.workout_id)));
   const restantes = (workouts ?? []).filter((w) => !traitees.has(String((w as { id: string }).id)));
   const lot = restantes.slice(0, max) as { id: string; external_id: string }[];
 
@@ -71,7 +74,7 @@ export async function importMissingTracks(
       // chercher les mêmes traces chez intervals.icu — dont ce fichier documente
       // lui-même la limite de débit mesurée (~200 requêtes, puis 101 échecs d'affilée).
       // Une boucle silencieuse qui épuise le quota de l'athlète.
-        const { error } = await sb.from("activity_tracks").insert({
+        const { error } = await rangerTrace(sb, duTelephone, {
           workout_id: w.id, user_id: opts.userId, points: [], point_count: 0, has_gps: false,
         });
         if (error) { failed++; continue; }
@@ -81,7 +84,7 @@ export async function importMissingTracks(
 
       const light = simplify(pts, 10);
       const box = bboxOf(light);
-      const { error } = await sb.from("activity_tracks").insert({
+      const { error } = await rangerTrace(sb, duTelephone, {
         workout_id: w.id, user_id: opts.userId,
         // Positions : 0 lat, 1 lon, 2 temps, 3 altitude, 4 FC, 5 cadence, 6 puissance.
         points: light.map((p) => [
