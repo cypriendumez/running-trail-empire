@@ -1295,7 +1295,7 @@ export const ARTICLES: Article[] = [
   {
     slug: "quelle-application-coaching-running-2027-six-questions",
     cle: "p17",
-    maj: "30 novembre 2026",
+    maj: "26 décembre 2026",
     chapo:
       "Un comparatif écrit par l'éditeur d'une des applications comparées ne vaut pas grand-chose. Voici plutôt six questions à poser à n'importe laquelle, la nôtre comprise, avec ce que la littérature en dit quand elle en dit quelque chose. Nos propres réponses sont à la fin, limites incluses.",
     avertissement:
@@ -1351,11 +1351,11 @@ export const ARTICLES: Article[] = [
         p: [
           "Pacevo est édité par l'auteur de cet article : lis ce qui suit comme la réponse d'une partie intéressée.",
           "Le plan couvre sept jours glissants et se recalcule à partir de tes séances réelles, par des règles fixes et non par un modèle de langage. Le calendrier affiche le raisonnement qui mène au plan : objectif visé, dernière séance, motifs d'allègement.",
-          "La séance part vers Garmin, COROS et Suunto, par l'intermédiaire d'intervals.icu. Sur l'intensité, notre réponse est limitée : Pacevo relit, via intervals.icu, les traces GPS enregistrées par ta montre et ne corrige aucune de leurs erreurs.",
+          "Avec Premium et pendant l'essai, la séance part sur ta montre : Garmin, COROS, Suunto, Wahoo, Amazfit ou Huawei. L'Apple Watch la reçoit par une application iPhone tierce, Intervals Companion. Polar ne reçoit pas la séance : tes sorties arrivent dans Pacevo, et tu suis ta séance dans l'application. Sur l'intensité, notre réponse est limitée : Pacevo relit, via intervals.icu, les traces GPS enregistrées par ta montre et ne corrige aucune de leurs erreurs.",
           "Aucune VMA ni fréquence cardiaque maximale par défaut n'est affichée comme une mesure : quand la donnée manque, l'application le dit.",
           "Une zone douloureuse déclarée à 4 sur 10 ou plus retire une séance de qualité du budget de la semaine en cours. L'application ne pose aucun diagnostic.",
           "La base de données est hébergée dans l'Union européenne, à Francfort. Les analyses rédigées par intelligence artificielle transmettent des données d'entraînement à Google (Gemini) ; la liste complète des sous-traitants est sur notre page de confidentialité.",
-          "Nos limites, maintenant. Il te faut un compte intervals.icu pour relier ta montre. La séance de renforcement n'est pas envoyée au poignet. Et Pacevo ne publie aucun chiffre de résultat, ni taux de réussite ni minutes gagnées : il n'en a pas encore de mesuré.",
+          "Nos limites, maintenant. Garmin et Polar peuvent se relier directement à Pacevo ; pour les autres marques, il te faut un compte intervals.icu. En direct, tes séances d'avant la liaison n'arrivent pas, et les suivantes arrivent sans leur trace GPS. Relier Garmin en direct arrête aussi définitivement les textes rédigés par l'IA. Si tu tiens à tes traces ou à ces textes, passe par intervals.icu, avec Garmin comme avec Polar. La séance de renforcement n'est pas envoyée au poignet. Et Pacevo ne publie aucun chiffre de résultat, ni taux de réussite ni minutes gagnées : il n'en a pas encore de mesuré.",
         ],
       },
       {

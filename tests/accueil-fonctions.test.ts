@@ -115,6 +115,24 @@ test("blog et courses : ni « à chaque synchronisation », ni un envoi sur la m
   for (const t of textes) { const p = t.indexOf("Premium"), m = t.search(/montre|watch|Uhr|reloj|relógio/); assert.ok(p > 0 && m > p, t); }
 });
 
+test("article « quelle application » : envoi sur la montre dit Premium, marques de l'accueil, liaisons directes citées", () => {
+  const lignes = [...nu("src/app/blog/articles.ts").split("\n"), ...nu("src/app/blog/articlesI18n.ts").split("\n")];
+  const envoi = lignes.filter((l) => /Garmin, COROS/.test(l) && /Huawei/.test(l)), compte = lignes.filter((l) => /Garmin (et|and|und|y|e) Polar/.test(l) && /intervals\.icu/.test(l));
+  assert.equal(envoi.length, 5); assert.equal(compte.length, 5);
+  // Reliée en direct, une montre n'envoie aucune trace (l'import les écarte), et Garmin en direct coupe l'IA.
+  assert.match(nu("src/lib/intervals/tracks.ts"), /"polar:%"\)\.not\("external_id", "like", "garmin:%"/);
+  assert.match(nu("src/lib/auth/consentement.ts"), /if \(recoitGarminDirect\(appMetadata\)[^)]*\)?[^\n]*return false/);
+  for (const l of compte) {
+    // Garmin en direct envoie aussi sommeil et VFC : jamais « n'envoie que les séances ».
+    assert.doesNotMatch(l, /n'envoie que|only sends|sendet deine Uhr nur|solo envía|só envia/, l); assert.equal(l.match(/intervals\.icu/g)?.length, 2, `la solution (passer par intervals.icu) manque : ${l}`);
+    assert.match(l, /GPS/, l); assert.match(l, /\b(IA|AI|KI)\b/, l); }
+  for (const l of envoi) {
+    assert.match(l, /Apple Watch[^.]*Intervals Companion/, l); assert.match(l, /intervals\.icu/, "la trace GPS n'arrive que par intervals.icu");
+    assert.ok(l.indexOf("Premium") > 0 && l.indexOf("Premium") < l.indexOf("Garmin"), l);
+    for (const marque of ["Garmin", "COROS", "Suunto", "Wahoo", "Amazfit", "Huawei"]) { assert.ok(l.includes(marque), l); assert.ok(LANDING.fr.features.pillars[1].desc.includes(marque), `${marque} n'est plus annoncée sur l'accueil`); }
+  }
+});
+
 test("blog : la voix du Ghost Runner n'annonce pas le temps d'arrivée", () => {
   // Prémisse : la voix ne lit aucune phrase portant l'estimation d'arrivée.
   const ghost = nu("src/components/ghost-runner/GhostRunner.tsx");
