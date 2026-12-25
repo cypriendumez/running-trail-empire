@@ -87,18 +87,21 @@ function base(o: { liaison?: LiaisonGarmin | null; erreurLiaison?: Erreur; profi
     const admin = {
       auth: { admin: { getUserById: async () => ({ data: { user: { app_metadata: champsConsentement("ecran") } }, error: null }) } },
       from(table: string) {
-        let op = "select", v: unknown = null; const ou: ((r: Record<string, unknown>) => boolean)[] = []; const q: Record<string, unknown> = {}, lignes = (t[table] ??= []);
+        let op = "select", v: unknown = null; const ou: ((r: Record<string, unknown>) => boolean)[] = []; const q: Record<string, unknown> = {}; t[table] ??= [];
         const fin = async () => {
-          await new Promise((ok) => setTimeout(ok, 1));
+          await new Promise((ok) => setTimeout(ok, 1)); const lignes = t[table];
           if (panne === `${table}.${op}`) return { data: null, error: { code: "57014", message: "x" } };
           const vues = lignes.filter((r) => ou.every((x) => x(r)));
           if (op === "update") vues.forEach((r) => Object.assign(r, v));
           if (op === "insert") lignes.push(...[v].flat() as Record<string, unknown>[]);
+          if (op === "delete") t[table] = t[table].filter((r) => !vues.includes(r));
+          if (op === "upsert" && table === "seances_jumelles") { const n = v as Record<string, unknown>; if (t[table].some((r) => r.external_id !== n.external_id && r.marque === n.marque && r.workout_id === n.workout_id)) return { data: null, error: { code: "23505", message: "x" } }; }
           if (op === "upsert") for (const n of [v].flat() as Record<string, unknown>[]) { const a = lignes.find((r) => r.user_id === n.user_id && r.date === n.date && r.external_id === n.external_id); if (a) Object.assign(a, n); else lignes.push({ ...n }); }
           return { data: vues.map((r) => ({ ...r })), error: null };
         };
         for (const m of ["select", "limit", "order", "not"]) q[m] = () => q;
         for (const m of ["insert", "upsert", "update"]) q[m] = (x: unknown) => { op = m; v = x; return q; };
+        q.delete = () => { op = "delete"; return q; };
         const et = (f: (r: Record<string, unknown>) => boolean) => { ou.push(f); return q; };
         Object.assign(q, { eq: (c: string, x: unknown) => et((r) => r[c] === x), in: (c: string, x: unknown[]) => et((r) => x.includes(r[c])), gte: (c: string, x: string) => et((r) => String(r[c]) >= x), is: (c: string) => et((r) => r[c] == null), or: (x: string) => et((r) => x.split(",").some((c) => cond(r, c))),
           maybeSingle: async () => { const r = await fin(); return { data: r.data?.[0] ?? null, error: null }; }, then: (ok: (x: unknown) => unknown, ko: (e: unknown) => unknown) => fin().then(ok, ko) });
@@ -238,6 +241,41 @@ async function main() {
     for (const a of [aller, retour, aller, retour]) assert.equal((await traiterAlertes(m.admin, { activities: [a] }, T0)).aRenvoyer, false);
     assert.deepEqual(m.t.workouts.map((w) => w.external_id), [null, "garmin:retour"], "retour perdu, ou aller compté deux fois");
     assert.deepEqual(m.t.seances_jumelles.map((x) => [x.external_id, x.workout_id]), [["garmin:aller", "tel"]]);
+    // Tous les ordres, en même temps, et le retour reçu d'abord : chaque sortie une fois, une fois les refus renvoyés.
+    const proche = { ...retour, durationInSeconds: 3100 };
+    for (const [nom, envois] of [["retour d'abord", [[proche], [aller]]], ["ensemble", [[aller, proche]]], ["simultanés", [[aller], [proche]]]] as const) {
+      const x = memoire(); x.t.workouts = [{ ...m.t.workouts[0] }];
+      const jouer = (a: readonly unknown[]) => traiterAlertes(x.admin, { activities: [...a] }, T0);
+      const rs = nom === "simultanés" ? await Promise.all(envois.map(jouer)) : [await jouer(envois[0]), ...(envois[1] ? [await jouer(envois[1])] : [])];
+      if (nom === "simultanés") assert.equal(rs.filter((r) => r.aRenvoyer).length, 1, "un des deux est refusé, donc renvoyé");
+      for (const [i, r] of rs.entries()) if (r.aRenvoyer) assert.equal((await jouer(envois[i]!)).aRenvoyer, false);
+      assert.deepEqual(x.t.workouts.map((w) => w.external_id), [null, "garmin:retour"], nom);
+      assert.deepEqual(x.t.seances_jumelles.map((j) => j.external_id), ["garmin:aller"], nom);
+    }
+    // Une sortie rendue mais pas écrite ou pas oubliée : renvoyée, puis juste.
+    for (const op of ["workouts.insert", "seances_jumelles.delete"]) {
+      const x = memoire(); x.t.workouts = [{ ...m.t.workouts[0] }]; await traiterAlertes(x.admin, { activities: [proche] }, T0);
+      const y = memoire({}, op); Object.assign(y.t, { workouts: x.t.workouts, seances_jumelles: x.t.seances_jumelles });
+      assert.equal((await traiterAlertes(y.admin, { activities: [aller] }, T0)).aRenvoyer, true, op);
+      Object.assign(x.t, { workouts: y.t.workouts, seances_jumelles: y.t.seances_jumelles }); await traiterAlertes(x.admin, { activities: [aller] }, T0);
+      assert.deepEqual([x.t.workouts.map((w) => w.external_id), x.t.seances_jumelles.map((j) => j.external_id)], [[null, "garmin:retour"], ["garmin:aller"]], op);
+    }
+    // Les deux déjà là par le téléphone : chacune la sienne, rien de plus.
+    const d = memoire(); d.t.workouts = [{ ...m.t.workouts[0] }, { ...m.t.workouts[0], id: "tel2", duration_seconds: 3100 }];
+    for (const envois of [[[aller], [proche]], [[aller, proche]]]) {
+      const x = memoire(); x.t.workouts = d.t.workouts.map((w) => ({ ...w }));
+      for (const e of envois) assert.equal((await traiterAlertes(x.admin, { activities: e }, T0)).aRenvoyer, false);
+      assert.deepEqual([x.t.workouts.length, x.t.seances_jumelles.map((j) => j.workout_id).sort()], [2, ["tel", "tel2"]]);
+    }
+    // Déjà reconnue pour une AUTRE marque : la même sortie l'est aussi pour Garmin.
+    const k = memoire(); k.t.workouts = [{ ...m.t.workouts[0] }]; k.t.seances_jumelles = [{ user_id: "u-1", external_id: "hammerhead:x", marque: "hammerhead:", workout_id: "tel", ligne: {} }];
+    await traiterAlertes(k.admin, { activities: [aller] }, T0); assert.equal(k.t.workouts.length, 1, "la même sortie comptée deux fois");
+    // Déjà écrite par Garmin, puis arrivée par le téléphone : elle tient sa place, le retour entre.
+    const z = memoire(); await traiterAlertes(z.admin, { activities: [aller] }, T0); z.t.workouts.push({ ...m.t.workouts[0] });
+    await traiterAlertes(z.admin, { activities: [proche] }, T0); assert.ok(z.t.workouts.some((w) => w.external_id === "garmin:retour"), "retour pris pour l'aller déjà écrit");
+    // Séance du téléphone corrigée à la main : sa jumelle n'est pas rendue pour autant.
+    const c = memoire(); c.t.workouts = [{ ...m.t.workouts[0] }]; await traiterAlertes(c.admin, { activities: [aller] }, T0); c.t.workouts[0].duration_seconds = 9000;
+    await traiterAlertes(c.admin, { activities: [aller] }, T0); assert.equal(c.t.workouts.length, 1, "séance corrigée à la main : comptée deux fois");
     for (const op of ["select", "upsert"]) { const x = memoire({}, `seances_jumelles.${op}`); x.t.workouts = [{ ...m.t.workouts[0] }]; assert.equal((await traiterAlertes(x.admin, { activities: [aller] }, T0)).aRenvoyer, true, op); }
   });
   await test("désinscription et partage modifié : la bonne ligne, et un échec est redemandé", async () => {
