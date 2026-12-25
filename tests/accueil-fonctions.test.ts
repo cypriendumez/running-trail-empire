@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { LANDING } from "../src/components/landing/landingI18n";
 import { CHIFFRES } from "../src/lib/brand/stats";
 import { peut } from "../src/lib/billing/access";
+import { REPLAN_MIN_INTERVAL_MS } from "../src/lib/intervals/syncAndCoach";
 import { getCoursContent } from "../src/data/cours";
 import { SEUIL_DOULEUR_DECLAREE } from "../src/lib/health/seuilDouleur";
 import { ARTICLES } from "../src/app/blog/articles";
@@ -91,6 +92,16 @@ test("aucune des promesses retirées ne revient", () => {
     const visible = [t.title, t.subtitle, t.note, t.coursesSansCompte, ...t.pillars, ...t.items].map((x) => typeof x === "string" ? x : `${x.title} ${x.desc}`).join("\n");
     assert.doesNotMatch(visible, retirees, l);
   }
+});
+
+test("l'accueil ne dit plus que la séance est recalculée « à chaque synchronisation »", () => {
+  // Prémisses : un écart minimum sépare deux calculs, et un passage de nuit refait le plan de chacun.
+  assert.ok(REPLAN_MIN_INTERVAL_MS > 0);
+  assert.ok((JSON.parse(readFileSync("vercel.json", "utf8")) as { crons: { path: string }[] }).crons.some((c) => c.path === "/api/cron/auto-coach"), "plus de passage de nuit : « chaque nuit » devient faux");
+  const synchro = /chaque synchro|every sync|each sync|jede[rmn] Synchron|cada sincroni/i, nuit = /chaque nuit|toutes les nuits|every night|jede Nacht|cada noche|todas as noites/i;
+  for (const [l, d] of langues) { assert.doesNotMatch(d.hero.subtitle, synchro, l); assert.doesNotMatch(d.hero.subtitleShort, synchro, l); assert.match(d.hero.subtitleShort, nuit, l); }
+  assert.doesNotMatch(nu("src/lib/i18n/metaPubliques.ts"), synchro);
+  for (const f of ["src/lib/brand/entite.ts", "src/components/layout/chromeI18n.ts", "src/data/helpKb.ts", "public/manifest.json"]) { const c = nu(f); assert.doesNotMatch(c, synchro, f); assert.match(c, nuit, f); }
 });
 
 test("blog : la voix du Ghost Runner n'annonce pas le temps d'arrivée", () => {

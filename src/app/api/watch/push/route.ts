@@ -12,6 +12,7 @@ import { etapeCardio, fenetreValide } from "@/lib/coach/fcCible";
 import { pilotageSensation } from "@/lib/health/effortMaximal";
 import { causeStable, journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
+import { exigeAcces } from "@/lib/billing/guard";
 
 const BASE = "https://intervals.icu/api/v1";
 
@@ -97,6 +98,10 @@ export async function POST(req: Request) {
   if (sansChrono) {
     return NextResponse.json({ ok: false, sansChrono, error: "En attendant l'avis d'un médecin, aucune cible n'est envoyée à ta montre." }, { status: 200 });
   }
+  // ⚠️ L'ENVOI SUR LA MONTRE EST DANS PREMIUM ET L'ESSAI (25/12/2026), comme le plan (`lib/billing/access`) et la page des
+  // tarifs le disent. Cette route était le seul envoi sans contrôle. Après la santé : un refus médical se dit d'abord.
+  const refus = await exigeAcces(supabase, user.id, "plan");
+  if (refus) return refus.reponse;
   // ⚠️ AUCUN REPLI SUR LES VARIABLES D'ENVIRONNEMENT — voir `lib/intervals/identifiants`.
   // Le `|| process.env.INTERVALS_ICU_*` qui était ici donnait le compte de l'ÉDITEUR à
   // tout athlète qui n'a pas branché sa montre : ses séances partaient sur le poignet

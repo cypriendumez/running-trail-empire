@@ -94,7 +94,7 @@ export const CATEGORY_CODES = ["ALL", "10KM", "ENDURANCE", "SEMI", "MARATHON", "
 
 const fr: LandingDict = {
   nav: { programs: "Programmes", features: "Fonctionnalités", pricing: "Tarifs", blog: "Blog", reviews: "Avis", story: "Notre histoire", login: "Connexion", trial: "Essai gratuit" },
-  hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "Donne ton objectif, Pacevo prépare tes séances. Avec Premium, il lit aussi ton sommeil, ton rythme cardiaque et tes sorties pour les ajuster.", subtitleShort: "Ta séance du jour, recalculée à chaque synchro.", ctaPrimary: "Commencer gratuitement" },
+  hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "Donne ton objectif, Pacevo prépare tes séances. Avec Premium, il lit aussi ton sommeil, ton rythme cardiaque et tes sorties pour les ajuster.", subtitleShort: "Ta séance du jour, recalculée chaque nuit.", ctaPrimary: "Commencer gratuitement" },
   sync: { title: "Synchronisation avec", read: "Lecture de tes données :", readValue: "les {n} plateformes.", push: "Envoi de la séance sur ta montre :", pushBridge: "Envoi sur {marque} :", pushBridgeValue: "via l'application iOS {app}.", readOnly: "{marque} :", readOnlyValue: "tes sorties arrivent, la séance se suit dans l'application.", pushApp: "Envoi vers une application d'entraînement :", note: "Les connexions passent par intervals.icu, qui gère les liaisons officielles des constructeurs. Polar peut aussi se relier directement à Pacevo. * Apple Watch n'a aucune connexion officielle — une application iOS tierce (Intervals Companion) fait les deux sens : elle envoie tes séances vers intervals.icu et convertit le plan pour ta montre." },
   stats: { routes: "Parcours cartographiés", plan: "De plan glissant", races: "Courses à venir" },
   programs: {
@@ -161,7 +161,7 @@ const fr: LandingDict = {
 
 const en: LandingDict = {
   nav: { programs: "Programs", features: "Features", pricing: "Pricing", blog: "Blog", reviews: "Reviews", story: "Our story", login: "Log in", trial: "Free trial" },
-  hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "Set your goal and Pacevo prepares your sessions. With Premium, it also reads your sleep, your heart rate and your runs to adjust them.", subtitleShort: "Your session of the day, recalculated on every sync.", ctaPrimary: "Start for free" },
+  hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "Set your goal and Pacevo prepares your sessions. With Premium, it also reads your sleep, your heart rate and your runs to adjust them.", subtitleShort: "Your session of the day, recalculated every night.", ctaPrimary: "Start for free" },
   sync: { title: "Syncs with", read: "Reading your data:", readValue: "all {n} platforms.", push: "Sending the session to your watch:", pushBridge: "Sending to {marque}:", pushBridgeValue: "through the {app} iOS app.", readOnly: "{marque}:", readOnlyValue: "your runs come in, you follow the session in the app.", pushApp: "Sending to a training app:", note: "Connections go through intervals.icu, which handles the manufacturers' official links. Polar can also be linked directly to Pacevo. * Apple Watch has no official connection — a third-party iOS app (Intervals Companion) covers both directions: it sends your workouts to intervals.icu and converts the plan for your watch." },
   stats: { routes: "Mapped routes", plan: "Rolling plan", races: "Upcoming races" },
   programs: {
@@ -228,7 +228,7 @@ const en: LandingDict = {
 
 const de: LandingDict = {
   nav: { programs: "Programme", features: "Funktionen", pricing: "Preise", blog: "Blog", reviews: "Bewertungen", story: "Unsere Geschichte", login: "Anmelden", trial: "Gratis testen" },
-  hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "Nenne dein Ziel, Pacevo plant deine Einheiten. Mit Premium liest es auch deinen Schlaf, deinen Puls und deine Läufe, um sie anzupassen.", subtitleShort: "Deine Einheit des Tages, bei jeder Synchronisation neu berechnet.", ctaPrimary: "Kostenlos starten" },
+  hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "Nenne dein Ziel, Pacevo plant deine Einheiten. Mit Premium liest es auch deinen Schlaf, deinen Puls und deine Läufe, um sie anzupassen.", subtitleShort: "Deine Einheit des Tages, jede Nacht neu berechnet.", ctaPrimary: "Kostenlos starten" },
   sync: { title: "Synchronisiert mit", read: "Deine Daten lesen:", readValue: "alle {n} Plattformen.", push: "Einheit auf deine Uhr senden:", pushBridge: "Senden an {marque}:", pushBridgeValue: "über die iOS-App {app}.", readOnly: "{marque}:", readOnlyValue: "deine Läufe kommen an, die Einheit verfolgst du in der App.", pushApp: "An eine Trainings-App senden:", note: "Die Verbindungen laufen über intervals.icu, das die offiziellen Schnittstellen der Hersteller verwaltet. Polar lässt sich auch direkt mit Pacevo verbinden. * Die Apple Watch hat keine offizielle Verbindung — eine iOS-App von Drittanbietern (Intervals Companion) deckt beide Richtungen ab: Sie sendet deine Einheiten an intervals.icu und wandelt den Plan für deine Uhr um." },
   stats: { routes: "Kartierte Strecken", plan: "Rollierender Plan", races: "Kommende Rennen" },
   programs: {
@@ -295,7 +295,7 @@ const de: LandingDict = {
 
 const es: LandingDict = {
   nav: { programs: "Programas", features: "Funciones", pricing: "Precios", blog: "Blog", reviews: "Opiniones", story: "Nuestra historia", login: "Iniciar sesión", trial: "Prueba gratis" },
-  hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "Di cuál es tu objetivo y Pacevo prepara tus sesiones. Con Premium, también lee tu sueño, tu pulso y tus salidas para ajustarlas.", subtitleShort: "Tu sesión del día, recalculada en cada sincronización.", ctaPrimary: "Empezar gratis" },
+  hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "Di cuál es tu objetivo y Pacevo prepara tus sesiones. Con Premium, también lee tu sueño, tu pulso y tus salidas para ajustarlas.", subtitleShort: "Tu sesión del día, recalculada cada noche.", ctaPrimary: "Empezar gratis" },
   sync: { title: "Sincroniza con", read: "Lectura de tus datos:", readValue: "las {n} plataformas.", push: "Envío de la sesión a tu reloj:", pushBridge: "Envío al {marque}:", pushBridgeValue: "a través de la app para iOS {app}.", readOnly: "{marque}:", readOnlyValue: "tus salidas llegan, la sesión se sigue en la aplicación.", pushApp: "Envío a una app de entrenamiento:", note: "Las conexiones pasan por intervals.icu, que gestiona los enlaces oficiales de los fabricantes. Polar también se puede vincular directamente a Pacevo. * El Apple Watch no tiene conexión oficial — una app iOS de terceros (Intervals Companion) cubre ambos sentidos: envía tus sesiones a intervals.icu y convierte el plan para tu reloj." },
   stats: { routes: "Rutas cartografiadas", plan: "De plan deslizante", races: "Próximas carreras" },
   programs: {
@@ -362,7 +362,7 @@ const es: LandingDict = {
 
 const pt: LandingDict = {
   nav: { programs: "Programas", features: "Funcionalidades", pricing: "Preços", blog: "Blog", reviews: "Avaliações", story: "A nossa história", login: "Entrar", trial: "Teste grátis" },
-  hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "Diz qual é o teu objetivo e o Pacevo prepara os teus treinos. Com o Premium, lê também o teu sono, a tua frequência cardíaca e as tuas corridas para os ajustar.", subtitleShort: "O teu treino do dia, recalculado a cada sincronização.", ctaPrimary: "Começar grátis" },
+  hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "Diz qual é o teu objetivo e o Pacevo prepara os teus treinos. Com o Premium, lê também o teu sono, a tua frequência cardíaca e as tuas corridas para os ajustar.", subtitleShort: "O teu treino do dia, recalculado todas as noites.", ctaPrimary: "Começar grátis" },
   sync: { title: "Sincroniza com", read: "Leitura dos teus dados:", readValue: "as {n} plataformas.", push: "Envio do treino para o teu relógio:", pushBridge: "Envio para o {marque}:", pushBridgeValue: "através da app iOS {app}.", readOnly: "{marque}:", readOnlyValue: "as tuas corridas chegam, o treino segue-se na aplicação.", pushApp: "Envio para uma app de treino:", note: "As ligações passam pelo intervals.icu, que gere os acessos oficiais dos fabricantes. O Polar também se pode ligar diretamente ao Pacevo. * O Apple Watch não tem ligação oficial — uma app iOS de terceiros (Intervals Companion) cobre ambos os sentidos: envia os teus treinos para o intervals.icu e converte o plano para o teu relógio." },
   stats: { routes: "Percursos cartografados", plan: "De plano deslizante", races: "Próximas provas" },
   programs: {

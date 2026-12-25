@@ -4,6 +4,7 @@ import type { SansChrono } from "@/lib/health/testVmaAEviter";
 import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
 import { usePleinEcran } from "@/lib/ui/pleinEcran";
 import { useGarderPage } from "@/lib/ui/garderPage";
+import Link from "next/link";
 import { useState, useEffect, useRef, useCallback, useMemo, useId, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -88,6 +89,8 @@ interface GhostRunnerProps {
   sensation?: boolean | "inconnu";
   /** Avis d'un médecin attendu, ou santé illisible : comme « à la sensation », avec sa propre phrase (24/12/2026). */
   sansChrono?: SansChrono;
+  /** Sa formule permet l'envoi sur la montre (Premium et essai). Sinon le bouton mène aux formules ; la route refuse aussi. */
+  envoiMontre?: boolean;
   /** FC moyennes de ses footings réels : la cible d'endurance s'y ajuste vers le bas. `null` = lecture en panne. */
   fcFootings?: number[] | null;
   /** VMA effective, calculée comme celle du coach (courbe d'allure → efforts réels).
@@ -163,7 +166,7 @@ export function nomLecture(l: { appareil: string | null; source: string | null }
   return l?.appareil?.trim() || l?.source?.trim() || "intervals.icu";
 }
 
-export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS_REFS, refsSaison = refsFc, cibleFiable = true, sensation: sensationPlan = false, sansChrono = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
+export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS_REFS, refsSaison = refsFc, cibleFiable = true, sensation: sensationPlan = false, sansChrono = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false, envoiMontre = true }: GhostRunnerProps) {
   // Les curseurs sont reliés à leur intitulé : sans cela un lecteur d'écran annonce
   // « curseur, 12 » sans dire de QUOI, et le libellé n'est pas cliquable.
   const cid = useId();
@@ -1172,6 +1175,8 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
+      // 402 : l'essai s'est fini page ouverte. Ce n'est pas une panne, et le code du serveur ne s'affiche pas.
+      if (res.status === 402) { toast.info(d["w.verrou"], { duration: 8000 }); return; }
       const j = await res.json();
       // La séance est dans le calendrier intervals.icu : on dit OÙ la retrouver sur la
       // montre, selon la marque réelle (`marque`, renvoyée par la route), dans sa langue.
@@ -2176,7 +2181,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
             {/* Ce que fait l'écran, dit d'abord (06/12/2026) : on arrivait au milieu de chiffres. */}
             <div className="mb-4">
               <h1 className="text-xl font-semibold text-zinc-900">{d["pg.titre"]}</h1>
-              {sansChrono ? <p className="mt-0.5 text-sm text-zinc-600">{d[`sansChrono.${sansChrono}`]}</p> : <p className="mt-0.5 text-sm text-zinc-500">{sensation === "inconnu" ? d["sensation.inconnu"] : sensation ? <><span className={CACHE_SUR_ORDINATEUR}>{d["sensation.sans"]}</span><span className={SEUL_SUR_ORDINATEUR}>{d["sensation.ordi"]}</span></> : profilSport.objectif ? d["pg.sous"] : d["sport.sans"]}</p>}
+              {sansChrono ? <p className="mt-0.5 text-sm text-zinc-600">{d[`sansChrono.${sansChrono}`]}</p> : <p className="mt-0.5 text-sm text-zinc-500">{sensation === "inconnu" ? d["sensation.inconnu"] : sensation ? <><span className={CACHE_SUR_ORDINATEUR}>{d["sensation.sans"]}</span><span className={SEUL_SUR_ORDINATEUR}>{d["sensation.ordi"]}</span></> : profilSport.objectif ? d[envoiMontre ? "pg.sous" : "pg.sousSans"] : d["sport.sans"]}</p>}
             </div>
 
             {/* Choix de la cible : allure ou fréquence cardiaque */}
@@ -2492,6 +2497,11 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
                     fabriquer un objectif que l'athlète n'a pas donné, on le dit. */}
                 {!profilSport.objectif ? null : libre ? (
                   <p className="max-w-[16rem] text-[11px] leading-snug text-emerald-100/80">{d["libre.montre"]}</p>
+                ) : !envoiMontre ? (
+                <Link href="/pricing" title={d["w.verrou"]}
+                  className="flex items-center gap-2 rounded-2xl bg-white/10 px-5 py-4 text-sm font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/20">
+                  <Lock className="h-5 w-5" /> {d["watch.send"]}
+                </Link>
                 ) : (
                 <button
                   data-reseau
@@ -2525,7 +2535,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
 
             {/* Montre : voyant d'état toujours visible, mode d'emploi replié (accordéon).
                 Pas à la sensation : il dit de régler une allure et de l'envoyer, ce que cet écran ne propose plus. */}
-            {!sensation && <div className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+            {!sensation && envoiMontre && <div className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
               <button
                 onClick={() => setShowGuide((v) => !v)}
                 className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-zinc-50"
