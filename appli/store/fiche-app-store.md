@@ -117,7 +117,7 @@ Plan d'entraînement sur mesure
 #### Texte promotionnel (≤ 170)
 
 ```
-Un plan de sept jours qui se refait quand ta semaine change et t'explique ses choix. Gratuit pour commencer, sur ta montre avec un abonnement.
+Un plan de sept jours qui se refait quand ta semaine change et t'explique ses choix. Gratuit pour commencer, sur ta montre avec Premium.
 ```
 
 #### Mots-clés (≤ 100 octets)
@@ -198,7 +198,7 @@ Your training plan, explained
 #### Promotional text (≤ 170)
 
 ```
-A seven-day plan that rebuilds itself when your week changes and explains its choices. Free to start, on your watch with a subscription.
+A seven-day plan that rebuilds itself when your week changes and explains its choices. Free to start, on your watch with Premium.
 ```
 
 #### Keywords (≤ 100 octets)

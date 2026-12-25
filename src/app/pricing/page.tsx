@@ -244,13 +244,13 @@ export default function PricingPage() {
               const achatSansPrix = natif && plan.cle !== "gratuit" && !prixDuStore;
               return (
                 <div key={plan.cle}
-                  className={`relative flex flex-col rounded-2xl p-8 ${vedette ? "bg-zinc-950 text-white ring-2 ring-[#059669]" : "bg-white ring-1 ring-inset ring-zinc-200"}`}>
+                  className={`relative flex flex-col rounded-2xl p-8 ${vedette ? "surface-brand ring-2 ring-[#059669]" : "bg-white ring-1 ring-inset ring-zinc-200"}`}>
                   {plan.badge && (
                     <span className="absolute -top-3 left-8 rounded-full bg-[#10b981] px-3 py-1 text-[11px] font-semibold text-[#04120c]">
                       {plan.badge}
                     </span>
                   )}
-                  <div className={`text-sm font-semibold ${vedette ? "text-white/50" : "text-zinc-400"}`}>{plan.name}</div>
+                  <div className={`text-sm font-semibold ${vedette ? "text-white/70" : "text-zinc-500"}`}>{plan.name}</div>
                   {/* ⚠️ DEUX PRIX RENDUS, UN SEUL VISIBLE (17/12/2026). Le choix suivait `natif`, connu
                       APRÈS le montage : au premier rendu, l'appli montrait le prix du SITE et « /mois »
                       avant de basculer. Le serveur pose `data-appli` : le prix du site porte
@@ -262,14 +262,14 @@ export default function PricingPage() {
                     ) : (
                       <>
                         <span data-hors-appli className="text-5xl font-semibold tracking-tight">{euros(grand, lang)}</span>
-                        <span data-hors-appli className={`text-sm ${vedette ? "text-white/40" : "text-zinc-400"}`}>{P.parMois}</span>
+                        <span data-hors-appli className={`text-sm ${vedette ? "text-white/70" : "text-zinc-500"}`}>{P.parMois}</span>
                         <span data-seul-appli className="text-5xl font-semibold tracking-tight">
                           {prixDuStore ?? (etatPrix === "attente" ? <Loader2 className="h-8 w-8 animate-spin opacity-40" aria-hidden="true" /> : null)}
                         </span>
                       </>
                     )}
                   </div>
-                  <div className={`mt-1 h-5 text-xs ${vedette ? "text-white/70" : "text-zinc-400"}`}>
+                  <div className={`mt-1 min-h-[1.25rem] text-xs ${vedette ? "text-white/70" : "text-zinc-500"}`}>
                     {plan.cle === "gratuit" ? P.gratuitNote : (
                       <>
                         <span data-hors-appli>{periode === "an" ? `${euros(centimes, lang)} ${P.parAn} · ${P.moisOfferts.replace("{n}", String(moisOfferts(plan.cle as "premium")))}` : P.resiliable}</span>

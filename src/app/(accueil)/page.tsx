@@ -923,12 +923,12 @@ export default function LandingPage() {
                       {plan.badge}
                     </span>
                   )}
-                  <div className={`text-sm font-semibold ${vedette ? "text-white/50" : "text-zinc-500"}`}>{plan.name}</div>
+                  <div className={`text-sm font-semibold ${vedette ? "text-white/70" : "text-zinc-500"}`}>{plan.name}</div>
                   <div className="mt-2 flex items-baseline gap-1">
                     <span className="text-5xl font-semibold tracking-tight">{plan.cle === "gratuit" ? euros(0, lang) : euros(grand, lang)}</span>
-                    <span className={`text-sm ${vedette ? "text-white/40" : "text-zinc-500"}`}>{plan.cle === "gratuit" ? "" : L.pricing.parMois}</span>
+                    <span className={`text-sm ${vedette ? "text-white/70" : "text-zinc-500"}`}>{plan.cle === "gratuit" ? "" : L.pricing.parMois}</span>
                   </div>
-                  <div className={`mt-1 h-5 text-xs ${vedette ? "text-white/70" : "text-zinc-500"}`}>
+                  <div className={`mt-1 min-h-[1.25rem] text-xs ${vedette ? "text-white/70" : "text-zinc-500"}`}>
                     {plan.cle === "gratuit" ? L.pricing.gratuitNote : periode === "an" ? `${euros(centimes, lang)} ${L.pricing.parAn} · ${L.pricing.moisOfferts.replace("{n}", String(moisOfferts(plan.cle as "premium")))}` : L.pricing.resiliable}
                   </div>
                   <p className={`mt-4 text-sm ${vedette ? "text-white/70" : "text-zinc-500"}`}>{plan.pitch}</p>

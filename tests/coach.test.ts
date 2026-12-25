@@ -5017,7 +5017,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     // le plan à un palier qui ne l'a pas fabrique un client déçu dès la première
     // journée. La capacité `plan` a basculé côté payant — la vitrine doit suivre, dans
     // les cinq langues, et pas seulement en français.
-    const PLAN = /replanifi|repl(a|â)n|neu geplant|continuously replanned|poussées sur la montre|pushed to your watch|auf die Uhr|enviadas al reloj|para o rel[óo]gio|Einheiten direkt/i;
+    const PLAN = /replanifi|repl(a|â)n|neu geplant|continuously replanned|envoyée sur ta montre|sent to your watch|auf deine Uhr gesendet|enviada a tu reloj|enviado para o teu rel[óo]gio|poussées? sur|auf die Uhr/i;
     // Les deux bornes qui comptent : le gratuit ne doit pas le promettre, la formule payante
     // doit l'annoncer.
     for (const l of ALL_LANGS) {

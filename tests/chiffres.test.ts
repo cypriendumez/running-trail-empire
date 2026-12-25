@@ -1211,12 +1211,12 @@ test("ce que la page des tarifs promet, le verrou l'accorde vraiment", () => {
   // « Appliqué en un geste jusqu'à ta montre » : la route qui l'applique existe et est réservée à Premium.
   assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/api/ai/ajustement/appliquer/route.ts"), "utf8")),
     /exigeAcces\(supabase, user\.id, "plan_ia"\)/, "l'avis « appliqué en un geste » n'est plus réservé à Premium");
-  const BILAN = /Bilan de la semaine|Weekly review|Wochenbilanz|Balance de la semana|Balanço da semana/;
+  const BILAN = /Bilan de (la|ta) semaine|review of your week|Bilanz deiner Woche|Balance de tu semana|Balanço da tua semana/;
   assert.equal(avec("premium", BILAN), 5, "le bilan de la semaine n'est pas annoncé dans Premium dans les 5 langues");
   assert.equal(avec("gratuit", BILAN), 0, "le gratuit annonce le bilan de la semaine, que sa formule refuse");
   assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/api/ai/bilan/route.ts"), "utf8")),
     /exigeAcces\(supabase, user\.id, "bilan"\)/, "le bilan de la semaine n'est plus réservé à Premium");
-  const JOURJ = /Pack jour J|Race-day pack|Wettkampf-Paket|Pack día D|Pack dia D/;
+  const JOURJ = /Jour de la course :|Race day:|Wettkampftag:|Día de la carrera:|Dia da prova:/;
   assert.equal(avec("premium", JOURJ), 5, "le pack jour J n'est pas annoncé dans Premium dans les 5 langues");
   assert.equal(avec("gratuit", JOURJ), 0, "le gratuit annonce le pack jour J, que sa formule refuse");
   assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/dashboard/jour-j/page.tsx"), "utf8")),
@@ -1225,7 +1225,7 @@ test("ce que la page des tarifs promet, le verrou l'accorde vraiment", () => {
   // CE QUE PREMIUM LIT EN PLUS — la VFC, la dérive, la foulée : annoncé dans Premium, et
   // le gratuit, qui ne les lit pas, ne doit pas l'annoncer.
   const VFC = /VFC|HRV/;
-  const FOULEE = /foulée|stride|Laufdynamik|zancada|passada/i;
+  const FOULEE = /foulée|stride|Laufstil|zancada|passada/i;
   assert.equal(avec("premium", VFC), 5, "Premium n'annonce pas la lecture de la VFC dans les 5 langues");
   assert.equal(avec("premium", FOULEE), 5, "Premium n'annonce pas la lecture de la foulée dans les 5 langues");
   assert.equal(avec("gratuit", VFC), 0, "le gratuit annonce la VFC, que son plan ne lit plus");
