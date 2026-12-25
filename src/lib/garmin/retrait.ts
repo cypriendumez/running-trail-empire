@@ -1,5 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { aujourdhui } from "@/lib/time/fuseau";
+import { fuseauDuCoureur } from "@/lib/time/fuseauCoureur";
 import { accesValable, type LiaisonGarmin } from "./liaison";
+import { alignerPlan } from "./plan";
 import { occupe, retirerAcces, type Configuration } from "./oauth";
 
 /**
@@ -11,6 +14,9 @@ export async function rendreAccesGarmin(admin: SupabaseClient, conf: Configurati
   if (!conf) return { etat: "aLaMain", status: 0 };
   const a = await accesValable(admin, conf, l, f);
   if (!a.ok) return { etat: occupe(a.status) ? "aReessayer" : "aLaMain", status: a.status };
+  // Après le retrait, plus rien ne pourrait effacer les séances à venir : elles resteraient au poignet, jamais mises
+  // à jour. Un raté ne bloque pas : le droit de partir passe d'abord.
+  await alignerPlan(admin, a.acces, l, [], aujourdhui(await fuseauDuCoureur(admin, l.user_id)), f);
   const r = await retirerAcces(a.acces, f);
   return r.etat === "fait" ? { etat: "fait", status: r.status } : { etat: occupe(r.status) ? "aReessayer" : "aLaMain", status: r.status };
 }

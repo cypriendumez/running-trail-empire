@@ -7,8 +7,10 @@ import { aRenouveler, renouveler, type Configuration } from "./oauth";
 export type LiaisonGarmin = {
   user_id: string; garmin_user_id: string; jeton: string; jeton_expire_le: string; renouvellement: string;
   renouvellement_expire_le: string; autorisations: string[] | null; reliee_le: string; derniere_reception: string | null;
+  /** Quand le coureur a accepté que Pacevo ENVOIE son plan à Garmin. `null` : rien ne part. */
+  envoi_accepte_le: string | null;
 };
-const COLONNES = "user_id, garmin_user_id, jeton, jeton_expire_le, renouvellement, renouvellement_expire_le, autorisations, reliee_le, derniere_reception";
+const COLONNES = "user_id, garmin_user_id, jeton, jeton_expire_le, renouvellement, renouvellement_expire_le, autorisations, reliee_le, derniere_reception, envoi_accepte_le";
 
 /** Table pas encore créée : ce n'est pas une panne, la fonction n'est pas ouverte. */
 const tableAbsente = (e: { code?: string | null }) => e.code === "42P01" || e.code === "PGRST205";

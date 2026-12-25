@@ -34,7 +34,7 @@ const conf = { clientId: "client", clientSecret: "secret-client", cleAlertes: "k
 const T0 = Date.parse("2026-12-20T10:00:00Z");
 const JETONS = { access_token: "a".repeat(20), refresh_token: "r".repeat(20), expires_in: 86400, refresh_token_expires_in: 7775998 };
 const GID = "abcdef0123456789";
-const liaison: LiaisonGarmin = { user_id: "u-1", garmin_user_id: GID, jeton: "vieux", jeton_expire_le: new Date(T0 + 3600_000).toISOString(), renouvellement: "renouv-1", renouvellement_expire_le: new Date(T0 + 1e9).toISOString(), autorisations: null, reliee_le: "", derniere_reception: null };
+const liaison: LiaisonGarmin = { user_id: "u-1", garmin_user_id: GID, jeton: "vieux", jeton_expire_le: new Date(T0 + 3600_000).toISOString(), renouvellement: "renouv-1", renouvellement_expire_le: new Date(T0 + 1e9).toISOString(), autorisations: null, reliee_le: "", derniere_reception: null, envoi_accepte_le: null };
 const course = { userId: GID, summaryId: "s-1", activityType: "RUNNING", startTimeInSeconds: Date.parse("2026-12-19T23:30:00Z") / 1000, startTimeOffsetInSeconds: 3600, durationInSeconds: 3000, distanceInMeters: 10000, averageHeartRateInBeatsPerMinute: 150, averageRunCadenceInStepsPerMinute: 172, deviceName: "Forerunner 165" };
 
 type Erreur = { code: string; message: string } | null;
@@ -53,7 +53,7 @@ function base(o: { liaison?: LiaisonGarmin | null; erreurLiaison?: Erreur; profi
         return { data: [], error: null };
       };
       const q: Record<string, unknown> = {};
-      for (const m of ["select", "in", "gte", "is", "limit"]) q[m] = () => q;
+      for (const m of ["select", "in", "gte", "is", "limit", "order"]) q[m] = () => q;
       Object.assign(q, {
         eq: (c: string, x: unknown) => { ou.push([c, x]); return q; },
         insert: (x: Record<string, unknown>) => { op = "insert"; v = x; return q; }, update: (x: Record<string, unknown>) => { op = "update"; v = x; return q; }, delete: () => { op = "delete"; return q; },
