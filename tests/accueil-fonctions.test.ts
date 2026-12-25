@@ -104,6 +104,35 @@ test("l'accueil ne dit plus que la séance est recalculée « à chaque synchron
   for (const f of ["src/lib/brand/entite.ts", "src/components/layout/chromeI18n.ts", "src/data/helpKb.ts", "public/manifest.json"]) { const c = nu(f); assert.doesNotMatch(c, synchro, f); assert.match(c, nuit, f); }
 });
 
+test("blog et courses : ni « à chaque synchronisation », ni un envoi sur la montre promis sans Premium", () => {
+  const synchro = /(chaque|every|each|cada|jede[rmn]?) s[iy]n[ck]/i, nuit = /chaque nuit|every night|jede Nacht|cada noche|todas as noites/;
+  for (const f of ["articles.ts", "articlesI18n.ts", "blogI18n.ts"]) assert.doesNotMatch(nu(`src/app/blog/${f}`), synchro, f);
+  const premium = (JSON.stringify(ARTICLES).match(/Avec Premium, Pacevo les relit chaque nuit/g) ?? []).length; assert.equal(premium, 1, "l'article ne dit plus que la lecture de la VFC est dans Premium");
+  assert.equal(nu("src/app/blog/articlesI18n.ts").split("\n").filter((l) => /intervals\.icu/.test(l) && /Premium/.test(l) && nuit.test(l)).length, 4, "une langue de l'article ne le dit pas");
+  assert.ok(peut("premium", "plan") && !peut("gratuit", "plan"));
+  const textes = [...nu("src/app/courses/coursesI18n.ts").matchAll(/"prep\.texte": "([^"]*)"/g)].map((m) => m[1]);
+  assert.equal(textes.length, 5);
+  for (const t of textes) { const p = t.indexOf("Premium"), m = t.search(/montre|watch|Uhr|reloj|relógio/); assert.ok(p > 0 && m > p, t); }
+});
+
+test("article « quelle application » : envoi sur la montre dit Premium, marques de l'accueil, liaisons directes citées", () => {
+  const lignes = [...nu("src/app/blog/articles.ts").split("\n"), ...nu("src/app/blog/articlesI18n.ts").split("\n")];
+  const envoi = lignes.filter((l) => /Garmin, COROS/.test(l) && /Huawei/.test(l)), compte = lignes.filter((l) => /Garmin (et|and|und|y|e) Polar/.test(l) && /intervals\.icu/.test(l));
+  assert.equal(envoi.length, 5); assert.equal(compte.length, 5);
+  // Reliée en direct, une montre n'envoie aucune trace (l'import les écarte), et Garmin en direct coupe l'IA.
+  assert.match(nu("src/lib/intervals/tracks.ts"), /"polar:%"\)\.not\("external_id", "like", "garmin:%"/);
+  assert.match(nu("src/lib/auth/consentement.ts"), /if \(recoitGarminDirect\(appMetadata\)[^)]*\)?[^\n]*return false/);
+  for (const l of compte) {
+    // Garmin en direct envoie aussi sommeil et VFC : jamais « n'envoie que les séances ».
+    assert.doesNotMatch(l, /n'envoie que|only sends|sendet deine Uhr nur|solo envía|só envia/, l); assert.equal(l.match(/intervals\.icu/g)?.length, 2, `la solution (passer par intervals.icu) manque : ${l}`);
+    assert.match(l, /GPS/, l); assert.match(l, /\b(IA|AI|KI)\b/, l); }
+  for (const l of envoi) {
+    assert.match(l, /Apple Watch[^.]*Intervals Companion/, l); assert.match(l, /intervals\.icu/, "la trace GPS n'arrive que par intervals.icu");
+    assert.ok(l.indexOf("Premium") > 0 && l.indexOf("Premium") < l.indexOf("Garmin"), l);
+    for (const marque of ["Garmin", "COROS", "Suunto", "Wahoo", "Amazfit", "Huawei"]) { assert.ok(l.includes(marque), l); assert.ok(LANDING.fr.features.pillars[1].desc.includes(marque), `${marque} n'est plus annoncée sur l'accueil`); }
+  }
+});
+
 test("blog : la voix du Ghost Runner n'annonce pas le temps d'arrivée", () => {
   // Prémisse : la voix ne lit aucune phrase portant l'estimation d'arrivée.
   const ghost = nu("src/components/ghost-runner/GhostRunner.tsx");
