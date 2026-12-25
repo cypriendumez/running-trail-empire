@@ -4,7 +4,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { placeSeule } from "@/lib/coach/placeSeule";
-import { ecartMemeSortie } from "@/lib/intervals/workoutRow";
+import { ecartMemeSortie, memeDuree } from "@/lib/intervals/workoutRow";
 import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 
 export type Rangement = { fresh: number; refus: number; dejaLa: number; error?: string; status?: number };
@@ -23,12 +23,23 @@ export async function rangerSeances(admin: SupabaseClient, p: Demande): Promise<
 
 /** Un téléphone écrit sa course en arrivant : une fin à moins de ce délai de l'écriture, c'est la même sortie. */
 const FIN_PROCHE_MS = 10 * 60_000;
-type Datee = { debut?: unknown; duration_seconds?: unknown };
+type Datee = { debut?: unknown; duration_seconds?: unknown; distance_km?: unknown };
 /** Deux sorties d'un même coureur se chevauchent-elles ? `null` : l'heure de départ manque à l'une. */
 function chevauche(a: Datee, b: Datee): boolean | null {
   const ta = Date.parse(String(a.debut ?? "")), tb = Date.parse(String(b.debut ?? ""));
   if (!Number.isFinite(ta) || !Number.isFinite(tb)) return null;
   return Math.abs(ta - tb) < 1000 * (Number(ta < tb ? a.duration_seconds : b.duration_seconds) || 0);
+}
+
+/**
+ * Parties ensemble, la même sortie entière ? Au moins la moitié de la plus courte en commun (une pause coupée par un seul
+ * appareil raccourcit sa durée : 1 h 35 et 2 h), et la même distance à 15 % près, ou la même durée si une distance manque.
+ * ⚠️ Un appareil éteint à mi-course n'a que la moitié des kilomètres : la garder seule perdait l'autre. Mieux vaut deux lignes.
+ */
+function memeSortieEntiere(a: Datee, b: Datee): boolean {
+  const ta = Date.parse(String(a.debut)) / 1000, tb = Date.parse(String(b.debut)) / 1000, la = Number(a.duration_seconds), lb = Number(b.duration_seconds);
+  const commun = Math.min(ta + la, tb + lb) - Math.max(ta, tb), ka = Number(a.distance_km), kb = Number(b.distance_km);
+  return commun * 2 >= Math.min(la, lb) && (ka > 0 && kb > 0 ? Math.abs(ka - kb) <= 0.15 * Math.max(ka, kb) : memeDuree(la, lb));
 }
 
 async function ranger(admin: SupabaseClient, p: Demande): Promise<Rangement> {
@@ -76,10 +87,7 @@ async function ranger(admin: SupabaseClient, p: Demande): Promise<Rangement> {
     const ensemble = chevauche(l, w);
     // Une séance écrite avant que la sortie commence n'est pas elle.
     if (ensemble === false || Date.parse(w.created_at ?? "") < Date.parse(String(l.debut ?? ""))) return null;
-    // Parties ensemble, même sport : la même sortie, même si une pause n'a été coupée que par un appareil (1 h 35 et 2 h). Moins
-    // de la moitié de l'autre : un départ raté ou une batterie vide, qui ne doit pas faire perdre la vraie sortie.
-    const [court, long] = [Number(l.duration_seconds), Number(w.duration_seconds)].sort((a, b) => a - b);
-    if (ensemble && l.sport === w.sport && court * 2 >= long) return long - court - 1e6;
+    if (ensemble && l.sport === w.sport && memeSortieEntiere(l, w)) return Math.abs(Number(l.duration_seconds) - Number(w.duration_seconds)) - 1e6;
     const ecart = ecartMemeSortie(w, { durees: [l.duration_seconds as number], sport: l.sport as string, km: l.distance_km == null ? null : Number(l.distance_km) });
     if (ecart != null) {
       const fin = Date.parse(String(l.debut ?? "")) + Number(l.duration_seconds) * 1000;

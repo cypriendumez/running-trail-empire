@@ -65,8 +65,8 @@ async function main() {
     assert.match(code("src/app/dashboard/activite/page.tsx"), /if \(gap != null && !enVitesse\) forme\.push/);
   });
   const H = 3600, J = "2026-12-20", h = (x: number, jour = J) => new Date(Date.parse(`${jour}T00:00:00Z`) + x * H * 1000).toISOString();
-  type Sortie = { m: string; id: string; a: number; s: number; jour?: string; sport?: string };
-  const ligne = (o: Sortie): Ligne => ({ user_id: "u", date: o.jour ?? J, external_id: `${o.m}:${o.id}`, debut: h(o.a, o.jour), duration_seconds: o.s, sport: o.sport ?? "bike", distance_km: 10 });
+  type Sortie = { m: string; id: string; a: number; s: number; jour?: string; sport?: string; km?: number | null };
+  const ligne = (o: Sortie): Ligne => ({ user_id: "u", date: o.jour ?? J, external_id: `${o.m}:${o.id}`, debut: h(o.a, o.jour), duration_seconds: o.s, sport: o.sport ?? "bike", distance_km: o.km === undefined ? 10 : o.km });
   const tel = (id: string, a: number, s: number, o: Ligne = {}): Ligne => ({ id, user_id: "u", date: J, external_id: null, duration_seconds: s, sport: "bike", distance_km: 10, source: "phone_gps", created_at: h(a + s / H + 0.02), debut: null, ...o });
   const envoyer = (t: Record<string, Ligne[]>, o: Sortie[], panne = "") => rangerSeances(base(t, panne), { userId: "u", lignes: o.map(ligne), prefixe: `${o[0].m}:`, source: "x", marque: o[0].m, uneParUne: true });
   const noms = (t: Record<string, Ligne[]>) => t.workouts.map((w) => w.external_id ?? w.id).sort();
@@ -83,8 +83,12 @@ async function main() {
   await test("⚠️ une pause coupée par un seul appareil : une sortie ; un départ raté de cinq minutes ne fait pas perdre la vraie", async () => {
     const deux = async (a: Sortie, b: Sortie) => { const t: Record<string, Ligne[]> = { workouts: [] }; await envoyer(t, [a]); await envoyer(t, [b]); return t.workouts.length; };
     const k: Sortie = { m: "hammerhead", id: "x", a: 8, s: 5700 }, g: Sortie = { m: "garmin", id: "x", a: 8.02, s: 7200 };
-    assert.deepEqual([await deux(k, g), await deux(g, k)], [1, 1]); assert.equal(await deux({ ...k, s: 300 }, g), 2); assert.equal(await deux(k, { ...g, sport: "run" }), 2);
-    const t: Record<string, Ligne[]> = { workouts: [{ id: "k", ...ligne(k), distance_km: 26 }] }; await envoyer(t, [g]); assert.equal(t.workouts.length, 1, "distances différentes : comptée deux fois");
+    assert.deepEqual([await deux(k, g), await deux(g, k)], [1, 1]); assert.equal(await deux({ ...k, s: 300, km: 1 }, g), 2); assert.equal(await deux(k, { ...g, sport: "run" }), 2);
+    // Un appareil éteint après les trois quarts : la sortie entière reste, dans les deux ordres. Sans distance, la durée tranche.
+    const coupee: Sortie = { ...k, s: 5000, km: 7 }; assert.deepEqual([await deux(coupee, g), await deux(g, coupee)], [2, 2], "les derniers kilomètres sont perdus");
+    assert.deepEqual([await deux({ ...k, km: null }, g), await deux({ ...k, s: 7000, km: null }, g)], [2, 1]);
+    // Moins de la moitié en commun : deux sorties, même d'une distance égale.
+    assert.equal(await deux({ ...k, a: 6.6 }, { ...g, a: 8, s: 9000 }), 2);
     // Trois sorties proches : l'heure passe avant la durée, sinon l'aller prend la place du retour.
     const u: Record<string, Ligne[]> = { workouts: [ligne({ ...k, a: 18, s: 7200 }), tel("t", 8, 5700, { source: "manual", created_at: h(23) })].map((w, i) => ({ id: `u${i}`, ...w })) };
     await envoyer(u, [{ ...g, id: "pm", a: 18.01, s: 5700 }]); assert.equal(u.seances_jumelles[0].workout_id, "u0");

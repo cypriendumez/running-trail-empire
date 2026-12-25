@@ -66,11 +66,15 @@ export async function accesValable(admin: SupabaseClient, conf: Configuration, l
     if (r.code === "reponse_invalide") await journal(admin, l.user_id, `Renouvellement Wahoo refusé pour une autre raison que l'accès du coureur (HTTP ${r.status}) : réglages à vérifier`);
     return { ok: false, status: r.status, perdu: r.code === "refuse" };
   }
-  const { error } = await admin.from("wahoo_liaisons").update({ jeton: r.jetons.acces, jeton_expire_le: r.jetons.accesExpireLe, renouvellement: r.jetons.renouvellement, acces_perdu_le: null })
-    .eq("user_id", l.user_id).eq("renouvellement", l.renouvellement);
+  const { data, error } = await admin.from("wahoo_liaisons").update({ jeton: r.jetons.acces, jeton_expire_le: r.jetons.accesExpireLe, renouvellement: r.jetons.renouvellement, acces_perdu_le: null })
+    .eq("user_id", l.user_id).eq("renouvellement", l.renouvellement).select("user_id");
   if (error) await journal(admin, l.user_id, `Accès Wahoo renouvelé, non enregistré : ${cause(error)}`);
   // Non enregistré, on ne fait pas semblant : l'ancien reste bon tant que le nouveau n'a pas servi.
-  return error ? { ok: false, status: 503, perdu: false } : { ok: true, acces: r.jetons.acces };
+  if (error) return { ok: false, status: 503, perdu: false };
+  if (data?.length) return { ok: true, acces: r.jetons.acces };
+  // Un autre passage a renouvelé en même temps : se servir d'un jeton jamais écrit tuerait celui que la base garde.
+  const relue = await lireLiaison(admin, l.user_id);
+  return relue.etat === "reliee" && !aRenouveler(relue.liaison.jeton_expire_le, maintenant) ? { ok: true, acces: relue.liaison.jeton } : { ok: false, status: 503, perdu: false };
 }
 
 /** Seulement si la base porte encore l'accès refusé, et sans repousser une date déjà notée : elle compte les 7 jours. */
@@ -81,14 +85,16 @@ async function noterPerdu(admin: SupabaseClient, l: LiaisonWahoo, jeton: string,
 }
 
 /**
- * Le coureur nous laisse-t-il encore entrer ? Le renouvellement répond (l'accès ne dure que 2 heures) sans rien lire de
- * lui : il sert donc aussi pour un coureur en pause, dont on ne lit plus les séances mais dont le retrait doit se voir.
+ * Le coureur nous laisse-t-il encore entrer ? Demandé aussi pour un coureur en pause : on ne lit plus ses séances, mais son
+ * retrait doit se voir. ⚠️ Un renouvellement seul ne suffit pas : Wahoo n'annule l'ancien jeton qu'au premier appel fait avec
+ * le nouveau, et n'en accepte que 10 à la fois. Sans cet appel (son compte, aucune séance), l'accès se bloquait en un jour.
  */
 async function accesEncoreDonne(admin: SupabaseClient, conf: Configuration, l: LiaisonWahoo, f: typeof fetch, maintenant: number): Promise<"oui" | "non" | "inconnu"> {
   const a = await accesValable(admin, conf, l, f, maintenant);
-  if (a.ok) return "oui";
-  if (!a.perdu) return "inconnu";
-  await noterPerdu(admin, l, l.jeton, a.status, maintenant);
+  if (!a.ok && !a.perdu) return "inconnu";
+  const status = a.ok ? (await appel(a.acces, "/v1/user", f)).status : a.status;
+  if (a.ok && status !== 401) return status === 200 ? "oui" : "inconnu";
+  await noterPerdu(admin, l, a.ok ? a.acces : l.jeton, status, maintenant);
   return "non";
 }
 
@@ -207,7 +213,11 @@ export async function passageWahoo(admin: SupabaseClient, conf: Configuration, j
     vus++;
     // Une panne chez l'un n'arrête pas les autres.
     try {
-      if (await recevable(admin, l.user_id) !== "oui") { await accesEncoreDonne(admin, conf, l, o.f ?? fetch, heure()); continue; }
+      if (await recevable(admin, l.user_id) !== "oui") {
+        // En pause, une fois par jour suffit. Refus déjà noté : le dernier essai se fait au bout des 7 jours.
+        if (!l.acces_perdu_le && heure() - Date.parse(l.jeton_expire_le) > 86_400_000) await accesEncoreDonne(admin, conf, l, o.f ?? fetch, heure());
+        continue;
+      }
       const aLire = !!l.acces_perdu_le || !(l.derniere_synchro && Date.parse(l.derniere_synchro) > seuil);
       if (aLire) await synchroniserWahoo(admin, conf, l, { f: o.f, maintenant: heure() });
       if (aLire || l.a_recaler_depuis) await recalerApresWahoo(admin, l.user_id, { replan: o.replan });

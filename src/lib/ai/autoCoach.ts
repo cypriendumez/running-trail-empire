@@ -15,7 +15,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
 import { buildWeekPlan, kmSortieLonguePosee, consignesSurPlan, avecCourseCEcartee, planALaSensation, CONFIRMED_DAYS, type PlanDay } from "@/lib/ai/autoPlan";
 import { TYPE_APTITUDE, lireAptitude, avisAttenduAvecProfil } from "@/lib/health/aptitude";
-import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
+import { effortMaximalInterdit, pilotageSensation } from "@/lib/health/effortMaximal";
 import { effetPose, estDurePosee, estQualitePrescrite, qualitesPosees } from "@/lib/coach/qualiteRecente";
 import { recalageDeLaNuit } from "@/lib/coach/planDuMatin";
 import { alertesDuCoach, heureDe, marquesDe } from "@/lib/coach/alertesCoach";
@@ -385,8 +385,10 @@ export async function autoCoachForUser(
   let causeCtx = "";
   const ctx = await buildAthleteContext(admin as unknown as Parameters<typeof buildAthleteContext>[0], userId, { objectifSeul, essentielle })
     .catch((e) => { causeCtx = causeStable(e); return null; });
-  // Avis d'un médecin attendu, et ce passage ne pourra pas écrire un plan sans intensité : l'ancien quitte la montre Garmin.
-  const retirerSiAvis = async (jour: string) => { if (avisMedicalAttendu) await envoyerPlanGarmin(admin as unknown as SupabaseClient, userId, [], jour, { portee: "tout" }); };
+  // Lu au profil : le contexte peut manquer, et une grossesse tout juste déclarée garderait ses allures au poignet.
+  const aLaSensation = pilotageSensation((profilAcces as { health_conditions?: unknown } | null)?.health_conditions);
+  // Avis d'un médecin attendu ou course à la sensation, et ce passage ne pourra pas écrire un plan sans intensité : l'ancien quitte la montre Garmin.
+  const retirerSiAvis = async (jour: string) => { if (avisMedicalAttendu || aLaSensation) await envoyerPlanGarmin(admin as unknown as SupabaseClient, userId, [], jour, { portee: "tout" }); };
   if (!ctx) {
     await retirerSiAvis(aujourdhui(FUSEAU_DEFAUT));
     await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Contexte du coach impossible, plan laissé en place : ${causeCtx || "contexte vide"}` });

@@ -47,6 +47,7 @@ function wahoo(o: { seances?: SeanceWahoo[]; s?: (u: string) => number | null; c
     const impose = o.s?.(url); if (impose) return Response.json(o.corpsErreur ?? {}, { status: impose });
     if (url.endsWith("/oauth/token")) return Response.json(JETONS);
     if (url.endsWith("/v1/permissions")) return Response.json({ success: "ok" });
+    if (url.endsWith("/v1/user")) return Response.json({ id: 60462 });
     const l = o.seances ?? [seance()], q = new URL(url);
     if (q.pathname === "/v1/workouts") { const p = Number(q.searchParams.get("page")), n = Number(q.searchParams.get("per_page")); return Response.json({ workouts: l.slice((p - 1) * n, p * n), total: l.length }); }
     const x = l.find((y) => q.pathname === `/v1/workouts/${y.id}`); return x ? Response.json(x) : new Response(null, { status: 404 });
@@ -117,6 +118,7 @@ async function main() {
   await test("⚠️ jour LOCAL de la séance, temps en mouvement, décimaux en texte ; zéro ou absent reste inconnu", () => {
     const l = ligneSeance(seance(), "u-1", "UTC")!;
     assert.deepEqual([l.date, l.duration_seconds, Number(l.distance_km).toFixed(3), l.avg_hr, l.avg_power_watts, l.elevation_gain_m, l.sport, l.external_id, l.avg_pace_min_km], ["2026-12-20", 3179, "10.010", 144, null, 46, "run", "wahoo:56519", 5.29]);
+    assert.ok("elevation_loss_m" in l && l.elevation_loss_m === null, "la base écrirait 0 m de descente");
     assert.equal(ligneSeance(seance({}, { time_zone: "Pas/Ici" }), "u-1", "UTC")!.date, "2026-12-19"); assert.equal(ligneSeance(seance({}, { duration_active_accum: null }), "u-1", "UTC")!.duration_seconds, 3375);
     const velo = ligneSeance(seance({ workout_type_id: 15 }), "u-1", "UTC")!; assert.deepEqual([velo.sport, velo.avg_pace_min_km], ["bike", null]);
     for (const [n, s] of [[4, "run"], [5, "run"], [9, "hike"], [25, "swim"], [62, "other"], [255, "other"], [999, "other"], [19, "other"]] as const) assert.equal(ligneSeance(seance({ workout_type_id: n }), "u-1", "UTC")!.sport, s, String(n));
@@ -200,9 +202,20 @@ async function main() {
   });
   await test("⚠️ coureur en pause (intervals.icu, ou sans accord santé) : son retrait chez Wahoo se voit, ses séances ne sont pas lues", async () => {
     for (const o of [{ meta: {} }, { profil: { intervals_athlete_id: "i1", intervals_api_key: "k" } }]) {
-      const m = monde({ ...o, l: { jeton_expire_le: new Date(T0).toISOString() } }), w = wahoo(REFUS); await passageWahoo(m.admin, conf, Infinity, { f: w.f, maintenant: () => T0 });
+      const m = monde({ ...o, l: { jeton_expire_le: new Date(T0 - 2 * JOUR).toISOString() } }), w = wahoo(REFUS); await passageWahoo(m.admin, conf, Infinity, { f: w.f, maintenant: () => T0 });
       assert.deepEqual([w.appels, m.L().acces_perdu_le], [["POST /oauth/token"], new Date(T0).toISOString()]);
     }
+  });
+  await test("⚠️ coureur en pause : jamais un jeton neuf sans appel derrière (Wahoo en accepte 10), un essai par jour, un 401 est un retrait", async () => {
+    const m = monde({ meta: {}, seances: enBase() }), w = wahoo();
+    for (let h = 0; h < 96; h++) await passageWahoo(m.admin, conf, Infinity, { f: w.f, maintenant: () => T0 + h * 36e5 });
+    const n = w.appels.filter((a) => a === "POST /oauth/token").length; assert.ok(n >= 3 && n <= 4, String(n));
+    assert.deepEqual(w.appels, Array.from({ length: n }, () => ["POST /oauth/token", "GET /v1/user"]).flat()); assert.equal(m.L().acces_perdu_le, null);
+    const r = monde({ meta: {}, l: { jeton_expire_le: new Date(T0 - 2 * JOUR).toISOString() } }); await passageWahoo(r.admin, conf, Infinity, { f: wahoo({ s: (u) => (u.endsWith("/v1/user") ? 401 : null) }).f, maintenant: () => T0 }); assert.ok(r.L().acces_perdu_le);
+  });
+  await test("⚠️ deux renouvellements en même temps : le jeton jamais écrit ne sert pas", async () => {
+    const m = monde({ l: { jeton_expire_le: new Date(T0).toISOString() } }), w = wahoo({ pendant: () => Object.assign(m.t.wahoo_liaisons[0], { jeton: "acces-autre", renouvellement: "renouv-autre", jeton_expire_le: new Date(T0 + 72e5).toISOString() }) });
+    assert.deepEqual(await accesValable(m.admin, conf, { ...liaison, jeton_expire_le: new Date(T0).toISOString() }, w.f, T0), { ok: true, acces: "acces-autre" }); assert.equal(m.L().jeton, "acces-autre");
   });
   await test("⚠️ relier à nouveau n'oublie pas un effacement dû ; un retrait pas même noté ne promet rien", async () => {
     const c = code("src/app/api/wahoo/oauth/callback/route.ts"); assert.match(c, /!!avant\.a_effacer_depuis \|\| avant\.wahoo_user_id !== compte/); assert.match(c, /!\(await finirEffacement\(admin, user\.id\)\)\) \{ await rendre\(\); return sortie\("indisponible"\); \}/);

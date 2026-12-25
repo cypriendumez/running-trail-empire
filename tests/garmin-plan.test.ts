@@ -308,7 +308,8 @@ async function main() {
     const c = code("src/lib/ai/autoCoach.ts");
     assert.equal((c.match(/await envoyerPlanGarmin\(/g) ?? []).length, 4);
     // Avis attendu et plan impossible à écrire (contexte, purge, écriture, profil) : l'ancien, avec son intensité, quitte la montre.
-    assert.match(c, /if \(avisMedicalAttendu\) await envoyerPlanGarmin\([^;]*\[\], jour, \{ portee: "tout" \}\)/); assert.equal((c.match(/await retirerSiAvis\(/g) ?? []).length, 4);
+    assert.match(c, /if \(avisMedicalAttendu \|\| aLaSensation\) await envoyerPlanGarmin\([^;]*\[\], jour, \{ portee: "tout" \}\)/); assert.equal((c.match(/await retirerSiAvis\(/g) ?? []).length, 4);
+    assert.match(c, /const aLaSensation = pilotageSensation\(\(profilAcces as [^;]*health_conditions\);/, "une grossesse déclarée attendrait que le contexte soit lisible");
     for (const x of [/if \(!ctx\) \{\s*await retirerSiAvis/, /await retirerSiAvis\(jourCoureur\);\s*return \{ processed: false, days: 0[^}]*purge impossible/, /await retirerSiAvis\(jourCoureur\);\s*return \{ processed: false, reason: error\.message/, /if \(laisser\) await retirerSiAvis/]) assert.match(c, x);
     assert.match(c, /if \(avisMedicalAttendu \|\| ctx\.pilotageSensation\) await envoyerPlanGarmin\([^;]*userId, \[\], jourCoureur, \{ portee: ctx\.pilotageSensation \? "tout" : "defi" \}\);/);
     assert.match(c, /const jours = ids \|\| !planComplet \|\| ctx\.pilotageSensation \? \[\] : week\.filter/);

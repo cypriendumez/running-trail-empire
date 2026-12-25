@@ -61,6 +61,8 @@ export function ligneSeance(s: SeanceWahoo, userId: string, fuseau: string): Rec
     avg_power_watts: arrondi(positif(r.power_avg)),
     avg_pace_min_km: sport === "run" && km ? Math.min(999, Math.round((duree / 60 / km) * 100) / 100) : null,
     elevation_gain_m: arrondi(positif(r.ascent_accum)),
+    // Écrit même vide : la colonne vaut 0 par défaut, et la fiche affichait « − 0 m » jamais mesuré.
+    elevation_loss_m: null,
     appareil: "Wahoo",
     source: "wahoo",
   };

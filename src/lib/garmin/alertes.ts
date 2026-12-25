@@ -25,6 +25,7 @@ const listeDe = (corps: unknown, cle: string): Entree[] => {
   const v = (corps as Record<string, unknown> | null)?.[cle];
   return Array.isArray(v) ? v.filter((x): x is Entree => !!x && typeof x === "object") : [];
 };
+const DONNEES = ["activities", "manuallyUpdatedActivities", "sleeps", "hrv", "dailies", "userMetrics"];
 
 /** Les entrées regroupées par coureur Garmin. Sans identifiant valable, une entrée n'est à personne : écartée. */
 function parCoureur(entrees: Entree[]): Map<string, Entree[]> {
@@ -67,6 +68,13 @@ export async function marquerARecaler(admin: SupabaseClient, userId: string, quo
 export async function traiterAlertes(admin: SupabaseClient, corps: unknown, maintenant = Date.now()): Promise<Bilan> {
   const bilan: Bilan = { aRenvoyer: false, nouvelles: [] };
   const journal = (userId: string | null, message: string) => journaliserEchecUneFois(admin, { source: "garmin-alertes", userId, url: "/api/garmin/alertes", message });
+
+  // 0. Garmin réglé en « ping » n'envoie qu'une adresse à relire, pas la donnée : acquittée, elle serait perdue en silence.
+  if (DONNEES.some((c) => listeDe(corps, c).some((e) => e.callbackURL != null))) {
+    bilan.aRenvoyer = true;
+    await journal(null, "Garmin envoie une adresse à relire au lieu de la donnée : passer les alertes en mode « push » dans son portail");
+    return bilan;
+  }
 
   // 1. Le coureur a retiré l'accès depuis Garmin Connect : on efface ses jetons.
   for (const id of parCoureur(listeDe(corps, "deregistrations")).keys()) {

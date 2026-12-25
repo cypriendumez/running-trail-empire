@@ -218,6 +218,12 @@ async function main() {
     const marque = b.ecrits.find((e) => e.table === "garmin_liaisons")!.v; assert.deepEqual([marque.a_recaler_seance, marque.a_recaler_depuis, "a_recaler_nuit" in marque], [true, new Date(T0).toISOString(), false]);
     assert.equal(b.inserees().length, 1); assert.equal(b.inserees()[0].v.duration_seconds, 3010);
   });
+  await test("⚠️ Garmin réglé pour envoyer une adresse au lieu de la donnée : rien n'est acquitté, et le journal le dit", async () => {
+    for (const cle of ["activities", "manuallyUpdatedActivities", "sleeps", "hrv", "dailies", "userMetrics"]) {
+      const b = base(), r = await traiterAlertes(b.admin, { [cle]: [{ userId: course.userId, callbackURL: "https://apis.garmin.com/x" }] }, T0);
+      assert.equal(r.aRenvoyer, true, cle); assert.equal(b.inserees().length, 0); assert.ok(b.ecrits.some((e) => e.table === "error_logs" && /push/.test(String(e.v.message))), cle);
+    }
+  });
   await test("⚠️ écriture refusée, liaison, profil ou accord illisibles : Garmin doit renvoyer", async () => {
     const panne = { code: "57014", message: "timeout" };
     for (const o of [{ erreurInsert: panne }, { erreurLiaison: panne }, { erreurProfil: panne }, { pannAuth: true }]) {
