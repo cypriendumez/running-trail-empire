@@ -27,9 +27,9 @@ const base = {
     const t = (tables[nom] ??= []), filtres: ((l: Ligne) => boolean)[] = []; let faire: (() => unknown) | null = null, cols = "", ecrit: unknown = null, estMaj = false;
     const q: Record<string, unknown> = {};
     const rendre = () => {
-      if (sansColonne && /debut|du_telephone/.test(cols + JSON.stringify(ecrit))) return { data: null, error: { code: "42703", message: "colonne absente" } };
-      if (sansMarque && /du_telephone/.test(cols + JSON.stringify(ecrit))) return { data: null, error: { code: "42703", message: "colonne absente" } };
       if (panneMarque && cols === "du_telephone") return { data: null, error: { code: "57014", message: "panne" } };
+      if (sansColonne && /debut|du_telephone/.test(cols + JSON.stringify(ecrit))) return { data: null, error: { code: ecrit ? "PGRST204" : "42703", message: "colonne absente" } };
+      if (sansMarque && /du_telephone/.test(cols + JSON.stringify(ecrit))) return { data: null, error: { code: ecrit ? "PGRST204" : "42703", message: "colonne absente" } };
       if (panne && !ecrit && cols.includes("debut")) return { data: null, error: { code: "57014", message: "panne" } };
       if (panneTrace && !ecrit && cols === "points") return { data: null, error: { code: "57014", message: "panne" } };
       const cle = ecrit && nom === "workouts" && !Array.isArray(ecrit) ? (ecrit as Ligne).external_id : null;
@@ -234,7 +234,7 @@ const flux = (gps: boolean) => gps ? [{ type: "latlng", data: [50, 50.01, 50.02]
         assert.equal(tables.workouts.length, 2, nom); assert.ok(tables.workouts[1].debut, nom); await importe(); assert.deepEqual(fc(), [140, null], nom);
       }
     } finally { sansMarque = false; }
-    panneMarque = true; try { await enregistrer([]); assert.equal(tables.activity_tracks[0].du_telephone, true, "une panne n'est pas une colonne absente"); } finally { panneMarque = false; }
+    panneMarque = true; try { await enregistrer([]); assert.equal(tables.activity_tracks[0].du_telephone, true, "une panne n'est pas une colonne absente"); sansMarque = true; await enregistrer([]); assert.equal(tables.activity_tracks?.length, 1, "sonde en panne et 065 absente : le tracé était perdu"); assert.ok(!("du_telephone" in tables.activity_tracks[0])); } finally { panneMarque = sansMarque = false; }
   });
 
   await test("l'écran envoie l'heure du départ, aussi pour une course gardée hors ligne ou retrouvée ; le SQL crée les deux colonnes", () => {

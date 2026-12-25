@@ -154,11 +154,12 @@ async function garderTrace(sb: Awaited<ReturnType<typeof createClient>>, workout
       return;
     }
   }
-  // Colonne absente (065 pas passée) : écrit sans marque, comme avant. Une panne n'est pas une absence : on marque.
-  const marquer = !colonneAbsente(await refusDeMarque(sb));
   // Marqué : le tracé de la montre, avec sa FC, le remplacera s'il couvre le parcours. Le sien n'est jamais remplacé.
-  const { error } = await sb.from("activity_tracks").upsert(
-    { ...trace, ...(marquer ? { du_telephone: true } : {}) },
+  const { error: eMarque } = await sb.from("activity_tracks").upsert(
+    { ...trace, du_telephone: true },
     { onConflict: "workout_id", ignoreDuplicates: montre != null });
+  if (!colonneAbsente(eMarque)) { if (eMarque) await refus(eMarque); return; }
+  // La 065 n'est pas passée : réécrit sans la marque. ⚠️ Sonder la colonne avant d'écrire perdait le tracé si la sonde tombait en panne.
+  const { error } = await sb.from("activity_tracks").upsert(trace, { onConflict: "workout_id", ignoreDuplicates: montre != null });
   if (error) await refus(error);
 }

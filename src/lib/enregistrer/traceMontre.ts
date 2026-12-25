@@ -9,8 +9,8 @@ import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur
 import { haversineM } from "./gps";
 import { joursVoisins, type LigneTelephone } from "./dejaMontre";
 
-/** La colonne manque : sa migration n'est pas passée. Toute autre erreur est une panne, et se dit. */
-export const colonneAbsente = (e: { code?: string } | null) => e?.code === "42703";
+/** La colonne manque (42703 à la lecture, PGRST204 à l'écriture) : sa migration n'est pas passée. Toute autre erreur est une panne, et se dit. */
+export const colonneAbsente = (e: { code?: string } | null) => e?.code === "42703" || e?.code === "PGRST204";
 
 /**
  * L'erreur qui empêche de marquer un tracé `du_telephone` (065), ou `null`. ⚠️ `debut` existe dès la 064 (Garmin) : réunir

@@ -157,7 +157,8 @@ test("l'écran Enregistrer : suivi branché, aucune distance simulée, allure mo
   // Un renvoi après une coupure n'est pas une deuxième course ; et la trace d'une montre n'est jamais écrasée.
   assert.match(r, /\.eq\("duration_seconds", duration_seconds\)\.eq\("distance_km", row\.distance_km\)[\s\S]{0,120}find\(\(w\) => w\.source === "phone_gps" \|\| w\.source === "manual"\)/);
   assert.ok(r.indexOf("if (meme)") > 0 && r.indexOf("if (meme)") < r.indexOf("const tentative"));
-  assert.match(r, /from\("activity_tracks"\)\.upsert\(\s*\{ \.\.\.trace, [^\n]*\},\s*\{ onConflict: "workout_id", ignoreDuplicates: montre != null \}\);\s*if \(error\) await refus\(error\)/);
+  assert.match(r, /from\("activity_tracks"\)\.upsert\(\s*\{ \.\.\.trace, [^\n]*\},\s*\{ onConflict: "workout_id", ignoreDuplicates: montre != null \}\);\s*if \(!colonneAbsente\(eMarque\)\) \{ if \(eMarque\) await refus\(eMarque\); return; \}/);
+  assert.match(r, /const \{ error \} = await sb\.from\("activity_tracks"\)\.upsert\(trace, \{ onConflict: "workout_id", ignoreDuplicates: montre != null \}\);\s*if \(error\) await refus\(error\)/);
   assert.equal([...r.matchAll(/await garderTrace\(sb, /g)].length, 3);
   // Le dénivelé est MESURÉ, jamais celui prévu au réglage de la séance.
   assert.match(r, /elevation_gain_m: null,\s*elevation_loss_m: null/);
