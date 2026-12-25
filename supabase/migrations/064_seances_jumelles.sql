@@ -1,0 +1,18 @@
+-- 064 : LA MÊME SORTIE PAR DEUX SOURCES, RETENUE D'UN ENVOI À L'AUTRE (25/12/2026).
+--
+-- Garmin et Hammerhead envoient les sorties UNE PAR UNE. Un aller-retour le même jour (30 et 31 min, 10 km), dont seul l'aller
+-- était déjà là par le téléphone : l'aller passait pour cette séance, puis le retour aussi, et le retour n'entrait jamais.
+-- Ici : quelle séance déjà en base a servi de jumelle, et à quelle sortie. Aucune mesure.
+-- À exécuter dans l'éditeur SQL de Supabase AVANT d'ouvrir Garmin ou Hammerhead en direct.
+
+create table if not exists public.seances_jumelles (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  external_id text not null,
+  workout_id uuid not null references public.workouts(id) on delete cascade,
+  primary key (user_id, external_id)
+);
+create index if not exists seances_jumelles_workout_idx on public.seances_jumelles (workout_id);
+alter table public.seances_jumelles enable row level security;
+revoke all on table public.seances_jumelles from anon, authenticated;
+grant select, insert, update, delete on table public.seances_jumelles to service_role;
+comment on table public.seances_jumelles is 'Sorties reçues en direct déjà présentes par une autre source. Serveur seulement.';

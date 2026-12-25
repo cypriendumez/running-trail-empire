@@ -110,7 +110,7 @@ export async function traiterAlertes(admin: SupabaseClient, corps: unknown, main
       if (illisibles > 0) await journal(userId, "Séance Garmin sans identifiant, sans jour ou sans durée : écartée");
       // La même séance deux fois dans un envoi (créée puis corrigée) : la dernière version fait foi.
       const uniques = [...new Map(lignes.map((x) => [String(x.external_id), x])).values()];
-      const r = await rangerSeances(admin, { userId, lignes: uniques, prefixe: PREFIXE_GARMIN, source: "garmin-alertes", marque: "Garmin" });
+      const r = await rangerSeances(admin, { userId, lignes: uniques, prefixe: PREFIXE_GARMIN, source: "garmin-alertes", marque: "Garmin", uneParUne: true });
       if (r.error || r.refus > 0) { bilan.aRenvoyer = true; if (r.error) await journal(userId, `Séances Garmin non rangées : ${r.error}`); }
       fresh = r.fresh;
     }

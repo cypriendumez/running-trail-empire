@@ -10,7 +10,8 @@ export type Rangement = { fresh: number; refus: number; dejaLa: number; error?: 
 
 export async function rangerSeances(
   admin: SupabaseClient,
-  p: { userId: string; lignes: Record<string, unknown>[]; prefixe: string; source: string; marque: string },
+  p: { userId: string; lignes: Record<string, unknown>[]; prefixe: string; source: string; marque: string;
+    /** La marque envoie ses sorties une par une : les jumelles se retiennent en base d'un envoi à l'autre. */ uneParUne?: boolean },
 ): Promise<Rangement> {
   let fresh = 0, refus = 0, dejaLa = 0;
   if (!p.lignes.length) return { fresh, refus, dejaLa };
@@ -33,16 +34,33 @@ export async function rangerSeances(
   // une autre course B du même jour, qui n'était alors jamais enregistrée.
   const deja = new Set<Record<string, unknown>>();
   const prises = new Set<string>();
+  if (p.uneParUne && autres.length) {
+    const { data, error, status } = await admin.from("seances_jumelles").select("external_id, workout_id").eq("user_id", p.userId).in("workout_id", autres.map((w) => w.id));
+    if (error) return { fresh, refus, dejaLa, error: `Séances jumelles illisibles : ${error.code ?? "?"} ${error.message}`, status: status || 503 };
+    for (const j of (data ?? []) as { external_id: string; workout_id: string }[]) {
+      prises.add(j.workout_id);
+      const l = p.lignes.find((x) => x.external_id === j.external_id); if (l) deja.add(l);
+    }
+  }
+  const neuves = new Map<Record<string, unknown>, string>();
   const paires = p.lignes.flatMap((l) => autres
     .filter((w) => w.date === l.date)
     .map((w) => ({ l, w, ecart: ecartMemeSortie(w, { durees: [l.duration_seconds as number], sport: l.sport as string, km: l.distance_km as number | null }) })))
     .filter((x): x is typeof x & { ecart: number } => x.ecart != null)
     .sort((a, b) => a.ecart - b.ecart || Number(existantes.has(String(a.l.external_id))) - Number(existantes.has(String(b.l.external_id))));
-  for (const { l, w } of paires) if (!deja.has(l) && !prises.has(w.id)) { deja.add(l); prises.add(w.id); }
+  for (const { l, w } of paires) if (!deja.has(l) && !prises.has(w.id)) { deja.add(l); prises.add(w.id); neuves.set(l, w.id); }
   for (const ligne of p.lignes) {
     if (!aAppareil) delete ligne.appareil;
     const idBase = existantes.get(String(ligne.external_id));
-    if (!idBase && deja.has(ligne)) { dejaLa++; continue; }
+    if (!idBase && deja.has(ligne)) {
+      const jumelle = p.uneParUne ? neuves.get(ligne) : undefined;
+      if (jumelle) {
+        // Non retenue, la prochaine sortie ressemblante serait perdue : elle compte comme un refus, donc sera renvoyée.
+        const { error } = await admin.from("seances_jumelles").upsert({ user_id: p.userId, external_id: String(ligne.external_id), workout_id: jumelle }, { onConflict: "user_id,external_id" });
+        if (error) { refus++; await journaliserEchecUneFois(admin, { source: p.source, userId: p.userId, message: `Séance ${p.marque} jumelle non retenue : ${error.code ?? "?"} ${causeStable(error)}` }); continue; }
+      }
+      dejaLa++; continue;
+    }
     // À la mise à jour, le dénivelé n'est pas réécrit : on n'efface pas une valeur posée depuis.
     const { elevation_gain_m: _g, elevation_loss_m: _p, ...sansRelief } = ligne;
     void _g; void _p;

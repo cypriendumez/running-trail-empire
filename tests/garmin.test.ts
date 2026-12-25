@@ -80,6 +80,33 @@ function base(o: { liaison?: LiaisonGarmin | null; erreurLiaison?: Erreur; profi
   return { admin: admin as never, ecrits, inserees: () => ecrits.filter((e) => e.table === "workouts" && e.op === "insert") };
 }
 
+  /** Une base qui GARDE ce qu'on écrit et applique les conditions ; chaque requête rend la main, pour que deux envois s'entrecroisent. */
+  const memoire = (l: Record<string, unknown> = {}, panne = "") => {
+    const t: Record<string, Record<string, unknown>[]> = { garmin_liaisons: [{ ...liaison, a_recaler_depuis: null, a_recaler_seance: false, a_recaler_nuit: null, fc_repos_le: null, rangement_pris_le: null, ...l }], garmin_nuits: [], sleep_data: [], hrv_data: [], profiles: [{ id: "u-1", garmin_metrics: null }], error_logs: [] };
+    const cond = (r: Record<string, unknown>, c: string) => { const [, col, op, val] = c.match(/^(\w+)\.(is|lt|lte)\.(.+)$/)!; const x = r[col], y = val.replace(/"/g, ""); return op === "is" ? x == null : x != null && (op === "lt" ? String(x) < y : String(x) <= y); };
+    const admin = {
+      auth: { admin: { getUserById: async () => ({ data: { user: { app_metadata: champsConsentement("ecran") } }, error: null }) } },
+      from(table: string) {
+        let op = "select", v: unknown = null; const ou: ((r: Record<string, unknown>) => boolean)[] = []; const q: Record<string, unknown> = {}, lignes = (t[table] ??= []);
+        const fin = async () => {
+          await new Promise((ok) => setTimeout(ok, 1));
+          if (panne === `${table}.${op}`) return { data: null, error: { code: "57014", message: "x" } };
+          const vues = lignes.filter((r) => ou.every((x) => x(r)));
+          if (op === "update") vues.forEach((r) => Object.assign(r, v));
+          if (op === "insert") lignes.push(...[v].flat() as Record<string, unknown>[]);
+          if (op === "upsert") for (const n of [v].flat() as Record<string, unknown>[]) { const a = lignes.find((r) => r.user_id === n.user_id && r.date === n.date && r.external_id === n.external_id); if (a) Object.assign(a, n); else lignes.push({ ...n }); }
+          return { data: vues.map((r) => ({ ...r })), error: null };
+        };
+        for (const m of ["select", "limit", "order", "not"]) q[m] = () => q;
+        for (const m of ["insert", "upsert", "update"]) q[m] = (x: unknown) => { op = m; v = x; return q; };
+        const et = (f: (r: Record<string, unknown>) => boolean) => { ou.push(f); return q; };
+        Object.assign(q, { eq: (c: string, x: unknown) => et((r) => r[c] === x), in: (c: string, x: unknown[]) => et((r) => x.includes(r[c])), gte: (c: string, x: string) => et((r) => String(r[c]) >= x), is: (c: string) => et((r) => r[c] == null), or: (x: string) => et((r) => x.split(",").some((c) => cond(r, c))),
+          maybeSingle: async () => { const r = await fin(); return { data: r.data?.[0] ?? null, error: null }; }, then: (ok: (x: unknown) => unknown, ko: (e: unknown) => unknown) => fin().then(ok, ko) });
+        return q;
+      },
+    };
+    return { admin: admin as never, t };
+  };
 async function main() {
   console.log("Autorisation");
   await test("fermée tant qu'un des trois réglages manque ou que la clé des alertes est courte", () => {
@@ -205,6 +232,14 @@ async function main() {
     await traiterAlertes(b.admin, envoi, T0);
     assert.equal(b.inserees().length, 0);
   });
+  await test("⚠️ un aller-retour reçu en deux envois, l'aller déjà là par le téléphone : le retour entre quand même", async () => {
+    const m = memoire(); m.t.workouts = [{ id: "tel", user_id: "u-1", date: "2026-12-20", external_id: null, duration_seconds: 3010, sport: "run", distance_km: 10 }];
+    const aller = { ...course, summaryId: "aller" }, retour = { ...course, summaryId: "retour", startTimeInSeconds: course.startTimeInSeconds + 20_000, durationInSeconds: 3040 };
+    for (const a of [aller, retour, aller, retour]) assert.equal((await traiterAlertes(m.admin, { activities: [a] }, T0)).aRenvoyer, false);
+    assert.deepEqual(m.t.workouts.map((w) => w.external_id), [null, "garmin:retour"], "retour perdu, ou aller compté deux fois");
+    assert.deepEqual(m.t.seances_jumelles.map((x) => [x.external_id, x.workout_id]), [["garmin:aller", "tel"]]);
+    for (const op of ["select", "upsert"]) { const x = memoire({}, `seances_jumelles.${op}`); x.t.workouts = [{ ...m.t.workouts[0] }]; assert.equal((await traiterAlertes(x.admin, { activities: [aller] }, T0)).aRenvoyer, true, op); }
+  });
   await test("désinscription et partage modifié : la bonne ligne, et un échec est redemandé", async () => {
     const b = base();
     await traiterAlertes(b.admin, { deregistrations: [{ userId: GID }], userPermissionsChange: [{ userId: GID, permissions: ["ACTIVITY_EXPORT"] }] }, T0);
@@ -275,32 +310,6 @@ async function main() {
     const tot = REVEIL + 10 * 60_000, b = base({ nuits: enBase, suivi }); await traiterAlertes(b.admin, { sleeps: [nuit({ durationInSeconds: 10800, overallSleepScore: undefined, validation: "ENHANCED_TENTATIVE" })] }, tot);
     assert.deepEqual(upserts(b), ["garmin_nuits"]); assert.equal(suivies(b)[0].debut, suivi[0].debut); assert.ok(suivies(b)[0].attente?.nuit, "la correction est jetée");
   });
-  /** Une base qui GARDE ce qu'on écrit et applique les conditions ; chaque requête rend la main, pour que deux envois s'entrecroisent. */
-  const memoire = (l: Record<string, unknown> = {}) => {
-    const t: Record<string, Record<string, unknown>[]> = { garmin_liaisons: [{ ...liaison, a_recaler_depuis: null, a_recaler_seance: false, a_recaler_nuit: null, fc_repos_le: null, rangement_pris_le: null, ...l }], garmin_nuits: [], sleep_data: [], hrv_data: [], profiles: [{ id: "u-1", garmin_metrics: null }], error_logs: [] };
-    const cond = (r: Record<string, unknown>, c: string) => { const [, col, op, val] = c.match(/^(\w+)\.(is|lt|lte)\.(.+)$/)!; const x = r[col], y = val.replace(/"/g, ""); return op === "is" ? x == null : x != null && (op === "lt" ? String(x) < y : String(x) <= y); };
-    const admin = {
-      auth: { admin: { getUserById: async () => ({ data: { user: { app_metadata: champsConsentement("ecran") } }, error: null }) } },
-      from(table: string) {
-        let op = "select", v: unknown = null; const ou: ((r: Record<string, unknown>) => boolean)[] = []; const q: Record<string, unknown> = {}, lignes = (t[table] ??= []);
-        const fin = async () => {
-          await new Promise((ok) => setTimeout(ok, 1));
-          const vues = lignes.filter((r) => ou.every((x) => x(r)));
-          if (op === "update") vues.forEach((r) => Object.assign(r, v));
-          if (op === "insert") lignes.push(...[v].flat() as Record<string, unknown>[]);
-          if (op === "upsert") for (const n of [v].flat() as Record<string, unknown>[]) { const a = lignes.find((r) => r.user_id === n.user_id && r.date === n.date); if (a) Object.assign(a, n); else lignes.push({ ...n }); }
-          return { data: vues.map((r) => ({ ...r })), error: null };
-        };
-        for (const m of ["select", "limit", "order", "not"]) q[m] = () => q;
-        for (const m of ["insert", "upsert", "update"]) q[m] = (x: unknown) => { op = m; v = x; return q; };
-        const et = (f: (r: Record<string, unknown>) => boolean) => { ou.push(f); return q; };
-        Object.assign(q, { eq: (c: string, x: unknown) => et((r) => r[c] === x), in: (c: string, x: unknown[]) => et((r) => x.includes(r[c])), gte: (c: string, x: string) => et((r) => String(r[c]) >= x), is: (c: string) => et((r) => r[c] == null), or: (x: string) => et((r) => x.split(",").some((c) => cond(r, c))),
-          maybeSingle: async () => { const r = await fin(); return { data: r.data[0] ?? null, error: null }; }, then: (ok: (x: unknown) => unknown, ko: (e: unknown) => unknown) => fin().then(ok, ko) });
-        return q;
-      },
-    };
-    return { admin: admin as never, t };
-  };
   await test("⚠️ le sommeil et la VFC reçus AU MÊME INSTANT : les deux sont gardés, quel que soit l'ordre", async () => {
     const tot = REVEIL + 10 * 60_000, finale = nuit({ startTimeOffsetInSeconds: 3600 });
     for (const ordre of [[{ sleeps: [finale] }, { hrv: [V] }], [{ hrv: [V] }, { sleeps: [finale] }]]) {
