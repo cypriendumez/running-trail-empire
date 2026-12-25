@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 import { analyserSeancesArrivees } from "@/lib/ai/analyseServeur";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { syncAndCoachForUser, shardForPass } from "@/lib/intervals/syncAndCoach";
+import { recalerApresGarmin, syncAndCoachForUser, shardForPass } from "@/lib/intervals/syncAndCoach";
+import { configurationGarmin } from "@/lib/garmin/oauth";
+import { reprendreNuits } from "@/lib/garmin/alertes";
 import { envoyerRappelsReconduction } from "@/lib/billing/reconduction";
 import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { comptesAvecAccord, separerParAccord, MESSAGE_SANS_ACCORD } from "@/lib/auth/accordsComptes";
@@ -115,6 +117,12 @@ export async function GET(req: Request) {
       results.push({ userId: profile.id, ok: false, error: String(err) });
       await journaliserEchecUneFois(admin, { source: "sync-cron", userId: profile.id, url: "/api/cron/sync-all", message: `Synchronisation en exception : ${err instanceof Error ? err.message : String(err)}` });
     }
+  }
+
+  // Garmin en direct : les nuits reçues trop tôt, relues une heure après le réveil. Une panne ici ne touche pas le reste.
+  if (configurationGarmin()) {
+    try { for (const n of await reprendreNuits(admin)) { if (Date.now() - debut > 40_000) break; await recalerApresGarmin(admin, n); } }
+    catch (e) { await journaliserEchecUneFois(admin, { source: "garmin-alertes", url: "/api/cron/sync-all", message: `Nuits Garmin non reprises : ${causeStable(e)}` }); }
   }
 
   const total = results.reduce((a, r) => a + (r.workouts ?? 0), 0);

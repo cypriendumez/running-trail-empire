@@ -426,12 +426,13 @@ test("`COLONNES_VFC` lit les deux mesures, jamais `hrv_ms`", () => {
   assert.doesNotMatch(COLONNES_VFC, /hrv_ms|physiological_state/);
 });
 
-test("seuls les deux chemins de synchronisation ÉCRIVENT la VFC, et par `ligneVfc`", () => {
+test("seuls les trois chemins de réception ÉCRIVENT la VFC, et par `ligneVfc`", () => {
   const ecrivains = TOUS.filter(({ src }) => [...src.matchAll(ACCES)].some((m) => m[1] !== "select")).map(({ f }) => f).sort();
-  assert.deepEqual(ecrivains, ["src/app/api/intervals/sync/route.ts", "src/lib/intervals/syncUser.ts"],
-    "un troisième écrivain contournerait le tri des jours sans mesure");
+  assert.deepEqual(ecrivains, ["src/app/api/intervals/sync/route.ts", "src/lib/garmin/rangerSante.ts", "src/lib/intervals/syncUser.ts"],
+    "un autre écrivain contournerait le tri des jours sans mesure");
+  // Garmin en direct convertit dans `sante.ts`, avec les deux mêmes fonctions.
   for (const f of ecrivains) {
-    const src = code(f);
+    const src = code(f === "src/lib/garmin/rangerSante.ts" ? "src/lib/garmin/sante.ts" : f);
     assert.match(src, /ligneVfc\(/, `${f} construit encore ses lignes de VFC lui-même`);
     assert.match(src, /ligneSommeil\(/, `${f} construit encore ses nuits lui-même`);
     assert.doesNotMatch(src, /\.hrv\s*!==\s*undefined|sleepSecs\s*!==\s*undefined/, `${f} : \`null\` passe de nouveau le filtre`);

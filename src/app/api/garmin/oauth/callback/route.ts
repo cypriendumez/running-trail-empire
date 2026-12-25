@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
   const { error } = await admin.from("garmin_liaisons").upsert({
     user_id: user.id, garmin_user_id: id.id, jeton: r.jetons.acces, jeton_expire_le: r.jetons.accesExpireLe,
     renouvellement: r.jetons.renouvellement, renouvellement_expire_le: r.jetons.renouvellementExpireLe,
-    autorisations, reliee_le: new Date().toISOString(), derniere_reception: null, envoi_accepte_le: null,
+    autorisations, reliee_le: new Date().toISOString(), derniere_reception: null, envoi_accepte_le: null, envoi_refuse_le: null, fc_repos_le: null,
   }, { onConflict: "user_id" });
   // 23505 : ce compte Garmin sert déjà un AUTRE compte Pacevo. Rendre l'accès couperait cet autre compte.
   if (error?.code === "23505") {

@@ -25,9 +25,11 @@ test("chaque marque annonce la santé et le plan seulement si la liaison les por
 test("Polar en direct n'annonce que les séances", () => {
   assert.deepEqual(lignesMontres({ polarDirect: true }).find((l) => l.id === "polar"), { id: "polar", nom: "Polar", voie: "direct", apports: ["seances"] });
 });
-test("⚠️ Garmin reste par Intervals.icu tant que le direct ne sait pas envoyer le plan sur la montre", () => {
+test("⚠️ Garmin reste par Intervals.icu tant que le direct n'est pas ouvert ; ouvert, il annonce autant", () => {
   const g = lignesMontres({ polarDirect: true }).find((l) => l.id === "garmin")!;
   assert.equal(g.voie, "intervals"); assert.ok(g.apports.includes("plan"));
+  const direct = lignesMontres({ polarDirect: false, garminDirect: true }).find((l) => l.id === "garmin")!;
+  assert.equal(direct.voie, "direct"); assert.deepEqual([...direct.apports].sort(), [...g.apports].sort());
 });
 test("Intervals.icu figure dans la liste ; ce qui n'est pas relié n'y est pas proposé", () => {
   assert.equal(LIGNE_INTERVALS.nom, "Intervals.icu");

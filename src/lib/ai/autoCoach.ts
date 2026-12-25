@@ -420,7 +420,9 @@ export async function autoCoachForUser(
     }
   }
   // Même retrait pour un compte Garmin relié en direct.
-  if (avisMedicalAttendu || ctx.pilotageSensation) await envoyerPlanGarmin(admin as unknown as SupabaseClient, userId, [], jourCoureur);
+  // Avis attendu : le défi seul. Les séances du coach se remplacent au bloc 3 ter : tout retirer
+  // ici ferait effacer et reposer la semaine à chaque passage, et un refus entre les deux viderait la montre.
+  if (avisMedicalAttendu || ctx.pilotageSensation) await envoyerPlanGarmin(admin as unknown as SupabaseClient, userId, [], jourCoureur, { portee: ctx.pilotageSensation ? "tout" : "defi" });
   const courseProche = testVmaAttendLaCourseAutour(ctx, jourCoureur);
   // Séance dure hier ou aujourd'hui, jours bloqués : le test peut se poser plus loin que demain. Ce jour-là aussi se vérifie : trop
   // près d'une course, ou au-delà des sept jours connus du plan (absence), il attend, et le coureur reçoit son plan (24/12/2026).
@@ -491,6 +493,8 @@ export async function autoCoachForUser(
   // dès qu'une mesure de cette nuit est en base. Jour déjà couru (gelé) : rien à recaler. Une
   // lecture en panne ne note rien (pas de replanification sur une donnée qu'on n'a pas lue).
   let nuitAttendue: string | null = null;
+  // Garmin en direct envoie VFC et sommeil SÉPARÉMENT (intervals.icu les groupe) : il en manque un, on l'attend encore.
+  let nuitManque: string | null = null;
   if (premium && !dayZeroFrozen) {
     const [vfcNuit, sommeilNuit] = await Promise.all([
       admin.from("hrv_data").select("date").eq("user_id", userId).eq("date", today).limit(1),
@@ -499,6 +503,7 @@ export async function autoCoachForUser(
     const eNuit = vfcNuit.error ?? sommeilNuit.error;
     if (eNuit) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Nuit du jour illisible, plan du matin non prévu : ${eNuit.code ?? "?"} ${causeStable(eNuit.message)}` });
     else if (!vfcNuit.data?.length && !sommeilNuit.data?.length) nuitAttendue = today;
+    else if (!identifiantsDePaire(opts.athleteId, opts.apiKey) && !(vfcNuit.data?.length && sommeilNuit.data?.length)) nuitManque = `${today}#${vfcNuit.data?.length ? "sommeil" : "vfc"}`;
   }
 
   // ── LES AJUSTEMENTS QUE L'ATHLÈTE A APPLIQUÉS (« Un avis sur ma semaine », Premium) ──
@@ -794,12 +799,15 @@ export async function autoCoachForUser(
       warmMin = (p?.warmup_min as number | null | undefined) ?? null;
       coolMin = (p?.cooldown_min as number | null | undefined) ?? null;
     }
+    const illisibles: string[] = [];
     const voulues = jours.flatMap((d) => {
       const seance = d.type === "Test" ? testVmaGarmin(d.title) : seanceGarminDe({ title: d.title, detail: d.detail, type: `${d.type} ${d.tags.join(" ")}`, moment: d.moment },
-        { objectif: ctx.objective?.race || null, vma: ctx.vma, warmMin, coolMin, ciblesFc: ctx.ciblesFc });
+        { objectif: ctx.objective?.race || null, vma: ctx.vma, warmMin, coolMin, ciblesFc: ctx.ciblesFc, siIllisible: () => illisibles.push(d.title) });
       return seance ? [{ date: d.date, creneau: d.moment, seance }] : [];
     });
-    const g = laisser ? null : await envoyerPlanGarmin(admin as unknown as SupabaseClient, userId, voulues, from);
+    // Avis attendu et jour déjà figé : la séance d'aujourd'hui quitte aussi la montre.
+    const g = laisser ? null : await envoyerPlanGarmin(admin as unknown as SupabaseClient, userId, voulues, avisMedicalAttendu ? jourCoureur : from);
+    if (g && illisibles.length) await journaliserEchecUneFois(admin, { source: "garmin-plan", userId, message: `Séance non envoyée à Garmin, étapes illisibles : ${causeStable(illisibles[0])}` });
     if (g) pushed += g.envoyees;
   }
 
@@ -926,6 +934,7 @@ export async function autoCoachForUser(
     jourPlan: today, fuseau: ctx.fuseau ?? FUSEAU_DEFAUT,
     // Le jour dont la nuit n'était pas encore arrivée (plan du matin, `replanSiNuitArrivee`).
     ...(nuitAttendue ? { nuitAttendue } : {}),
+    ...(nuitManque ? { nuitManque } : {}),
     // Ce que la nuit a changé à la journée : le tableau de bord le dit (« ta nuit a changé ta séance »).
     ...(nuitRecalee ? { nuitRecalee } : {}),
     readiness: ctx.readiness.level,

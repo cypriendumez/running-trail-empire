@@ -41,7 +41,7 @@ export const SUPPRESSION_COMPTE: Record<Lang, LegalPage> = {
         "Ta messagerie (messages reçus et envoyés), tes notifications, ta photo de profil et tes pièces jointes.",
         "Tes publications, commentaires et encouragements, les personnes que tu suis, tes clubs, ligues et défis rejoints, tes parcours enregistrés et tes avis.",
         "Ton inscription à la lettre d'information, les erreurs techniques rattachées à ton compte, ton lien d'agenda et tes appareils de notification.",
-        "Ton abonnement pris sur le site est résilié, et l'accès de Pacevo à ton compte intervals.icu, ou Polar si tu l'as relié, est retiré.",
+        "Ton abonnement pris sur le site est résilié, et l'accès de Pacevo à ton compte intervals.icu, ou Polar ou Garmin si tu les as reliés, est retiré.",
       ] },
       { title: "4. Ce qui est gardé", list: [
         "Les messages que tu as envoyés à un autre membre restent dans sa messagerie : c'est sa copie, avec ton nom tel qu'il était affiché. Les pièces jointes, elles, sont supprimées. Écris-nous pour que ces copies soient effacées.",
@@ -80,7 +80,7 @@ export const SUPPRESSION_COMPTE: Record<Lang, LegalPage> = {
         "Your inbox (messages received and sent), your notifications, your profile photo and your attachments.",
         "Your posts, comments and kudos, the people you follow, the clubs, leagues and challenges you joined, your saved routes and your reviews.",
         "Your newsletter subscription, the technical errors linked to your account, your calendar link and your notification devices.",
-        "Your subscription taken on the website is cancelled, and Pacevo's access to your intervals.icu account, or Polar account if you linked one, is removed.",
+        "Your subscription taken on the website is cancelled, and Pacevo's access to your intervals.icu account, or your Polar or Garmin account if you linked one, is removed.",
       ] },
       { title: "4. What is kept", list: [
         "Messages you sent to another member remain in their inbox: it is their copy, with your name as it was shown. Attachments are deleted. Write to us to have these copies erased.",
@@ -119,7 +119,7 @@ export const SUPPRESSION_COMPTE: Record<Lang, LegalPage> = {
         "Deine Nachrichten (empfangene und gesendete), deine Benachrichtigungen, dein Profilfoto und deine Anhänge.",
         "Deine Beiträge, Kommentare und Kudos, die Personen, denen du folgst, deine Clubs, Ligen und Challenges, deine gespeicherten Strecken und deine Bewertungen.",
         "Dein Newsletter-Abo, die mit deinem Konto verknüpften technischen Fehler, dein Kalenderlink und deine Geräte für Benachrichtigungen.",
-        "Dein auf der Website abgeschlossenes Abo wird gekündigt, und der Zugriff von Pacevo auf dein intervals.icu-Konto oder dein verbundenes Polar-Konto wird entzogen.",
+        "Dein auf der Website abgeschlossenes Abo wird gekündigt, und der Zugriff von Pacevo auf dein intervals.icu-Konto oder dein verbundenes Polar- oder Garmin-Konto wird entzogen.",
       ] },
       { title: "4. Was erhalten bleibt", list: [
         "Nachrichten, die du einem anderen Mitglied geschickt hast, bleiben in dessen Postfach: Es ist seine Kopie, mit deinem Namen, wie er angezeigt wurde. Anhänge werden gelöscht. Schreib uns, um diese Kopien löschen zu lassen.",
@@ -158,7 +158,7 @@ export const SUPPRESSION_COMPTE: Record<Lang, LegalPage> = {
         "Tu mensajería (mensajes recibidos y enviados), tus notificaciones, tu foto de perfil y tus archivos adjuntos.",
         "Tus publicaciones, comentarios y ánimos, las personas que sigues, los clubes, ligas y retos a los que te uniste, tus rutas guardadas y tus opiniones.",
         "Tu suscripción al boletín, los errores técnicos vinculados a tu cuenta, tu enlace de calendario y tus dispositivos de notificación.",
-        "Tu suscripción contratada en el sitio web se cancela, y se retira el acceso de Pacevo a tu cuenta de intervals.icu, o de Polar si la vinculaste.",
+        "Tu suscripción contratada en el sitio web se cancela, y se retira el acceso de Pacevo a tu cuenta de intervals.icu, o de Polar o Garmin si la vinculaste.",
       ] },
       { title: "4. Qué se conserva", list: [
         "Los mensajes que enviaste a otro miembro permanecen en su mensajería: es su copia, con tu nombre tal como se mostraba. Los archivos adjuntos se eliminan. Escríbenos para que se borren esas copias.",
@@ -197,7 +197,7 @@ export const SUPPRESSION_COMPTE: Record<Lang, LegalPage> = {
         "As tuas mensagens (recebidas e enviadas), as tuas notificações, a tua foto de perfil e os teus anexos.",
         "As tuas publicações, comentários e incentivos, as pessoas que segues, os clubes, ligas e desafios a que aderiste, os teus percursos guardados e as tuas avaliações.",
         "A tua subscrição da newsletter, os erros técnicos ligados à tua conta, a tua ligação de calendário e os teus dispositivos de notificação.",
-        "A tua subscrição feita no site é cancelada, e o acesso da Pacevo à tua conta intervals.icu, ou Polar se a ligaste, é retirado.",
+        "A tua subscrição feita no site é cancelada, e o acesso da Pacevo à tua conta intervals.icu, ou Polar ou Garmin se a ligaste, é retirado.",
       ] },
       { title: "4. O que é conservado", list: [
         "As mensagens que enviaste a outro membro ficam na caixa dele: é a cópia dele, com o teu nome tal como era mostrado. Os anexos são eliminados. Escreve-nos para que essas cópias sejam apagadas.",

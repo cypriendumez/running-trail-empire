@@ -25,7 +25,7 @@ const ETAPES_MAX = 100;
  * Garmin comprend les battements, intervals.icu seulement des % d'une FC max : on passe par cette échelle,
  * choisie pour que l'aller-retour soit EXACT (250 bpm : un battement vaut 0,4 %). Ce n'est la FC max de personne.
  */
-const ECHELLE_FC = 250;
+export const ECHELLE_FC = 250;
 
 const intensite = (label: string): string =>
   /échauffement|marche active/i.test(label) ? "WARMUP"
@@ -72,10 +72,12 @@ export const testVmaGarmin = (titre: string): SeanceGarmin | null =>
 
 /** Une séance du plan. `null` : rien à courir (repos, renforcement, course), ou texte que la conversion ne lit pas. */
 export function seanceGarminDe(d: { title: string; detail: string; type: string; moment?: "matin" | "soir" | null }, o: {
-  objectif: string | null; vma: number | null; warmMin: number | null; coolMin: number | null; ciblesFc: CiblesFc | null;
+  objectif: string | null; vma: number | null; warmMin: number | null; coolMin: number | null; ciblesFc: CiblesFc | null; siIllisible?: () => void;
 }): SeanceGarmin | null {
   const fc = avecFcMaxMontre(o.ciblesFc, ECHELLE_FC);
   // Sans FC mesurée : tout en allure (« montre inconnue »), plutôt que des zones qui ne sont pas les siennes.
   const b = buildWorkoutDescription(d.title, d.detail, d.type, o.objectif, o.vma, o.warmMin, o.coolMin, fc ? "Garmin" : null, fc, d.moment);
-  return b && versGarmin(b);
+  const s = b && versGarmin(b);
+  if (b && !s) o.siIllisible?.();
+  return s;
 }

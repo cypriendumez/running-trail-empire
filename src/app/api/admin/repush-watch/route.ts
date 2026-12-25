@@ -7,10 +7,11 @@ import { pushIntervalsWorkout, buildWorkoutDescription, fcMaxMontre, ensureRunTh
 import { avecFcMaxMontre } from "@/lib/coach/fcCible";
 import { ciblesFcPour } from "@/lib/coach/ciblesFcServeur";
 import { getEffectiveVma } from "@/lib/ai/coachContext";
-import { oneSessionPerSlot } from "@/lib/coach/sessions";
+import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
 import { refusEnvoiSuspendu } from "@/lib/admin/envoiSuspendu";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
+import { envoyerSeancesEditeur } from "@/lib/garmin/envoiDirect";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 
 
@@ -41,7 +42,6 @@ export async function POST(req: Request) {
   const ids = identifiantsDe(prof);
   const athleteId = ids?.athleteId;
   const apiKey = ids?.apiKey;
-  if (!athleteId || !apiKey) return NextResponse.json({ error: "Aucune montre connectée pour ce client" }, { status: 400 });
   const warmMin = (prof?.warmup_min as number | null | undefined) ?? null;
   const coolMin = (prof?.cooldown_min as number | null | undefined) ?? null;
 
@@ -52,7 +52,16 @@ export async function POST(req: Request) {
     .order("created_at", { ascending: false }).limit(200);
   const dateOf = (r: { data: unknown }) => String((r.data as { date?: string } | null)?.date ?? "").slice(0, 10);
   const future = (rows ?? []).filter((r) => dateOf(r) >= today);
-  const sessions = oneSessionPerSlot(future, dateOf);
+  const sessions = oneSessionPerSlot(future, (r) => slotKey(r.data as { date?: unknown; moment?: unknown } | null));
+  if (!athleteId || !apiKey) {
+    // Sans intervals.icu : le compte Garmin relié en direct, s'il y en a un.
+    const pushed = await envoyerSeancesEditeur(admin, user_id, prof, sessions.map((r) => {
+      const d = (r.data ?? {}) as { sessionType?: string; subtitle?: string; moment?: string };
+      return { date: dateOf(r), title: r.title || d.sessionType || "Séance", detail: d.subtitle || "", type: `${d.sessionType || ""} ${r.title || ""}`, moment: d.moment === "matin" || d.moment === "soir" ? d.moment : null };
+    }), today, "plan");
+    if (pushed === null) return NextResponse.json({ error: "Aucune montre connectée pour ce client" }, { status: 400 });
+    return NextResponse.json({ ok: true, pushed, total: sessions.length });
+  }
   if (sessions.length === 0) return NextResponse.json({ ok: true, pushed: 0, total: 0 });
 
   // Objectif (nom de course) + VMA pour les allures.

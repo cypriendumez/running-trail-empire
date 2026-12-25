@@ -99,7 +99,18 @@ const IL_Y_A_1H = new Date(MATIN.getTime() - 3600_000).toISOString();
     assert.deepEqual(await replanSiNuitArrivee(admin, { userId: "u", maintenant: MATIN }), { replanned: false, skipped: "rien de neuf" });
     assert.deepEqual(lues.filter((t) => !["notifications", "hrv_data", "sleep_data", "notifications.update"].includes(t)), [], "le coach a été appelé sans la réservation");
     const code = sansCommentaires(readFileSync("src/lib/intervals/syncAndCoach.ts", "utf8"));
-    assert.match(code, /\.eq\("id", \(st as \{ id: string \}\)\.id\)\.eq\(`data->>\$\{marque\}`, String\(etat\[marque\]\)\)\.select\("id"\);/, "l'écriture de la marque n'est plus conditionnelle");
+    assert.match(code, /= marque \? await admin\.from\("notifications"\)\.update\(\{ data: sansMarque \}\)\s*\.eq\("id", \(st as \{ id: string \}\)\.id\)\.eq\(`data->>\$\{marque\}`, String\(etat\[marque\]\)\)\.select\("id"\) : /, "l'écriture de la marque n'est plus conditionnelle");
+  });
+  await test("Garmin en direct : la moitié de nuit attendue recale, l'autre non ; une nuit corrigée recale sans marque", async () => {
+    const jour = { data: [{ date: J }], error: null }, tables = (lues: string[]) => lues.includes("notifications.update");
+    const essai = async (etat: object, rep: object, o: object = {}) => { const { admin, lues } = fausseBase({ notifications: ETAT({ at: MATIN.toISOString(), premium: true, ...etat }), "notifications.update": { data: [], error: null }, ...rep }); await replanSiNuitArrivee(admin, { userId: "u", maintenant: MATIN, sansDelai: true, ...o }); return lues; };
+    assert.equal(tables(await essai({ nuitManque: `${J}#vfc` }, { sleep_data: jour })), false, "le sommeil était déjà compté");
+    assert.equal(tables(await essai({ nuitManque: `${J}#vfc` }, { sleep_data: jour, hrv_data: jour })), true);
+    assert.equal(tables(await essai({ nuitManque: `${J}#sommeil` }, { sleep_data: jour, hrv_data: jour })), true);
+    assert.equal(tables(await essai({ nuitManque: `${decaleJour(J, -1)}#vfc` }, { hrv_data: jour })), false);
+    assert.equal(tables(await essai({ nuitManque: `${J}#vfc` }, { hrv_data: jour }, { sansDelai: false })), false, "hors Garmin direct, les 10 minutes tiennent");
+    assert.deepEqual(await essai({}, { sleep_data: jour }, { corrigees: [decaleJour(J, -1)] }), ["notifications"]);
+    assert.ok((await essai({}, { sleep_data: jour }, { corrigees: [J] })).includes("sleep_data"), "une nuit corrigée ne recale rien");
   });
   await test("la nuit d'hier ne déclenche rien (passé minuit, le passage de nuit s'en charge)", async () => {
     const { admin, lues } = fausseBase({ notifications: ETAT({ at: IL_Y_A_1H, premium: true, nuitAttendue: decaleJour(J, -1) }), hrv_data: { data: [{ date: decaleJour(J, -1) }], error: null } });

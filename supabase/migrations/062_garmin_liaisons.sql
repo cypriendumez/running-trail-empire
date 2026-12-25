@@ -16,8 +16,12 @@ create table if not exists public.garmin_liaisons (
   autorisations text[],
   reliee_le timestamptz not null default now(),
   derniere_reception timestamptz,
+  -- Le jour de la FC de repos en base : un résumé en retard ne la remplace pas.
+  fc_repos_le date,
   -- Accord À PART pour l'envoi du plan vers Garmin. NULL : rien ne part.
-  envoi_accepte_le timestamptz
+  envoi_accepte_le timestamptz,
+  -- Garmin refuse le plan : le coureur ne lui a pas donné cette autorisation. NULL : rien à signaler.
+  envoi_refuse_le timestamptz
 );
 -- Un compte Garmin ne sert qu'UN compte Pacevo : ses séances arrivent sous ce seul identifiant.
 create unique index if not exists garmin_liaisons_garmin_user_id_key on public.garmin_liaisons (garmin_user_id);
@@ -31,7 +35,7 @@ comment on table public.garmin_liaisons is 'Compte Garmin relié directement : i
 create table if not exists public.garmin_seances (
   user_id uuid not null references public.garmin_liaisons(user_id) on delete cascade,
   date date not null,
-  creneau text not null default '' check (creneau in ('', 'matin', 'soir')),
+  creneau text not null default '' check (creneau in ('', 'matin', 'soir', 'defi')),
   workout_id text not null,
   -- NULL : créée mais pas encore à l'agenda, à refaire.
   schedule_id text,
@@ -42,5 +46,20 @@ alter table public.garmin_seances enable row level security;
 revoke all on table public.garmin_seances from anon, authenticated;
 grant select, insert, update, delete on table public.garmin_seances to service_role;
 comment on table public.garmin_seances is 'Séances du plan posées par Pacevo chez Garmin. Serveur seulement.';
+
+-- Les nuits reçues : une version définitive remplace la provisoire, et une nuit reçue trop tôt attend ici.
+create table if not exists public.garmin_nuits (
+  user_id uuid not null references public.garmin_liaisons(user_id) on delete cascade,
+  date date not null,
+  debut bigint,
+  finale boolean not null default false,
+  -- Donnée de santé, gardée 10 jours au plus.
+  attente jsonb,
+  primary key (user_id, date)
+);
+alter table public.garmin_nuits enable row level security;
+revoke all on table public.garmin_nuits from anon, authenticated;
+grant select, insert, update, delete on table public.garmin_nuits to service_role;
+comment on table public.garmin_nuits is 'Suivi des nuits reçues de Garmin (provisoires, définitives). Serveur seulement.';
 
 -- Contrôle : select count(*) from public.garmin_liaisons;  -- 0 juste après

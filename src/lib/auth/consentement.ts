@@ -102,12 +102,13 @@ export function recoitGarminDirect(appMetadata: Record<string, unknown> | null |
 }
 
 /** Oui, non, ou jamais répondu (on lui pose alors la question une fois). */
-export type EtatAccordIA = "oui" | "non" | "inconnu";
+/** `garmin` : compte Garmin direct, un oui n'ouvrirait rien ; l'écran l'explique au lieu de proposer un bouton. */
+export type EtatAccordIA = "oui" | "non" | "inconnu" | "garmin";
 
 export function etatAccordIA(appMetadata: Record<string, unknown> | null | undefined): EtatAccordIA {
   if (aAccordIA(appMetadata)) return "oui";
   // Garmin en direct : un oui n'ouvrirait rien, la question n'est donc pas posée.
-  if (recoitGarminDirect(appMetadata)) return "non";
+  if (recoitGarminDirect(appMetadata)) return "garmin";
   const refus = appMetadata?.consentement_ia_refus_le;
   return typeof refus === "string" && refus.length > 0 ? "non" : "inconnu";
 }

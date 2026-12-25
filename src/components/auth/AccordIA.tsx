@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import type { Lang } from "@/lib/i18n/translations";
@@ -33,6 +33,15 @@ export function AccordIA({ lang, etat: etatInitial, variante, onReponse }: {
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
+  // « demande » : la route a refusé sans dire pourquoi. Compte Garmin direct : l'expliquer d'emblée, pas après un clic inutile.
+  useEffect(() => {
+    if (variante !== "demande") return;
+    let vivant = true;
+    // Chargé ici seulement : en import normal, le client Supabase (≈ 220 kB) reviendrait dans l'accueil.
+    import("@/lib/supabase/client").then(({ createClient }) => createClient().auth.getUser()).then(({ data }) => { if (vivant && data.user?.app_metadata?.garmin_direct_le) setEtat("garmin"); }).catch(() => { /* la réponse au clic le dira */ });
+    return () => { vivant = false; };
+  }, [variante]);
+
   async function repondre(accord: boolean) {
     setEnvoi(true); setErreur(null);
     try {
@@ -40,7 +49,7 @@ export function AccordIA({ lang, etat: etatInitial, variante, onReponse }: {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accord }),
       });
       const j = await r.json().catch(() => null);
-      if (!r.ok || !j?.ok) { setErreur(j?.error === "ia_garmin" ? t.garmin : t.erreur); return; }
+      if (!r.ok || !j?.ok) { if (j?.error === "ia_garmin") setEtat("garmin"); else setErreur(t.erreur); return; }
       setEtat(accord ? "oui" : "non");
       onReponse?.(accord);
       router.refresh();
@@ -49,6 +58,8 @@ export function AccordIA({ lang, etat: etatInitial, variante, onReponse }: {
 
   // La question de l'accueil disparaît une fois répondue : la réponse se change dans Paramètres.
   if (variante === "question" && etat !== "inconnu") return null;
+
+  if (etat === "garmin") return <p role="status" className="text-sm leading-relaxed text-zinc-600">{t.garmin}</p>;
 
   const bouton = "inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
   const plein = `${bouton} bg-emerald-600 text-white hover:bg-emerald-700`;

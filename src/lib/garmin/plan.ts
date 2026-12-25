@@ -17,7 +17,14 @@ const CREER = "https://apis.garmin.com/workoutportal/workout/v2";
 const SEANCE = "https://apis.garmin.com/training-api/workout/v2";
 const AGENDA = "https://apis.garmin.com/training-api/schedule";
 
-export type SeanceVoulue = { date: string; creneau?: "matin" | "soir" | null; seance: SeanceGarmin };
+/** `defi` : le défi que le coureur s'envoie lui-même. Il vit à côté de la séance du coach, qui n'y touche pas. */
+export type SeanceVoulue = { date: string; creneau?: "matin" | "soir" | "defi" | null; seance: SeanceGarmin };
+/**
+ * Ce que l'alignement a le droit de retirer. `plan` : les séances du coach, jamais un défi. `tout` : le défi aussi
+ * (accord retiré, départ, plan à la sensation). `defi` : les défis seuls (avis médical attendu). `jours` : les séances
+ * du coach de ces jours-là, même devenus repos. Ce que `voulues` remplace s'en va dans tous les cas.
+ */
+export type Portee = "plan" | "tout" | "defi" | { jours: string[] };
 type Posee = { date: string; creneau: string; workout_id: string; schedule_id: string | null; empreinte: string };
 export type BilanEnvoi = { envoyees: number; retirees: number; echecs: { status: number; quoi: string }[] };
 
@@ -39,28 +46,42 @@ async function appel(acces: string, methode: "POST" | "DELETE", url: string, f: 
   }
 }
 const reussi = (s: number) => s >= 200 && s < 300;
-/** Une séance refusée (400) ne dit rien des suivantes ; tout autre refus les concerne toutes, on s'arrête là. */
-const arrete = (s: number) => s !== 400;
+/** Une séance refusée (400), ou retirée entre-temps par un autre passage (404), ne dit rien des suivantes ; tout autre refus les concerne toutes, on s'arrête là. */
+const arrete = (s: number) => s !== 400 && s !== 404;
 
 /** Retire UNE séance posée par Pacevo : l'agenda, la séance, puis notre ligne. 404 : le coureur l'a déjà effacée. */
 async function retirer(admin: SupabaseClient, acces: string, userId: string, p: Posee, f: typeof fetch): Promise<number | null> {
-  for (const url of [...(p.schedule_id ? [`${AGENDA}/${p.schedule_id}`] : []), `${SEANCE}/${p.workout_id}`]) {
-    const r = await appel(acces, "DELETE", url, f);
-    if (!reussi(r.status) && r.status !== 404) return r.status;
+  if (p.schedule_id) {
+    const a = await appel(acces, "DELETE", `${AGENDA}/${p.schedule_id}`, f);
+    if (!reussi(a.status) && a.status !== 404) return a.status;
   }
-  const { error } = await admin.from("garmin_seances").delete().eq("user_id", userId).eq("date", p.date).eq("creneau", p.creneau);
+  const r = await appel(acces, "DELETE", `${SEANCE}/${p.workout_id}`, f);
+  if (!reussi(r.status) && r.status !== 404) {
+    // Sortie de l'agenda mais encore dans la liste : « à refaire », sinon on la croirait toujours en place.
+    if (p.schedule_id) {
+      const { error } = await admin.from("garmin_seances").update({ schedule_id: null }).eq("user_id", userId).eq("workout_id", p.workout_id);
+      if (error) await journaliserEchecUneFois(admin, { source: "garmin-plan", userId, message: `Séance sortie de l'agenda Garmin, non notée : ${error.code ?? "?"} ${causeStable(error)}` });
+    }
+    return r.status;
+  }
+  // ⚠️ PAR `workout_id` : un autre passage a pu poser sa séance sur ce créneau entre-temps. Effacer SA ligne la
+  // laisserait au poignet pour toujours, à côté de la nôtre.
+  const { error } = await admin.from("garmin_seances").delete().eq("user_id", userId).eq("workout_id", p.workout_id);
   return error ? 503 : null;
 }
 
 /** Aligne le calendrier Garmin sur `voulues`, à partir du jour `depuis`. Les jours d'avant ne bougent pas. */
-export async function alignerPlan(admin: SupabaseClient, acces: string, l: LiaisonGarmin, voulues: SeanceVoulue[], depuis: string, f: typeof fetch = fetch): Promise<BilanEnvoi> {
+export async function alignerPlan(admin: SupabaseClient, acces: string, l: LiaisonGarmin, voulues: SeanceVoulue[], depuis: string, f: typeof fetch = fetch, portee: Portee = "plan"): Promise<BilanEnvoi> {
   const bilan: BilanEnvoi = { envoyees: 0, retirees: 0, echecs: [] };
   const rate = (status: number, quoi: string) => { bilan.echecs.push({ status, quoi }); return bilan; };
   const { data, error } = await admin.from("garmin_seances").select("date, creneau, workout_id, schedule_id, empreinte").eq("user_id", l.user_id).gte("date", depuis);
   // Liste illisible = on n'envoie pas : lue comme vide, chaque séance serait doublée au poignet.
   if (error) return rate(503, `lecture des séances posées (${error.code ?? "?"})`);
-  const posees = new Map(((data ?? []) as Posee[]).map((p) => [cle(String(p.date).slice(0, 10), p.creneau), p]));
   const cibles = new Map(voulues.filter((v) => v.date >= depuis).map((v) => [cle(v.date, v.creneau ?? ""), v]));
+  const concernee = (date: string, creneau: string) => portee === "tout" ? true : portee === "defi" ? creneau === "defi"
+    : creneau !== "defi" && (portee === "plan" || portee.jours.includes(date));
+  const posees = new Map(((data ?? []) as Posee[]).map((p) => [cle(String(p.date).slice(0, 10), p.creneau), p] as const)
+    .filter(([k, p]) => cibles.has(k) || concernee(String(p.date).slice(0, 10), p.creneau)));
 
   // Les retraits D'ABORD : un jour devenu repos passe avant une séance à ajouter.
   for (const [k, p] of posees) {
@@ -88,7 +109,11 @@ export async function alignerPlan(admin: SupabaseClient, acces: string, l: Liais
     if (eNote) {
       await appel(acces, "DELETE", `${SEANCE}/${id}`, f);
       // 23505 : un autre passage vient de poser ce jour. Le sien reste.
-      if (eNote.code === "23505") continue;
+      if (eNote.code === "23505") {
+        const { data: autre } = await admin.from("garmin_seances").select("empreinte").eq("user_id", l.user_id).eq("date", v.date).eq("creneau", v.creneau ?? "");
+        if ((autre as { empreinte: string }[] | null)?.[0]?.empreinte === ligne.empreinte) bilan.envoyees++;
+        continue;
+      }
       return rate(503, `séance non notée (${eNote.code ?? "?"})`);
     }
     const a = await appel(acces, "POST", `${AGENDA}/`, f, { workoutId: Number(id), date: v.date });
@@ -99,8 +124,13 @@ export async function alignerPlan(admin: SupabaseClient, acces: string, l: Liais
       if (arrete(a.status)) return bilan;
       continue;
     }
-    const { error: eAgenda } = await admin.from("garmin_seances").update({ schedule_id: idAgenda }).eq("user_id", l.user_id).eq("date", v.date).eq("creneau", v.creneau ?? "").eq("workout_id", id);
+    const { data: notee, error: eAgenda } = await admin.from("garmin_seances").update({ schedule_id: idAgenda }).eq("user_id", l.user_id).eq("date", v.date).eq("creneau", v.creneau ?? "").eq("workout_id", id).select("workout_id");
     if (eAgenda) return rate(503, `agenda non noté (${eAgenda.code ?? "?"})`);
+    if (!notee?.length) {
+      // Un autre passage a retiré cette séance pendant qu'on la mettait à l'agenda : la sienne fait foi.
+      await appel(acces, "DELETE", `${AGENDA}/${idAgenda}`, f); await appel(acces, "DELETE", `${SEANCE}/${id}`, f);
+      continue;
+    }
     bilan.envoyees++;
   }
   return bilan;
@@ -111,7 +141,7 @@ export async function alignerPlan(admin: SupabaseClient, acces: string, l: Liais
  * fermée : `null`, sans un appel. Les refus durables se journalisent, un incident passager non.
  */
 export async function envoyerPlanGarmin(admin: SupabaseClient, userId: string, voulues: SeanceVoulue[], depuis: string,
-  o: { conf?: Configuration | null; f?: typeof fetch; maintenant?: number } = {}): Promise<BilanEnvoi | null> {
+  o: { conf?: Configuration | null; f?: typeof fetch; maintenant?: number; portee?: Portee } = {}): Promise<BilanEnvoi | null> {
   const conf = o.conf === undefined ? configurationGarmin() : o.conf;
   if (!conf) return null;
   const journal = (message: string) => journaliserEchecUneFois(admin, { source: "garmin-plan", userId, message });
@@ -124,7 +154,19 @@ export async function envoyerPlanGarmin(admin: SupabaseClient, userId: string, v
     return { envoyees: 0, retirees: 0, echecs: [{ status: a.status, quoi: "accès" }] };
   }
   // Accord absent ou retiré : ce qui restait à venir s'en va, rien de neuf ne part.
-  const bilan = await alignerPlan(admin, a.acces, l.liaison, l.liaison.envoi_accepte_le ? voulues : [], depuis, o.f);
+  const accord = !!l.liaison.envoi_accepte_le;
+  const bilan = await alignerPlan(admin, a.acces, l.liaison, accord ? voulues : [], depuis, o.f, accord ? o.portee : "tout");
+  if (accord && voulues.length) {
+    // Accord retiré PENDANT cet envoi : ce qu'on vient de poser repart.
+    const relue = await lireLiaison(admin, userId);
+    if (relue.etat === "reliee" && !relue.liaison.envoi_accepte_le) await alignerPlan(admin, a.acces, l.liaison, [], depuis, o.f, "tout");
+  }
+  // 412 : l'autorisation manque chez Garmin, seul le coureur peut la donner. L'écran le lui dit.
+  const refuse = bilan.echecs.some((e) => e.status === 412);
+  if (accord && (refuse ? !l.liaison.envoi_refuse_le : l.liaison.envoi_refuse_le && bilan.envoyees > 0)) {
+    const { error } = await admin.from("garmin_liaisons").update({ envoi_refuse_le: refuse ? new Date().toISOString() : null }).eq("user_id", userId);
+    if (error) await journal(`Refus d'envoi non noté : ${error.code ?? "?"} ${causeStable(error)}`);
+  }
   for (const e of bilan.echecs) if (!occupe(e.status)) await journal(`Plan Garmin, ${e.quoi} : HTTP ${e.status}`);
   return bilan;
 }

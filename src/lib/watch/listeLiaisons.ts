@@ -2,7 +2,7 @@
  * LA LISTE DES MONTRES ET SERVICES (25/12/2026) : ce que chaque ligne a le droit d'annoncer.
  *
  * Une ligne dit ce qui arrive VRAIMENT par cette marque : `CHAMPS_LIAISON` (lib/watch/liaison) pour ce qui
- * passe par intervals.icu, la liaison directe pour Polar. Pur : aucun réseau, testable seul.
+ * passe par intervals.icu, la liaison directe pour Polar et Garmin. Pur : aucun réseau, testable seul.
  * « Reliée » ne s'affiche que si le serveur l'a dit ; une lecture en panne n'est ni « reliée » ni « à relier ».
  */
 import { CHAMPS_LIAISON } from "./liaison";
@@ -30,11 +30,11 @@ function parIntervals(id: keyof typeof CHAMPS_LIAISON): Ligne {
 
 /**
  * `polarDirect` : la liaison directe est proposée ici (serveur configuré, pas de liaison intervals.icu,
- * pas dans l'appli des stores). Sinon Polar passe par intervals.icu, comme les autres.
+ * pas dans l'appli des stores). Sinon Polar passe par intervals.icu, comme les autres. `garminDirect` : de même.
  */
-export function lignesMontres({ polarDirect }: { polarDirect: boolean }): Ligne[] {
+export function lignesMontres({ polarDirect, garminDirect = false }: { polarDirect: boolean; garminDirect?: boolean }): Ligne[] {
   return [
-    parIntervals("garmin"),
+    garminDirect ? { id: "garmin", nom: "Garmin", logo: LOGOS.garmin, voie: "direct", apports: ["seances", "sante", "plan"] } : parIntervals("garmin"),
     parIntervals("coros"),
     parIntervals("suunto"),
     // En direct, Polar ne donne que les séances : ni sommeil ni VFC (portée « exercises »).

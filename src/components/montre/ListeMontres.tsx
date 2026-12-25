@@ -16,17 +16,18 @@ import type { Lang } from "@/lib/i18n/base";
  * contenir l'encadré `DonneesDemandees` avant le bouton (conditions d'API, clause 5.2).
  * ⚠️ `etats` vient du serveur. Une ligne absente est « à relier » ; une lecture en panne se passe `illisible`.
  */
-export function ListeMontres({ lang, etats, polarDirect, geste }: {
+export function ListeMontres({ lang, etats, polarDirect, garminDirect = false, geste }: {
   lang: Lang;
   etats: Partial<Record<LigneId, EtatLigne>>;
   polarDirect: boolean;
+  garminDirect?: boolean;
   geste: (ligne: Ligne, etat: EtatLigne) => ReactNode;
 }) {
   const t = LISTE_I18N[lang] ?? LISTE_I18N.fr;
   const [ouverte, setOuverte] = useState<Ligne | null>(null);
   const etatDe = (l: Ligne): EtatLigne => etats[l.id] ?? "aRelier";
   // Ce qui marche déjà passe en premier : c'est ce qu'on vient vérifier.
-  const montres = lignesMontres({ polarDirect }).sort((a, b) => Number(etatDe(b) === "reliee") - Number(etatDe(a) === "reliee"));
+  const montres = lignesMontres({ polarDirect, garminDirect }).sort((a, b) => Number(etatDe(b) === "reliee") - Number(etatDe(a) === "reliee"));
 
   return (
     <div className="space-y-7">

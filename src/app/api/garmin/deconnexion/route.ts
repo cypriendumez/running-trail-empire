@@ -28,5 +28,5 @@ export async function POST() {
     await journal(`Accès Garmin retiré mais ligne non effacée : ${error.code ?? "?"} ${error.message}`);
     return NextResponse.json({ error: "effacement_impossible" }, { status: 500 });
   }
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, aVerifier: r.etat === "aLaMain" || r.reste === true });
 }

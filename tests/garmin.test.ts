@@ -14,7 +14,12 @@ import { aRenouveler, configurationGarmin, defiDe, echangerCode, lireCookie, lir
 import { creditGarmin, ligneActivite, typeDe } from "../src/lib/garmin/activites";
 import { accesValable, type LiaisonGarmin } from "../src/lib/garmin/liaison";
 import { rendreAccesGarmin } from "../src/lib/garmin/retrait";
-import { traiterAlertes } from "../src/lib/garmin/alertes";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CorpsGarmin, type StatutGarmin } from "../src/components/garmin/CarteGarmin";
+import { GARMIN_I18N, LIEN_GARMIN } from "../src/components/garmin/garminI18n";
+import { metriquesDe, nuitDe, remplaceNuit } from "../src/lib/garmin/sante";
+import { reprendreNuits, traiterAlertes } from "../src/lib/garmin/alertes";
 import { aAccordIA, champsAccordIA, champsConsentement, champsGarminDirect, etatAccordIA } from "../src/lib/auth/consentement";
 import { makeMatcher } from "../src/lib/intervals/workoutRow";
 
@@ -39,7 +44,7 @@ const course = { userId: GID, summaryId: "s-1", activityType: "RUNNING", startTi
 
 type Erreur = { code: string; message: string } | null;
 /** Base de poche : lit ce que `alertes`, `liaison` et `rangerSeances` demandent, note ce qui est écrit. */
-function base(o: { liaison?: LiaisonGarmin | null; erreurLiaison?: Erreur; profil?: Record<string, unknown>; erreurProfil?: Erreur; meta?: Record<string, unknown>; pannAuth?: boolean; seances?: Record<string, unknown>[]; erreurInsert?: Erreur; erreurEcriture?: Erreur } = {}) {
+function base(o: { liaison?: LiaisonGarmin | null; erreurLiaison?: Erreur; profil?: Record<string, unknown>; erreurProfil?: Erreur; meta?: Record<string, unknown>; pannAuth?: boolean; seances?: Record<string, unknown>[]; erreurInsert?: Erreur; erreurEcriture?: Erreur; nuits?: Record<string, unknown>[]; suivi?: Record<string, unknown>[]; erreurSante?: Erreur; doublee?: boolean } = {}) {
   const ecrits: { table: string; op: string; v: Record<string, unknown>; ou: [string, unknown][] }[] = [];
   const admin = {
     auth: { admin: { getUserById: async () => o.pannAuth ? { data: null, error: { message: "fetch failed", status: 503 } } : { data: { user: { app_metadata: o.meta ?? champsConsentement("ecran") } }, error: null } } },
@@ -48,15 +53,18 @@ function base(o: { liaison?: LiaisonGarmin | null; erreurLiaison?: Erreur; profi
       const fin = () => {
         if (op !== "select") ecrits.push({ table, op, v, ou });
         if (table === "garmin_liaisons") return op === "select" ? { data: o.liaison === undefined ? liaison : o.liaison, error: o.erreurLiaison ?? null } : { data: null, error: o.erreurEcriture ?? null };
+        if (table === "garmin_nuits") return { data: op === "select" ? o.suivi ?? [] : null, error: null };
+        if (table === "sleep_data" || table === "hrv_data") return op === "select" ? { data: o.nuits ?? [], error: null } : { data: null, error: o.erreurSante ?? null };
+        if (table === "profiles" && op === "update") return { data: o.doublee ? [] : [{ id: "u-1" }], error: null };
         if (table === "profiles") return { data: o.profil ?? {}, error: o.erreurProfil ?? null };
         if (table === "workouts") return op === "select" ? { data: o.seances ?? [], error: null } : { data: null, error: op === "insert" ? o.erreurInsert ?? null : null };
         return { data: [], error: null };
       };
       const q: Record<string, unknown> = {};
-      for (const m of ["select", "in", "gte", "is", "limit", "order"]) q[m] = () => q;
+      for (const m of ["select", "in", "gte", "lt", "not", "is", "limit", "order"]) q[m] = () => q;
       Object.assign(q, {
         eq: (c: string, x: unknown) => { ou.push([c, x]); return q; },
-        insert: (x: Record<string, unknown>) => { op = "insert"; v = x; return q; }, update: (x: Record<string, unknown>) => { op = "update"; v = x; return q; }, delete: () => { op = "delete"; return q; },
+        insert: (x: Record<string, unknown>) => { op = "insert"; v = x; return q; }, upsert: (x: Record<string, unknown>) => { op = "upsert"; v = x; return q; }, update: (x: Record<string, unknown>) => { op = "update"; v = x; return q; }, delete: () => { op = "delete"; return q; },
         maybeSingle: async () => fin(), then: (ok: (x: unknown) => unknown) => Promise.resolve(fin()).then(ok),
       });
       return q;
@@ -194,12 +202,106 @@ async function main() {
     assert.match(c, /return bilan\.aRenvoyer \? NextResponse\.json\([^\n]*status: 503/);
   });
 
+  console.log("\nSommeil et cœur");
+  const REVEIL = Date.parse("2026-12-20T06:00:00Z");
+  const nuit = (x: Record<string, unknown> = {}) => ({ userId: GID, summaryId: "n-1", calendarDate: "2026-12-20", startTimeInSeconds: REVEIL / 1000 - 27600, durationInSeconds: 27000, awakeDurationInSeconds: 600, deepSleepDurationInSeconds: 5400, lightSleepDurationInSeconds: 16200, remSleepInSeconds: 5400, validation: "ENHANCED_FINAL", overallSleepScore: { value: 82 }, timeOffsetSleepSpo2: { "0": 95, "60": 97 }, ...x });
+  const COURTE = { startTimeInSeconds: REVEIL / 1000 - 11400, durationInSeconds: 10800, overallSleepScore: undefined };
+  await test("la nuit garde ce que Garmin mesure ; ce qui manque reste vide, jamais 0", () => {
+    const n = nuitDe(nuit(), "u-1", T0)!.ligne;
+    assert.deepEqual([n.date, n.total_sleep_min, n.deep_sleep_min, n.light_sleep_min, n.rem_sleep_min, n.awake_min, n.sleep_score, n.source], ["2026-12-20", 450, 90, 270, 90, 10, 82, "garmin"]);
+    const v = nuitDe(nuit({ validation: "AUTO_FINAL", remSleepInSeconds: 0, awakeDurationInSeconds: undefined, overallSleepScore: undefined, timeOffsetSleepSpo2: undefined }), "u-1", T0)!.ligne;
+    assert.deepEqual([v.rem_sleep_min, v.awake_min, v.sleep_score, v.deep_sleep_min], [null, null, null, 90]);
+    const z = nuitDe(nuit({ deepSleepDurationInSeconds: 0, lightSleepDurationInSeconds: 0, remSleepInSeconds: 0 }), "u-1", T0)!.ligne; assert.deepEqual([z.deep_sleep_min, z.light_sleep_min, z.rem_sleep_min], [null, null, null]);
+    for (const x of [{ validation: "MANUAL" }, { validation: "OFF_WRIST" }, { calendarDate: undefined }, { durationInSeconds: 0 }]) assert.equal(nuitDe(nuit(x), "u-1", T0), null, JSON.stringify(x));
+  });
+  await test("⚠️ réveillé à 3 h, montre synchronisée : la demi-nuit provisoire attend, puis compte si elle était vraie", async () => {
+    const c = nuit({ ...COURTE, validation: "ENHANCED_TENTATIVE" }); const tot = REVEIL + 10 * 60_000, tard = REVEIL + 2 * 3600_000;
+    assert.equal(nuitDe(c, "u-1", tot)!.tropTot, true); assert.equal(nuitDe(c, "u-1", tard)!.tropTot, false); assert.equal(nuitDe({ ...c, validation: "ENHANCED_FINAL" }, "u-1", tot)!.tropTot, false);
+    const V = { userId: GID, calendarDate: "2026-12-20", lastNightAvg: 58 };
+    const b = base(); const r = await traiterAlertes(b.admin, { sleeps: [c], hrv: [V] }, tot);
+    assert.deepEqual(r, { aRenvoyer: false, nouvelles: [] }); const [m] = b.ecrits.filter((e) => e.op === "upsert"); assert.equal(m.table, "garmin_nuits");
+    const attente = (m.v as unknown as { attente: { nuit: object; vfc: object } }[])[0].attente; assert.deepEqual(attente, { nuit: c, vfc: V }, "nuit ou VFC perdue");
+    assert.equal(b.ecrits.filter((e) => e.op === "upsert").length, 1, "la demi-nuit est déjà donnée au coach");
+    // Garmin ne renvoie rien : la vraie nuit courte compte quand même, avec sa VFC.
+    const suivi = [{ user_id: "u-1", date: "2026-12-20", debut: null, finale: false, attente }];
+    const encore = base({ suivi }); assert.deepEqual(await reprendreNuits(encore.admin, tot), []); assert.deepEqual(encore.ecrits, [], "réécrite toutes les 10 minutes");
+    const x = base({ suivi }); assert.deepEqual(await reprendreNuits(x.admin, tard), [{ userId: "u-1", fresh: 0 }]);
+    assert.deepEqual(x.ecrits.filter((e) => e.op === "upsert").map((e) => e.table), ["sleep_data", "hrv_data", "garmin_nuits"]);
+    assert.equal((x.ecrits.find((e) => e.table === "garmin_nuits")!.v as unknown as { attente: unknown }[])[0].attente, null);
+    assert.deepEqual(await reprendreNuits(base({ suivi, meta: {} }).admin, tard), [], "santé rangée sans accord");
+  });
+  await test("deux versions de la même nuit : la dernière, même plus courte ; deux sommeils : le plus long", async () => {
+    const lue = (x: Record<string, unknown>) => nuitDe(nuit(x), "u-1", T0)!; const connue = { debut: REVEIL / 1000 - 27600, finale: false, minutes: 455 };
+    assert.equal(remplaceNuit(lue({}), connue), true); assert.equal(remplaceNuit(lue({ validation: "ENHANCED_TENTATIVE" }), { ...connue, finale: true }), false);
+    assert.equal(remplaceNuit(lue({ startTimeInSeconds: 5 }), connue), false); assert.equal(remplaceNuit(lue({ startTimeInSeconds: 5 }), { ...connue, minutes: 90 }), true);
+    const enBase = [{ date: "2026-12-20", total_sleep_min: 455, sleep_score: null, source: "garmin" }], suivi = [{ date: "2026-12-20", debut: connue.debut, finale: false, attente: null }];
+    const b = base({ nuits: enBase, suivi }); const r = await traiterAlertes(b.admin, { sleeps: [nuit({ overallSleepScore: { value: 48 } })] }, T0);
+    assert.deepEqual(r.nouvelles, [{ userId: "u-1", fresh: 0, corrigees: ["2026-12-20"] }], "bonne nuit devenue mauvaise : la séance du jour doit être revue");
+    const ecrites = async (o: object) => { const x = base(o); await traiterAlertes(x.admin, { sleeps: [nuit()] }, T0); return x.ecrits.filter((e) => e.table === "sleep_data").length; };
+    assert.equal(await ecrites({ nuits: [{ ...enBase[0], total_sleep_min: 480 }] }), 0); assert.equal(await ecrites({ nuits: [{ ...enBase[0], total_sleep_min: 480, source: "manual" }] }), 1);
+  });
+  await test("sommeil et VFC rangés, plan du matin demandé ; en panne, Garmin renvoie", async () => {
+    const corps = { sleeps: [nuit()], hrv: [{ userId: GID, calendarDate: "2026-12-20", lastNightAvg: 58 }] };
+    const b = base(); assert.deepEqual(await traiterAlertes(b.admin, corps, T0), { aRenvoyer: false, nouvelles: [{ userId: "u-1", fresh: 0 }] });
+    assert.deepEqual(b.ecrits.filter((e) => e.op === "upsert").map((e) => e.table), ["sleep_data", "hrv_data", "garmin_nuits"]);
+    const p = await traiterAlertes(base({ erreurSante: { code: "57014", message: "x" } }).admin, corps, T0); assert.equal(p.aRenvoyer, true); assert.deepEqual(p.nouvelles, []);
+  });
+  await test("⚠️ santé : rien sans accord en vigueur, rien si le coureur est relié à intervals.icu", async () => {
+    for (const o of [{ meta: {} }, { profil: { intervals_athlete_id: "i1", intervals_api_key: "k" } }, { liaison: null }]) {
+      const b = base(o); await traiterAlertes(b.admin, { sleeps: [nuit()], hrv: [{ userId: GID, calendarDate: "2026-12-20", lastNightAvg: 58 }], userMetrics: [{ userId: GID, calendarDate: "2026-12-20", vo2Max: 52 }] }, T0);
+      assert.deepEqual(b.ecrits.filter((e) => e.table !== "error_logs"), [], JSON.stringify(o));
+    }
+  });
+  await test("FC de repos du moment, VO2max de course seulement, valeurs absurdes écartées", () => {
+    const r = (calendarDate: string, v: number) => ({ calendarDate, restingHeartRateInBeatsPerMinute: v });
+    assert.equal(metriquesDe([r("2026-12-20", 48), r("2026-12-19", 52)], [], T0)!.metriques.restingHR, 48);
+    assert.equal(metriquesDe([r("2026-12-19", 52)], [], T0, "2026-12-20"), null, "un résumé en retard remplace la valeur du jour");
+    for (const x of [r("2026-12-01", 52), r("2026-12-20", 0), r("2026-12-20", 240)]) assert.equal(metriquesDe([x], [], T0), null);
+    assert.equal(metriquesDe([], [{ calendarDate: "2026-12-20", vo2MaxCycling: 60 }], T0), null);
+  });
+  await test("un ancien relevé de VO2max entre dans la courbe sans devenir la valeur du moment ; FC max gardée", async () => {
+    const avant = { vo2max: 52, maxHR: 190, updatedAt: "2026-12-19T00:00:00Z", vo2maxHistory: [{ date: "2026-12-19", v: 52 }] };
+    const envoi = (o: object) => { const b = base({ profil: { garmin_metrics: avant }, ...o }); return { b, r: traiterAlertes(b.admin, { userMetrics: [{ userId: GID, calendarDate: "2026-12-10", vo2Max: 50 }] }, T0) }; };
+    const x = envoi({}); await x.r; const m = x.b.ecrits.find((e) => e.table === "profiles")!;
+    assert.deepEqual([(m.v.garmin_metrics as { vo2max: number }).vo2max, (m.v.garmin_metrics as { maxHR: number }).maxHR], [52, 190]);
+    assert.ok(m.ou.some(([c, v]) => c === "garmin_metrics->>updatedAt" && v === avant.updatedAt), "deux envois simultanés s'effacent");
+    assert.equal((await envoi({ doublee: true }).r).aRenvoyer, true);
+  });
+
+  console.log("\nL'écran et les textes");
+  const rendu = (s: Partial<StatutGarmin>, lang: keyof typeof GARMIN_I18N = "fr") => renderToStaticMarkup(createElement(CorpsGarmin, { d: GARMIN_I18N[lang], lang, statut: { disponible: true, reliee: false, ...s }, occupe: false, onEnvoi: () => {}, onRetirer: () => {} })).replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+  await test("avant de relier : données reçues et arrêt de l'IA, dans les 5 langues ; relié à intervals.icu, aucun bouton", () => {
+    for (const l of Object.keys(GARMIN_I18N) as (keyof typeof GARMIN_I18N)[]) {
+      const h = rendu({}, l), lien = h.indexOf('href="/api/garmin/oauth/start"');
+      for (const k of ["donnees", "ia"] as const) assert.ok(h.indexOf(GARMIN_I18N[l][k]) > 0 && h.indexOf(GARMIN_I18N[l][k]) < lien, `${l}.${k}`);
+      assert.deepEqual(Object.keys(GARMIN_I18N[l]).sort(), Object.keys(GARMIN_I18N.fr).sort()); assert.ok(Object.values(GARMIN_I18N[l]).every((v) => v.trim()));
+    }
+    assert.ok(!rendu({ intervals: true }).includes("oauth/start"));
+  });
+  await test("⚠️ l'accord d'envoi : ce qui part, l'interdiction et la politique de Garmin AVANT le bouton, jamais repliés", () => {
+    const h = rendu({ reliee: true }), d = GARMIN_I18N.fr, bouton = h.indexOf(d.envoiOui);
+    for (const x of [d.envoiQuoi, d.envoiFormule, d.envoiInterdit, `href="${LIEN_GARMIN}"`]) assert.ok(h.indexOf(x) > 0 && h.indexOf(x) < bouton, x);
+    assert.ok(!/<details|type="checkbox"/.test(h)); assert.ok(h.includes(d.source));
+    assert.ok(!rendu({ reliee: true, envoiAccepte: true }).includes(d.envoiOui)); assert.ok(!rendu({ reliee: true, intervals: true }).includes(d.envoiOui));
+    assert.ok(rendu({ reliee: true, intervals: true, envoiAccepte: true }).includes(d.envoiNon), "en pause, l'accord ne peut plus être retiré"); assert.ok(rendu({ reliee: true, envoiAccepte: true, envoiRefuse: true }).includes(d.envoiBloque)); assert.ok(rendu({ reliee: true, seances: false }).includes(d.retSansSeances));
+  });
+  await test("la politique de confidentialité et la suppression de compte nomment Garmin dans les 5 langues", () => {
+    const l = readFileSync(join(ROOT, "src/app/legalI18n.ts"), "utf8"), g = l.match(/"Garmin — [^"]*"/g) ?? [];
+    assert.equal(g.length, 5); for (const x of g) { assert.ok(x.includes(LIEN_GARMIN) && x.includes("Gemini")); }
+    assert.equal((readFileSync(join(ROOT, "src/app/suppression-compte/textes.ts"), "utf8").match(/Garmin/g) ?? []).length >= 5, true);
+  });
+
   console.log("\nAilleurs");
+  await test("une séance reçue de Garmin cite Garmin, reconnue par son identifiant", () => {
+    assert.match(code("src/app/api/activity-detail/route.ts"), /startsWith\(PREFIXE_GARMIN\) \? "garmin"/); assert.match(code("src/components/admin/SessionDetail.tsx"), /origine === "garmin" \? \(GARMIN_I18N\[lang\]/);
+  });
   await test("aucune donnée d'un compte Garmin direct ne part chez Gemini, même avec l'accord IA", () => {
     const oui = { ...champsConsentement("ecran"), ...champsAccordIA(true) };
     assert.equal(aAccordIA(oui), true);
     assert.equal(aAccordIA({ ...oui, ...champsGarminDirect() }), false);
-    assert.equal(etatAccordIA({ ...champsConsentement("ecran"), ...champsGarminDirect() }), "non");
+    assert.equal(etatAccordIA({ ...champsConsentement("ecran"), ...champsGarminDirect() }), "garmin");
+    assert.match(code("src/components/auth/AccordIA.tsx"), /if \(etat === "garmin"\) return <p[^>]*>\{t\.garmin\}<\/p>;\s*const bouton/, "un bouton qui ne sert à rien");
+    assert.match(code("src/components/ghost-runner/GhostRunner.tsx"), /\{!watchStatus\?\.direct && <ol/);
   });
   await test("en passant à intervals.icu, la séance Garmin est reprise, pas doublée", () => {
     const m = makeMatcher([{ id: "g", date: "2026-12-20", title: "Course à pied", external_id: "garmin:s-1", duration_seconds: 3000, sport: "run", distance_km: 10 }]);
