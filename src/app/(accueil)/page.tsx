@@ -128,12 +128,7 @@ const FEATURE_ICONS: LucideIcon[] = [Watch, Heart, Mountain, MapPin, ClipboardLi
  *
  * ⚠️ DEUX CHANGEMENTS DU 21/08/2026, tous deux voulus par Cyprien avant publication.
  *
- * 1. PLUS DE FICHIERS DE LOGO (ANNULÉ le jour même par Cyprien, voir plus haut). Citer une marque pour dire la compatibilité est un usage
- *    nominatif admis ; reproduire son LOGO ne l'est pas de la même façon — Garmin, Apple
- *    et Suunto publient des chartes qui l'encadrent, et Apple est particulièrement strict
- *    sur son symbole. Le nom en toutes lettres dit exactement la même chose et ne demande
- *    l'autorisation de personne. Le site est mis en vente : ce risque ne vaut pas la
- *    brillance de quelques images.
+ * 1. LOGOS RETIRÉS, PUIS REMIS le même jour sur décision de Cyprien (voir plus haut). Ne pas les retirer.
  *
  * 2. STRAVA RETIRÉ. Ce n'est pas une montre — c'est un journal d'activités. Sa place dans
  *    une rangée de montres laissait croire à un poignet.
@@ -246,11 +241,12 @@ export default function LandingPage() {
   const filtered = activeCategory === "ALL" ? PROGRAMS : PROGRAMS.filter((p) => p.category === activeCategory);
   // Compte illisible : la case disparaît, jamais une valeur de repli.
   const courses = useCoursesAVenir();
+  // Trois chiffres, tous sur ce que contient l'appli. « 0 € · Pour commencer » retiré le 25/12/2026
+  // (Cyprien) : le gratuit se dit déjà dans les boutons et les tarifs.
   const stats = [
     { valeur: CHIFFRES.parcours, nom: L.stats.routes },
     { valeur: chiffreAffiche(CHIFFRES.plan, lang), nom: L.stats.plan },
     ...(courses != null ? [{ valeur: fmtNombre(courses, lang, 0), nom: L.stats.races }] : []),
-    { valeur: CHIFFRES.gratuit, nom: L.stats.gratuit },
   ];
 
   return (
@@ -682,7 +678,7 @@ export default function LandingPage() {
           {SYNC.filter((m) => !m.appli).map((m) => (
             <span
               key={m.nom}
-              className="inline-flex h-14 items-center justify-center rounded-2xl border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 shadow-sm transition-colors hover:border-zinc-300 first-letter:uppercase"
+              className="inline-flex h-14 items-center justify-center rounded-2xl border border-zinc-200 bg-white px-3 sm:px-5 text-sm font-semibold text-zinc-700 shadow-sm transition-colors hover:border-zinc-300 first-letter:uppercase"
             >
               {m.logo
                 // eslint-disable-next-line @next/next/no-img-element
@@ -750,11 +746,11 @@ export default function LandingPage() {
 
       {/* ── STATS ── */}
       <Container className="py-16 sm:py-20">
-        <div className={`grid gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 ${stats.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "sm:grid-cols-3"}`}>
+        <div className={`grid gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 ${stats.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
           {stats.map((s) => (
-            <div key={s.nom} className="bg-white px-3 py-7 text-center sm:px-6">
-              <div className="text-3xl font-semibold tracking-tight">{s.valeur}</div>
-              <div className="mt-1 text-sm text-zinc-500">{s.nom}</div>
+            <div key={s.nom} className="bg-white px-1 py-6 text-center sm:px-6 sm:py-7">
+              <div className="whitespace-nowrap text-xl font-semibold tracking-tight min-[360px]:text-2xl sm:text-3xl">{s.valeur}</div>
+              <div className="mt-1 text-[11px] leading-snug text-zinc-500 min-[360px]:text-xs sm:text-sm">{s.nom}</div>
             </div>
           ))}
         </div>

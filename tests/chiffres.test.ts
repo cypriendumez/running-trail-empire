@@ -340,10 +340,7 @@ test("chaque logo annoncé par la page existe vraiment", () => {
   // absent n'échoue nulle part — il affiche une image cassée sur la page d'accueil, en
   // production, sans que rien ne bronche.
   //
-  // ⚠️ LE SEUIL EST DESCENDU DE 5 À 4 LE 23/08/2026, avec Polar. Ce n'est pas un seuil
-  // qu'on rabote à chaque retrait : il ne sert plus qu'à détecter une rangée qui se VIDE
-  // (une regex cassée, un tableau écrasé). La composition exacte, elle, est figée ailleurs,
-  // par `tests/synchro.crash.test.ts` — c'est LUI qui rougit si une marque entre ou sort.
+  // La composition exacte de la rangée est figée par `tests/synchro.crash.test.ts`.
   const landing = sansCommentaires(readFileSync(join(ROOT, "src/app/(accueil)/page.tsx"), "utf8"));
   const cites = [...landing.matchAll(/logo:\s*"([^"]+)"/g)].map((m) => m[1]);
   // 25/12/2026 (Cyprien : « mets les vrais logos ») : toute la rangée a le sien, sauf
@@ -352,7 +349,7 @@ test("chaque logo annoncé par la page existe vraiment", () => {
   const pastilles = [...landing.slice(landing.indexOf("const SYNC:")).matchAll(/\{\s*nom:\s*"([^"]+)"([^}]*pousse:[^}]*)\}/g)]
     .filter((m) => !/appli:\s*true/.test(m[2]));
   assert.ok(pastilles.length >= 8, `seulement ${pastilles.length} pastille(s) lue(s)`);
-  assert.deepEqual(pastilles.filter((m) => !/logo:/.test(m[2])).map((m) => m[1]), ["Apple Watch"],
+  assert.deepEqual(pastilles.filter((m) => !/logo:\s*"[^"]+"/.test(m[2])).map((m) => m[1]), ["Apple Watch"],
     "une marque s'affiche en texte au milieu des logos");
   for (const f of cites) {
     assert.ok(
