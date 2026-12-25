@@ -498,7 +498,7 @@ test("Polar reste servi par l'application", () => {
   const textesSync = readFileSync(join(ROOT, "src/app/dashboard/sync/syncI18n.tsx"), "utf8");
   assert.equal((textesSync.match(/"dev\.phrase": "[^"]*Polar[^"]*Polar[^"]*"/g) ?? []).length, 5, "le guide de connexion doit continuer d'aider un porteur de Polar");
   assert.match(guide, /\{d\["dev\.phrase"\]\}/, "la phrase des montres prises en charge n'est plus affichée");
-  assert.match(readFileSync(join(ROOT, "src/app/onboarding/marquesMontre.ts"), "utf8"), /\{ id: "polar", nom: "Polar", chemin: "connexion", recoit: false \}/, "Polar n'a plus ses gestes dans la carte par marque");
+  assert.match(readFileSync(join(ROOT, "src/app/onboarding/marquesMontre.ts"), "utf8"), /\{ id: "polar", nom: "Polar", logo: "\/brands\/polar\.svg", chemin: "connexion", recoit: false \}/, "Polar n'a plus ses gestes dans la carte par marque");
   // Et la lecture reste agnostique de la marque : une activité Polar se décrit comme une autre.
   const l = lectureDe([{ device_name: "Polar Vantage V3", source: "POLAR", start_date_local: "2026-08-21T07:00:00" }]);
   assert.equal(l?.appareil, "Polar Vantage V3");
