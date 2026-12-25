@@ -104,6 +104,17 @@ test("l'accueil ne dit plus que la séance est recalculée « à chaque synchron
   for (const f of ["src/lib/brand/entite.ts", "src/components/layout/chromeI18n.ts", "src/data/helpKb.ts", "public/manifest.json"]) { const c = nu(f); assert.doesNotMatch(c, synchro, f); assert.match(c, nuit, f); }
 });
 
+test("blog et courses : ni « à chaque synchronisation », ni un envoi sur la montre promis sans Premium", () => {
+  const synchro = /(chaque|every|each|cada|jede[rmn]?) s[iy]n[ck]/i, nuit = /chaque nuit|every night|jede Nacht|cada noche|todas as noites/;
+  for (const f of ["articles.ts", "articlesI18n.ts", "blogI18n.ts"]) assert.doesNotMatch(nu(`src/app/blog/${f}`), synchro, f);
+  const premium = (JSON.stringify(ARTICLES).match(/Avec Premium, Pacevo les relit chaque nuit/g) ?? []).length; assert.equal(premium, 1, "l'article ne dit plus que la lecture de la VFC est dans Premium");
+  assert.equal(nu("src/app/blog/articlesI18n.ts").split("\n").filter((l) => /intervals\.icu/.test(l) && /Premium/.test(l) && nuit.test(l)).length, 4, "une langue de l'article ne le dit pas");
+  assert.ok(peut("premium", "plan") && !peut("gratuit", "plan"));
+  const textes = [...nu("src/app/courses/coursesI18n.ts").matchAll(/"prep\.texte": "([^"]*)"/g)].map((m) => m[1]);
+  assert.equal(textes.length, 5);
+  for (const t of textes) { const p = t.indexOf("Premium"), m = t.search(/montre|watch|Uhr|reloj|relógio/); assert.ok(p > 0 && m > p, t); }
+});
+
 test("blog : la voix du Ghost Runner n'annonce pas le temps d'arrivée", () => {
   // Prémisse : la voix ne lit aucune phrase portant l'estimation d'arrivée.
   const ghost = nu("src/components/ghost-runner/GhostRunner.tsx");

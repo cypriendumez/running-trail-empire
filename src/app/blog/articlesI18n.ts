@@ -619,7 +619,7 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "What Pacevo does with it, concretely",
           p: [
-            "These indicators come up from your watch through intervals.icu — sleep, HRV, resting heart rate, the load of each session. Pacevo re-reads them after each sync and rewrites the rolling seven-day plan when they change.",
+            "These indicators come up from your watch through intervals.icu — sleep, HRV, resting heart rate, the load of each session. With Premium, Pacevo re-reads them every night and after your workouts, and rewrites the rolling seven-day plan when they change.",
             "Easing off doesn't mean deleting the week. In practice, it moves the quality session, shortens its intense portion, or replaces a run with an easy one — volume barely moves, intensity moves a lot.",
             "And the calendar writes down WHY. That is the point that matters most in daily use: a plan you don't understand is a plan you work around. A plan that says \"your variability has been below baseline for three days, the threshold session moves to Saturday\" gets followed.",
           ],
@@ -1432,7 +1432,7 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "Was Pacevo konkret damit macht",
           p: [
-            "Diese Werte kommen über intervals.icu von deiner Uhr — Schlaf, HRV, Ruhepuls, die Belastung jeder Einheit. Pacevo liest sie nach jeder Synchronisation neu und schreibt den gleitenden Sieben-Tage-Plan um, wenn sie sich ändern.",
+            "Diese Werte kommen über intervals.icu von deiner Uhr — Schlaf, HRV, Ruhepuls, die Belastung jeder Einheit. Mit Premium liest Pacevo sie jede Nacht und nach deinen Trainings neu und schreibt den gleitenden Sieben-Tage-Plan um, wenn sie sich ändern.",
             "Reduzieren heißt nicht, die Woche zu streichen. In der Praxis wandert die Qualitätseinheit, ihr intensiver Teil wird gekürzt, oder ein Lauf wird durch einen ruhigen ersetzt — das Volumen bewegt sich wenig, die Intensität viel.",
             "Und der Kalender schreibt das WARUM auf. Das ist im Alltag der wichtigste Punkt: Einen Plan, den man nicht versteht, umgeht man. Einen Plan, der sagt „deine Variabilität liegt seit drei Tagen unter deiner Basis, die Schwellen-Einheit wandert auf Samstag\", befolgt man.",
           ],
@@ -2041,7 +2041,7 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "Qué hace Pacevo con ello, en concreto",
           p: [
-            "Estos indicadores llegan desde tu reloj vía intervals.icu — sueño, VFC, frecuencia cardíaca en reposo, la carga de cada sesión. Pacevo los relee tras cada sincronización y reescribe el plan móvil de siete días cuando cambian.",
+            "Estos indicadores llegan desde tu reloj vía intervals.icu — sueño, VFC, frecuencia cardíaca en reposo, la carga de cada sesión. Con Premium, Pacevo los relee cada noche y después de tus entrenamientos, y reescribe el plan móvil de siete días cuando cambian.",
             "Aligerar no significa suprimir la semana. En la práctica, desplaza la sesión de calidad, acorta su parte intensa o sustituye una salida por un rodaje suave — el volumen se mueve poco, la intensidad mucho.",
             "Y el calendario escribe POR QUÉ. Es el punto que más cuenta en el uso diario: un plan que no se entiende se esquiva. Un plan que dice «tu variabilidad lleva tres días por debajo de tu base, la sesión de umbral pasa al sábado» se respeta.",
           ],
@@ -2650,7 +2650,7 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "O que o Pacevo faz com isso, em concreto",
           p: [
-            "Estes indicadores chegam do teu relógio via intervals.icu — sono, VFC, frequência cardíaca em repouso, a carga de cada sessão. O Pacevo relê-os após cada sincronização e reescreve o plano móvel dos sete dias seguintes quando mudam.",
+            "Estes indicadores chegam do teu relógio via intervals.icu — sono, VFC, frequência cardíaca em repouso, a carga de cada sessão. Com o Premium, o Pacevo relê-os todas as noites e depois dos teus treinos, e reescreve o plano móvel dos sete dias seguintes quando mudam.",
             "Aliviar não é suprimir a semana. Na prática, desloca a sessão de qualidade, encurta a sua parte intensa, ou substitui uma saída por um trote leve — o volume mexe pouco, a intensidade mexe muito.",
             "E o calendário escreve PORQUÊ. É o ponto que mais conta no dia a dia: um plano que não se percebe, contorna-se. Um plano que diz «a tua variabilidade está abaixo da tua base há três dias, a sessão de limiar passa para sábado» cumpre-se.",
           ],

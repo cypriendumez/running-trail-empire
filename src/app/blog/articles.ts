@@ -167,7 +167,7 @@ export const ARTICLES: Article[] = [
       {
         h: "Ce que Pacevo en fait, concrètement",
         p: [
-          "Ces indicateurs remontent de ta montre via intervals.icu — sommeil, VFC, fréquence cardiaque au repos, charge de chaque séance. Pacevo les relit après chaque synchronisation et réécrit le plan glissant des sept jours à venir quand ils changent.",
+          "Ces indicateurs remontent de ta montre via intervals.icu — sommeil, VFC, fréquence cardiaque au repos, charge de chaque séance. Avec Premium, Pacevo les relit chaque nuit et après tes entraînements, et réécrit le plan glissant des sept jours à venir quand ils changent.",
           "L'allègement ne consiste pas à supprimer la semaine. En pratique, il déplace la séance de qualité, raccourcit sa partie intense, ou remplace une sortie par un footing en endurance — le volume bouge peu, l'intensité bouge beaucoup.",
           "Et le calendrier écrit POURQUOI. C'est le point qui compte le plus à l'usage : un plan qu'on ne comprend pas, on le contourne. Un plan qui dit « ta variabilité est sous ta base depuis trois jours, la séance de seuil passe à samedi » se respecte.",
         ],
