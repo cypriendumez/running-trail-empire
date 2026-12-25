@@ -17,11 +17,11 @@ type PagePublique = "accueil" | "confidentialite" | "terms" | "robot" | "suppres
 
 export const META_PUBLIQUES: Record<PagePublique, Record<Lang, Meta>> = {
   accueil: {
-    fr: { title: TITRE_ACCUEIL, description: "Pacevo, coach de running et de trail. Ta montre mesure déjà tout : VFC, sommeil, charge, allures. Pacevo en fait une séance recalculée à chaque synchronisation." },
-    en: { title: "Pacevo — Running and trail coach that adapts to your watch", description: "Pacevo, running and trail coach. Your watch already measures everything: HRV, sleep, load, paces. Pacevo turns it into a session recalculated at every sync." },
-    de: { title: "Pacevo — Lauf- und Trailcoach, abgestimmt auf deine Uhr", description: "Pacevo, Coach für Laufen und Trail. Deine Uhr misst schon alles: HRV, Schlaf, Belastung, Tempo. Pacevo macht daraus eine Einheit, die bei jeder Synchronisierung neu berechnet wird." },
-    es: { title: "Pacevo — Entrenador de running y trail adaptado a tu reloj", description: "Pacevo, entrenador de running y trail. Tu reloj ya lo mide todo: VFC, sueño, carga, ritmos. Pacevo lo convierte en una sesión recalculada en cada sincronización." },
-    pt: { title: "Pacevo — Treinador de corrida e trail para o teu relógio", description: "Pacevo, treinador de corrida e trail. O teu relógio já mede tudo: VFC, sono, carga, ritmos. O Pacevo transforma isso numa sessão recalculada a cada sincronização." },
+    fr: { title: TITRE_ACCUEIL, description: "Pacevo, coach de running et de trail. Ta montre mesure déjà tout : VFC, sommeil, charge, allures. Pacevo en fait une séance recalculée chaque nuit." },
+    en: { title: "Pacevo — Running and trail coach that adapts to your watch", description: "Pacevo, running and trail coach. Your watch already measures everything: HRV, sleep, load, paces. Pacevo turns it into a session recalculated every night." },
+    de: { title: "Pacevo — Lauf- und Trailcoach, abgestimmt auf deine Uhr", description: "Pacevo, Coach für Laufen und Trail. Deine Uhr misst schon alles: HRV, Schlaf, Belastung, Tempo. Pacevo macht daraus eine Einheit, die jede Nacht neu berechnet wird." },
+    es: { title: "Pacevo — Entrenador de running y trail adaptado a tu reloj", description: "Pacevo, entrenador de running y trail. Tu reloj ya lo mide todo: VFC, sueño, carga, ritmos. Pacevo lo convierte en una sesión recalculada cada noche." },
+    pt: { title: "Pacevo — Treinador de corrida e trail para o teu relógio", description: "Pacevo, treinador de corrida e trail. O teu relógio já mede tudo: VFC, sono, carga, ritmos. O Pacevo transforma isso numa sessão recalculada todas as noites." },
   },
   confidentialite: {
     fr: { title: "Politique de confidentialité", description: "Comment Pacevo collecte, utilise et protège tes données personnelles (RGPD)." },

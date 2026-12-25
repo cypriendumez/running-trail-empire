@@ -18,6 +18,7 @@ import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
 import { pilotageSensation } from "@/lib/health/effortMaximal";
 import { socleDesSeances } from "@/lib/dashboard/forme";
 import { decaleJour } from "@/lib/streak/compute";
+import { profilPeut } from "@/lib/billing/access";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 // « Enregistrer » dans la navigation depuis le 21/09/2026 (Cyprien), comme l'onglet du
@@ -197,7 +198,7 @@ export default async function GhostRunnerPage() {
       <GhostRunner contact={contact} centreInitial={centreInitial} profile={stripProfileSecrets(profileRes.data)} effectiveVma={effectiveVma}
         refsFc={refsFc} refsSaison={refsSaison} cibleFiable={cibleFiable} fcFootings={eRecentes ? null : fcFootings}
         socle={eSocle ? null : socleDesSeances((seancesSocle ?? []) as Parameters<typeof socleDesSeances>[0], todayStr)} coachSessions={coachSessions} mesParcours={mesParcours}
-        proposerTestVma={proposerTestVma} sensation={sensation} sansChrono={sansChrono} />
+        proposerTestVma={proposerTestVma} sensation={sensation} sansChrono={sansChrono} envoiMontre={profilPeut(profileRes.data, "plan")} />
     </div>
   );
 }

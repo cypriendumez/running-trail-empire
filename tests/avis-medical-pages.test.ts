@@ -197,6 +197,43 @@ void (async () => {
     assert.match(code("src/components/ghost-runner/GhostRunner.tsx"), /else if \(j\.sansChrono\) toast\.info\(d\[`sansChrono\./, "le refus n'est plus dit dans la langue du coureur");
   });
 
+  await test("ENVOI RÉSERVÉ À PREMIUM ET À L'ESSAI : la route refuse un compte gratuit, l'écran mène aux formules", async () => {
+    let compte: Record<string, unknown> = {}, conditions: string[] = [];
+    const chemin = require.resolve("../src/lib/supabase/server");
+    require.cache[chemin] = { id: chemin, filename: chemin, loaded: true, exports: { createClient: async () => base((t) => t === "profiles" ? ok({ intervals_athlete_id: "i1", intervals_api_key: "cle", health_conditions: conditions, ...compte }) : undefined) } } as never;
+    delete require.cache[require.resolve("../src/app/api/watch/push/route")];
+    const { POST } = require("../src/app/api/watch/push/route") as typeof import("../src/app/api/watch/push/route");
+    const vrai = globalThis.fetch; let appels = 0;
+    globalThis.fetch = (async (u: unknown) => { appels++; return new Response(String(u).includes("events?") ? "[]" : "{}", { status: 200 }); }) as never;
+    const envoyer = async (corps: object) => { appels = 0; const r = await POST(new Request("http://localhost/api/watch/push", { method: "POST", body: JSON.stringify({ date: AUJ, ...corps }) })); return { statut: r.status, j: await r.json() as Record<string, unknown> }; };
+    const vieux = "2020-01-01T08:00:00Z";
+    try {
+      for (const corps of [{ distanceKm: 10, targetSeconds: 2400 }, { targetType: "hr", durationMin: 40, hrZone: 4 }]) {
+        compte = { created_at: vieux, subscription_tier: "free" };
+        const r = await envoyer(corps);
+        assert.deepEqual([r.statut, r.j.error, r.j.besoin, appels], [402, "essai_expire", "plan", 0], "un compte gratuit atteint la montre");
+        for (const c of [{ created_at: vieux, subscription_tier: "premium" }, { created_at: vieux, subscription_tier: "pro" }, { created_at: new Date().toISOString(), subscription_tier: "free" }]) {
+          compte = c; const p = await envoyer(corps);
+          assert.ok(p.statut === 200 && p.j.ok === true && appels > 0, `${JSON.stringify(c)} : l'envoi est refusé à tort`);
+        }
+      }
+      // Un refus de santé se dit avant celui de la formule.
+      compte = { created_at: vieux, subscription_tier: "free" }; conditions = ["cardiaque"];
+      assert.equal((await envoyer({ distanceKm: 10, targetSeconds: 2400 })).j.sansChrono, "attente");
+    } finally { globalThis.fetch = vrai; }
+    for (const l of LANGS) {
+      const ecran = (envoiMontre: boolean) => renderToStaticMarkup(h(AppRouterContext.Provider, { value: routeur as never }, h(LanguageProvider, { initialLang: l, dict: T[l], children: h(FuseauProvider, { fuseau: "Europe/Paris", children: h(GhostRunner as never, {
+        profile: { id: "u", preferred_language: l }, effectiveVma: 17.5, refsFc: { max: 190, repos: 50, seuil: null }, envoiMontre } as never) }) }))).replace(/&#x27;/g, "'").replace(/&quot;/g, "\"").replace(/&amp;/g, "&");
+      const oui = ecran(true), non = ecran(false);
+      assert.ok(oui.includes(GX[l]["pg.sous"]) && !non.includes(GX[l]["pg.sous"]) && non.includes(GX[l]["pg.sousSans"]), `${l} : le compte gratuit lit encore que la séance part sur sa montre`);
+      assert.ok(oui.includes(GX[l]["acc.title"]) && !oui.includes('href="/pricing"'), `${l} : un compte Premium voit le cadenas`);
+      assert.ok(non.includes('href="/pricing"') && non.includes(GX[l]["w.verrou"]) && !non.includes(GX[l]["acc.title"]), `${l} : le compte gratuit ne voit pas où débloquer l'envoi`);
+    }
+    for (const l of LANGS) assert.doesNotMatch(GX[l]["pg.sousSans"], /montre|watch|Uhr|reloj|relógio/, l);
+    assert.match(code("src/app/dashboard/ghost-runner/page.tsx"), /envoiMontre=\{profilPeut\(profileRes\.data, "plan"\)\}/);
+    assert.match(code("src/components/ghost-runner/GhostRunner.tsx"), /if \(res\.status === 402\) \{ toast\.info\(d\["w\.verrou"\]/);
+  });
+
   console.log("\nLE BILAN DE LA SEMAINE");
   await test("le bilan et son e-mail, sur le vrai calcul : l'objectif reste, sans temps visé ni prédiction", async () => {
     const seances = [2, 9, 16, 23, 30].map((n) => ({ date: new Date(Date.parse(`${AUJ}T12:00:00Z`) - n * 864e5).toISOString().slice(0, 10), type: "Run", sport: "Run", distance_km: 10, duration_seconds: 2400, avg_hr: 172, max_hr: 188 }));

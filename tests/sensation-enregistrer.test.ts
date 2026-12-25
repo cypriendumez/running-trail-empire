@@ -69,10 +69,10 @@ test("l'écran : un coureur à la sensation part comme un sport sans objectif", 
   assert.match(g, /\{ordinateur !== true && !sensation && coachSessions\.length > 0 && \(/);
   // Trois phrases : profil illisible, ordinateur (aucun bouton « Démarrer » n'y existe), téléphone.
   // Téléphone et ordinateur par le CSS, dès le rendu serveur : la phrase du téléphone ne s'affiche pas un instant sur ordinateur.
-  assert.match(g, /\{sensation === "inconnu" \? d\["sensation\.inconnu"\] : sensation \? <><span className=\{CACHE_SUR_ORDINATEUR\}>\{d\["sensation\.sans"\]\}<\/span><span className=\{SEUL_SUR_ORDINATEUR\}>\{d\["sensation\.ordi"\]\}<\/span><\/> : profilSport\.objectif \? d\["pg\.sous"\] : d\["sport\.sans"\]\}/);
+  assert.match(g, /\{sensation === "inconnu" \? d\["sensation\.inconnu"\] : sensation \? <><span className=\{CACHE_SUR_ORDINATEUR\}>\{d\["sensation\.sans"\]\}<\/span><span className=\{SEUL_SUR_ORDINATEUR\}>\{d\["sensation\.ordi"\]\}<\/span><\/> : profilSport\.objectif \? d\[envoiMontre \? "pg\.sous" : "pg\.sousSans"\] : d\["sport\.sans"\]\}/);
   assert.match(code("src/lib/appareil/ordinateur.ts"), /export const SEUL_SUR_ORDINATEUR = "hidden \[@media\(hover:hover\)_and_\(pointer:fine\)\]:inline";/);
   // Le mode d'emploi de la montre dit de régler une allure et de l'envoyer : pas pour ce coureur.
-  const guide = g.indexOf('{d["acc.title"]}'), porteGuide = g.lastIndexOf("{!sensation && <div", guide);
+  const guide = g.indexOf('{d["acc.title"]}'), porteGuide = g.lastIndexOf("{!sensation && envoiMontre && <div", guide);
   assert.ok(guide > 0 && porteGuide > 0 && guide - porteGuide < 700, "le mode d'emploi de la montre est revenu pour un coureur à la sensation");
   assert.equal(g.split("(GUIDE[lang] ?? GUIDE.fr)").length, 2, "le mode d'emploi s'affiche à un second endroit : le garder aussi");
   assert.match(g, /else if \(j\.sensation\) toast\.info\(d\["sensation\.montre"\]/, "le refus du serveur n'est plus dit dans la langue du coureur");

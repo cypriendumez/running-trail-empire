@@ -1,7 +1,7 @@
 {
   "name": "Pacevo",
   "short_name": "Pacevo",
-  "description": "Coach de course à pied et de trail : ta séance du jour, recalculée à chaque synchronisation de ta montre.",
+  "description": "Coach de course à pied et de trail : ta séance du jour, recalculée chaque nuit et après tes entraînements.",
   "lang": "fr",
   "start_url": "/dashboard",
   "display": "standalone",
