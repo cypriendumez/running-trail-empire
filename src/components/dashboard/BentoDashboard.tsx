@@ -139,6 +139,8 @@ interface Props {
   analyses?: AnalyseMemorisee[];
   /** La cible de volume de la semaine fixée par le coach (`auto_coach_state.targetKm`). */
   cibleVolumeKm?: number | null;
+  /** Un départ coupe la semaine (`auto_coach_state.semaineCoupee`) : sans kilomètre posé, il n'y a pas d'objectif à annoncer. */
+  semaineCoupee?: boolean;
   /**
    * Les lectures qui ont RÉELLEMENT échoué (identifiants stables, traduits ici).
    * Vide dans le cas normal — y compris pour un compte sans historique : une absence
@@ -237,7 +239,7 @@ import type { CleIndicateur } from "@/lib/indicateurs/types";
 /** Une distance, un dénivelé : une valeur absente, négative ou illisible compte pour 0. */
 const positif = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], volumeDemontreKm = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", effortDurExclu = true, loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, sansCourse = false, santeIllisible = false }: Props) {
+export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], volumeDemontreKm = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", effortDurExclu = true, loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, semaineCoupee = false, sansCourse = false, santeIllisible = false }: Props) {
   const { t, lang } = useT();
   // ⚠️ LES NOMBRES À LA LANGUE (06/11/2026). `toFixed` écrivait « 11.4 km/h » et « 15.0 km »
   // en allemand, espagnol, portugais et français, où la décimale est une virgule. Et
@@ -388,6 +390,8 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
   // ── Données dérivées (toutes calculées depuis le réel — rien d'inventé) ──────────
   // ⚠️ LE SOCLE RÉEL (02/10/2026) : sans lui, le marathon était prédit pour un coureur
   // sans sortie longue ni volume — la prédiction prudente, servie à tout le monde.
+  // Ni chrono ni allure de course tant que l'avis d'un médecin est attendu, ou sur une santé illisible (23/12/2026).
+  const sansChrono = !sansCourse ? null : santeIllisible ? "illisible" as const : "attente" as const;
   const predictions = currentVma && currentVma > 0 ? racePredictions(currentVma, socleDesSeances(workouts, jour, seancesChronos, volumeLu)) : null;
   const volumeTrend = computeWeeklyTrend(seancesVolume, 6, jour);
   const trendMax = Math.max(1, ...volumeTrend.map((v) => v.km));
@@ -556,8 +560,8 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
   // Score de forme — 4 axes réels (endurance + vitesse dérivées des séances/VMA).
   const forme = computeForme(workouts, currentVma ?? 0, disc.recovery, disc.consistency,
     objective ? { distanceKm: objective.distanceKm ?? null, targetSeconds: objective.targetSeconds ?? null } : null, jour, volumeLu);
-  // La référence de la barre de volume (voir la carte) : cible du coach, sinon capacité démontrée.
-  const refVolume: number | null = cibleVolumeKm != null && cibleVolumeKm > 0 ? cibleVolumeKm : volumeDemontreKm ?? forme.cibleVolumeKm;
+  // La référence de la barre de volume (voir la carte) : cible du coach, sinon capacité démontrée. Rien à courir avant un départ : aucune.
+  const refVolume: number | null = semaineCoupee && !cibleVolumeKm ? null : cibleVolumeKm != null && cibleVolumeKm > 0 ? cibleVolumeKm : volumeDemontreKm ?? forme.cibleVolumeKm;
   /**
    * LE PLUS HAUT ET LE PLUS BAS DES QUATRE COMPOSANTES.
    *
@@ -1189,7 +1193,8 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   {/* « Recalculée à chaque synchro » faisait attendre un chiffre qui bouge (Cyprien,
                       15/12/2026) : une VMA tirée du MEILLEUR effort des 120 jours, ou d'un test, ne
                       bouge pas tant qu'on ne fait pas mieux. On dit jusqu'à quand, et comment la faire évoluer. */}
-                  {" · "}{sourceVma.type === "seances" && sourceVma.date && (sourceVma.km ?? 0) > 0 && sourceVma.jusquAu
+                  {/* Rien de tout cela en attendant l'avis d'un médecin : « refais un effort à fond » (23/12/2026). */}
+                  {!sansChrono && " · "}{sansChrono ? null : sourceVma.type === "seances" && sourceVma.date && (sourceVma.km ?? 0) > 0 && sourceVma.jusquAu
                     // Depuis le 16/12/2026, c'est le 2e meilleur effort (un effort isolé ne suffit plus) ; avec un seul, lui.
                     // « Sauf si tu fais mieux d'ici là » ne se dit ni à qui l'effort maximal est interdit, ni pendant un avis
                     // médical attendu, une douleur active, la marche-course ou une reprise (`effortDurExcluDe`, 23/12/2026).
@@ -1208,6 +1213,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   {t("dash.vma.testPerime", { d: testVmaPerime.date ? formatDateCivile(testVmaPerime.date, lang, { day: "numeric", month: "long", year: "numeric" }) : "—" })}
                 </div>
               )}
+              {/* La VMA reste (une mesure) ; les chronos et allures de course se taisent, comme la carte Objectif (23/12/2026). */}
+              {sansChrono ? <p className="mt-4 text-[13px] leading-snug text-zinc-600">{t(sansChrono === "attente" ? "obj.sansChronoAttente" : "obj.sansChronoIllisible")}</p> : (
+              <>
               <div className="mt-4 grid grid-cols-2 gap-2.5">
                 {predictions.map((p) => (
                   <div key={p.label} className="rounded-xl bg-zinc-50 px-3 py-2.5 lg:px-2.5">
@@ -1219,6 +1227,8 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
               </div>
               {/* Coureur guidé à la sensation : ces temps et ces allures sont des repères, pas des cibles. */}
               <NoteReperesSensation conditions={(profile as { health_conditions?: unknown } | null)?.health_conditions} lang={lang} className="mt-3" />
+              </>
+              )}
             </>
           ) : (
             <div className="flex flex-col items-center justify-center py-8 text-center">
@@ -1235,9 +1245,11 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             suis » — utile, mais moins que la séance et l'état du jour. Pleine largeur dans la
             grille ; sa marge propre est neutralisée, la grille espace déjà ses cartes. */}
         <div className="col-span-12 [&>div]:mb-0">
-          <ObjectiveCard objective={objective ?? null} derniereCourse={derniereCourse} currentVma={currentVma ?? null} aujourdhui={jour} />
+          <ObjectiveCard objective={objective ?? null} derniereCourse={derniereCourse} currentVma={currentVma ?? null} aujourdhui={jour}
+            sansChrono={sansChrono} />
         </div>
-        {courbeObjectif && (
+        {/* Le chrono prédit suit la même règle que la carte : rien tant que l'avis d'un médecin est attendu (23/12/2026). */}
+        {courbeObjectif && !sansChrono && (
           <div className="col-span-12">
             <CourbeObjectifCarte courbe={courbeObjectif} />
           </div>

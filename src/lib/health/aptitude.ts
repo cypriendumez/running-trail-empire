@@ -13,6 +13,7 @@
 //  Une ligne illisible vaut « absent » : Santé redemande le questionnaire (pas de valeur inventée).
 // ─────────────────────────────────────────────────────────────────────────────
 import type { Lang } from "@/lib/i18n/translations";
+import { ANTECEDENTS_A_LA_SENSATION } from "@/lib/health/effortMaximal";
 
 export const TYPE_APTITUDE = "aptitude";
 /** Le questionnaire se repose chaque année (décision de Cyprien, comme QS-SPORT : « ces 12 derniers mois »). */
@@ -82,6 +83,14 @@ export const PATHOLOGIES_MALADIE_CONNUE = ["cardiaque", "hypertension"] as const
 /** `health_conditions` du profil : celles de ces pathologies qui y sont déclarées (ordre de la liste). */
 export function pathologiesLiees(conditions: unknown): string[] {
   return Array.isArray(conditions) ? PATHOLOGIES_MALADIE_CONNUE.filter((p) => conditions.includes(p)) : [];
+}
+
+/**
+ * CE QUI RELANCE LE PLAN dès l'enregistrement du Profil (24/12/2026) : les pathologies ci-dessus, et les antécédents guidés
+ * à la sensation. Sans ces derniers, les allures déjà envoyées restaient sur la montre jusqu'au passage suivant du coach.
+ */
+export function antecedentsQuiRelancent(conditions: unknown): string[] {
+  return [...pathologiesLiees(conditions), ...(Array.isArray(conditions) ? ANTECEDENTS_A_LA_SENSATION.filter((p) => conditions.includes(p)) : [])];
 }
 
 /** `health_conditions` du profil : l'une de ces pathologies y est-elle déclarée ? */

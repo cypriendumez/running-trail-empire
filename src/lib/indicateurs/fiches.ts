@@ -26,6 +26,7 @@ import { vdotDeVma, preparationLongue, facteurSocle } from "@/lib/running/vdot";
 import { robustWeeklyKm } from "@/lib/running/volume";
 import { isRun } from "@/lib/intervals/sport";
 import { cleanActivityName } from "@/lib/utils/activityName";
+import { T as DICO, fill } from "@/lib/i18n/translations";
 import type { SourceVma } from "@/lib/dashboard/vmaAffichee";
 
 export type DonneesFiche = {
@@ -53,6 +54,8 @@ export type DonneesFiche = {
   /** Une séance de qualité n'est pas à suggérer (`qualiteAEviterDe` : test VMA à éviter, ou plan du coach
    *  sans qualité cette semaine) : la fiche VFC ne dit plus « bon jour pour la qualité » (audit santé, 30/11/2026). */
   qualiteExclue?: boolean;
+  /** Pas de chrono sur la fiche Objectif (23/12/2026) : l'avis d'un médecin est attendu, ou la santé est illisible. */
+  sansChrono?: "attente" | "illisible" | null;
   /** Antécédent qui interdit l'effort maximal (`lib/health/effortMaximal`), ou profil illisible : aucune séance de VMA conseillée. */
   effortMaxInterdit?: boolean;
   /** Coureur guidé à la sensation (`pilotageSensation`) : ni allure ni cible cardiaque dans son plan. */
@@ -89,7 +92,7 @@ export const ecartTemps = (sec: number) => {
 const tonScore = (n: number): Ton => (n >= 80 ? "excellent" : n >= 60 ? "bon" : n >= 40 ? "moyen" : "alerte");
 const dansPlage = (v: number, de: number, a: number) => v >= de && v <= a;
 /** Aucun effort dur à conseiller : l'antécédent (ou le profil illisible), ou le cadre de santé du moment. */
-const horsEffortDur = (d: DonneesFiche) => !!d.effortMaxInterdit || !!d.effortDurExclu;
+const horsEffortDur = (d: DonneesFiche) => !!d.effortMaxInterdit || !!d.effortDurExclu || !!d.sansChrono;
 /** Aucune séance de qualité à SUGGÉRER : la règle des fiches VFC et Charge (`qualiteAEviterDe`), ou le cadre de santé. */
 const sansQualite = (d: DonneesFiche) => !!d.qualiteExclue || horsEffortDur(d);
 /** Aucune sortie à ALLONGER : à la sensation, sans intensité permise, ou cadre de santé du moment. L'effort maximal interdit
@@ -133,11 +136,13 @@ function forme(d: DonneesFiche): Fiche {
   const base: Fiche = { cle: "forme", titre: t.titre, mesure: t.mesure, valeur: "—", verdict: "", calcul: [], conseils: [], pourquoi: t.pourquoi };
   if (!f.hasData) return { ...base, vide: T.commun.vide };
   const x = f.details;
+  // Le score reste ; le chrono visé et le prédit ne sont pas cités tant que l'avis d'un médecin est attendu (23/12/2026).
+  const sansChrono = d.sansChrono ? DICO[L][d.sansChrono === "attente" ? "obj.sansChronoAttente" : "obj.sansChronoIllisible"] + "." : null;
   const comps = [
     { cle: "endurance", libelle: t.endurance, val: f.endurance, detail: t.dEndurance(nb(L, x.plusLongueKm, 1), nb(L, x.refLongueKm), nb(L, x.volumeMoyenKm, 1), nb(L, x.refVolumeKm)) },
     { cle: "vitesse", libelle: t.vitesse, val: f.speed, detail: f.speed == null ? t.dVitesseInconnue
       : x.modeVitesse === "objectif" && x.chronoPreditSec && d.objectif
-      ? t.dVitesseObjectif(fmtTime(x.chronoPreditSec), d.objectif.targetTime) : t.dVitesseVma(nb(L, d.vma.vma, 1)) },
+      ? sansChrono ?? t.dVitesseObjectif(fmtTime(x.chronoPreditSec), d.objectif.targetTime) : t.dVitesseVma(nb(L, d.vma.vma, 1)) },
     { cle: "recuperation", libelle: t.recuperation, val: f.recovery, detail: t.dRecup(disc.details.sommeil != null ? nb(L, disc.details.sommeil) : null, disc.details.signalVfc != null ? nb(L, disc.details.signalVfc) : null) },
     { cle: "regularite", libelle: t.regularite, val: f.regularity, detail: t.dRegularite(disc.details.tenues, disc.details.jugees) },
   ];
@@ -151,7 +156,9 @@ function forme(d: DonneesFiche): Fiche {
   // Le conseil vise TOUJOURS le point faible que le verdict désigne (sinon la page dirait
   // « à travailler : endurance » puis « profil équilibré »), puis le suivant s'il est sous 80.
   const aTravailler = tries.slice().reverse().filter((c, i) => i === 0 || c.val < 80).slice(0, 2);
-  if (plat) conseils.push(t.conseilEquilibre);
+  // « En attendant son avis, ne cours pas » : ni séance de qualité, ni sortie longue conseillée à côté.
+  if (sansChrono) conseils.push(sansChrono);
+  else if (plat) conseils.push(t.conseilEquilibre);
   else for (const c of aTravailler) {
     // Ni « allonge ta sortie longue » à qui elle n'est pas à allonger, ni « garde un peu d'allure spécifique » ou « une
     // séance de qualité par semaine » à qui la qualité n'est pas à suggérer (23/12/2026) : son plan, tel qu'il est.
@@ -179,7 +186,7 @@ function forme(d: DonneesFiche): Fiche {
       t.cEndurance(nb(L, x.plusLongueKm, 1), nb(L, x.refLongueKm), nb(L, x.volumeMoyenKm, 1), nb(L, x.refVolumeKm), String(f.endurance)),
       f.speed == null ? t.dVitesseInconnue
         : x.modeVitesse === "objectif" && x.chronoPreditSec && d.objectif
-        ? t.cVitesseObjectif(d.objectif.targetTime, fmtTime(x.chronoPreditSec), String(f.speed))
+        ? (sansChrono ? `${t.vitesse} : ${f.speed} %. ${sansChrono}` : t.cVitesseObjectif(d.objectif.targetTime, fmtTime(x.chronoPreditSec), String(f.speed)))
         : t.cVitesseVma(nb(L, d.vma.vma, 1), String(f.speed)),
       t.cRecup(String(f.recovery ?? "—")),
       t.cRegularite(disc.details.tenues, disc.details.jugees, String(f.regularity ?? "—")),
@@ -264,6 +271,14 @@ function vitesse(d: DonneesFiche): Fiche {
     : src?.type === "avantReprise" && src.date ? (d.testVmaExclu || horsEffortDur(d) ? t.srcAvantRepriseSansEffort : t.srcAvantReprise)(dateCourte(L, src.date), nb(L, src.km ?? 0, 1))
     : src?.type === "courbe" ? t.srcCourbe : src?.type === "vo2max" ? t.srcVo2 : t.srcAucune;
   const vdot = vdotDeVma(vma) ?? 0;
+  // En milieu de phrase, la source perd sa majuscule — sauf un sigle (« MAS-Test »).
+  const verdict = t.verdict(nb(L, vma, 1), /^[A-ZÀ-Ý](?![A-ZÀ-Ý])/.test(libelleSource) ? libelleSource[0].toLowerCase() + libelleSource.slice(1) : libelleSource, nb(L, vdot, 1));
+  // Avis d'un médecin attendu, ou santé illisible (23/12/2026) : la VMA mesurée reste ; ni chrono, ni allure, ni test à fond conseillé.
+  if (d.sansChrono) return {
+    ...base, valeur: nb(L, vma, 1), unite: "km/h", statut: { libelle: libelleSource, ton: "neutre" }, verdict,
+    calcul: [t.cVma], conseils: [`${DICO[L][d.sansChrono === "attente" ? "obj.sansChronoAttente" : "obj.sansChronoIllisible"]}.`],
+    liens: d.sansChrono === "attente" ? [{ libelle: JOURJ_T[L].attenteCta, href: "/dashboard/health" }] : [],
+  };
   const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos, volumeLuDe(d));
   const pret = Math.round(preparationLongue(socle) * 100);
   const penalite = (facteurSocle(42.195, socle) - 1) * 100;
@@ -278,8 +293,7 @@ function vitesse(d: DonneesFiche): Fiche {
     ...base,
     valeur: nb(L, vma, 1), unite: "km/h",
     statut: { libelle: libelleSource, ton: src?.type === "test" ? "excellent" : "neutre" },
-    // En milieu de phrase, la source perd sa majuscule — sauf un sigle (« MAS-Test »).
-    verdict: t.verdict(nb(L, vma, 1), /^[A-ZÀ-Ý](?![A-ZÀ-Ý])/.test(libelleSource) ? libelleSource[0].toLowerCase() + libelleSource.slice(1) : libelleSource, nb(L, vdot, 1)),
+    verdict,
     composantes: [
       { libelle: "VDOT", valeur: nb(L, vdot, 1), ton: "neutre", detail: t.cVdot(nb(L, vdot, 1)) },
       { libelle: t.allureMarathon, valeur: fmtPaceSec(marathonSec / 42.195), unite: "/km", ton: "neutre", detail: fmtTime(marathonSec) },
@@ -367,6 +381,10 @@ function objectif(d: DonneesFiche): Fiche {
   const o = d.objectif;
   const jours = o ? joursEntre(d.aujourdhui, o.raceDate) : null;
   if (!o || jours == null || jours < 0) return { ...base, vide: t.vide, liens: [{ libelle: T.commun.definirObjectif, href: "/dashboard" }] };
+  // ⚠️ AVIS D'UN MÉDECIN ATTENDU : ni chrono visé, ni prédit, ni conseil d'allure, comme la page Jour J (23/12/2026). Santé
+  // illisible : même silence, mais la fiche dit la panne, sans parler de médecin.
+  if (d.sansChrono === "attente") return { ...base, vide: `${JOURJ_T[L].attente} ${JOURJ_T[L].attenteUrgence}`, liens: [{ libelle: JOURJ_T[L].attenteCta, href: "/dashboard/health" }] };
+  if (d.sansChrono === "illisible") return { ...base, vide: fill(DICO[L]["dash.incomplet.seul"], { quoi: DICO[L]["dash.inc.sante"] }) };
   const vma = d.vma.vma;
   const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos, volumeLuDe(d));
   // ⚠️ À EFFORT CONTRÔLÉ (antécédent qui interdit l'effort maximal, ou profil illisible) : la MÊME règle que le pack

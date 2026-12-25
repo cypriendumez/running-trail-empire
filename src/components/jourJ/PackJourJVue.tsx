@@ -50,6 +50,21 @@ export function SansObjectifJourJ({ t }: { t: TextesJourJ }) {
   );
 }
 
+/** L'avis d'un médecin est attendu : la page le dit et mène à Santé. Aucun chrono, aucune allure, aucun échauffement. */
+export function AttenteAvisJourJ({ t }: { t: TextesJourJ }) {
+  return (
+    <div className="mx-auto max-w-2xl space-y-4">
+      <Entete t={t} />
+      <div className={carte}>
+        <h2 className={titreCarte}>{t.attenteTitre}</h2>
+        <p className="mt-2 text-sm leading-relaxed text-zinc-700">{t.attente}</p>
+        <p className="mt-2 text-sm leading-relaxed text-zinc-700">{t.attenteUrgence}</p>
+        <Link href="/dashboard/health" className="mt-3 inline-flex rounded-full bg-[#059669] px-4 py-2 text-sm font-semibold text-white hover:bg-[#047857]">{t.attenteCta}</Link>
+      </div>
+    </div>
+  );
+}
+
 export function PackJourJVue({ pack, t, lang, nom, date, joursRestants, dplusM }: {
   pack: PackJourJ; t: TextesJourJ; lang: string; nom: string; date: string; joursRestants: number; dplusM: number | null;
 }) {

@@ -7,6 +7,7 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from "rec
 import { ArrowLeft, Loader2, Activity, HeartPulse, Gauge, Zap, Footprints, Mountain, Clock, TrendingUp, Thermometer, Send, CalendarDays, Watch, RefreshCw, CheckCircle2, CalendarClock, FileText } from "lucide-react";
 import type { Lang } from "@/lib/i18n/base";
 import { fill } from "@/lib/i18n/base";
+import { POLAR_I18N } from "@/components/polar/polarI18n";
 import { fmtNombre } from "@/lib/i18n/nombres";
 import { messageApi } from "@/lib/i18n/erreurServeur";
 import { formatDateCivile } from "@/lib/time/fuseau";
@@ -20,8 +21,8 @@ type PowerStat = { avg: number; max: number; np: number | null } | null;
 type Lap = { km: number; dur: number | null; paceMps: number | null; gapMps: number | null; hr: number | null; hrMax: number | null; cad: number | null; power: number | null; zone: number | null; intensity: number | null; elev: number | null; type: string | null };
 // `origine: "seance"` : la route n'a pas trouvé la séance chez intervals.icu et renvoie celle
 // que Pacevo a enregistrée (course faite au téléphone) — le pied de page ne dit pas alors
-// « données intervals.icu ».
-type Detail = { activity: Record<string, unknown> | null; series: SeriesPoint[] | null; power: PowerStat; laps: Lap[] | null; origine?: "seance" };
+// « données intervals.icu ». `"polar"` : lue chez Polar en direct, le pied de page cite Polar (contrat).
+type Detail = { activity: Record<string, unknown> | null; series: SeriesPoint[] | null; power: PowerStat; laps: Lap[] | null; origine?: "seance" | "polar" };
 type NextSession = { title: string; workout: string; why: string; feel: string; tags: string[] };
 type WeekDay = { label: string; type: string; desc: string };
 type MacroWeek = { week: number; phase: string; volumeKm: number; quality: string[]; longRunKm: number; focus: string };
@@ -141,7 +142,7 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
   const [publishing, setPublishing] = useState(false);
   const [repushing, setRepushing] = useState(false);
   // Résultat de la publication AUTOMATIQUE du calendrier (affiché en bandeau).
-  const [autoPub, setAutoPub] = useState<{ state: "done" | "skipped"; count: number } | null>(null);
+  const [autoPub, setAutoPub] = useState<{ state: "done" | "skipped" | "refus"; count: number; raison?: string } | null>(null);
   // Une seule analyse automatique par séance ouverte (sinon re-render = re-appel IA).
   const autoRan = useRef<string | null>(null);
 
@@ -243,6 +244,8 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
       const j = await r.json();
       if (auto) {
         if (j.ok) setAutoPub({ state: j.skipped ? "skipped" : "done", count: j.count ?? sessions.length });
+        // Un refus muet laissait croire à une publication en cours : le bandeau dit pourquoi rien n'est parti.
+        else setAutoPub({ state: "refus", count: 0, raison: j.error });
         return; // publication auto : aucun toast, le bandeau suffit
       }
       if (j.ok) toast.success(`Plan de ${j.count} jours publié 📅${j.watchSent ? ` · ${j.watchSent} séances sur sa montre ⌚ (synchro via Garmin Connect)` : ""}`, { duration: 6000 });
@@ -344,9 +347,11 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
           <>
             {/* Coach IA automatique : état de l'analyse + de la publication du calendrier */}
             {!clientMode && (analyzing || autoPub) && (
-              <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border px-4 py-3 text-sm ${analyzing ? "border-violet-100 bg-violet-50/60 text-violet-700" : "border-emerald-100 bg-emerald-50/60 text-emerald-800"}`}>
+              <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border px-4 py-3 text-sm ${analyzing ? "border-violet-100 bg-violet-50/60 text-violet-700" : autoPub?.state === "refus" ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-100 bg-emerald-50/60 text-emerald-800"}`}>
                 {analyzing ? (
                   <><Loader2 className="h-4 w-4 animate-spin" /><span className="font-semibold">Le coach IA analyse la séance et prépare la suite…</span><span className="text-violet-500">aucune action requise</span></>
+                ) : autoPub?.state === "refus" ? (
+                  <span className="font-semibold">{autoPub.raison || "Publication automatique impossible"}</span>
                 ) : autoPub?.state === "done" ? (
                   <><CheckCircle2 className="h-4 w-4" /><span className="font-semibold">{autoPub.count} séances publiées automatiquement dans son calendrier 📅</span><span className="text-emerald-600">montre non sollicitée — utilise « Publier + envoyer sur la montre » pour ça</span></>
                 ) : (
@@ -600,7 +605,7 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
 
             <div className="flex items-center justify-between pb-4 text-[11px] text-zinc-400">
               <span>{[
-                data?.origine === "seance" ? t.sourcePacevo : t.sourceIntervals,
+                data?.origine === "polar" ? (POLAR_I18N[lang] ?? POLAR_I18N.fr).source : data?.origine === "seance" ? t.sourcePacevo : t.sourceIntervals,
                 fill(t.metriques, { n: nMetrics }),
                 series ? fill(t.points, { n: series.length }) : null,
                 laps ? fill(t.tours, { n: laps.length }) : null,

@@ -10,6 +10,8 @@ import { CLE_MARQUE_A_RELIER } from "@/lib/intervals/premierImport";
 import { DonneesDemandees } from "@/components/intervals/DonneesDemandees";
 import { CompteRelie } from "@/components/intervals/CompteRelie";
 import { PAGE_CONNEXIONS } from "@/lib/watch/liaison";
+import { CartePolar, type EtatPolar } from "@/components/polar/CartePolar";
+import { POLAR_I18N } from "@/components/polar/polarI18n";
 import { EVENEMENT_SYNCHRO, demanderPremierImport } from "@/lib/intervals/premierImport";
 import { SY, SY_NODES, SY_ETAT, fillY } from "./syncI18n";
 import { actionPour, codeDeReponse, type CodeEchecSynchro } from "@/lib/intervals/echecSynchro";
@@ -120,6 +122,9 @@ export default function SyncPage() {
     return new Date(t).toLocaleDateString(lang, { day: "numeric", month: "long" });
   };
   const [configured, setConfigured] = useState<boolean | null>(null);
+  // Polar en direct : `null` tant que la carte n'a pas lu son statut. Sans lui, un coureur relié à
+  // Polar lisait « Compte Polar relié » ET « Ta montre n'est pas encore reliée » (relecture du 24/12/2026).
+  const [polar, setPolar] = useState<EtatPolar | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncProgress, setSyncProgress] = useState(0); // 0-100
   const [syncResult, setSyncResult] = useState<SyncStats | null>(null);
@@ -285,6 +290,13 @@ export default function SyncPage() {
     try { sessionStorage.setItem(CLE_MARQUE_A_RELIER, m); } catch { /* stockage refusé : redemandée au rechargement */ }
   };
   const accesActivites = !retourOAuth?.manque.includes("activity");
+  // « Reliée » = par intervals.icu OU par Polar en direct. Tant que l'un des deux n'est pas lu, on ne
+  // l'affirme pas : `null` (vérification en cours, ou lecture ratée).
+  const reliee: boolean | null = configured === true || polar === "reliee" ? true
+    : configured === null || polar === null || polar === "illisible" ? null : false;
+  const sansMontre = reliee === false;
+  const liaisonIllisible = statutIllisible || polar === "illisible";
+  const polarSeul = configured === false && polar === "reliee";
   const carteMontre = derniereSeance === null && configured === true && accesActivites;
 
   async function handleSync() {
@@ -398,19 +410,20 @@ export default function SyncPage() {
 
           {/* Connection status */}
           <div className={`flex items-center gap-2 rounded-2xl border px-4 py-2 text-sm font-semibold ${
-            configured === null ? "border-zinc-200 bg-zinc-50 text-zinc-500" :
-            configured ? "border-emerald-200 bg-emerald-50 text-emerald-700" :
+            reliee === null ? "border-zinc-200 bg-zinc-50 text-zinc-500" :
+            reliee ? "border-emerald-200 bg-emerald-50 text-emerald-700" :
             "border-red-200 bg-red-50 text-red-700"
           }`}>
-            {configured === null ? (statutIllisible ? <AlertCircle className="h-4 w-4" /> : <RefreshCw className="h-4 w-4 animate-spin" />) :
-             configured ? (
+            {reliee === null ? (liaisonIllisible ? <AlertCircle className="h-4 w-4" /> : <RefreshCw className="h-4 w-4 animate-spin" />) :
+             reliee ? (
                <span className="relative flex h-2.5 w-2.5">
                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
                </span>
              ) : <WifiOff className="h-4 w-4" />}
-            {configured === null ? (statutIllisible ? d["st.illisible"] : d["st.checking"]) :
-             configured ? d["st.connected"] :
+            {reliee === null ? (liaisonIllisible ? d["st.illisible"] : d["st.checking"]) :
+             // « Intervals.icu connecté » serait faux pour qui n'est relié qu'à Polar.
+             reliee ? (configured === true ? d["st.connected"] : (POLAR_I18N[lang] ?? POLAR_I18N.fr).reliee) :
              d["st.notConfigured"]}
           </div>
         </div>
@@ -426,6 +439,9 @@ export default function SyncPage() {
           </div>
         )}
         {carteMontre && <CarteRelierMontre lang={lang} marque={marqueARelier} onMarque={choisirMarque} />}
+
+        {/* Polar en direct, sans intervals.icu (24/12/2026) : ne s'affiche que si le serveur dit la liaison disponible. */}
+        <CartePolar lang={lang} onEtat={setPolar} />
 
         {/* ── Où en est la connexion, pour un débutant (16/12/2026) ──
             « Connecté » ne disait pas si ça marchait : on montre QUAND la dernière séance est
@@ -443,7 +459,7 @@ export default function SyncPage() {
         )}
         {/* Montre détachée parce que le compte intervals.icu a été relié à un AUTRE compte Pacevo : on dit
             pourquoi, À LA PLACE de « pas encore reliée » (les deux ensemble se contredisaient). */}
-        {configured === false && (
+        {sansMontre && (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             {!existingCreds?.detacheeLe
               ? <><p className="font-semibold">{e["nc.title"]}</p><p className="mt-1">{e["nc.desc"]}</p></>
@@ -455,8 +471,8 @@ export default function SyncPage() {
           </div>
         )}
 
-        {/* ── Sync bar ── */}
-        <div className="rounded-2xl border border-zinc-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_14px_36px_-22px_rgba(16,24,40,0.18)]">
+        {/* ── Sync bar ── Elle ne lit qu'intervals.icu : relié à Polar seul, la carte Polar a son propre bouton. */}
+        <div hidden={polarSeul} className="rounded-2xl border border-zinc-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_14px_36px_-22px_rgba(16,24,40,0.18)]">
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex flex-wrap items-center gap-2">
               <label className="text-sm font-medium text-zinc-600">{d["period"]}</label>

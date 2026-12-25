@@ -432,7 +432,8 @@ test("le compte déplacé et le compte détaché sont prévenus à l'écran", ()
   assert.match(code, /deplace: p\.get\("deplace"\) === "1"/);
   assert.equal((code.match(/retourOAuth\.deplace && <p className="mt-1\.5 max-w-prose">\{d\["ret\.deplace"\]\}<\/p>|retourOAuth\.deplace && \(\s*<p className="mt-1\.5 max-w-prose">\{d\["ret\.deplace"\]\}<\/p>/g) ?? []).length, 2, "le déplacement doit se dire avec le bandeau comme avec la carte");
   // UN seul encadré pour le compte détaché : l'explication REMPLACE « pas encore reliée », elle ne s'y ajoute pas.
-  assert.match(code, /\{configured === false && \(\s*<div[^>]*>\s*\{!existingCreds\?\.detacheeLe\s*\? <><p className="font-semibold">\{e\["nc\.title"\]\}<\/p><p className="mt-1">\{e\["nc\.desc"\]\}<\/p><\/>\s*: <p role="status">\{fillY\(d\["det\.autre"\], \{ date: new Date\(existingCreds\.detacheeLe\)\.toLocaleDateString\(lang, \{ day: "numeric", month: "long" \}\) \}\)\}<\/p>\}/,
+  // (`sansMontre` et non `configured === false` depuis Polar en direct : relié par Polar seul, on n'est pas « sans montre ».)
+  assert.match(code, /\{sansMontre && \(\s*<div[^>]*>\s*\{!existingCreds\?\.detacheeLe\s*\? <><p className="font-semibold">\{e\["nc\.title"\]\}<\/p><p className="mt-1">\{e\["nc\.desc"\]\}<\/p><\/>\s*: <p role="status">\{fillY\(d\["det\.autre"\], \{ date: new Date\(existingCreds\.detacheeLe\)\.toLocaleDateString\(lang, \{ day: "numeric", month: "long" \}\) \}\)\}<\/p>\}/,
     "le compte détaché ne sait plus pourquoi sa montre n'est plus reliée, ou lit en plus « pas encore reliée »");
   assert.equal((code.match(/d\["det\.autre"\]/g) ?? []).length, 1, "l'avis de détachement s'affiche deux fois");
   assert.match(code, /setExistingCreds\(null\);\s*setRetourOAuth\(null\);/, "le bandeau « montre autorisée » survivrait à la déconnexion");

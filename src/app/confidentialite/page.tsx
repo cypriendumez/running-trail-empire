@@ -7,5 +7,5 @@ export const generateMetadata = metaPublique("confidentialite", "/confidentialit
 // Page PUBLIQUE (URL à fournir à Apple App Store / Google Play).
 // ⚠️ Remplace les [À RENSEIGNER] (dans legalI18n.ts) par tes informations réelles avant publication.
 export default function ConfidentialitePage() {
-  return <LegalContent page="privacy" date="22/12/2026" />;
+  return <LegalContent page="privacy" date="24/12/2026" />;
 }

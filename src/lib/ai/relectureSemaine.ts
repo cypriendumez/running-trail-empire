@@ -74,16 +74,48 @@ const NOM_LANGUE: Record<Lang, string> = {
 const jourDe = (date: string, lang: Lang) => new Date(`${date}T12:00:00Z`).toLocaleDateString(lang, { weekday: "long", timeZone: "UTC" }).toLowerCase();
 const SEMAINE = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27"];
 
-/** « Sous 4'50/km » : plus vite, ou plus lentement ? Écrit sous une sortie facile, il faisait accélérer (22/12/2026). */
-const SOUS_UNE_ALLURE = /(?:^|[^\p{L}])(?:sous|(?:en|au)[- ]dessous d[eu]s?|under|below|unter|por debajo de|bajo|abaixo d[eo]s?)\s+(?:les |the |los |os |de )?~?\d{1,2}(?:['’]\d{2}|:\d{2}\s*\/)/iu;
-const VFC_CITEE = /(?:^|[^\p{L}])(?:vfc|hrv|hfv|vrc|variabili[td]\p{L}*|herzfrequenzvariabilit\p{L}*)(?![\p{L}])/iu;
+/**
+ * « Sous 4'50/km » : plus vite, ou plus lentement ? Écrit sous une sortie facile, il faisait accélérer (22/12/2026).
+ *
+ * ⚠️ UNE RÈGLE, PAS UNE LISTE (24/12/2026). Énumérer les tournures puis leurs exceptions a été refusé deux fois : chaque relecture
+ * en trouvait une oubliée. Après « sous », dans le même membre de phrase :
+ *  · un NOM D'ALLURE (« sous ton allure habituelle », « below marathon pace », « sous 90 % de ton allure ») → écarté ;
+ *  · un PREMIER NOMBRE inférieur à 16 → écarté, quelle que soit l'unité : une allure au kilomètre ou au mile s'écrit toujours ainsi ;
+ *  · 16 ou plus (« 150 bpm », « 85 % », « 40:00 », « 30 min ») n'est pas une allure de course → admis.
+ * Le prix est connu et accepté : « récups sous 1'30 » ou « marathon sous 3 h 30 » sont écartés. C'est un conseil perdu, pas un conseil faux.
+ * Seule locution admise : « sous contrôle », qui ne borne rien.
+ */
+const SOUS = /(?<!\p{L})(?:sous(?!-)|dessous|under|underneath|below|beneath|sub|unter|unterm|unterhalb|debajo|bajo|abaixo|debaixo|por\s+baixo|sob)(?!\p{L}|\s+(?:contr[ôo]l|kontroll))/giu;
+// Un point ne finit la phrase que devant une majuscule : « sous env. ton allure » continue. En allemand, tout nom en porte une,
+// d'où les abréviations nommées (« unter ca. Renntempo »).
+const FIN_DE_MEMBRE = /[,;!?]|(?<!(?<!\p{L})(?:ca|sog|ggf|evtl|bzw))\.\s+(?=\p{Lu})/u;
+const NOM_ALLURE = /(?:allure|rythme|vitesse|pace|speed|ritmo|velocidade?|geschwindigkeit|(?<!\p{L})\p{L}*tempo)(?!\p{L}{2})(?!\s+(?:card|d[eo]l? cora|du c[œo]))/iu;
+const ALLURE_MAX_MIN = 16;
+function sousUneAllure(texte: string): boolean {
+  return [...texte.matchAll(SOUS)].some((m) => {
+    const suite = texte.slice(m.index + m[0].length).split(FIN_DE_MEMBRE)[0];
+    return NOM_ALLURE.test(suite) || Number(suite.match(/\d+/)?.[0] ?? ALLURE_MAX_MIN) < ALLURE_MAX_MIN;
+  });
+}
+
+/** La VFC citée, sigle ou mot, composés allemands compris. Sans exception pour « variabilité d'allure » : la règle ne joue que si la tendance n'est pas lisible. */
+const VFC_CITEE = /(?<!\p{L})(?:vfc|hrv|hfv|vrc|rmssd|sdnn)(?!\p{L})|variabili[td]/iu;
+
+/**
+ * Le texte nomme-t-il ce jour, pluriel compris (« Thursdays ») ? En portugais, « na quinta » vaut « na quinta-feira » : le jour abrégé
+ * compte aussi, sauf devant un nom qu'il numérote (« na segunda metade », « a quinta repetição ») ; « na quinta volta a correr » reste un jour.
+ */
+function nommeJour(texte: string, jour: string): boolean {
+  const nom = jour.endsWith("-feira") ? `${jour.slice(0, -6)}s?(?!\\s+(?:metade|parte|s[ée]rie|repeti|volta(?!\\s+a\\s+\\p{L})|vez|bloco|hora|semana))` : `${jour}s?`;
+  return new RegExp(`(?<!\\p{L})(?:${nom})(?!\\p{L})`, "iu").test(texte);
+}
 
 /** Pourquoi écarter un conseil qui contredit le calendrier ou le coach ; `null` s'il passe. */
 export function conseilContredit(texte: string, date: string, lang: Lang, source: string): string | null {
   const sien = jourDe(date, lang);
-  const autre = SEMAINE.map((d) => jourDe(d, lang)).find((j) => j !== sien && new RegExp(`(?:^|[^\\p{L}])${j}(?![\\p{L}])`, "iu").test(texte));
+  const autre = SEMAINE.map((d) => jourDe(d, lang)).find((j) => j !== sien && nommeJour(texte, j));
   if (autre) return `mauvais jour (${autre})`;
-  if (SOUS_UNE_ALLURE.test(texte)) return "« sous » une allure";
+  if (sousUneAllure(texte)) return "« sous » une allure";
   if (/Tendance VFC[^\n]*non lisible/.test(source) && VFC_CITEE.test(texte)) return "VFC sans tendance lisible";
   return null;
 }
@@ -103,7 +135,7 @@ MISSION : pour chaque séance ci-dessus, écris UN conseil d'exécution personna
 - Il dit COMMENT réussir CETTE séance avec CES données : ce que la dernière séance ou la dernière séance de qualité a montré, la dérive cardiaque, le sommeil et la VFC, la chaleur prévue ce jour-là, une douleur en cours, une séance manquée, l'objectif proche.
 - Tu ne modifies JAMAIS la séance : ni distance, ni allure, ni structure, ni intensité en plus. Tu peux dire de lever le pied, jamais d'en faire plus.
 - Chiffres : UNIQUEMENT ceux qui figurent ci-dessus. Aucun autre.
-- ALLURES : si tu en cites une, c'est EXACTEMENT celle écrite dans CETTE séance (elle est déjà corrigée de la chaleur). Jamais une autre allure du contexte. N'écris jamais « sous » ou « en dessous de » une allure : on ne sait pas si c'est plus vite ou plus lentement.
+- ALLURES : si tu en cites une, c'est EXACTEMENT celle écrite dans CETTE séance (elle est déjà corrigée de la chaleur). Jamais une autre allure du contexte. N'écris jamais « sous » ou « en dessous de » (« under », « below », « unter », « por debajo de », « abaixo de ») devant une allure, un chrono ou une durée : on ne sait pas si c'est plus vite ou plus lentement.
 - VFC : si le contexte dit sa tendance « non lisible », n'en parle pas.
 - Le « pourquoi » de chaque séance est DÉJÀ affiché juste au-dessus de ton conseil : ne le répète pas, complète-le.
 - Les étiquettes du contexte (🟢🟡🟠🔴, « vert », « jaune », « feu orange », « verdict », « badge ») sont des repères INTERNES : ne les cite JAMAIS. Dis la raison en mots simples (« tu sors d'un marathon », « ta nuit a été courte »).
@@ -131,10 +163,19 @@ export function chiffresInconnus(conseil: string, source: string, seance?: strin
   // global le laissait passer, alors qu'il contredisait la séance.
   const allures = c.match(/\d{1,2}'\d{2}/g) ?? [];
   const alluresInconnues = seance != null ? allures.filter((a) => !norm(seance).includes(a)) : [];
+  // « 4:50 » est la même consigne que « 4'50 », et l'écriture courante en anglais : une allure inventée sous cette forme passait
+  // (24/12/2026). Moins de 16 min : elle vient de la séance, ou le conseil est écarté, chronos en heures compris (« marathon en 3:45 »).
+  // N'est retiré du texte que ce qui est jugé ici : « 38:20 min » reste lu comme une durée, plus bas.
+  let reste = c;
+  if (seance != null) reste = c.replace(/(?<![\d:])(\d{1,2}):(\d{2})(?!\d|:\d)/g, (ecrit, min: string, sec: string) => {
+    if (Number(min) >= ALLURE_MAX_MIN) return ecrit;
+    if (!new RegExp(`(?<!\\d)${min}[':]${sec}(?!\\d)`).test(norm(seance))) alluresInconnues.push(ecrit);
+    return " ";
+  });
   const jetons = [
     ...(seance != null ? [] : allures),
     // L'ordre des unités compte : « min » avant « m », « ms » avant « m ».
-    ...(c.match(/\d+(?:\.\d+)?(?:km|ms|min|bpm|m|%|°c|°|h|s)(?![a-z])/g) ?? []),
+    ...(reste.match(/\d+(?:\.\d+)?(?:km|ms|min|bpm|m|%|°c|°|h|s)(?![a-z])/g) ?? []),
   ];
   // ⚠️ UN NOMBRE ENTIER, PAS UN MORCEAU DE NOMBRE (30/10/2026). `src.includes("7%")` trouvait
   // « 7 % » dans « 3,7 % » : un chiffre inventé passait dès qu'il terminait un vrai chiffre.

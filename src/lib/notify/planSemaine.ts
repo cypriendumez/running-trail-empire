@@ -87,7 +87,7 @@ type Dict = {
   bilanEfficacite: (x: string) => string;
   bilanSommeil: (x: number, avant: number | null) => string;
   bilanVfc: (x: number, avant: number | null) => string;
-  bilanObjectif: (nom: string, j: number, vise: string, prediction: string | null) => string;
+  bilanObjectif: (nom: string, j: number, vise: string | null, prediction: string | null) => string;
   bilanCourse: (nom: string, km: string) => string;
   bilanRecup: (course: string, date: string) => string;
   /** Prévu contre réalisé (lib/coach/prevuRealise, 20/12/2026). */
@@ -121,7 +121,7 @@ const T: Record<Lang, Dict> = {
     bilanEfficacite: (x) => `Efficacité aérobie : ${x} % par semaine`,
     bilanSommeil: (x, a) => `Sommeil : ${x}/100${a != null ? ` (avant : ${a})` : ""}`,
     bilanVfc: (x, a) => `VFC : ${x} ms${a != null ? ` (avant : ${a} ms)` : ""}`,
-    bilanObjectif: (nom, j, vise, pred) => `${nom} dans ${j} jour${j > 1 ? "s" : ""} : objectif ${vise}${pred ? `, prédiction actuelle ${pred}` : ""}`,
+    bilanObjectif: (nom, j, vise, pred) => `${nom} dans ${j} jour${j > 1 ? "s" : ""}${vise ? ` : objectif ${vise}` : ""}${vise && pred ? `, prédiction actuelle ${pred}` : ""}`,
     bilanCourse: (nom, km) => `Course de la semaine : ${nom}, ${km} km`,
     bilanRecup: (c, d) => `Récupération après ${c} : pas d'intensité avant le ${d}`,
     bilanPrevu: (f, p) => `Prévu contre réalisé : ${f} séance${f > 1 ? "s" : ""} de course faite${f > 1 ? "s" : ""} sur ${p} prévue${p > 1 ? "s" : ""}`,
@@ -152,7 +152,7 @@ const T: Record<Lang, Dict> = {
     bilanEfficacite: (x) => `Aerobic efficiency: ${x}% per week`,
     bilanSommeil: (x, a) => `Sleep: ${x}/100${a != null ? ` (before: ${a})` : ""}`,
     bilanVfc: (x, a) => `HRV: ${x} ms${a != null ? ` (before: ${a} ms)` : ""}`,
-    bilanObjectif: (nom, j, vise, pred) => `${nom} in ${j} day${j > 1 ? "s" : ""}: goal ${vise}${pred ? `, current prediction ${pred}` : ""}`,
+    bilanObjectif: (nom, j, vise, pred) => `${nom} in ${j} day${j > 1 ? "s" : ""}${vise ? `: goal ${vise}` : ""}${vise && pred ? `, current prediction ${pred}` : ""}`,
     bilanCourse: (nom, km) => `This week's race: ${nom}, ${km} km`,
     bilanRecup: (c, d) => `Recovering from ${c}: no intensity before ${d}`,
     bilanPrevu: (f, p) => `Planned vs done: ${f} of ${p} planned run${p > 1 ? "s" : ""} completed`,
@@ -183,7 +183,7 @@ const T: Record<Lang, Dict> = {
     bilanEfficacite: (x) => `Aerobe Effizienz: ${x} % pro Woche`,
     bilanSommeil: (x, a) => `Schlaf: ${x}/100${a != null ? ` (vorher: ${a})` : ""}`,
     bilanVfc: (x, a) => `HRV: ${x} ms${a != null ? ` (vorher: ${a} ms)` : ""}`,
-    bilanObjectif: (nom, j, vise, pred) => `${nom} in ${j} ${j > 1 ? "Tagen" : "Tag"}: Ziel ${vise}${pred ? `, aktuelle Prognose ${pred}` : ""}`,
+    bilanObjectif: (nom, j, vise, pred) => `${nom} in ${j} ${j > 1 ? "Tagen" : "Tag"}${vise ? `: Ziel ${vise}` : ""}${vise && pred ? `, aktuelle Prognose ${pred}` : ""}`,
     bilanCourse: (nom, km) => `Wettkampf der Woche: ${nom}, ${km} km`,
     bilanRecup: (c, d) => `Erholung nach ${c}: keine Intensität vor dem ${d}`,
     bilanPrevu: (f, p) => `Geplant vs. gelaufen: ${f} von ${p} geplanten Läufen absolviert`,
@@ -214,7 +214,7 @@ const T: Record<Lang, Dict> = {
     bilanEfficacite: (x) => `Eficiencia aeróbica: ${x} % por semana`,
     bilanSommeil: (x, a) => `Sueño: ${x}/100${a != null ? ` (antes: ${a})` : ""}`,
     bilanVfc: (x, a) => `VFC: ${x} ms${a != null ? ` (antes: ${a} ms)` : ""}`,
-    bilanObjectif: (nom, j, vise, pred) => `${nom} en ${j} día${j > 1 ? "s" : ""}: objetivo ${vise}${pred ? `, predicción actual ${pred}` : ""}`,
+    bilanObjectif: (nom, j, vise, pred) => `${nom} en ${j} día${j > 1 ? "s" : ""}${vise ? `: objetivo ${vise}` : ""}${vise && pred ? `, predicción actual ${pred}` : ""}`,
     bilanCourse: (nom, km) => `Carrera de la semana: ${nom}, ${km} km`,
     bilanRecup: (c, d) => `Recuperación tras ${c}: sin intensidad antes del ${d}`,
     bilanPrevu: (f, p) => `Previsto frente a realizado: ${f} de ${p} ${p > 1 ? "sesiones de carrera previstas" : "sesión de carrera prevista"}`,
@@ -245,7 +245,7 @@ const T: Record<Lang, Dict> = {
     bilanEfficacite: (x) => `Eficiência aeróbica: ${x} % por semana`,
     bilanSommeil: (x, a) => `Sono: ${x}/100${a != null ? ` (antes: ${a})` : ""}`,
     bilanVfc: (x, a) => `VFC: ${x} ms${a != null ? ` (antes: ${a} ms)` : ""}`,
-    bilanObjectif: (nom, j, vise, pred) => `${nom} daqui a ${j} dia${j > 1 ? "s" : ""}: objetivo ${vise}${pred ? `, previsão atual ${pred}` : ""}`,
+    bilanObjectif: (nom, j, vise, pred) => `${nom} daqui a ${j} dia${j > 1 ? "s" : ""}${vise ? `: objetivo ${vise}` : ""}${vise && pred ? `, previsão atual ${pred}` : ""}`,
     bilanCourse: (nom, km) => `Prova da semana: ${nom}, ${km} km`,
     bilanRecup: (c, d) => `Recuperação após ${c}: sem intensidade antes de ${d}`,
     bilanPrevu: (f, p) => `Previsto vs. realizado: ${f} de ${p} ${p > 1 ? "treinos de corrida previstos" : "treino de corrida previsto"}`,
@@ -280,7 +280,7 @@ export function lignesBilanEmail(f: FaitsBilan, lang: Lang): string[] {
   if (f.efficaciteParSemaine != null) l.push(t.bilanEfficacite(`${f.efficaciteParSemaine > 0 ? "+" : ""}${nf(f.efficaciteParSemaine)}`));
   if (f.sommeil.semaine != null) l.push(t.bilanSommeil(f.sommeil.semaine, f.sommeil.avant));
   if (f.vfc.semaine != null) l.push(t.bilanVfc(f.vfc.semaine, f.vfc.avant));
-  if (f.objectif) l.push(t.bilanObjectif(f.objectif.nom, f.objectif.joursRestants, chrono(f.objectif.viseSec), f.objectif.predictionSec != null ? chrono(f.objectif.predictionSec) : null));
+  if (f.objectif) l.push(t.bilanObjectif(f.objectif.nom, f.objectif.joursRestants, f.objectif.viseSec != null ? chrono(f.objectif.viseSec) : null, f.objectif.predictionSec != null ? chrono(f.objectif.predictionSec) : null));
   if (f.prevu) {
     const p = f.prevu;
     const jour = (d: string) => formatDateCivile(d, loc, { weekday: "long", day: "numeric" });

@@ -1,5 +1,6 @@
 "use client";
 
+import type { SansChrono } from "@/lib/health/testVmaAEviter";
 import { tousLesModeles, suggererModeles, toutesLesMarques, compact } from "@/lib/gear/modelesChaussures";
 import { compteARebours } from "@/lib/i18n/compteARebours";
 import { useState, useRef, useEffect , useId, useMemo } from "react";
@@ -27,7 +28,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthLabel } from "@/data/healthCatalog";
 import { TERRAINS, terrainLabel } from "@/data/terrainCatalog";
 import type { Lang } from "@/lib/i18n/translations";
-import { pathologieMaladieConnue, pathologiesLiees } from "@/lib/health/aptitude";
+import { antecedentsQuiRelancent, pathologieMaladieConnue } from "@/lib/health/aptitude";
 import { APTITUDE_UI } from "@/lib/health/aptitudeI18n";
 import { fonctionsVisibles } from "@/lib/shop/fonctionsFormule";
 import { PRIX_AFFICHES, euros, moisOfferts } from "@/lib/billing/prix";
@@ -463,7 +464,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   shoes: Record<string, unknown>[];
   goals: Record<string, unknown>[];
   stats: Stats;
-  fitness?: { estimatedVma: number | null; /** Demander un test (la course proche ne compte pas). */ testDemandeExclu?: boolean; vmaSource?: VmaSource; /** Test VMA à éviter (avis médical attendu, marche-course) : pas d'invitation. */ testVmaExclu?: boolean; /** Test VMA redemandé par le coureur (`lib/coach/testVmaDemande`) et le jour où le coach l'a posé. */ testDemande?: { demandeLe: string | null; prevuLe: string | null; passeLe?: string | null; jourVoulu?: string | null; aujourdhui?: string };
+  fitness?: { /** Ni prédiction ni allure : avis d'un médecin attendu, ou santé illisible. */ sansChrono?: SansChrono; estimatedVma: number | null; /** Demander un test (la course proche ne compte pas). */ testDemandeExclu?: boolean; vmaSource?: VmaSource; /** Test VMA à éviter (avis médical attendu, marche-course) : pas d'invitation. */ testVmaExclu?: boolean; /** Test VMA redemandé par le coureur (`lib/coach/testVmaDemande`) et le jour où le coach l'a posé. */ testDemande?: { demandeLe: string | null; prevuLe: string | null; passeLe?: string | null; jourVoulu?: string | null; aujourdhui?: string };
     /** Le test enregistré ne règle plus les allures (`testValable`, 16/12/2026), `null` s'il les règle. */ testPerime?: { date: string | null; raison: string; jours: number | null } | null;
     /** Après une coupure ou une blessure, aucune mesure depuis : la VMA est à remesurer. */ aRemesurer?: boolean;
     /** Une douleur est active (ou sa lecture en panne) : AUCUNE invitation au test à fond (16/12/2026). */ douleurActive?: boolean;
@@ -491,7 +492,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
    * ce composant se rend dans plusieurs onglets, deux instances entreraient en collision.
    */
   const cid = useId();
-  const { lang, setLang } = useT();
+  const { lang, setLang, t: tDico } = useT();
   // Dans l'appli des stores : « ios » ou « android », connu après le montage (voir la résiliation).
   const plateforme = usePlateformeNative();
   /**
@@ -763,7 +764,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   });
   // Ce qui est EN BASE pour ces trois champs : on n'écrit que ce qui a changé.
   const facultatifsEnBase = useRef({ target_weekly_km: form.target_weekly_km, max_hr: form.max_hr, resting_hr: form.resting_hr });
-  // Les pathologies telles qu'enregistrées : le questionnaire d'aptitude ne recalcule le plan que si elles changent.
+  // Les antécédents tels qu'enregistrés : le plan n'est recalculé que si ceux d'`antecedentsQuiRelancent` changent.
   const pathologiesEnBase = useRef<string[]>(form.health_conditions);
 
   const [newGoal, setNewGoal] = useState({ type: "race", label: "", target_value: "", target_date: "" });
@@ -906,16 +907,17 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
     }
 
     // LE QUESTIONNAIRE D'APTITUDE RELIT LE PROFIL, APRÈS son enregistrement (23/12/2026) : « Antécédent cardiaque » ou
-    // « Hypertension » y vaut une situation cochée, et le plan se recalcule si ces pathologies ont changé. Appelé à
+    // « Hypertension » y vaut une situation cochée, et le plan se recalcule si les antécédents d'`antecedentsQuiRelancent` ont changé. Appelé à
     // CHAQUE enregistrement, avec un libellé neutre : un échec journalisé ne dit rien de la santé de la personne.
     let messagePathologie = "";
     if (!eOpt) {
-      const e = await fetch("/api/health/aptitude", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pathologie: true, avant: pathologiesLiees(pathologiesEnBase.current) }) })
+      const e = await fetch("/api/health/aptitude", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pathologie: true, avant: antecedentsQuiRelancent(pathologiesEnBase.current) }) })
         .then(async (rep) => {
           if (!rep.ok) return { message: `HTTP ${rep.status}` };
           const j = (await rep.json().catch(() => null)) as { ok?: boolean; change?: boolean; attente?: boolean; replanifie?: boolean } | null;
           if (!j?.ok) return { message: "ko" };
           pathologiesEnBase.current = form.health_conditions;
+          if (j.change === true) setSansChrono(j.attente === true ? "attente" : null);
           const ta = APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"];
           // « Pas de course » ne se dit que si le plan a été recalculé ; sinon, il le sera (comme dans Santé).
           if (j.change === true && j.attente === true && pathologieMaladieConnue(form.health_conditions)) messagePathologie = j.replanifie === true ? ta.okPathologie : `${ta.okPathologie} ${ta.recalcul}`;
@@ -1107,7 +1109,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   const ltHrEff = Number(baseline?.lt_hr ?? 0) || Number(g?.lthr ?? 0) || null;
   const vo2 = garminVo2 || effVma > 0 || maxHr > 0 ? vo2maxEstimate({ vma: effVma || null, maxHr: maxHr || null, restHr, garmin: garminVo2 }) : null;
   const vo2max = vo2?.value ?? null;
-  const predictions = effVma > 0 ? racePredictions(effVma) : [];
+  // Ni chrono ni allure tant que l'avis d'un médecin est attendu (24/12/2026) ; la VMA, une mesure, reste.
+  // Un état, pas la seule valeur du serveur : une pathologie cochée ici masque les allures dès l'enregistrement.
+  const [sansChrono, setSansChrono] = useState<SansChrono>(fitness?.sansChrono ?? null);
+  const predictions = effVma > 0 && !sansChrono ? racePredictions(effVma) : [];
 
   // Autocomplétion chaussures : filtre la marque puis les modèles de cette marque selon la saisie.
   const shoeBrandQ = newShoe.brand.trim().toLowerCase();
@@ -1999,6 +2004,13 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
               </div>
             )}
 
+            {sansChrono && effVma > 0 && (
+              <div className="bento-card space-y-2">
+                <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Trophy className="w-4 h-4 text-zinc-400" strokeWidth={1.5} /> {tr("perf.predTitle")}</h3>
+                <p className="text-sm text-zinc-600">{tDico(sansChrono === "attente" ? "obj.sansChronoAttente" : "obj.sansChronoIllisible")}.</p>
+              </div>
+            )}
+
             {/* Prédictions de chrono par distance */}
             {predictions.length > 0 && (
               <div className="bento-card space-y-3">
@@ -2081,7 +2093,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             )}
 
             {/* Allures de référence */}
-            {vma > 0 && (
+            {vma > 0 && !sansChrono && (
               <div className="bento-card space-y-3">
                 <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Clock className="w-4 h-4" /> {tr("perf.pacesTitle")}</h3>
                 <div className="grid grid-cols-2 gap-3">
@@ -2107,7 +2119,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             )}
 
             {/* Test de lactate : les seuils MESURÉS passent devant les allures estimées. */}
-            <TestLactateCard />
+            {!sansChrono && <TestLactateCard />}
           </motion.div>
         )}
 

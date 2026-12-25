@@ -34,6 +34,9 @@ type Planifiee = { name?: unknown; date?: unknown; distanceKm?: unknown } | null
 /** Au plus trois : au-delà, la liste repousse le plan sous la ligne de flottaison. */
 export const COURSES_MAX = 3;
 
+/** Les mêmes courses sans leur durée : une durée prédite ou visée EST un chrono, tu tant que l'avis d'un médecin est attendu (24/12/2026). */
+export const sansDurees = (courses: readonly CourseNutri[]): CourseNutri[] => courses.map((c) => ({ ...c, dureeSec: null, origine: null }));
+
 export function coursesPourNutrition(
   objectif: Objectif,
   planifiees: readonly Planifiee[],
