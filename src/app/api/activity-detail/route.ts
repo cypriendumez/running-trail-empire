@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
-import { PREFIXE_GARMIN } from "@/lib/intervals/workoutRow";
+import { PREFIXE_GARMIN, PREFIXE_HAMMERHEAD } from "@/lib/intervals/workoutRow";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
 
@@ -25,7 +25,7 @@ async function fromWorkout(admin: ReturnType<typeof createAdminClient>, userId: 
   }
   const km = Number(w.distance_km) || 0, sec = Number(w.duration_seconds) || 0;
   // Par l'identifiant, pas par `source` : une séance importée d'intervals.icu porte aussi « garmin ».
-  const direct = w.source === "polar" ? "polar" as const : String(w.external_id ?? "").startsWith(PREFIXE_GARMIN) ? "garmin" as const : null;
+  const direct = w.source === "polar" ? "polar" as const : String(w.external_id ?? "").startsWith(PREFIXE_GARMIN) ? "garmin" as const : String(w.external_id ?? "").startsWith(PREFIXE_HAMMERHEAD) ? "hammerhead" as const : null;
   const activity = {
     name: w.title, type: "Run",
     distance: km * 1000, moving_time: sec, elapsed_time: sec,
@@ -46,7 +46,7 @@ async function fromWorkout(admin: ReturnType<typeof createAdminClient>, userId: 
     // téléphone, elle, dit vrai : l'appareil EST le téléphone. Il part en CODE, que l'écran
     // traduit (« Phone (GPS) » pour un anglophone), pas en français écrit ici.
     // Lue chez Polar en direct, `appareil` porte le vrai nom de la montre, ou « Polar » : Polar doit être cité. Garmin en direct : de même.
-    device_name: direct ? (w.appareil ?? (direct === "polar" ? "Polar" : "Garmin")) : null,
+    device_name: direct ? (w.appareil ?? ({ polar: "Polar", garmin: "Garmin", hammerhead: "Hammerhead" }[direct])) : null,
     appareil: w.source === "phone_gps" ? "telephone_gps" : null,
   };
   // `origine` : l'écran ne doit pas signer « données intervals.icu » une séance qui n'en vient pas.

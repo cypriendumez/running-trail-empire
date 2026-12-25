@@ -492,7 +492,7 @@ async function main() {
   test("la fiche d'une séance lue chez Polar cite Polar : l'appareil et le pied de page", () => {
     const route = codeSeul("src/app/api/activity-detail/route.ts");
     assert.match(route, /const direct = w\.source === "polar" \? "polar" as const/);
-    assert.match(route, /device_name: direct \? \(w\.appareil \?\? \(direct === "polar" \? "Polar" : "Garmin"\)\) : null/);
+    assert.match(route, /device_name: direct \? \(w\.appareil \?\? \(\{ polar: "Polar", garmin: "Garmin", hammerhead: "Hammerhead" \}\[direct\]\)\) : null/);
     assert.match(route, /origine: direct \?\? "seance" as const/);
     assert.match(codeSeul("src/components/admin/SessionDetail.tsx"), /origine === "polar" \? \(POLAR_I18N\[lang\] \?\? POLAR_I18N\.fr\)\.source/);
   });

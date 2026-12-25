@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Activity, ArrowLeftRight, Check, ChevronRight, HeartPulse, Minus, Watch, X } from "lucide-react";
 import { LISTE_I18N } from "@/lib/watch/listeI18n";
-import { LIGNE_INTERVALS, PAS_ENCORE, lignesMontres, type Apport, type EtatLigne, type Ligne, type LigneId } from "@/lib/watch/listeLiaisons";
+import { LIGNE_INTERVALS, pasEncore, lignesMontres, type Apport, type EtatLigne, type Ligne, type LigneId } from "@/lib/watch/listeLiaisons";
 import type { Lang } from "@/lib/i18n/base";
 
 /**
@@ -16,18 +16,19 @@ import type { Lang } from "@/lib/i18n/base";
  * contenir l'encadré `DonneesDemandees` avant le bouton (conditions d'API, clause 5.2).
  * ⚠️ `etats` vient du serveur. Une ligne absente est « à relier » ; une lecture en panne se passe `illisible`.
  */
-export function ListeMontres({ lang, etats, polarDirect, garminDirect = false, geste }: {
+export function ListeMontres({ lang, etats, polarDirect, garminDirect = false, hammerheadDirect = false, geste }: {
   lang: Lang;
   etats: Partial<Record<LigneId, EtatLigne>>;
   polarDirect: boolean;
   garminDirect?: boolean;
+  hammerheadDirect?: boolean;
   geste: (ligne: Ligne, etat: EtatLigne) => ReactNode;
 }) {
   const t = LISTE_I18N[lang] ?? LISTE_I18N.fr;
   const [ouverte, setOuverte] = useState<Ligne | null>(null);
   const etatDe = (l: Ligne): EtatLigne => etats[l.id] ?? "aRelier";
   // Ce qui marche déjà passe en premier : c'est ce qu'on vient vérifier.
-  const montres = lignesMontres({ polarDirect, garminDirect }).sort((a, b) => Number(etatDe(b) === "reliee") - Number(etatDe(a) === "reliee"));
+  const montres = lignesMontres({ polarDirect, garminDirect, hammerheadDirect }).sort((a, b) => Number(etatDe(b) === "reliee") - Number(etatDe(a) === "reliee"));
 
   return (
     <div className="space-y-7">
@@ -36,7 +37,7 @@ export function ListeMontres({ lang, etats, polarDirect, garminDirect = false, g
       <section>
         <h2 className="px-1 text-[13px] font-medium text-zinc-500">{t.pasEncore}</h2>
         <ul className="mt-2 flex flex-wrap gap-2">
-          {PAS_ENCORE.map((nom) => <li key={nom} className="rounded-full bg-zinc-100 px-3 py-1.5 text-sm text-zinc-600">{nom}</li>)}
+          {pasEncore(hammerheadDirect).map((nom) => <li key={nom} className="rounded-full bg-zinc-100 px-3 py-1.5 text-sm text-zinc-600">{nom}</li>)}
         </ul>
         <p className="mt-2 px-1 text-[13px] text-zinc-500">{t.pasEncoreAide}</p>
       </section>

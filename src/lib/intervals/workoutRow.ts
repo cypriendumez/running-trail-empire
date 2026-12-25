@@ -133,8 +133,10 @@ export function buildWorkoutRow(
 export const PREFIXE_POLAR = "polar:";
 /** Celui d'une séance reçue en direct de Garmin (`lib/garmin/activites`). */
 export const PREFIXE_GARMIN = "garmin:";
+/** Celui d'une sortie lue en direct chez Hammerhead (`lib/hammerhead/sorties`). */
+export const PREFIXE_HAMMERHEAD = "hammerhead:";
 /** Séance arrivée en direct d'une marque, sans intervals.icu : aucune trace GPS à y demander, et intervals.icu peut la ramener. */
-export const estLiaisonDirecte = (id: string | null | undefined): boolean => !!id && (id.startsWith(PREFIXE_POLAR) || id.startsWith(PREFIXE_GARMIN));
+export const estLiaisonDirecte = (id: string | null | undefined): boolean => !!id && [PREFIXE_POLAR, PREFIXE_GARMIN, PREFIXE_HAMMERHEAD].some((p) => id.startsWith(p));
 
 /**
  * Deux durées décrivent-elles la MÊME sortie ? Les sources ne comptent pas pareil (pauses, arrêt

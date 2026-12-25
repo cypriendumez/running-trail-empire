@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LIGNE_INTERVALS, PAS_ENCORE, lignesMontres } from "../src/lib/watch/listeLiaisons";
+import { LIGNE_INTERVALS, pasEncore, lignesMontres } from "../src/lib/watch/listeLiaisons";
 import { CHAMPS_LIAISON } from "../src/lib/watch/liaison";
 import { LISTE_I18N } from "../src/lib/watch/listeI18n";
 
@@ -17,7 +17,7 @@ function test(nom: string, fn: () => void) {
 }
 test("chaque marque annonce la santé et le plan seulement si la liaison les porte", () => {
   for (const l of lignesMontres({ polarDirect: false })) {
-    if (l.id === "apple" || l.id === "intervals") continue;
+    if (l.id === "apple" || l.id === "intervals" || l.id === "hammerhead") continue;
     const c = CHAMPS_LIAISON[l.id];
     assert.equal(l.apports.includes("sante"), !!c.sante, l.id); assert.equal(l.apports.includes("plan"), !!c.envoi, l.id);
   }
@@ -37,7 +37,12 @@ test("Intervals.icu figure dans la liste ; ce qui n'est pas relié n'y est pas p
   assert.equal(LIGNE_INTERVALS.voie, "intervals");
   assert.match(readFileSync(join(ROOT, "src/components/montre/ListeMontres.tsx"), "utf8"), /ligne\.id === "intervals" \? t\.intervalsLui : ligne\.voie === "direct"/);
   const noms = lignesMontres({ polarDirect: true }).map((l) => l.nom);
-  for (const p of PAS_ENCORE) assert.ok(!noms.includes(p), p);
+  for (const p of pasEncore()) assert.ok(!noms.includes(p), p);
+});
+test("Hammerhead : « pas encore » tant que la liaison est fermée ; ouverte, une ligne qui n'annonce que les séances", () => {
+  assert.ok(pasEncore().includes("Hammerhead")); assert.ok(!pasEncore(true).includes("Hammerhead"));
+  assert.ok(!lignesMontres({ polarDirect: true }).some((l) => l.id === "hammerhead"));
+  assert.deepEqual(lignesMontres({ polarDirect: true, hammerheadDirect: true }).find((l) => l.id === "hammerhead"), { id: "hammerhead", nom: "Hammerhead", voie: "direct", apports: ["seances"] });
 });
 test("Apple et Polar sans logo ; les logos cités existent", () => {
   for (const l of lignesMontres({ polarDirect: true })) {

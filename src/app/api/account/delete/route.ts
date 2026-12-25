@@ -9,6 +9,9 @@ import { lireLiaison } from "@/lib/polar/synchro";
 import { configurationGarmin } from "@/lib/garmin/oauth";
 import { lireLiaison as lireLiaisonGarmin } from "@/lib/garmin/liaison";
 import { rendreAccesGarmin } from "@/lib/garmin/retrait";
+import { configurationHammerhead } from "@/lib/hammerhead/oauth";
+import { lireLiaison as lireLiaisonHammerhead } from "@/lib/hammerhead/synchro";
+import { rendreAccesHammerhead } from "@/lib/hammerhead/retrait";
 import { stripe, stripeConfigured } from "@/lib/stripe/client";
 import { SEAU_PJ } from "@/lib/messages/piecesJointes";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
@@ -107,6 +110,17 @@ export async function POST() {
     else if (r.reste) await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Compte Garmin ${garmin.liaison.garmin_user_id} : des séances ont pu rester dans son calendrier Garmin à la suppression du compte` });
     // Dit au coureur : lui seul peut encore effacer ces séances ou cet accès, dans Garmin Connect.
     garminAVerifier = r.etat === "aLaMain" || r.reste === true;
+  }
+
+  // Hammerhead : même règle.
+  let hammerheadAVerifier = false;
+  const hammerhead = await lireLiaisonHammerhead(admin, user.id);
+  if (hammerhead.etat === "illisible") return echec("lecture de la liaison Hammerhead", hammerhead.cause);
+  if (hammerhead.etat === "reliee") {
+    const r = await rendreAccesHammerhead(admin, configurationHammerhead(), hammerhead.liaison);
+    if (r.etat === "aReessayer") return echec("retrait de l'accès Hammerhead", `HTTP ${r.status}`);
+    if (r.etat === "aLaMain") await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Compte Hammerhead ${hammerhead.liaison.hammerhead_user_id} : Hammerhead répond ${r.status} au retrait, accès à retirer à la main` });
+    hammerheadAVerifier = r.etat === "aLaMain";
   }
 
   // 1. Les fichiers : avatar public et pièces jointes, rangés sous `<compte>/`, retirés par
@@ -218,8 +232,8 @@ export async function POST() {
   if (error) {
     await journaliserEchec(admin, { source: "compte", userId: user.id, url: "/api/account/delete", message: `Suppression de compte arrêtée (compte de connexion, données déjà effacées) : ${error.message}` });
     await secondePasseVisites();
-    return NextResponse.json({ error: DONNEES_EFFACEES, donneesEffacees: true, garminAVerifier }, { status: 500 });
+    return NextResponse.json({ error: DONNEES_EFFACEES, donneesEffacees: true, garminAVerifier, hammerheadAVerifier }, { status: 500 });
   }
   await secondePasseVisites();
-  return NextResponse.json({ ok: true, garminAVerifier });
+  return NextResponse.json({ ok: true, garminAVerifier, hammerheadAVerifier });
 }

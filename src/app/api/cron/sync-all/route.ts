@@ -6,6 +6,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { syncAndCoachForUser, shardForPass } from "@/lib/intervals/syncAndCoach";
 import { configurationGarmin } from "@/lib/garmin/oauth";
 import { passageGarmin } from "@/lib/garmin/passage";
+import { configurationHammerhead } from "@/lib/hammerhead/oauth";
+import { passageHammerhead } from "@/lib/hammerhead/synchro";
 import { envoyerRappelsReconduction } from "@/lib/billing/reconduction";
 import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { comptesAvecAccord, separerParAccord, MESSAGE_SANS_ACCORD } from "@/lib/auth/accordsComptes";
@@ -134,6 +136,12 @@ export async function GET(req: Request) {
   if (configurationGarmin()) {
     try { await passageGarmin(admin, debut + 40_000); }
     catch (e) { await journaliserEchecUneFois(admin, { source: "garmin-alertes", url: "/api/cron/sync-all", message: `Passage Garmin interrompu : ${causeStable(e)}` }); }
+  }
+  // Hammerhead en direct : alertes manquées et plans restés à revoir, dans la même limite de temps.
+  const hammerhead = configurationHammerhead();
+  if (hammerhead) {
+    try { await passageHammerhead(admin, hammerhead, debut + 40_000); }
+    catch (e) { await journaliserEchecUneFois(admin, { source: "hammerhead", url: "/api/cron/sync-all", message: `Passage Hammerhead interrompu : ${causeStable(e)}` }); }
   }
 
   // Les analyses Premium, EN DERNIER : ni la synchro d'un autre coureur ni le rappel légal ne les

@@ -7,14 +7,14 @@
  */
 import { CHAMPS_LIAISON } from "./liaison";
 
-export type LigneId = "garmin" | "coros" | "suunto" | "polar" | "apple" | "wahoo" | "amazfit" | "huawei" | "intervals";
+export type LigneId = "garmin" | "coros" | "suunto" | "polar" | "apple" | "wahoo" | "amazfit" | "huawei" | "hammerhead" | "intervals";
 export type Apport = "seances" | "sante" | "plan";
 /** `direct` : la marque et Pacevo, sans intermédiaire. */
 export type Voie = "direct" | "intervals" | "companion";
 export type Ligne = { id: LigneId; nom: string; logo?: string; voie: Voie; apports: Apport[] };
 
 /** Ce que Pacevo ne sait pas encore relier. Aucune date, aucun « bientôt » : rien n'est promis. */
-export const PAS_ENCORE = ["Hammerhead", "Zwift", "Rouvy"] as const;
+export const pasEncore = (hammerheadDirect = false): string[] => [...(hammerheadDirect ? [] : ["Hammerhead"]), "Zwift", "Rouvy"];
 
 const LOGOS: Partial<Record<LigneId, string>> = {
   garmin: "/brands/garmin.svg", coros: "/brands/coros.png", suunto: "/brands/suunto.svg", wahoo: "/brands/wahoo.svg",
@@ -32,7 +32,7 @@ function parIntervals(id: keyof typeof CHAMPS_LIAISON): Ligne {
  * `polarDirect` : la liaison directe est proposée ici (serveur configuré, pas de liaison intervals.icu,
  * pas dans l'appli des stores). Sinon Polar passe par intervals.icu, comme les autres. `garminDirect` : de même.
  */
-export function lignesMontres({ polarDirect, garminDirect = false }: { polarDirect: boolean; garminDirect?: boolean }): Ligne[] {
+export function lignesMontres({ polarDirect, garminDirect = false, hammerheadDirect = false }: { polarDirect: boolean; garminDirect?: boolean; hammerheadDirect?: boolean }): Ligne[] {
   return [
     garminDirect ? { id: "garmin", nom: "Garmin", logo: LOGOS.garmin, voie: "direct", apports: ["seances", "sante", "plan"] } : parIntervals("garmin"),
     parIntervals("coros"),
@@ -44,6 +44,8 @@ export function lignesMontres({ polarDirect, garminDirect = false }: { polarDire
     parIntervals("wahoo"),
     parIntervals("amazfit"),
     parIntervals("huawei"),
+    // Compteur de vélo : aucune autre voie que la liaison directe. Sans logo : licence non vérifiée.
+    ...(hammerheadDirect ? [{ id: "hammerhead", nom: "Hammerhead", voie: "direct", apports: ["seances"] } satisfies Ligne] : []),
   ];
 }
 

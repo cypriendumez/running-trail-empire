@@ -9,6 +9,7 @@ import type { Lang } from "@/lib/i18n/base";
 import { fill } from "@/lib/i18n/base";
 import { GARMIN_I18N } from "@/components/garmin/garminI18n";
 import { POLAR_I18N } from "@/components/polar/polarI18n";
+import { HAMMERHEAD_I18N } from "@/components/hammerhead/hammerheadI18n";
 import { fmtNombre } from "@/lib/i18n/nombres";
 import { messageApi } from "@/lib/i18n/erreurServeur";
 import { formatDateCivile } from "@/lib/time/fuseau";
@@ -23,7 +24,7 @@ type Lap = { km: number; dur: number | null; paceMps: number | null; gapMps: num
 // `origine: "seance"` : la route n'a pas trouvé la séance chez intervals.icu et renvoie celle
 // que Pacevo a enregistrée (course faite au téléphone) — le pied de page ne dit pas alors
 // « données intervals.icu ». `"polar"` : lue chez Polar en direct, le pied de page cite Polar (contrat).
-type Detail = { activity: Record<string, unknown> | null; series: SeriesPoint[] | null; power: PowerStat; laps: Lap[] | null; origine?: "seance" | "polar" | "garmin" };
+type Detail = { activity: Record<string, unknown> | null; series: SeriesPoint[] | null; power: PowerStat; laps: Lap[] | null; origine?: "seance" | "polar" | "garmin" | "hammerhead" };
 type NextSession = { title: string; workout: string; why: string; feel: string; tags: string[] };
 type WeekDay = { label: string; type: string; desc: string };
 type MacroWeek = { week: number; phase: string; volumeKm: number; quality: string[]; longRunKm: number; focus: string };
@@ -606,7 +607,7 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
 
             <div className="flex items-center justify-between pb-4 text-[11px] text-zinc-400">
               <span>{[
-                data?.origine === "polar" ? (POLAR_I18N[lang] ?? POLAR_I18N.fr).source : data?.origine === "garmin" ? (GARMIN_I18N[lang] ?? GARMIN_I18N.fr).source : data?.origine === "seance" ? t.sourcePacevo : t.sourceIntervals,
+                data?.origine === "polar" ? (POLAR_I18N[lang] ?? POLAR_I18N.fr).source : data?.origine === "garmin" ? (GARMIN_I18N[lang] ?? GARMIN_I18N.fr).source : data?.origine === "hammerhead" ? (HAMMERHEAD_I18N[lang] ?? HAMMERHEAD_I18N.fr).source : data?.origine === "seance" ? t.sourcePacevo : t.sourceIntervals,
                 fill(t.metriques, { n: nMetrics }),
                 series ? fill(t.points, { n: series.length }) : null,
                 laps ? fill(t.tours, { n: laps.length }) : null,

@@ -186,7 +186,7 @@ async function main() {
     const s = code("src/app/api/account/delete/route.ts");
     assert.ok(s.indexOf("await rendreAccesGarmin(") > 0 && s.indexOf("await rendreAccesGarmin(") < s.indexOf("admin.storage.from(seau)"));
     assert.match(s, /if \(r\.etat === "aReessayer"\) return echec\("retrait de l'accès Garmin"/);
-    assert.match(s, /garminAVerifier = r\.etat === "aLaMain" \|\| r\.reste === true;/); assert.match(s, /ok: true, garminAVerifier \}/);
+    assert.match(s, /garminAVerifier = r\.etat === "aLaMain" \|\| r\.reste === true;/); assert.match(s, /ok: true, garminAVerifier\b/);
     for (const f of ["src/components/settings/SettingsView.tsx", "src/components/auth/SupprimerInscription.tsx"]) assert.match(code(f), /await deconnexion\(\{ compteSupprime: true \}\);\s*if \(j\.garminAVerifier\) toast\.warning\([^;]*retirerAVerifier/, f);
   });
 

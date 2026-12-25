@@ -126,7 +126,7 @@ export interface Workout {
   weather?: WeatherConditions;
   biomechanics?: BiomechanicsData;
   notes?: string;
-  source: "manual" | "garmin" | "coros" | "strava" | "apple_health" | "polar" | "intervals_icu";
+  source: "manual" | "garmin" | "coros" | "strava" | "apple_health" | "polar" | "hammerhead" | "intervals_icu";
   created_at: string;
 }
 
