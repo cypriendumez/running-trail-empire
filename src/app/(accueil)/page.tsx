@@ -111,6 +111,10 @@ const FEATURE_ICONS: LucideIcon[] = [Watch, Heart, Mountain, MapPin, ClipboardLi
 // le plus strict des cinq sur son symbole. C'est un arbitrage assumé, pas un oubli : ne
 // pas les retirer « pour bien faire » sans lui en reparler.
 //
+// Amazfit, Huawei et Polar ont le leur depuis le 25/12/2026 (Cyprien : « mets les vrais
+// logos »), pris sur les sites officiels des trois marques, dessin et couleurs intacts
+// (seule la marge vide autour d'Amazfit est rognée).
+//
 // ⚠️ SAUF APPLE, RETIRÉ LE 30/11/2026 (audit juridique, accord de Cyprien). La charte
 // d'Apple (« Guidelines for Using Apple Trademarks and Copyrights », lue le 30/11/2026)
 // interdit tout logo ou symbole Apple sur un site web : seul le NOM peut dire la
@@ -124,7 +128,7 @@ const FEATURE_ICONS: LucideIcon[] = [Watch, Heart, Mountain, MapPin, ClipboardLi
  *
  * ⚠️ DEUX CHANGEMENTS DU 21/08/2026, tous deux voulus par Cyprien avant publication.
  *
- * 1. PLUS DE FICHIERS DE LOGO. Citer une marque pour dire la compatibilité est un usage
+ * 1. PLUS DE FICHIERS DE LOGO (ANNULÉ le jour même par Cyprien, voir plus haut). Citer une marque pour dire la compatibilité est un usage
  *    nominatif admis ; reproduire son LOGO ne l'est pas de la même façon — Garmin, Apple
  *    et Suunto publient des chartes qui l'encadrent, et Apple est particulièrement strict
  *    sur son symbole. Le nom en toutes lettres dit exactement la même chose et ne demande
@@ -154,9 +158,8 @@ const SYNC: { nom: string; logo?: string; passerelle?: boolean; passerelleApp?: 
   { nom: "COROS", logo: "coros.png", pousse: true },
   { nom: "Suunto", logo: "suunto.svg", pousse: true },
   { nom: "Wahoo", logo: "wahoo.svg", pousse: true },
-  // Sans fichier de logo : le nom en toutes lettres.
-  { nom: "Amazfit", pousse: true },
-  { nom: "Huawei", pousse: true },
+  { nom: "Amazfit", logo: "amazfit.svg", pousse: true },
+  { nom: "Huawei", logo: "huawei.svg", pousse: true },
   // ⚠️ POLAR LIT SANS RECEVOIR. Revenu dans la vitrine le 25/12/2026 (retiré le 23/08/2026) :
   // ses sorties arrivent, par intervals.icu ou par la liaison directe. `pousse` RESTE FAUX et
   // sa ligne dit que la séance se suit dans l'application.
@@ -181,7 +184,7 @@ const SYNC: { nom: string; logo?: string; passerelle?: boolean; passerelleApp?: 
   //     aucune porte équivalente côté montre. C'est toute la différence entre les deux.
   //
   // Passer `pousse` à vrai le jour où Polar publiera une API d'écriture, pas avant.
-  { nom: "Polar", pousse: false },
+  { nom: "Polar", logo: "polar.svg", pousse: false },
   // Apple n'a AUCUN champ chez intervals.icu, dans aucun sens — revérifié sur l'API le
   // 23/08/2026 : 162 champs, pas un seul `apple*`. Mais « pas de champ » ne veut PAS dire
   // « ne reçoit pas », et la page l'a laissé croire jusqu'au 23/08/2026 : l'Apple Watch
@@ -674,7 +677,8 @@ export default function LandingPage() {
         <p className="text-center text-[11px] font-semibold text-zinc-500 first-letter:uppercase">
           {L.sync.title}
         </p>
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+        {/* Grille 2 puis 4 colonnes : huit pastilles sur une ligne débordent, et la dernière restait seule. */}
+        <div className="mx-auto mt-6 grid max-w-3xl grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           {SYNC.filter((m) => !m.appli).map((m) => (
             <span
               key={m.nom}

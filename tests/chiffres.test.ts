@@ -338,8 +338,7 @@ test("chaque logo annoncé par la page existe vraiment", () => {
   //
   // Ce qui reste utile à garder, en revanche : un `logo` qui pointe vers un fichier
   // absent n'échoue nulle part — il affiche une image cassée sur la page d'accueil, en
-  // production, sans que rien ne bronche. Amazfit et Huawei n'ont volontairement pas de
-  // fichier : la pastille affiche alors leur nom, ce qui est le comportement voulu.
+  // production, sans que rien ne bronche.
   //
   // ⚠️ LE SEUIL EST DESCENDU DE 5 À 4 LE 23/08/2026, avec Polar. Ce n'est pas un seuil
   // qu'on rabote à chaque retrait : il ne sert plus qu'à détecter une rangée qui se VIDE
@@ -347,8 +346,14 @@ test("chaque logo annoncé par la page existe vraiment", () => {
   // par `tests/synchro.crash.test.ts` — c'est LUI qui rougit si une marque entre ou sort.
   const landing = sansCommentaires(readFileSync(join(ROOT, "src/app/(accueil)/page.tsx"), "utf8"));
   const cites = [...landing.matchAll(/logo:\s*"([^"]+)"/g)].map((m) => m[1]);
-  // 3 depuis le 30/11/2026 : l'Apple Watch s'affiche en toutes lettres (charte d'Apple).
-  assert.ok(cites.length >= 3, `seulement ${cites.length} logo(s) cité(s) — la rangée s'est-elle vidée ?`);
+  // 25/12/2026 (Cyprien : « mets les vrais logos ») : toute la rangée a le sien, sauf
+  // l'Apple Watch, en toutes lettres (charte d'Apple). Une rangée moitié logos, moitié
+  // texte est le défaut signalé.
+  const pastilles = [...landing.slice(landing.indexOf("const SYNC:")).matchAll(/\{\s*nom:\s*"([^"]+)"([^}]*pousse:[^}]*)\}/g)]
+    .filter((m) => !/appli:\s*true/.test(m[2]));
+  assert.ok(pastilles.length >= 8, `seulement ${pastilles.length} pastille(s) lue(s)`);
+  assert.deepEqual(pastilles.filter((m) => !/logo:/.test(m[2])).map((m) => m[1]), ["Apple Watch"],
+    "une marque s'affiche en texte au milieu des logos");
   for (const f of cites) {
     assert.ok(
       existsSync(join(ROOT, "public/brands", f)),
@@ -377,7 +382,8 @@ test("chaque logo annoncé par la page existe vraiment", () => {
   // rien afficher avec : aucun bénéfice, un risque inutile sur un site mis en vente. La
   // liste est nommée pour que le test reste lisible en cas d'échec.
   // « apple » le 30/11/2026 : la charte d'Apple interdit son logo sur un site (audit juridique).
-  const RETIREES = ["strava", "polar", "apple"];
+  // « polar » en est sorti le 25/12/2026 : la marque et son logo sont de retour sur l'accueil.
+  const RETIREES = ["strava", "apple"];
   for (const marque of RETIREES) {
     assert.ok(!suivis.some((f) => f.includes(marque)),
       `${marque}.svg est suivi par git : un build Vercel depuis GitHub le publierait alors que la marque a été retirée`);
