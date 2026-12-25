@@ -61,7 +61,7 @@ export function GestesMontre({ tr, m, onPartir, onFait, sansEnvoi }: {
   // son auteur (forum intervals.icu, sujet 124208).
   if (m.chemin === "companion") return (
     <div className="space-y-4">
-      <p className="max-w-prose text-sm leading-relaxed text-zinc-600">{tr("mAppleIntro")}</p>
+      <p className="max-w-prose text-sm leading-relaxed text-zinc-600">{sansEnvoi ? tr("mAppleIntroSans") : tr("mAppleIntro")}</p>
       {sansEnvoi && <p className="max-w-prose text-sm leading-relaxed text-zinc-600">{sansEnvoi}</p>}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <a href={APP_STORE_COMPANION} target="_blank" rel="noopener noreferrer" className={`btn-brand ${lien}`}>
@@ -79,7 +79,7 @@ export function GestesMontre({ tr, m, onPartir, onFait, sansEnvoi }: {
         <ol className="mt-2 max-w-prose list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-zinc-700 marker:text-zinc-400">
           <li>{tr("mApple1")}</li>
           <li>{tr("mApple2")}</li>
-          <li>{tr("mApple3")}</li>
+          {!sansEnvoi && <li>{tr("mApple3")}</li>}
         </ol>
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-zinc-500">{tr("mApple4")}</p>
       </div>

@@ -139,7 +139,7 @@ export function CorpsGarmin({ d, lang, statut, occupe, onEnvoi, onRetirer }: {
       {/* Le bouton sort vers Garmin : dans l'appli iPhone/Android, le retour perdrait la session, comme pour la première liaison. */}
       {statut.accesPerdu && !statut.intervals && (
         <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3">
-          <p className="text-sm text-amber-900">{d.perdu}</p>
+          <p className="text-sm text-amber-900">{statut.envoiCompris === false ? d.perduGratuit : d.perdu}</p>
           <a data-hors-appli="" href="/api/garmin/oauth/start" className={`mt-3 ${BOUTON}`}><Link2 aria-hidden="true" className="h-4 w-4" /> {d.relier}</a>
         </div>
       )}

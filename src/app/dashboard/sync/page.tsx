@@ -165,6 +165,7 @@ export default function SyncPage() {
   // (31/12/2026) imposent OAuth à une application utilisée par plusieurs athlètes.
   // Compte gratuit : rien ne part sur la montre, les gestes ne le promettent pas.
   const [envoiCompris, setEnvoiCompris] = useState(true);
+  const sansEnvoi = envoiCompris ? undefined : (GARMIN_I18N[lang] ?? GARMIN_I18N.fr).envoiFormule;
   const [existingCreds, setExistingCreds] = useState<{ athleteId: string | null; apiKeyMasked: string | null; mode?: "oauth" | "cle" | null; coupee?: boolean; compte?: string | null; detacheeLe?: string | null } | null>(null);
   // Connexion en un clic (OAuth) : proposée seulement si l'application est configurée.
   const [oauth, setOauth] = useState(false);
@@ -544,6 +545,7 @@ export default function SyncPage() {
                   <p className="mt-1.5">{d["ret.partielFix"]}</p>
                   {/* Une nouvelle demande d'accès : elle s'explique aussi (clause 5.2 des conditions). */}
                   <DonneesDemandees />
+                  {sansEnvoi && <p className="mt-1.5">{sansEnvoi}</p>}
                   <a href="/api/intervals/oauth/start?retour=sync"
                     className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700">
                     <Link2 aria-hidden="true" className="h-3.5 w-3.5" /> {d["oa.again"]}
@@ -611,7 +613,7 @@ export default function SyncPage() {
             au-dessus du bouton que ces deux textes désignent. ── */}
         {aAutoriser && (
           <CarteAutoriser lang={lang} bouton={oauth} indispo={d["oa.indispo"]}
-            replie={oauth && garmin === "libre" && !retourOAuth && !credsIllisibles && !existingCreds?.detacheeLe && !existingCreds?.coupee}>
+            replie={oauth && garmin === "libre" && !retourOAuth && !credsIllisibles && !existingCreds?.detacheeLe && !existingCreds?.coupee} sansEnvoi={sansEnvoi}>
             {credsIllisibles && <p role="alert" className="mb-4 mt-3 max-w-prose rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{e["err.creds"]}</p>}
             {avisLiaison}
           </CarteAutoriser>

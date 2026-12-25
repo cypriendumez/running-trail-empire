@@ -483,6 +483,7 @@ async function main() {
     const g = rendu({ reliee: true, envoiCompris: false }); assert.ok(g.includes(d.envoiFormule) && !g.includes(d.envoiTitre) && !g.includes(d.envoiOui));
     const ga = rendu({ reliee: true, envoiCompris: false, envoiAccepte: true }); assert.ok(ga.includes(d.envoiFormule) && ga.includes(d.envoiNon) && !ga.includes(d.envoiActif)); assert.ok(!rendu({ reliee: true, envoiCompris: false, envoiAccepte: true, envoiRefuse: true }).includes(d.envoiBloque), "compte gratuit : on lui dit de relier pour un envoi qu'il n'a pas");
     assert.match(code("src/app/api/garmin/status/route.ts"), /envoiCompris: profilPeut\(profil, "plan"\), iaActive: aAccordIA\(user\.app_metadata\)/);
+    const pf = rendu({ reliee: true, accesPerdu: true, envoiCompris: false }); assert.ok(pf.includes(d.perduGratuit) && !pf.includes(d.perdu));
     const p = rendu({ reliee: true, accesPerdu: true, envoiAccepte: true }); assert.ok(p.includes(d.perdu) && p.includes('data-hors-appli="" href="/api/garmin/oauth/start"') && !p.includes(d.reliee)); assert.ok(!h.includes(d.perdu));
     assert.ok(!/<details|type="checkbox"/.test(h)); assert.ok(h.includes(d.source));
     assert.ok(!rendu({ reliee: true, envoiAccepte: true }).includes(d.envoiOui)); assert.ok(!rendu({ reliee: true, intervals: true }).includes(d.envoiOui));

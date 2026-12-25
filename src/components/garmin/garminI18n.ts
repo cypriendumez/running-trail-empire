@@ -3,7 +3,7 @@ import type { Lang } from "@/lib/i18n/base";
 
 type Cles =
   | "titre" | "desc" | "donnees" | "ia" | "iaCourt" | "bouton" | "confidentialite" | "reliee" | "source" | "derniere" | "jamais" | "intervals" | "pause"
-  | "envoiTitre" | "envoiQuoi" | "envoiFormule" | "envoiBloque" | "envoiInterdit" | "envoiLien" | "envoiOui" | "envoiActif" | "envoiNon" | "envoiErreur" | "envoiReste" | "perdu" | "relier" | "envoiOk" | "envoiRetire"
+  | "envoiTitre" | "envoiQuoi" | "envoiFormule" | "envoiBloque" | "envoiInterdit" | "envoiLien" | "envoiOui" | "envoiActif" | "envoiNon" | "envoiErreur" | "envoiReste" | "perdu" | "perduGratuit" | "relier" | "envoiOk" | "envoiRetire"
   | "retirer" | "retirerConfirme" | "retirerAVerifier" | "retirerErreur" | "illisible"
   | "retOk" | "retRefuse" | "retErreur" | "retIndisponible" | "retDejaRelie" | "retSansSeances";
 
@@ -31,6 +31,7 @@ export const GARMIN_I18N: Record<Lang, Record<Cles, string>> = {
     envoiActif: "Tu as accepté l'envoi de tes séances à Garmin.",
     envoiNon: "Arrêter l'envoi", envoiErreur: "Ton choix n'a pas pu être enregistré. Réessaie plus tard.",
     envoiReste: "Envoi arrêté. Garmin n'a pas pu tout confirmer : des séances peuvent rester dans ton calendrier. Tu peux les effacer dans Garmin Connect.",
+    perduGratuit: "Garmin n'accepte plus l'accès de Pacevo : tes données n'arrivent peut-être plus. Relie ton compte à nouveau.",
     perdu: "Garmin n'accepte plus l'accès de Pacevo : tes données n'arrivent peut-être plus et ton plan ne part plus. Relie ton compte à nouveau.", relier: "Relier à nouveau",
     envoiOk: "C'est noté. Si ta formule comprend l'envoi, tes séances partiront à la prochaine mise à jour de ton plan.", envoiRetire: "Envoi arrêté. Les séances à venir sont retirées de ton calendrier Garmin ; elles quitteront ta montre à sa prochaine synchro.",
     retirer: "Retirer l'accès", retirerConfirme: "Retirer l'accès de Pacevo à ton compte Garmin ? Les données déjà reçues restent. Les textes rédigés par l'IA ne reviendront pas.",
@@ -62,6 +63,7 @@ export const GARMIN_I18N: Record<Lang, Record<Cles, string>> = {
     envoiActif: "You agreed to sending your workouts to Garmin.",
     envoiNon: "Stop sending", envoiErreur: "Your choice could not be saved. Try again later.",
     envoiReste: "Sending stopped. Garmin could not confirm everything: some workouts may stay in your calendar. You can delete them in Garmin Connect.",
+    perduGratuit: "Garmin no longer accepts Pacevo's access: your data may have stopped arriving. Link your account again.",
     perdu: "Garmin no longer accepts Pacevo's access: your data may have stopped arriving and your plan is no longer sent. Link your account again.", relier: "Link again",
     envoiOk: "Noted. If your plan includes sending, your workouts will go out the next time your training plan is updated.", envoiRetire: "Sending stopped. Upcoming workouts are removed from your Garmin calendar; they will leave your watch at its next sync.",
     retirer: "Remove access", retirerConfirme: "Remove Pacevo's access to your Garmin account? Data already received stays. The texts written by AI will not come back.",
@@ -93,6 +95,7 @@ export const GARMIN_I18N: Record<Lang, Record<Cles, string>> = {
     envoiActif: "Du hast dem Senden deiner Einheiten an Garmin zugestimmt.",
     envoiNon: "Senden beenden", envoiErreur: "Deine Wahl konnte nicht gespeichert werden. Versuche es später erneut.",
     envoiReste: "Senden beendet. Garmin konnte nicht alles bestätigen: Einheiten können in deinem Kalender bleiben. Du kannst sie in Garmin Connect löschen.",
+    perduGratuit: "Garmin akzeptiert den Zugriff von Pacevo nicht mehr: Deine Daten kommen vielleicht nicht mehr an. Verbinde dein Konto erneut.",
     perdu: "Garmin akzeptiert den Zugriff von Pacevo nicht mehr: Deine Daten kommen vielleicht nicht mehr an und dein Plan wird nicht mehr gesendet. Verbinde dein Konto erneut.", relier: "Erneut verbinden",
     envoiOk: "Notiert. Wenn dein Abo das Senden enthält, werden deine Einheiten bei der nächsten Aktualisierung deines Plans gesendet.", envoiRetire: "Senden beendet. Die kommenden Einheiten werden aus deinem Garmin-Kalender entfernt; sie verlassen deine Uhr bei der nächsten Synchronisierung.",
     retirer: "Zugriff entfernen", retirerConfirme: "Pacevos Zugriff auf dein Garmin-Konto entfernen? Bereits empfangene Daten bleiben. Die von der KI geschriebenen Texte kommen nicht zurück.",
@@ -124,6 +127,7 @@ export const GARMIN_I18N: Record<Lang, Record<Cles, string>> = {
     envoiActif: "Has aceptado el envío de tus sesiones a Garmin.",
     envoiNon: "Detener el envío", envoiErreur: "No se pudo guardar tu elección. Inténtalo más tarde.",
     envoiReste: "Envío detenido. Garmin no ha podido confirmarlo todo: algunas sesiones pueden quedarse en tu calendario. Puedes borrarlas en Garmin Connect.",
+    perduGratuit: "Garmin ya no acepta el acceso de Pacevo: puede que tus datos ya no lleguen. Vuelve a vincular tu cuenta.",
     perdu: "Garmin ya no acepta el acceso de Pacevo: puede que tus datos ya no lleguen y tu plan ya no se envía. Vuelve a vincular tu cuenta.", relier: "Vincular de nuevo",
     envoiOk: "Anotado. Si tu suscripción incluye el envío, tus sesiones saldrán con la próxima actualización de tu plan.", envoiRetire: "Envío detenido. Las próximas sesiones se retiran de tu calendario de Garmin; saldrán de tu reloj en su próxima sincronización.",
     retirer: "Retirar el acceso", retirerConfirme: "¿Retirar el acceso de Pacevo a tu cuenta de Garmin? Los datos ya recibidos se quedan. Los textos redactados por la IA no volverán.",
@@ -155,6 +159,7 @@ export const GARMIN_I18N: Record<Lang, Record<Cles, string>> = {
     envoiActif: "Aceitaste o envio dos teus treinos à Garmin.",
     envoiNon: "Parar o envio", envoiErreur: "Não foi possível guardar a tua escolha. Tenta mais tarde.",
     envoiReste: "Envio parado. A Garmin não conseguiu confirmar tudo: alguns treinos podem ficar no teu calendário. Podes apagá-los no Garmin Connect.",
+    perduGratuit: "A Garmin já não aceita o acesso da Pacevo: os teus dados podem ter deixado de chegar. Volta a ligar a tua conta.",
     perdu: "A Garmin já não aceita o acesso da Pacevo: os teus dados podem ter deixado de chegar e o teu plano já não é enviado. Volta a ligar a tua conta.", relier: "Ligar de novo",
     envoiOk: "Registado. Se a tua subscrição incluir o envio, os teus treinos seguirão na próxima atualização do teu plano.", envoiRetire: "Envio parado. Os próximos treinos são retirados do teu calendário Garmin; sairão do teu relógio na próxima sincronização.",
     retirer: "Retirar o acesso", retirerConfirme: "Retirar o acesso do Pacevo à tua conta Garmin? Os dados já recebidos ficam. Os textos escritos pela IA não voltarão.",

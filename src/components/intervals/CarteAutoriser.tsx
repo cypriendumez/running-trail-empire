@@ -27,8 +27,8 @@ const AUTRE: Record<Lang, string> = {
   fr: "Relier une autre montre", en: "Link another watch", de: "Andere Uhr verbinden", es: "Vincular otro reloj", pt: "Ligar outro relógio",
 };
 
-export function CarteAutoriser({ lang, bouton, indispo, replie = false, children }: {
-  lang: Lang; bouton: boolean; indispo: string; replie?: boolean; children?: ReactNode;
+export function CarteAutoriser({ lang, bouton, indispo, replie = false, sansEnvoi, children }: {
+  lang: Lang; bouton: boolean; indispo: string; replie?: boolean; sansEnvoi?: string; children?: ReactNode;
 }) {
   const t = OB[lang] ?? OB.fr;
   const [ouverte, setOuverte] = useState(false);
@@ -55,6 +55,8 @@ export function CarteAutoriser({ lang, bouton, indispo, replie = false, children
         <>
           <p className="mb-4 mt-2 max-w-prose text-sm leading-relaxed text-zinc-600">{t.mOAuthIntro}</p>
           <DonneesDemandees sansCadre />
+          {/* Compte gratuit : l'accès au calendrier est demandé, mais rien ne part sur la montre. */}
+          {sansEnvoi && <p className="mt-3 max-w-prose text-sm leading-relaxed text-zinc-600">{sansEnvoi}</p>}
           <p className="mt-4 max-w-prose text-sm leading-relaxed text-zinc-600">{t.mDejaConnecte}</p>
           <a href="/api/intervals/oauth/start?retour=sync" className="btn-brand mt-4 w-full justify-center py-3 sm:w-auto">{t.mOAuthBouton}</a>
         </>

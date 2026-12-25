@@ -431,6 +431,12 @@ test("Sync Montre : Garmin relié en direct vaut une montre ; un compteur de vé
   assert.match(pg, /setEnvoiCompris\(d\.envoiCompris !== false\)/);
   const gestes = (o: object) => renderToStaticMarkup(createElement(GestesMontre, { tr: (k: string) => k, m: marqueDe("suunto")!, onPartir: () => {}, onFait: () => {}, ...o }));
   assert.ok(gestes({}).includes("w1Perm4")); const gratuit = gestes({ sansEnvoi: "RESERVE" }); assert.ok(!gratuit.includes("w1Perm4") && gratuit.includes("RESERVE") && gratuit.includes("w1Perm1"));
+  // L'Apple Watch a ses propres gestes : son intro et son troisième réglage parlaient encore d'envoi (relecture du 26/12/2026).
+  const pomme = (o: object) => gestes({ m: marqueDe("apple")!, ...o });
+  assert.ok(pomme({}).includes("mApple3") && !pomme({}).includes("mAppleIntroSans"));
+  const pg0 = pomme({ sansEnvoi: "RESERVE" }); assert.ok(!pg0.includes("mApple3") && pg0.includes("mAppleIntroSans") && pg0.includes("RESERVE") && pg0.includes("mApple2"));
+  assert.match(pg, /const sansEnvoi = envoiCompris \? undefined : /); assert.match(pg, /\{sansEnvoi && <p [^>]*>\{sansEnvoi\}<\/p>\}/); assert.match(pg, /<CarteAutoriser [^>]*sansEnvoi=\{sansEnvoi\}/);
+  assert.match(autre, /\{sansEnvoi && <p [^>]*>\{sansEnvoi\}<\/p>\}/);
   const cr = code("src/components/intervals/CarteRelierMontre.tsx");
   assert.match(cr, /lue\.envoi === true && envoiCompris \?/); assert.match(cr, /\{envoiCompris && lue\.manque\.includes\("envoi"\)/); assert.match(cr, /\{envoiCompris && lue\.manque\.includes\("accordEnvoi"\)/); assert.match(cr, /sansEnvoi=\{envoiCompris \? undefined :/);
   // Un Karoo ou un ELEMNT n'est pas sa montre : le compte se dit relié, le bouton pour la montre reste.
