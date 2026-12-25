@@ -10,24 +10,25 @@
 //  Segments franchis pendant CETTE sortie — l'équivalent du bloc « Meilleurs
 //  efforts / Segments » de Strava.
 //
-//  On n'affiche que les segments réellement chronométrés sur cette séance, avec le
-//  rang obtenu. Lister des segments proches mais non parcourus laisserait croire à
+//  On n'affiche que les segments réellement chronométrés sur cette séance, avec la
+//  place de ce passage parmi ceux du coureur. Lister des segments proches mais non parcourus laisserait croire à
 //  des efforts qui n'ont pas eu lieu.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Medal, Crown } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { fill } from "@/lib/i18n/base";
 import { fmtNombre } from "@/lib/i18n/nombres";
-import { SEGMENTS_T } from "@/components/segments/segmentsI18n";
+import { SEGMENTS_T, nomSegment } from "@/components/segments/segmentsI18n";
 
 export type EffortVue = {
   id: string;
-  name: string;
+  numero: number;
+  commune: string | null;
   distance_m: number;
-  elapsed_seconds: number;
-  rang: number | null;
+  secondes: number;
+  /** Sa place parmi les propres sorties du coureur sur ce segment. */
+  rang: number;
   total: number;
-  record: boolean;
 };
 
 const chrono = (s: number) => {
@@ -41,29 +42,29 @@ const allure = (sec: number, m: number) => {
 
 export function SessionSegments({ efforts }: { efforts: EffortVue[] }) {
   const { t, lang } = useT();
+  const d = SEGMENTS_T[lang] ?? SEGMENTS_T.fr;
   if (!efforts.length) return null;
   return (
     <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
       <h2 className="border-b border-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-900">
-        {fill((SEGMENTS_T[lang] ?? SEGMENTS_T.fr).segmentsSeance, { n: efforts.length })}
+        {fill(d.segmentsSeance, { n: efforts.length })}
       </h2>
       <div className="divide-y divide-zinc-50">
         {efforts.map((e) => (
           <div key={e.id} className="flex items-center gap-3 px-4 py-3">
             <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-              e.record ? "bg-amber-100 text-amber-700" : "bg-zinc-100 text-zinc-500"}`}>
-              {e.record ? <Crown className="h-4 w-4" /> : <Medal className="h-4 w-4" />}
+              e.rang === 1 ? "bg-amber-100 text-amber-700" : "bg-zinc-100 text-zinc-500"}`}>
+              {e.rang === 1 ? <Crown className="h-4 w-4" /> : <Medal className="h-4 w-4" />}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold text-zinc-900">{e.name}</div>
+              <div className="truncate text-sm font-semibold text-zinc-900">{nomSegment(d.nom, e)}</div>
               <div className="text-xs text-zinc-500">
-                {fmtNombre(e.distance_m / 1000, lang, 2)} km · {allure(e.elapsed_seconds, e.distance_m)}
-                {/* Le rang n'est affiché QUE s'il existe ; « 1er sur 1 » resterait
-                    exact mais flatteur, donc on précise toujours le total. */}
-                {e.rang != null && e.total > 1 && ` · ${t(e.rang === 1 ? "seg.rank1" : "seg.rank", { n: e.rang, total: e.total })}`}
+                {fmtNombre(e.distance_m / 1000, lang, 2)} km · {allure(e.secondes, e.distance_m)}
+                {/* Une place parmi SES sorties, dite comme telle : ce n'est pas un classement entre coureurs. */}
+                {` · ${t(e.rang === 1 ? "seg.rank1" : "seg.rank", { n: e.rang, total: e.total })}`}
               </div>
             </div>
-            <span className="shrink-0 text-lg font-semibold tabular-nums text-zinc-900">{chrono(e.elapsed_seconds)}</span>
+            <span className="shrink-0 text-lg font-semibold tabular-nums text-zinc-900">{chrono(e.secondes)}</span>
           </div>
         ))}
       </div>
