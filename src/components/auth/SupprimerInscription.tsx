@@ -2,6 +2,7 @@
 
 import { GARMIN_I18N } from "@/components/garmin/garminI18n";
 import { HAMMERHEAD_I18N } from "@/components/hammerhead/hammerheadI18n";
+import { WAHOO_I18N } from "@/components/wahoo/wahooI18n";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -46,6 +47,7 @@ export function SupprimerInscription({ lang, avecDeconnexion = false }: { lang: 
         await deconnexion({ compteSupprime: true });
         if (j.garminAVerifier) toast.warning((GARMIN_I18N[lang as keyof typeof GARMIN_I18N] ?? GARMIN_I18N.fr).retirerAVerifier, { duration: 20000 });
         if (j.hammerheadAVerifier) toast.warning((HAMMERHEAD_I18N[lang as keyof typeof HAMMERHEAD_I18N] ?? HAMMERHEAD_I18N.fr).retirerAVerifier, { duration: 20000 });
+        if (j.wahooAVerifier) toast.warning((WAHOO_I18N[lang as keyof typeof WAHOO_I18N] ?? WAHOO_I18N.fr).retirerAVerifier, { duration: 20000 });
         router.push(j.ok ? "/login?compte=supprime" : "/login");
         return;
       }

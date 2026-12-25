@@ -1,44 +1,42 @@
 "use client";
 
-import { Check, Circle, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { verifierRegles } from "@/lib/auth/reglesMotDePasse";
 import type { AuthDict } from "@/components/auth/authI18n";
 
 /**
- * La liste des règles sous un champ « nouveau mot de passe », cochée pendant la frappe.
- * Elle lit les MÊMES règles que le serveur (`verifierRegles`) : ce que l'écran coche est
+ * Les règles sous un champ « nouveau mot de passe ».
+ * Elles lisent les MÊMES règles que le serveur (`verifierRegles`) : ce que l'écran coche est
  * exactement ce que l'inscription, la réinitialisation et les réglages acceptent.
- * La fuite (Have I Been Pwned) n'est connue qu'à l'envoi : la note le dit, sans cocher.
+ *
+ * ⚠️ UNE LIGNE AVANT LA FRAPPE, LA LISTE PENDANT (23/12/2026). Le bloc affichait d'emblée un
+ * titre, trois règles à parenthèses et une note sur Have I Been Pwned : c'était le plus gros
+ * pavé du formulaire d'inscription, avant la première lettre tapée. Champ vide : une consigne
+ * qui suffit à passer (12 caractères, majuscule, minuscule, chiffre ou symbole). Dès qu'on
+ * tape : la longueur et les sortes de caractères, cochées ; les autres règles n'apparaissent
+ * que si elles sont enfreintes. La fuite n'est connue qu'à l'envoi : c'est le refus du serveur
+ * qui la dit (`mdp.fuite`), et la politique de confidentialité nomme le service.
  */
 export function ReglesMotDePasse({ mdp, email, L, id }: { mdp: string; email?: string | null; L: AuthDict["mdp"]; id?: string }) {
   const raisons = new Set(verifierRegles(mdp, email));
-  const saisi = mdp.length > 0;
+  if (mdp.length === 0) return <p id={id} className="mt-2 text-xs leading-relaxed text-zinc-600">{L.resume}</p>;
   const lignes: { ok: boolean; texte: string }[] = [
     { ok: !raisons.has("longueur"), texte: L.longueur },
     { ok: !raisons.has("familles"), texte: L.familles },
-    { ok: !raisons.has("contient_email") && !raisons.has("contient_marque"), texte: L.perso },
   ];
-  // Deux règles qu'on ne montre que lorsqu'elles sont enfreintes : elles ne gênent presque personne.
-  if (saisi && raisons.has("variete")) lignes.push({ ok: false, texte: L.variete });
+  if (raisons.has("contient_email") || raisons.has("contient_marque")) lignes.push({ ok: false, texte: L.perso });
+  if (raisons.has("variete")) lignes.push({ ok: false, texte: L.variete });
   if (raisons.has("trop_long")) lignes.push({ ok: false, texte: L.tropLong });
   return (
-    <div id={id} className="mt-2 rounded-lg bg-zinc-50 px-3 py-2 text-xs text-zinc-600">
-      <p className="font-medium text-zinc-700">{L.titre}</p>
-      <ul className="mt-1 space-y-0.5">
-        {lignes.map((l) => {
-          const etat = !saisi ? "attente" : l.ok ? "ok" : "ko";
-          return (
-            <li key={l.texte} className={`flex items-start gap-1.5 ${etat === "ok" ? "text-emerald-700" : ""}`}>
-              {etat === "ok" ? <Check aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                : etat === "ko" ? <X aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
-                : <Circle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400" />}
-              <span>{l.texte}</span>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="mt-1.5">{L.fuiteNote}</p>
-    </div>
+    <ul id={id} className="mt-2 space-y-1 text-xs leading-relaxed text-zinc-600">
+      {lignes.map((l) => (
+        <li key={l.texte} className={`flex items-start gap-1.5 ${l.ok ? "text-emerald-700" : ""}`}>
+          {l.ok ? <Check aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            : <X aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />}
+          <span>{l.texte}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

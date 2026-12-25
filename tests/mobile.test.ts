@@ -596,7 +596,12 @@ test("petits écrans : graphique lisible, cible cardiaque et libellé entiers", 
   assert.match(g, /min-h-\[200px\]/, "la page saute quand le graphique prend sa hauteur");
   assert.match(g, /\(\(e\.clientX - r\.left\) \/ r\.width\) \* L;/, "le doigt ne désigne plus le bon jour");
   assert.deepEqual(indicesDates(12, 640), [0, 2, 4, 6, 8, 10, 11], "ordinateur : dates d'avant");
-  assert.match(codeNu("src/app/page.tsx"), /bg-white px-3 py-7 text-center sm:px-6/, "« cartographiés » déborde de sa case à 320 px");
+  // 25/12/2026 : trois chiffres côte à côte. Mesuré à 320 px (case de 81 px) : « cartographiés », « cartografados »
+  // et « 39 000 » tiennent avec ces marges et ces tailles ; en 24 px, « 39 000 » passait sur deux lignes.
+  const accueil = codeNu("src/app/(accueil)/page.tsx");
+  assert.match(accueil, /bg-white px-1 py-6 text-center sm:px-6/, "« cartographiés » déborde de sa case à 320 px");
+  assert.match(accueil, /mt-1 text-\[11px\] leading-snug text-zinc-500 min-\[360px\]:text-xs sm:text-sm">\{s\.nom\}/, "« cartographiés » déborde de sa case à 320 px");
+  assert.match(accueil, /whitespace-nowrap text-xl font-semibold tracking-tight min-\[360px\]:text-2xl sm:text-3xl">\{s\.valeur\}/, "« 39 000 » se coupe en deux lignes à 320 px");
   assert.match(codeNu("src/components/dashboard/BentoDashboard.tsx"), /"w-14 text-zinc-500">\{s\.label\}/, "« Profundo » dépasse de sa colonne en espagnol");
   assert.match(codeNu("src/components/ghost-runner/GhostRunner.tsx"), /c\.v\.length > 6 \? "text-\[18px\] max-\[374px\]:text-\[15px\] md:text-\[22px\]" : "text-\[22px\]"/, "« 138–148 bpm » touche le bord de la carte");
   assert.match(codeNu("src/components/carte/commandesCarte.tsx"), /line-clamp-2 w-full text-center text-\[14px\] font-bold/, "« Os meus percursos » est de nouveau coupé sous le gros bouton");

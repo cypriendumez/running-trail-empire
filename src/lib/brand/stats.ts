@@ -57,29 +57,19 @@ export const CHIFFRES = {
    * ne lisait pas leur format avant le 16/10/2026 — et du sondage de l'onglet ouvert.)
    */
   modeles: "300+",
-  /**
-   * Le compte gratuit : sans carte ni limite de durée (`lib/billing/access`).
-   * ⚠️ A remplacé « 5 langues » le 22/12/2026 (Cyprien : « c'est nul un peu ») : personne ne
-   * choisit un coach pour le nombre de langues de son menu.
-   */
-  gratuit: "0 €",
+  /** Marques de montres reliées : les pastilles de l'accueil (`SYNC`), recomptées par `tests/chiffres.test.ts`. */
+  montres: "8",
 } as const;
 
-/** Ordre d'affichage du bandeau de la page d'accueil (4 chiffres). */
-export const CHIFFRES_LANDING = [
-  CHIFFRES.parcours,
-  CHIFFRES.plan,
-  CHIFFRES.modeles,
-  CHIFFRES.gratuit,
-] as const;
-
 /**
- * Les chiffres FIXES du panneau de marque des pages de connexion. Le troisième, les courses à
- * venir, est compté en base par `nombreCoursesAVenir` (`lib/races/catalogue`) : il bouge chaque jour.
+ * Les chiffres FIXES du panneau de marque des pages de compte. Le premier affiché, les courses à venir, est
+ * compté en base par `nombreCoursesAVenir` (`lib/races/catalogue`) : il bouge chaque jour.
+ * « 7 j de plan glissant » en est sorti le 23/12/2026 : il décrit une fonction, il ne compte rien.
+ * Les marques de montres y sont entrées le 25/12/2026 (Cyprien : « ça fait un petit peu vide »).
  */
 export const CHIFFRES_AUTH = [
   CHIFFRES.parcours,
-  CHIFFRES.plan,
+  CHIFFRES.montres,
 ] as const;
 
 /**

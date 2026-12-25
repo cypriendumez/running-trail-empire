@@ -38,7 +38,7 @@ export function AccordIA({ lang, etat: etatInitial, variante, onReponse }: {
     if (variante !== "demande") return;
     let vivant = true;
     // Chargé ici seulement : en import normal, le client Supabase (≈ 220 kB) reviendrait dans l'accueil.
-    import("@/lib/supabase/client").then(({ createClient }) => createClient().auth.getUser()).then(({ data }) => { if (vivant && data.user?.app_metadata?.garmin_direct_le) setEtat("garmin"); }).catch(() => { /* la réponse au clic le dira */ });
+    import("@/lib/supabase/client").then(({ createClient }) => createClient().auth.getUser()).then(({ data }) => { const m = data.user?.app_metadata; if (vivant && m?.garmin_direct_le) setEtat("garmin"); else if (vivant && m?.wahoo_direct_le) setEtat("wahoo"); }).catch(() => { /* la réponse au clic le dira */ });
     return () => { vivant = false; };
   }, [variante]);
 
@@ -49,7 +49,7 @@ export function AccordIA({ lang, etat: etatInitial, variante, onReponse }: {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accord }),
       });
       const j = await r.json().catch(() => null);
-      if (!r.ok || !j?.ok) { if (j?.error === "ia_garmin") setEtat("garmin"); else setErreur(t.erreur); return; }
+      if (!r.ok || !j?.ok) { if (j?.error === "ia_garmin") setEtat("garmin"); else if (j?.error === "ia_wahoo") setEtat("wahoo"); else setErreur(t.erreur); return; }
       setEtat(accord ? "oui" : "non");
       onReponse?.(accord);
       router.refresh();
@@ -60,6 +60,7 @@ export function AccordIA({ lang, etat: etatInitial, variante, onReponse }: {
   if (variante === "question" && etat !== "inconnu") return null;
 
   if (etat === "garmin") return <p role="status" className="text-sm leading-relaxed text-zinc-600">{t.garmin}</p>;
+  if (etat === "wahoo") return <p role="status" className="text-sm leading-relaxed text-zinc-600">{t.wahoo}</p>;
 
   const bouton = "inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
   const plein = `${bouton} bg-emerald-600 text-white hover:bg-emerald-700`;

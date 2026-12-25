@@ -1543,7 +1543,7 @@ test("AUCUNE page utilisateur n'est absente de la base de connaissances", () => 
     // jetables de prévisualisation, et /offline — une page technique de SECOURS servie par
     // le service worker quand le réseau tombe, pas un écran qu'on atteint depuis la nav
     // (l'assistant n'a rien à en dire).
-    .filter((d) => d !== "" && d !== "offline" && !d.startsWith("admin") && !d.startsWith("preview-"));
+    .filter((d) => d !== "" && d !== "(accueil)" && d !== "offline" && !d.startsWith("admin") && !d.startsWith("preview-"));
   const missing = found.filter((d) => !known.has(d));
   assert.deepEqual(missing, [], `pages absentes de helpKb : ${missing.join(", ")}`);
 });
@@ -5593,7 +5593,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     }
     // Et AUCUNE vitrine ne doit refaire sa propre copie : elles importent toutes la source.
     for (const f of [
-      "src/app/page.tsx",
+      "src/app/(accueil)/page.tsx",
       "src/app/pricing/page.tsx",
       "src/components/profile/ProfileSettings.tsx",
     ]) {
@@ -5622,7 +5622,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
       const p = LANDING_T[l].pricing;
       assert.ok(p.economie.includes("{n}") && p.moisOfferts.includes("{n}"), `${l} : le nombre de mois offerts est écrit en dur`);
     }
-    for (const f of ["src/app/page.tsx", "src/app/pricing/page.tsx"]) {
+    for (const f of ["src/app/(accueil)/page.tsx", "src/app/pricing/page.tsx"]) {
       assert.match(codeOf(f), /economie\.replace\("\{n\}", String\(MOIS_OFFERTS_MAX\)\)/, `${f} : le sélecteur n'affiche plus les mois calculés`);
       assert.match(codeOf(f), /moisOfferts\.replace\("\{n\}", String\(moisOfferts\(plan\.cle/, `${f} : la carte n'affiche plus ses mois offerts`);
     }
@@ -6097,7 +6097,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     //  · un programme sans traduction affiche `undefined` comme titre ;
     //  · un programme sans photo laissait un aplat dégradé au milieu de photographies ;
     //  · une catégorie sans libellé rend une puce de filtre vide.
-    const page = codeOf("src/app/page.tsx");
+    const page = codeOf("src/app/(accueil)/page.tsx");
     const i18n = codeOf("src/components/landing/landingI18n.ts");
 
     const cles = [...(i18n.match(/export const PROGRAM_KEYS = \[([\s\S]*?)\]/)?.[1] ?? "")
@@ -6426,14 +6426,14 @@ void (async () => {
 //  retirer Garmin de la page ne l'aurait plus fait rougir.
 // ─────────────────────────────────────────────────────────────────────────────
 console.log("\nMONTRES — la promesse de la landing et le contrôle de l'app disent la même chose");
-/** Marques que l'app SAIT servir mais que la page n'annonce plus. Décision du 23/08/2026. */
-const TUES_VOLONTAIREMENT = ["wahoo", "amazfit", "huawei"];
+/** Marques que l'app SAIT servir mais que la page n'annonce pas. Vide depuis le 25/12/2026 : Cyprien les annonce toutes. */
+const TUES_VOLONTAIREMENT: string[] = [];
 test("tout ce que la page promet, l'app sait le reconnaître", () => {
   // ⚠️ ANCRAGE : ce test visait auparavant le tableau EN LIGNE de `/api/watch/status`.
   // Ce tableau a été extrait dans `lib/watch/intervals.ts` pour servir de source unique —
   // et le test est devenu vert-aveugle sur une liste vide. On vise donc la source, qu'on
   // IMPORTE au lieu de la grepper : plus rien à réancrer au prochain déplacement.
-  const landing = codeOf("src/app/page.tsx");
+  const landing = codeOf("src/app/(accueil)/page.tsx");
   const promises = [...landing.matchAll(/\{\s*nom:\s*"([^"]+)"[^}]*pousse:\s*true[^}]*\}/g)]
     .map((m) => m[1].toLowerCase()).sort();
   const detectees = DESTINATIONS_MONTRE.map((d) => d.nom.toLowerCase()).sort();

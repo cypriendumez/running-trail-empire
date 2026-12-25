@@ -483,7 +483,7 @@ async function main() {
     assert.equal(aAccordIA(oui), true);
     assert.equal(aAccordIA({ ...oui, ...champsGarminDirect() }), false);
     assert.equal(etatAccordIA({ ...champsConsentement("ecran"), ...champsGarminDirect() }), "garmin");
-    assert.match(code("src/components/auth/AccordIA.tsx"), /if \(etat === "garmin"\) return <p[^>]*>\{t\.garmin\}<\/p>;\s*const bouton/, "un bouton qui ne sert à rien");
+    assert.match(code("src/components/auth/AccordIA.tsx"), /if \(etat === "garmin"\) return <p[^>]*>\{t\.garmin\}<\/p>;\s*if \(etat === "wahoo"\) return <p[^>]*>\{t\.wahoo\}<\/p>;\s*const bouton/, "un bouton qui ne sert à rien");
     assert.match(code("src/components/ghost-runner/GhostRunner.tsx"), /\{!watchStatus\?\.direct && <ol/);
   });
   await test("en passant à intervals.icu, la séance Garmin est reprise, pas doublée", () => {

@@ -8,11 +8,11 @@
  *
  * Deux chemins seulement :
  *  · `connexion` — la marque se relie dans la page Connexions d'intervals.icu (Garmin, COROS,
- *    Suunto, Polar, et les marques servies mais tues de la vitrine : Wahoo, Amazfit, Huawei) ;
+ *    Suunto, Polar, et, sous « autre marque », Wahoo, Amazfit, Huawei) ;
  *  · `companion` — l'Apple Watch, qui n'a AUCUNE carte chez intervals.icu : l'app iPhone
  *    tierce « Intervals.icu Companion » fait le lien dans les deux sens.
  *
- * Ce n'est pas la vitrine (voir `SYNC` dans src/app/page.tsx et la mémoire « montres
+ * Ce n'est pas la vitrine (voir `SYNC` dans src/app/(accueil)/page.tsx et la mémoire « montres
  * annoncées ≠ servies ») : ici, la personne a DÉJÀ sa montre. Polar y figure donc, avec la
  * vérité — ses sorties arrivent, mais aucune séance ne part vers la montre.
  */

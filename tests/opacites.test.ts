@@ -182,7 +182,7 @@ test("le fondu vert du bas du hero rend VRAIMENT quelque chose", () => {
   // ramène juste la coupure nette qu'il devait supprimer.
   // D'où le style INLINE : il ne passe par aucun compilateur, donc il ne peut pas
   // disparaître en silence.
-  const src = sansCommentaires(readFileSync("src/app/page.tsx", "utf8"));
+  const src = sansCommentaires(readFileSync("src/app/(accueil)/page.tsx", "utf8"));
   const m = src.match(/backgroundImage:\s*"linear-gradient\(to bottom,[^"]*?(#[0-9a-fA-F]{6}) 100%\)"/);
   assert.ok(m, "le fondu du bas du hero n'est plus un style inline : une classe arbitraire peut ne produire AUCUN CSS");
 
@@ -195,7 +195,7 @@ test("le fondu vert du bas du hero rend VRAIMENT quelque chose", () => {
 });
 
 test("les trois voiles du hero existent, chacun identifié par son ancrage", () => {
-  const src = sansCommentaires(readFileSync("src/app/page.tsx", "utf8"));
+  const src = sansCommentaires(readFileSync("src/app/(accueil)/page.tsx", "utf8"));
   // ⚠️ ON IDENTIFIE CHAQUE VOILE PAR SON ANCRAGE, PAS PAR UN COMPTE. Mon premier jet
   // comptait « 3 dégradés from-black » et rougissait à tort : la page en contient un
   // quatrième, sans rapport, sur les cartes Programmes. Un compte global rend un test

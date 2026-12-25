@@ -29,7 +29,9 @@
  *
  * Module PUR (importable par les pages) : l'écriture passe par l'API d'administration.
  */
-export const VERSION_CONSENTEMENT = "2026-12-06";
+// 2026-12-23 : à l'inscription, la case santé tient en une phrase et son texte complet se déplie
+// dessous, mot pour mot (`CasesAccord`). Forme seule : `VERSION_CONSENTEMENT_EXIGEE` ne bouge pas.
+export const VERSION_CONSENTEMENT = "2026-12-23";
 
 /**
  * La plus ancienne version d'accord encore valable. Un changement de PURE FORME du texte
@@ -84,7 +86,7 @@ export const CONSENTEMENT_EFFACE = { consentement_cgu_le: null, consentement_san
  * peut changer d'avis dans Paramètres › Compte, aussi simplement qu'il a dit oui (art. 7(3)).
  */
 export function aAccordIA(appMetadata: Record<string, unknown> | null | undefined): boolean {
-  if (recoitGarminDirect(appMetadata)) return false;
+  if (recoitGarminDirect(appMetadata) || recoitWahooDirect(appMetadata)) return false;
   const le = appMetadata?.consentement_ia_le;
   return aConsenti(appMetadata) && typeof le === "string" && le.length > 0;
 }
@@ -101,14 +103,25 @@ export function recoitGarminDirect(appMetadata: Record<string, unknown> | null |
   return !!appMetadata?.garmin_direct_le;
 }
 
+/**
+ * WAHOO EN DIRECT : même règle (25/12/2026). Son contrat interdit de transmettre ses données à un tiers ; la question
+ * lui est posée. Contrairement à Garmin, le marqueur part avec les séances quand le coureur retire l'accès.
+ */
+export const champsWahooDirect = (maintenant = new Date()) => ({ wahoo_direct_le: maintenant.toISOString() });
+export const WAHOO_DIRECT_EFFACE = { wahoo_direct_le: null };
+export function recoitWahooDirect(appMetadata: Record<string, unknown> | null | undefined): boolean {
+  return !!appMetadata?.wahoo_direct_le;
+}
+
 /** Oui, non, ou jamais répondu (on lui pose alors la question une fois). */
-/** `garmin` : compte Garmin direct, un oui n'ouvrirait rien ; l'écran l'explique au lieu de proposer un bouton. */
-export type EtatAccordIA = "oui" | "non" | "inconnu" | "garmin";
+/** `garmin`, `wahoo` : compte relié en direct, un oui n'ouvrirait rien ; l'écran l'explique au lieu de proposer un bouton. */
+export type EtatAccordIA = "oui" | "non" | "inconnu" | "garmin" | "wahoo";
 
 export function etatAccordIA(appMetadata: Record<string, unknown> | null | undefined): EtatAccordIA {
   if (aAccordIA(appMetadata)) return "oui";
   // Garmin en direct : un oui n'ouvrirait rien, la question n'est donc pas posée.
   if (recoitGarminDirect(appMetadata)) return "garmin";
+  if (recoitWahooDirect(appMetadata)) return "wahoo";
   const refus = appMetadata?.consentement_ia_refus_le;
   return typeof refus === "string" && refus.length > 0 ? "non" : "inconnu";
 }

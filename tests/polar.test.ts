@@ -458,13 +458,18 @@ async function main() {
   test("relié à Polar seul : la page montre ne dit plus « pas reliée », et n'affirme rien avant d'avoir lu", () => {
     const page = codeSeul("src/app/dashboard/sync/page.tsx");
     assert.match(page, /<CartePolar lang=\{lang\} onEtat=\{setPolar\} \/>/);
-    assert.match(page, /configured === true \|\| polar === "reliee" \? true\s*: configured === null \|\| polar === null \|\| polar === "illisible" \? null : false/);
-    assert.match(page, /\{sansMontre && \(\s*<div[^>]*amber/);
+    assert.match(page, /const directe = polar === "reliee" \|\| garmin === "reliee";\s*const reliee: boolean \| null = configured === true \|\| directe \? true\s*: configured === null \|\| polar === null \|\| garmin === null \|\| polar === "illisible" \|\| garmin === "illisible" \? null : false/);
+    // 25/12/2026 (Sync Montre refaite) : la carte d'autorisation remplace l'encadré ambre. Elle ne s'affiche ni à
+    // qui est relié par Polar seul, ni avant que Polar ait répondu ; une lecture Polar en panne ne la cache pas
+    // (sans elle, plus aucun bouton pour relier sa montre), et la pastille dit alors « statut illisible ».
+    assert.match(page, /const aAutoriser = configured === false && polar !== null && garmin !== null && !directe;/);
+    assert.match(page, /\{aAutoriser && \(\s*<CarteAutoriser /);
     assert.ok(!/configured === false && \(/.test(page), "l'encadré ne regarde qu'intervals.icu");
-    assert.ok(!/configured \? d\["st\.connected"\]/.test(page), "la pastille ne regarde qu'intervals.icu");
-    assert.match(page, /<div hidden=\{polarSeul\}/);
-    // La pastille ne dit « Intervals.icu connecté » qu'à qui l'est vraiment.
-    assert.match(page, /reliee \? \(configured === true \? d\["st\.connected"\] : \(POLAR_I18N\[lang\] \?\? POLAR_I18N\.fr\)\.reliee\)/);
+    assert.ok(!/st\.connected|st\.notConfigured/.test(page), "la pastille ne regarde qu'intervals.icu");
+    assert.match(page, /const barreVisible = !directSeul && \(/);
+    assert.match(page, /<div hidden=\{!barreVisible\}/);
+    // La pastille : relié à Polar, elle dit « Compte Polar relié », jamais « non reliée » (matrice exécutée dans sync-montre.crash).
+    assert.match(page, /pastille === "polar" \? \(POLAR_I18N\[lang\] \?\? POLAR_I18N\.fr\)\.reliee/);
   });
   test("Polar est toujours cité sur une séance, même sans nom de montre", () => {
     assert.equal(creditPolar("Polar M400"), "Polar M400");
@@ -492,7 +497,7 @@ async function main() {
   test("la fiche d'une séance lue chez Polar cite Polar : l'appareil et le pied de page", () => {
     const route = codeSeul("src/app/api/activity-detail/route.ts");
     assert.match(route, /const direct = w\.source === "polar" \? "polar" as const/);
-    assert.match(route, /device_name: direct \? \(w\.appareil \?\? \(\{ polar: "Polar", garmin: "Garmin", hammerhead: "Hammerhead" \}\[direct\]\)\) : null/);
+    assert.match(route, /device_name: direct \? \(w\.appareil \?\? \(\{ polar: "Polar", garmin: "Garmin", hammerhead: "Hammerhead", wahoo: "Wahoo" \}\[direct\]\)\) : null/);
     assert.match(route, /origine: direct \?\? "seance" as const/);
     assert.match(codeSeul("src/components/admin/SessionDetail.tsx"), /origine === "polar" \? \(POLAR_I18N\[lang\] \?\? POLAR_I18N\.fr\)\.source/);
   });

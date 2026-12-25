@@ -135,8 +135,10 @@ export const PREFIXE_POLAR = "polar:";
 export const PREFIXE_GARMIN = "garmin:";
 /** Celui d'une sortie lue en direct chez Hammerhead (`lib/hammerhead/sorties`). */
 export const PREFIXE_HAMMERHEAD = "hammerhead:";
+/** Celui d'une séance lue en direct chez Wahoo (`lib/wahoo/seances`). */
+export const PREFIXE_WAHOO = "wahoo:";
 /** Séance arrivée en direct d'une marque, sans intervals.icu : aucune trace GPS à y demander, et intervals.icu peut la ramener. */
-export const estLiaisonDirecte = (id: string | null | undefined): boolean => !!id && [PREFIXE_POLAR, PREFIXE_GARMIN, PREFIXE_HAMMERHEAD].some((p) => id.startsWith(p));
+export const estLiaisonDirecte = (id: string | null | undefined): boolean => !!id && [PREFIXE_POLAR, PREFIXE_GARMIN, PREFIXE_HAMMERHEAD, PREFIXE_WAHOO].some((p) => id.startsWith(p));
 
 /**
  * Deux durées décrivent-elles la MÊME sortie ? Les sources ne comptent pas pareil (pauses, arrêt

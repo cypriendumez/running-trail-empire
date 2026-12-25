@@ -29,7 +29,7 @@ import { syncIntervalsForUser } from "../src/lib/intervals/syncUser";
 import { synchroniser } from "../src/lib/intervals/syncAndCoach";
 import { issueDe } from "../src/lib/intervals/webhook";
 import { _reinitialiserPause } from "../src/lib/intervals/limite";
-import { SY_ETAT } from "../src/app/dashboard/sync/syncI18n";
+import { SY, SY_ETAT } from "../src/app/dashboard/sync/syncI18n";
 import { avecUnite, nombre, ESPACE_UNITE } from "../src/lib/intervals/affichageSeance";
 import { formatDateCivile } from "../src/lib/time/fuseau";
 
@@ -230,7 +230,7 @@ test("les textes français de Sync Montre tutoient (aucun « vous », « votre �
   const src = readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8");
   const lignes = src.split("\n");
   const blocsFr: string[] = [];
-  for (const nom of ["export const SY: ", "export const SY_NODES", "export const SY_ETAT"]) {
+  for (const nom of ["export const SY: ", "export const SY_ETAT"]) {
     const i = lignes.findIndex((l) => l.startsWith(nom));
     assert.ok(i >= 0, `bloc introuvable : ${nom}`);
     const a = lignes.findIndex((l, k) => k > i && l.startsWith("  fr: {"));
@@ -301,7 +301,9 @@ test("la page : double clic verrouillé, réponse HTML lue, cause traduite, pann
   assert.match(src, /activities\.length === 0 && donneesIllisibles \? null :/);
   assert.match(src, /const ok = await fetch\("\/api\/intervals\/credentials", \{ method: "DELETE" \}\)\.then\(r => r\.ok\)\.catch\(\(\) => false\);\s*if \(!ok\) \{ setDisconnectEchec\(true\); return; \}/, "« déconnecté » s'affiche alors que la montre reste reliée");
   assert.match(src, /\.catch\(\(\) => setCredsIllisibles\(true\)\)/);
-  assert.match(src, /sansMontre && \(\s*<div[\s\S]{0,300}e\["nc\.title"\]/, "sans montre, la page ne dit pas quoi faire");
+  // 25/12/2026 : plus un bandeau dont le bouton changeait d'onglet, mais la carte qui PORTE le bouton d'autorisation.
+  assert.match(src, /\{aAutoriser && \(\s*<CarteAutoriser lang=\{lang\} bouton=\{oauth\} indispo=\{d\["oa\.indispo"\]\}>/, "sans montre, la page ne dit pas quoi faire");
+  assert.match(code("src/components/intervals/CarteAutoriser.tsx"), /<a href="\/api\/intervals\/oauth\/start\?retour=sync" className="btn-brand /, "la carte « Relie ta montre » n'a plus son bouton");
   // 375 px : les métriques secondaires d'une ligne d'activité se replient.
   assert.match(src, /\{act\.tss && \(\s*<div className="hidden text-center sm:block">/);
   // 375 px, mesuré dans un navigateur le 16/12/2026 : la barre d'onglets débordait de 7 px (fr) à
@@ -321,6 +323,161 @@ test("l'import GPX : cause traduite, accord santé, aucun message brut de la bas
   }
   const page = code("src/app/dashboard/sync/page.tsx");
   assert.match(page, /const cle = `gpx\.\$\{String\(data\?\.code \?\? ""\)\}`/);
+});
+
+// ── 7 bis. Sync Montre refaite avec Cyprien (25/12/2026) ─────────────────────────
+// Un nouveau coureur voyait « Intervals.icu connecté » en vert sans aucune montre, une barre de période grisée,
+// trois onglets vides, et le bouton pour relier sa montre caché derrière un onglet « Configuration ».
+/** Les conditions d'affichage, EXÉCUTÉES telles que la page les écrit (pas une copie, pas un simple grep). */
+type Vue = { aAutoriser: boolean; montreVue: boolean; pastille: string; boutonDansOnglet: boolean; barreVisible: boolean; ongletsVisibles: boolean; ongletVu: string; cacherPolar: boolean; cacherGarmin: boolean; cacherHammerhead: boolean; cacherWahoo: boolean; carteMontre: boolean };
+function vuePour(p: { configured: boolean | null; polar: string | null; derniereSeance?: unknown; activites?: number; activeTab?: string; retourPolar?: boolean; statutIllisible?: boolean; ancien?: boolean; periodeChangee?: boolean; acces?: boolean; garmin?: string | null; hammerhead?: string | null; wahoo?: string | null; retourWahoo?: boolean }): Vue {
+  const src = code("src/app/dashboard/sync/page.tsx");
+  const noms = ["directe", "reliee", "liaisonIllisible", "directSeul", "carteMontre", "aAutoriser", "seanceRecue", "montreVue", "pastille", "aDesDonnees", "barreVisible", "ongletsVisibles", "ongletVu", "sansCarteDirecte", "cacherPolar", "cacherGarmin", "cacherHammerhead", "cacherWahoo", "boutonDansOnglet"];
+  const lignes = noms.map((n) => {
+    const m = src.match(new RegExp(`^  const ${n}(?:: boolean \\| null)? = [^;]*;`, "m"));
+    assert.ok(m, `la page n'a plus la condition « ${n} »`);
+    return m[0].replace(": boolean | null", "");
+  });
+  const f = new Function("configured", "polar", "derniereSeance", "activities", "wellness", "ancien", "periodeChangee", "activeTab", "retourPolar", "statutIllisible", "accesActivites", "oauth", "garmin", "hammerhead", "wahoo", "retourGarmin", "retourHammerhead", "retourWahoo",
+    `${lignes.join("\n")}\nreturn { ${noms.join(", ")} };`);
+  return f(p.configured, p.polar, p.derniereSeance, Array(p.activites ?? 0).fill({}), [], p.ancien ?? false, p.periodeChangee ?? false, p.activeTab ?? "activities", p.retourPolar ?? false, p.statutIllisible ?? false, p.acces ?? true, true,
+    p.garmin === undefined ? "non" : p.garmin, p.hammerhead === undefined ? "non" : p.hammerhead, p.wahoo === undefined ? "non" : p.wahoo, false, false, p.retourWahoo ?? false) as Vue;
+}
+const SEANCE = { recueLe: "2026-12-24T08:00:00Z", date: "2026-12-24" };
+
+test("Sync Montre : chaque situation montre son geste, et rien d'autre", () => {
+  // Rien de relié : la carte d'autorisation seule. Ni barre de période, ni onglets vides.
+  const neuf = vuePour({ configured: false, polar: "non", activeTab: "setup" });
+  assert.deepEqual([neuf.aAutoriser, neuf.barreVisible, neuf.ongletsVisibles, neuf.montreVue], [true, false, false, false]);
+  assert.equal(neuf.ongletVu, "activities", "un onglet mémorisé s'affiche alors que les onglets sont masqués");
+  // Polar en panne : la carte RESTE (sinon plus aucun bouton). Polar pas encore lu : on attend.
+  assert.equal(vuePour({ configured: false, polar: "illisible" }).aAutoriser, true, "une panne de Polar cache le bouton pour relier sa montre");
+  assert.equal(vuePour({ configured: false, polar: null }).aAutoriser, false, "la carte clignote avant que Polar ait répondu");
+  assert.equal(vuePour({ configured: null, polar: "non" }).aAutoriser, false, "la carte s'affiche avant de savoir si la montre est reliée");
+  // Autorisé, aucune séance : la carte de la marque, pas encore « reliée », pas de barre.
+  const attente = vuePour({ configured: true, polar: "non", derniereSeance: null });
+  assert.deepEqual([attente.carteMontre, attente.aAutoriser, attente.montreVue, attente.barreVisible], [true, false, false, false], "« reliée » s'affiche sans aucune séance reçue");
+  assert.equal(attente.cacherPolar, true, "« ta montre est déjà reliée » (carte Polar) s'affiche sous « Relie ta Garmin »");
+  // Date de la dernière séance illisible, ou pas encore lue : on ne l'affirme pas.
+  assert.equal(vuePour({ configured: true, polar: "non", derniereSeance: "illisible" }).montreVue, false);
+  assert.equal(vuePour({ configured: true, polar: "non" }).montreVue, false);
+  // Une séance reçue : tout s'affiche.
+  const reliee = vuePour({ configured: true, polar: "non", derniereSeance: SEANCE, activeTab: "setup" });
+  assert.deepEqual([reliee.montreVue, reliee.barreVisible, reliee.ongletsVisibles, reliee.ongletVu, reliee.aAutoriser], [true, true, true, "setup", false]);
+  // Polar seul : relié, sans la barre d'intervals.icu ; sa carte n'est jamais masquée.
+  const polar = vuePour({ configured: false, polar: "reliee" });
+  assert.deepEqual([polar.montreVue, polar.aAutoriser, polar.barreVisible, polar.ongletsVisibles, polar.cacherPolar], [true, false, false, true, false]);
+  assert.equal(vuePour({ configured: true, polar: "reliee", derniereSeance: SEANCE }).cacherPolar, false, "relié aux deux : on ne peut plus retirer l'accès Polar");
+  assert.equal(vuePour({ configured: true, polar: "non", derniereSeance: SEANCE, retourPolar: true }).cacherPolar, false, "un refus de Polar n'est plus annoncé");
+  // Montre détachée, ou GPX importé : ses données et sa période restent accessibles, avec la carte.
+  const detachee = vuePour({ configured: false, polar: "non", activites: 3 });
+  assert.deepEqual([detachee.aAutoriser, detachee.barreVisible, detachee.ongletsVisibles], [true, true, true]);
+  assert.equal(vuePour({ configured: false, polar: "non", periodeChangee: true }).barreVisible, true, "choisir une période vide fait disparaître la barre : impossible d'en revenir");
+  // Ses dernières sorties ont plus de 30 jours : la barre et les onglets restent (relecture du 25/12/2026).
+  for (const configured of [false, true]) {
+    const v = vuePour({ configured, polar: "non", derniereSeance: null, ancien: true });
+    assert.deepEqual([v.barreVisible, v.ongletsVisibles], [true, true], "un historique hors période devient inaccessible");
+  }
+});
+
+test("Sync Montre : la pastille, dans chaque situation, pannes comprises", () => {
+  const p = (configured: boolean | null, polar: string | null, derniereSeance?: unknown, statutIllisible = false) => vuePour({ configured, polar, derniereSeance, statutIllisible });
+  assert.equal(p(null, null).pastille, "verif");
+  assert.equal(p(null, "non", undefined, true).pastille, "illisible");
+  assert.equal(p(false, "illisible").pastille, "illisible", "« non reliée » affirmé alors que Polar n'a pas pu être lu");
+  assert.equal(p(false, "non").pastille, "nonReliee");
+  assert.equal(p(true, "non", null).pastille, "autorise");
+  assert.equal(p(true, "non", "illisible").pastille, "autorise");
+  assert.equal(p(true, "non", SEANCE).pastille, "reliee");
+  // Polar relié : dit avant même qu'intervals.icu réponde, et quand son statut est en panne.
+  for (const v of [p(null, "reliee"), p(null, "reliee", undefined, true), p(false, "reliee"), p(true, "reliee", null)]) assert.deepEqual([v.pastille, v.montreVue], ["polar", true], "« Montre non reliée » à un coureur relié à Polar");
+  assert.equal(p(true, "reliee", SEANCE).pastille, "reliee");
+  // La carte Polar n'apparaît pas pour disparaître ; une panne d'intervals.icu ne la cache pas.
+  assert.equal(p(null, "non").cacherPolar, true);
+  assert.equal(p(null, "non", undefined, true).cacherPolar, false);
+  const src = code("src/app/dashboard/sync/page.tsx");
+  assert.match(src, /\{pastille === "illisible" \? d\["st\.illisible"\] : pastille === "verif" \? d\["st\.checking"\]\s*: pastille === "garmin" \? \(GARMIN_I18N\[lang\] \?\? GARMIN_I18N\.fr\)\.reliee\s*: pastille === "polar" \? \(POLAR_I18N\[lang\] \?\? POLAR_I18N\.fr\)\.reliee\s*: pastille === "hammerhead" \? \(HAMMERHEAD_I18N\[lang\] \?\? HAMMERHEAD_I18N\.fr\)\.reliee\s*: pastille === "wahoo" \? \(WAHOO_I18N\[lang\] \?\? WAHOO_I18N\.fr\)\.reliee\s*: pastille === "reliee" \? e\["st\.reliee"\] : pastille === "autorise" \? e\["st\.autorise"\] : e\["st\.nonReliee"\]\}/);
+});
+
+test("Sync Montre : Garmin relié en direct vaut une montre ; un compteur de vélo, non", () => {
+  const v = (o: object) => vuePour({ configured: false, polar: "non", ...o });
+  const g = v({ garmin: "reliee" });
+  assert.deepEqual([g.pastille, g.montreVue, g.aAutoriser, g.barreVisible, g.ongletsVisibles, g.cacherGarmin, g.boutonDansOnglet], ["garmin", true, false, false, true, false, true], "« Montre non reliée » à un coureur relié à Garmin");
+  assert.equal(v({ garmin: null }).aAutoriser, false, "la carte clignote avant que Garmin ait répondu");
+  assert.deepEqual([v({ garmin: "illisible" }).aAutoriser, v({ garmin: "illisible" }).pastille], [true, "illisible"], "une panne de Garmin cache le bouton, ou se lit « non reliée »");
+  // Un Karoo ou un ELEMNT n'est pas sa montre : le compte se dit relié, le bouton pour la montre reste.
+  for (const x of ["hammerhead", "wahoo"]) { const c = v({ [x]: "reliee" }); assert.deepEqual([c.pastille, c.montreVue, c.aAutoriser], [x, false, true], x); }
+  // Relié à intervals.icu : les cartes directes s'effacent, sauf reliées (sinon plus moyen de retirer l'accès) ou au retour.
+  const i = (o: object) => vuePour({ configured: true, polar: "non", derniereSeance: SEANCE, ...o });
+  assert.deepEqual([i({}).cacherGarmin, i({}).cacherHammerhead, i({}).cacherWahoo], [true, true, true]);
+  assert.deepEqual([i({ garmin: "reliee" }).cacherGarmin, i({ hammerhead: "reliee" }).cacherHammerhead, i({ wahoo: "reliee" }).cacherWahoo, i({ retourWahoo: true }).cacherWahoo], [false, false, false, false]);
+  const src = code("src/app/dashboard/sync/page.tsx");
+  for (const [x, X] of [["garmin", "Garmin"], ["hammerhead", "Hammerhead"], ["wahoo", "Wahoo"]]) {
+    assert.match(src, new RegExp(`<div key=\\{\`${x}-\\$\\{deconnexions\\}\`\\} hidden=\\{cacher${X}\\}[^>]*>\\s*<Carte${X} lang=\\{lang\\} onEtat=\\{set${X}\\} />`), `la carte ${X} n'est pas sur la page`);
+    assert.match(src, new RegExp(`if \\(q\\.has\\("${x}"\\)\\) setRetour${X}\\(true\\);`), `le retour de ${X} est masqué`);
+  }
+});
+
+test("Sync Montre : un refus mène toujours à un bouton, et les avis restent lisibles", () => {
+  const src = code("src/app/dashboard/sync/page.tsx");
+  // Déjà relié, ou Polar seul : la carte du haut n'est pas là, « ci-dessous » serait faux.
+  assert.deepEqual([vuePour({ configured: true, polar: "non", derniereSeance: SEANCE }).boutonDansOnglet, vuePour({ configured: false, polar: "reliee" }).boutonDansOnglet, vuePour({ configured: false, polar: "non" }).boutonDansOnglet], [true, true, false]);
+  assert.match(src, /boutonDansOnglet \? \(\s*<>\s*\{configured === true && <p [^>]*>\{e\["ret\.garde"\]\}<\/p>\}\s*<button type="button" onClick=\{\(\) => \{ setActiveTab\("setup"\); setAllerAutoriser\(\(n\) => n \+ 1\); \}\}/, "refus d'une nouvelle autorisation : plus aucun bouton à l'écran");
+  assert.match(src, /\) : aAutoriser && oauth \? <p [^>]*>\{d\["ret\.retry"\]\}<\/p> : null/, "« le bouton ci-dessous » se dit sans bouton");
+  assert.match(src, /\{directSeul && avisLiaison\}/, "relié à Polar : la clé coupée ou la montre détachée ne s'expliquent plus nulle part");
+  assert.match(src, /<div key=\{deconnexions\} hidden=\{cacherPolar\}/, "après « Déconnecter », la carte Polar dit encore « déjà reliée »");
+  assert.match(src, /setDeconnexions\(\(n\) => n \+ 1\);\s*checkStatus\(\);/);
+  // La liste vide se lit AUSSI sous « Ta COROS est reliée » : elle ne dit jamais que la montre reste à relier.
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) assert.doesNotMatch(SY[l]["act.emptyNoWatch"], /reliée|linked|connected|verbunden|conectad|vinculad|ligad/i, `${l} : la liste vide contredit la carte`);
+  // Case « activités » décochée : pas de cadre blanc vide.
+  assert.match(src, /\{configured === true && !carteMontre && \(derniereSeance != null \|\| accesActivites\) && \(\s*<div role="status"/, "un cadre vide s'affiche");
+  assert.match(src, /if \(loadingData \|\| \(configured === null && !statutIllisible\) \|\| /, "statut en panne : l'ancien historique n'est plus cherché");
+  // L'historique ancien : lu sur la plus longue période de la barre, et une panne ne le cache pas.
+  assert.match(src, /fetch\("\/api\/intervals\/data\?type=activities&days=730"\)/);
+  assert.match(src, /\.catch\(\(\) => \{ if \(vivant\) setAncien\(true\); \}\);/);
+  assert.match(src, /setAncien\(true\);\s*loadData\(\);/, "un vieux GPX importé n'apparaît nulle part");
+  assert.match(src, /setDays\(n\); setPeriodeChangee\(true\);/);
+  assert.match(src, /\{accesActivites && <p [^>]*>\{e\["st\.auto"\]\}<\/p>\}/, "accès aux activités décoché : l'écran promet encore des séances");
+  assert.match(code("src/app/api/intervals/status/route.ts"), /\.not\("external_id", "like", "gpx:%"\)\s*\.order\("created_at"/, "un GPX déposé à la main fait dire « Montre reliée »");
+  assert.doesNotMatch(readFileSync("src/data/helpKb.ts", "utf8").split("\n").find((l) => l.includes('path: "/dashboard/sync"')) ?? "", /guide pas à pas/, "l'assistant annonce un guide supprimé");
+});
+
+test("Sync Montre : l'état et l'onglet « Ma montre » disent ce qui est, en mots", () => {
+  const src = code("src/app/dashboard/sync/page.tsx");
+  assert.match(src, /reliee !== null && montreVue \? "border-emerald-200/, "la pastille est verte sans montre");
+  assert.doesNotMatch(src, /animate-ping|(?:bg|text|border)-red-\d+[^"]*"[^\n]*st\.nonReliee/, "la pastille clignote, ou passe au rouge pour qui a remis à plus tard");
+  // « Déconnecter » s'écrit : une corbeille sans texte ne se devinait pas. Et la carte dit ce qui reste.
+  assert.match(src, /<button type="button" onClick=\{handleDeleteCredentials\} className="btn-secondary mt-4">\{d\["disconnect"\]\}<\/button>/);
+  assert.doesNotMatch(src, /Trash2/);
+  // Une erreur « relie de nouveau » amène au bloc qui porte le bouton.
+  assert.match(src, /setActiveTab\("setup"\); setAllerAutoriser\(\(n\) => n \+ 1\);/);
+  assert.match(src, /<section ref=\{cibleAutoriser\}/);
+  // Sans montre, la liste vide n'accuse pas la période.
+  assert.match(src, /\{\(aAutoriser \|\| carteMontre\) && !aDesDonnees \? d\["act\.emptyNoWatch"\] : d\["act\.empty"\]\}/);
+  // Un retour de l'autorisation (refus, case décochée) se lit AVANT la carte, pas sous la barre.
+  assert.ok(src.indexOf("{retourOAuth && ") > 0 && src.indexOf("{retourOAuth && ") < src.indexOf("{aAutoriser && ("), "le refus se lit sous la carte");
+});
+
+test("Sync Montre : les textes, dans les cinq langues", () => {
+  const cles = ["sub", "tab.setup", "act.emptyNoWatch", "act.empty", "well.empty", "connected.title", "cf.delete", "ra.desc", "autre.title", "autre.desc", "autre.cta", "dev.phrase", "priv.lien", "disconnect", "oa.indispo"];
+  const etats = ["st.reliee", "ret.garde", "st.autorise", "st.nonReliee"];
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+    const sy = SY[l] as Record<string, string>, et = SY_ETAT[l] as Record<string, string>;
+    for (const k of cles) {
+      assert.ok(sy[k]?.length > 3, `${l} : « ${k} » manque`);
+      if (l !== "fr") assert.notEqual(sy[k], (SY.fr as Record<string, string>)[k], `${l} : « ${k} » est resté en français`);
+    }
+    for (const k of etats) {
+      assert.ok(et[k]?.length > 3, `${l} : « ${k} » manque`);
+      if (l !== "fr") assert.notEqual(et[k], (SY_ETAT.fr as Record<string, string>)[k], `${l} : « ${k} » est resté en français`);
+    }
+    for (const [k, v] of Object.entries({ ...sy, ...et })) {
+      assert.ok(!/[—–]/.test(v), `${l}.${k} : tiret long`);
+      // Le service s'écrit « intervals.icu ». Seule son app iPhone porte une majuscule (« Intervals.icu Companion »).
+      assert.ok(!/Intervals\.icu(?! Companion)/.test(v), `${l}.${k} : « Intervals.icu »`);
+      assert.ok(!/Supabase/i.test(v), `${l}.${k} : nom d'un prestataire technique`);
+    }
+  }
 });
 
 // ── 8. Constats sur pacevo.fr (16/12/2026) : faux état vide, ISO brut, point décimal ──

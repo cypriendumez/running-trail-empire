@@ -322,7 +322,7 @@ test("l'onglet Sync dit « illisible » sur une panne, sans réessai qui survive
   assert.match(corps, /\.catch\(\(\) => \{\s*if \(g !== generationStatut\.current\) return;\s*setConfigured\(null\); setStatutIllisible\(true\);/, "une panne s'affiche « Non configuré », ou un vieil échec efface un succès");
   assert.match(corps, /useEffect\(\(\) => \(\) => \{ generationStatut\.current\+\+; \}, \[\]\)/, "une réponse arrivée après le démontage touche encore l'état");
   assert.match(page, /const liaisonIllisible = statutIllisible \|\| polar === "illisible";/, "une panne du statut n'arrive plus à la pastille");
-  assert.match(page, /reliee === null \? \(liaisonIllisible \? d\["st\.illisible"\] : d\["st\.checking"\]\)/, "un statut illisible reste « Vérification… » pour toujours");
+  assert.match(page, /const pastille = reliee === null \? \(liaisonIllisible \? "illisible" : "verif"\)[\s\S]*\{pastille === "illisible" \? d\["st\.illisible"\] : pastille === "verif" \? d\["st\.checking"\]/, "un statut illisible reste « Vérification… » pour toujours");
   const i18n = readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8");
   assert.equal(i18n.split('"st.illisible":').length - 1, 5, "le message manque dans une langue");
 });

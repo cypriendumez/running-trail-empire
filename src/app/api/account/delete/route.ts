@@ -12,6 +12,9 @@ import { rendreAccesGarmin } from "@/lib/garmin/retrait";
 import { configurationHammerhead } from "@/lib/hammerhead/oauth";
 import { lireLiaison as lireLiaisonHammerhead } from "@/lib/hammerhead/synchro";
 import { rendreAccesHammerhead } from "@/lib/hammerhead/retrait";
+import { configurationWahoo } from "@/lib/wahoo/oauth";
+import { lireLiaison as lireLiaisonWahoo } from "@/lib/wahoo/synchro";
+import { rendreAccesWahoo } from "@/lib/wahoo/retrait";
 import { stripe, stripeConfigured } from "@/lib/stripe/client";
 import { SEAU_PJ } from "@/lib/messages/piecesJointes";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
@@ -123,6 +126,17 @@ export async function POST() {
     hammerheadAVerifier = r.etat === "aLaMain";
   }
 
+  // Wahoo : même règle. Ses séances partent avec le compte.
+  let wahooAVerifier = false;
+  const wahoo = await lireLiaisonWahoo(admin, user.id);
+  if (wahoo.etat === "illisible") return echec("lecture de la liaison Wahoo", wahoo.cause);
+  if (wahoo.etat === "reliee") {
+    const r = await rendreAccesWahoo(admin, configurationWahoo(), wahoo.liaison);
+    if (r.etat === "aReessayer") return echec("retrait de l'accès Wahoo", `HTTP ${r.status}`);
+    if (r.etat === "aLaMain") await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Compte Wahoo ${wahoo.liaison.wahoo_user_id} : Wahoo répond ${r.status} au retrait, accès à retirer à la main` });
+    wahooAVerifier = r.etat === "aLaMain";
+  }
+
   // 1. Les fichiers : avatar public et pièces jointes, rangés sous `<compte>/`, retirés par
   //    lots jusqu'au dernier (`list` n'en rend que 1 000 à la fois).
   for (const seau of ["avatars", SEAU_PJ]) {
@@ -232,8 +246,8 @@ export async function POST() {
   if (error) {
     await journaliserEchec(admin, { source: "compte", userId: user.id, url: "/api/account/delete", message: `Suppression de compte arrêtée (compte de connexion, données déjà effacées) : ${error.message}` });
     await secondePasseVisites();
-    return NextResponse.json({ error: DONNEES_EFFACEES, donneesEffacees: true, garminAVerifier, hammerheadAVerifier }, { status: 500 });
+    return NextResponse.json({ error: DONNEES_EFFACEES, donneesEffacees: true, garminAVerifier, hammerheadAVerifier, wahooAVerifier }, { status: 500 });
   }
   await secondePasseVisites();
-  return NextResponse.json({ ok: true, garminAVerifier, hammerheadAVerifier });
+  return NextResponse.json({ ok: true, garminAVerifier, hammerheadAVerifier, wahooAVerifier });
 }

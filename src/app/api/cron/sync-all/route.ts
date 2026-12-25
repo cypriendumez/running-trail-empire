@@ -8,6 +8,8 @@ import { configurationGarmin } from "@/lib/garmin/oauth";
 import { passageGarmin } from "@/lib/garmin/passage";
 import { configurationHammerhead } from "@/lib/hammerhead/oauth";
 import { passageHammerhead } from "@/lib/hammerhead/synchro";
+import { configurationWahoo } from "@/lib/wahoo/oauth";
+import { passageWahoo } from "@/lib/wahoo/synchro";
 import { envoyerRappelsReconduction } from "@/lib/billing/reconduction";
 import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { comptesAvecAccord, separerParAccord, MESSAGE_SANS_ACCORD } from "@/lib/auth/accordsComptes";
@@ -142,6 +144,12 @@ export async function GET(req: Request) {
   if (hammerhead) {
     try { await passageHammerhead(admin, hammerhead, debut + 40_000); }
     catch (e) { await journaliserEchecUneFois(admin, { source: "hammerhead", url: "/api/cron/sync-all", message: `Passage Hammerhead interrompu : ${causeStable(e)}` }); }
+  }
+  // Wahoo en direct : de même, et les effacements restés à finir.
+  const wahoo = configurationWahoo();
+  if (wahoo) {
+    try { await passageWahoo(admin, wahoo, debut + 40_000); }
+    catch (e) { await journaliserEchecUneFois(admin, { source: "wahoo", url: "/api/cron/sync-all", message: `Passage Wahoo interrompu : ${causeStable(e)}` }); }
   }
 
   // Les analyses Premium, EN DERNIER : ni la synchro d'un autre coureur ni le rappel légal ne les

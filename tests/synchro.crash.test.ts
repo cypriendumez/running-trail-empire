@@ -449,12 +449,12 @@ test("Apple Watch est le seul cas « lecture seule » qui ait une issue", () => 
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-console.log("\n📣 CE QUE LA PAGE PROMET — quatre montres, et rien de plus\n");
+console.log("\n📣 CE QUE LA PAGE PROMET — les huit marques reliées, chacune avec ce qu'elle fait\n");
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Les pastilles de la page d'accueil, dans l'ordre où elles s'affichent. */
 function pastillesLanding(): { nom: string; pousse: boolean; appli: boolean; passerelle: boolean; app: string | null }[] {
-  const code = codeSeul("src/app/page.tsx");
+  const code = codeSeul("src/app/(accueil)/page.tsx");
   const bloc = code.slice(code.indexOf("const SYNC:"), code.indexOf("export default function LandingPage"));
   return [...bloc.matchAll(/\{\s*nom:\s*"([^"]+)"([^}]*)\}/g)].map((m) => ({
     nom: m[1],
@@ -465,17 +465,26 @@ function pastillesLanding(): { nom: string; pousse: boolean; appli: boolean; pas
   }));
 }
 
-test("la rangée de marques est exactement celle décidée le 23/08/2026", () => {
-  // QUATRE marques, et le critère est devenu unique : la séance arrive-t-elle AU POIGNET ?
-  // Garmin, COROS et Suunto par intervals.icu ; l'Apple Watch par une application tierce.
-  // Polar est parti le 23/08/2026 pour cette seule raison — il lit parfaitement, mais son
-  // API est en lecture seule. Wahoo, Amazfit et Huawei restent SERVIS sans être annoncés.
+test("la rangée de marques est exactement celle décidée le 25/12/2026", () => {
+  // Cyprien : « il y en a d'autres ». Les huit marques que l'application sait relier.
   const pastilles = pastillesLanding().filter((p) => !p.appli).map((p) => p.nom);
-  assert.deepEqual(pastilles, ["Garmin", "COROS", "Suunto", "Apple Watch"]);
+  assert.deepEqual(pastilles, ["Garmin", "COROS", "Suunto", "Wahoo", "Amazfit", "Huawei", "Polar", "Apple Watch"]);
 });
 
-test("Polar a quitté la VITRINE, pas l'application", () => {
-  // ⚠️ LE PIÈGE DE CE RETRAIT, et c'est le plus coûteux du lot. Polar n'a jamais été une
+test("Polar est annoncé en LECTURE seulement, dans les cinq langues", () => {
+  const polar = pastillesLanding().find((p) => p.nom === "Polar");
+  assert.equal(polar?.pousse, false, "Polar est annoncé comme recevant la séance : son API ne le permet pas");
+  assert.equal(polar?.passerelle, false, "aucune application ne fait le pont vers une Polar");
+  const page = codeSeul("src/app/(accueil)/page.tsx");
+  assert.match(page, /SYNC\.filter\(\(m\) => !m\.pousse && !m\.passerelle\)[\s\S]{0,250}L\.sync\.readOnlyValue/, "la ligne « lecture seulement » n'est plus affichée");
+  const dict = readFileSync(join(ROOT, "src/components/landing/landingI18n.ts"), "utf8");
+  const lignes = [...dict.matchAll(/readOnly: "([^"]*)", readOnlyValue: "([^"]+)"/g)];
+  assert.equal(lignes.length, 5);
+  for (const [, marque] of lignes) assert.ok(marque.includes("{marque}"), "la marque est écrite en dur");
+});
+
+test("Polar reste servi par l'application", () => {
+  // ⚠️ UN RETRAIT SILENCIEUX SERAIT COÛTEUX. Polar n'a jamais été une
   // destination d'envoi — il n'est donc dans AUCUNE table à nettoyer. Mais ses sorties
   // arrivent bien dans Pacevo, et c'est ce qui fait tourner tout le produit : VMA, charge,
   // fraîcheur, plan. Le jour où quelqu'un « finira le ménage » en retirant `polar` des
@@ -484,15 +493,19 @@ test("Polar a quitté la VITRINE, pas l'application", () => {
   const sources = readFileSync(join(ROOT, "src/types/index.ts"), "utf8");
   assert.match(sources, /"polar"/, "`polar` doit rester une source d'activité reconnue");
   const guide = readFileSync(join(ROOT, "src/app/dashboard/sync/page.tsx"), "utf8");
-  assert.match(guide, /name: "Polar"/, "le guide de connexion doit continuer d'aider un porteur de Polar");
+  // 25/12/2026 : les pastilles de lettres ont laissé la place à une phrase, et l'étape générique aux gestes par
+  // marque. Polar reste nommé dans les cinq langues, avec la vérité, et garde ses gestes dans la carte.
+  const textesSync = readFileSync(join(ROOT, "src/app/dashboard/sync/syncI18n.tsx"), "utf8");
+  assert.equal((textesSync.match(/"dev\.phrase": "[^"]*Polar[^"]*Polar[^"]*"/g) ?? []).length, 5, "le guide de connexion doit continuer d'aider un porteur de Polar");
+  assert.match(guide, /\{d\["dev\.phrase"\]\}/, "la phrase des montres prises en charge n'est plus affichée");
+  assert.match(readFileSync(join(ROOT, "src/app/onboarding/marquesMontre.ts"), "utf8"), /\{ id: "polar", nom: "Polar", chemin: "connexion", recoit: false \}/, "Polar n'a plus ses gestes dans la carte par marque");
   // Et la lecture reste agnostique de la marque : une activité Polar se décrit comme une autre.
   const l = lectureDe([{ device_name: "Polar Vantage V3", source: "POLAR", start_date_local: "2026-08-21T07:00:00" }]);
   assert.equal(l?.appareil, "Polar Vantage V3");
   assert.equal(l?.source, "Polar");
 });
 
-test("les marques retirées de la page restent servies par l'application", () => {
-  // ⚠️ LE PIÈGE À ÉVITER. Retirer une marque de la vitrine est une décision commerciale.
+test("Wahoo, Amazfit et Huawei restent servies par l'application", () => {
   // La retirer du CODE priverait son porteur de sa séance : pastille orange, et un format
   // Garmin que sa montre ne sait pas lire. Le silence commercial n'est pas un retrait.
   // `as const satisfies` donne à `nom` un type union : sans l'élargir en `string[]`, retirer
@@ -508,10 +521,6 @@ test("l'Apple Watch n'est jamais dans la ligne « envoi sur ta montre »", () =>
   // La ligne est DÉRIVÉE de `pousse`, jamais recopiée. Promettre l'envoi par intervals.icu
   // à une plateforme qu'il ne sait pas atteindre est le pire des deux mensonges possibles.
   const pastilles = pastillesLanding();
-  // Polar ne doit plus figurer du tout : sa présence signalerait un retour en arrière non
-  // décidé, et il n'aurait alors aucune ligne d'envoi — donc une pastille sans promesse.
-  assert.equal(pastilles.find((x) => x.nom === "Polar"), undefined,
-    "Polar est revenu dans la vitrine : c'est une décision commerciale, pas un correctif");
   for (const nom of ["Apple Watch"]) {
     const p = pastilles.find((x) => x.nom === nom);
     assert.ok(p, `${nom} a disparu de la page`);
@@ -524,7 +533,7 @@ test("l'Apple Watch n'est jamais dans la ligne « envoi sur ta montre »", () =>
 test("le compteur « les N plateformes » est calculé, jamais écrit en dur", () => {
   // Un « 8 » recopié dans le dictionnaire aurait survécu au retrait de trois marques et
   // annoncé huit plateformes sous une rangée de cinq.
-  const page = codeSeul("src/app/page.tsx");
+  const page = codeSeul("src/app/(accueil)/page.tsx");
   assert.match(page, /readValue\.replace\("\{n\}",\s*String\(SYNC\.filter/,
     "le nombre de plateformes doit venir de SYNC");
   const dict = readFileSync(join(ROOT, "src/components/landing/landingI18n.ts"), "utf8");
@@ -536,11 +545,7 @@ test("le compteur « les N plateformes » est calculé, jamais écrit en dur", (
   }
 });
 
-test("les cinq notes disent la même chose, et ne parlent plus de Polar", () => {
-  // ⚠️ CE TEST A ÉTÉ RETOURNÉ LE 23/08/2026. Il exigeait auparavant que chaque note nomme
-  // Polar pour dire qu'il ne reçoit pas. Polar ayant quitté la vitrine, une note qui le
-  // nomme encore expliquerait une restriction sur une marque que la page n'affiche plus —
-  // et ferait surgir un nom de nulle part, en cinq langues.
+test("les cinq notes disent la même chose, liaison directe de Polar comprise", () => {
   const dict = readFileSync(join(ROOT, "src/components/landing/landingI18n.ts"), "utf8");
   // ⚠️ ON VISE LA NOTE DE `sync`, PAS TOUTES LES CLÉS `note`. Un `/note:\s*"…"/` global
   // attrapait aussi les cinq `cta.note` — le test rougissait sur des traductions saines,
@@ -551,21 +556,12 @@ test("les cinq notes disent la même chose, et ne parlent plus de Polar", () => 
     assert.match(n, /Apple Watch/, "une note ne mentionne pas l'exception Apple Watch");
     assert.match(n, /intervals\.icu/, "une note ne dit pas par où tout passe");
   }
-  // Les marques retirées de la vitrine ne doivent plus apparaître dans aucune traduction.
+  // Polar se relie aussi SANS intervals.icu depuis le 25/12/2026 : « tout passe par intervals.icu »
+  // et « Pacevo n'accède jamais directement à tes comptes » étaient devenus faux.
   for (const n of notes) {
-    for (const retiree of ["Wahoo", "Amazfit", "Huawei", "Zepp", "Polar"]) {
-      assert.ok(!n.includes(retiree), `« ${retiree} » subsiste dans une traduction`);
-    }
+    assert.match(n, /Polar/, "une note tait la liaison directe de Polar");
+    assert.doesNotMatch(n, /jamais|never|\bnie\b|nunca/i, "une note promet encore qu'aucun compte n'est relié directement");
   }
-  // ET NULLE PART AILLEURS DANS LA VITRINE. La carte de fonctionnalité et la liste du
-  // palier gratuit annonçaient « Sync Garmin, Coros, Polar » en cinq langues — trois
-  // endroits pour une même promesse, et deux avaient survécu au premier nettoyage.
-  // ⚠️ SUR LE CODE SEUL, PAS SUR LE FICHIER BRUT. Le commentaire d'en-tête EXPLIQUE
-  // pourquoi Polar est parti, et le nomme forcément pour le dire. Grepper le fichier tel
-  // quel faisait rougir ce test sur sa propre documentation — et le réflexe aurait été de
-  // supprimer l'explication plutôt que la promesse.
-  assert.ok(!codeSeul("src/components/landing/landingI18n.ts").includes("Polar"),
-    "« Polar » subsiste dans une chaîne affichable de la landing");
 });
 
 test("l'Apple Watch est annoncée comme RECEVANT la séance, sur sa propre ligne", () => {
@@ -586,7 +582,7 @@ test("l'Apple Watch est annoncée comme RECEVANT la séance, sur sa propre ligne
 test("la ligne de passerelle est dérivée de la table, jamais recopiée", () => {
   // Une ligne écrite en dur nommerait encore « Intervals Companion » le jour où la table
   // désignerait une autre application — et la page vanterait un logiciel abandonné.
-  const page = codeSeul("src/app/page.tsx");
+  const page = codeSeul("src/app/(accueil)/page.tsx");
   assert.match(page, /SYNC\.filter\(\(m\) => m\.passerelle\)/, "la ligne doit être dérivée de `passerelle`");
   assert.match(page, /pushBridgeValue\.replace\("\{app\}",\s*m\.passerelleApp/, "le nom de l'application doit venir de `passerelleApp`");
 });

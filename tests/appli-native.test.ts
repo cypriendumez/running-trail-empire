@@ -1499,10 +1499,13 @@ async function main() {
     };
     /** Adresses CALCULÉES en nouvel onglet, relues le 17/12/2026 : toutes externes, sauf mention. */
     const DYNAMIQUES_RELUS: Record<string, string[]> = {
+      // 23/12/2026 : « Ouvrir ma boîte Gmail/Outlook… » après l'inscription. Adresses CONSTANTES de
+      // `src/lib/auth/messagerie.ts`, toutes externes (jamais pacevo.fr : `tests/inscription-reprise`
+      // le vérifie) ; le bouton porte `data-hors-appli`, il n'existe pas dans l'appli.
+      "src/app/(auth)/signup/page.tsx": ["boite.url"],
       "src/app/blog/[slug]/VueArticle.tsx": ["s.url"], // sources scientifiques de l'article
       "src/app/courses/[slug]/page.tsx": ["sasdepart", "topchrono", "tickrace.lien", "chronometrage", "nextrun", "insc.url", "classement.url", "parcours", "e.url"], // partenaires, organisateurs
       "src/app/dashboard/pps/page.tsx": ["PPS_URL"], // pps.athle.fr
-      "src/app/dashboard/sync/page.tsx": ["PAGE_CONNEXIONS"], // intervals.icu/settings/connections (relu le 23/12/2026)
       // https://www.garmin.com/privacy/connect, écrit en dur (garminI18n.ts).
       "src/components/garmin/CarteGarmin.tsx": ["LIEN_GARMIN"],
       "src/components/intervals/GestesMontre.tsx": ["adresseConnexions(m.id)", "APP_STORE_COMPANION"], // page Connexions d'intervals.icu (23/12/2026), App Store

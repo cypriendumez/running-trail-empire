@@ -113,7 +113,7 @@ test("fiche publique : ni prix conseillé, ni promesse du verdict du comparateur
 });
 
 test("accueil : la carte et la ligne « Comparateur » sont retirées, au bon rang dans les 5 langues", () => {
-  const src = code("src/app/page.tsx");
+  const src = code("src/app/(accueil)/page.tsx");
   assert.match(code("src/lib/shop/fonctionsFormule.ts"), /RANG_COMPARATEUR = 7;/);
   assert.match(src, /if \(!COMPARATEUR_ACTIF && i === RANG_COMPARATEUR\) return null;/, "la carte du comparateur n'est plus masquée");
   // Une seule règle pour les trois pages qui listent les formules (22/12/2026) : `fonctionsVisibles`.

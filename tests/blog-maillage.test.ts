@@ -166,7 +166,7 @@ test("page de course : type absent ou inconnu, on ne suppose rien", () => {
 });
 
 test("les trois pages appellent bien le module et rendent un lien par article", () => {
-  const accueil = code("src/app/page.tsx");
+  const accueil = code("src/app/(accueil)/page.tsx");
   assert.match(accueil, /derniersArticles\(3\)\.map\(/, "l'accueil n'affiche plus les derniers articles");
   assert.match(accueil, /href=\{a\.href\}/, "l'accueil ne lie plus les articles");
   const article = code("src/app/blog/[slug]/VueArticle.tsx");
@@ -195,7 +195,7 @@ test("la table légère des titres est strictement égale aux titres du blog, da
 test("l'accueil n'importe aucun fichier lourd du blog", () => {
   // Défaut relevé par @Maestro le 16/11/2026 : l'accueil (composant client) importait tout
   // `blogI18n.ts`, 26 Ko, pour afficher trois titres. Seuls `maillage` et `titres` sont permis.
-  const accueil = code("src/app/page.tsx");
+  const accueil = code("src/app/(accueil)/page.tsx");
   const imports = [...accueil.matchAll(/from\s+["']@\/app\/blog\/([\w\/\[\]-]+)["']/g)].map((m) => m[1]).sort();
   assert.deepEqual(imports, ["maillage", "titres"], `l'accueil importe du blog : ${imports.join(", ")}`);
   assert.match(accueil, /\(TITRES_BLOG\[lang\] \?\? TITRES_BLOG\.fr\)\[a\.cle\]/, "l'accueil ne lit plus les titres dans la table légère");

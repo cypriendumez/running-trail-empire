@@ -276,10 +276,13 @@ async function main() {
     assert.match(codeNu("src/app/(auth)/signup/page.tsx"), /<p data-seul-appli [^>]*>\{L\.verifyAppli\}<\/p>/, "l'écran « vérifie ton e-mail » ne dit pas de revenir dans l'appli");
     assert.match(codeNu("src/app/(auth)/forgot-password/page.tsx"), /<p data-seul-appli [^>]*>\{L\.sentAppli\}<\/p>/, "« mot de passe oublié » ne dit pas de revenir dans l'appli");
     assert.match(codeNu("src/app/(auth)/reset-password/page.tsx"), /router\.push\("\/login\?mdp=change"\);/, "après un nouveau mot de passe, la page de connexion ne rappelle pas l'appli");
-    assert.match(codeNu("src/app/auth/confirm/route.ts"), /return NextResponse\.redirect\(`\$\{origin\}\/onboarding\?confirme=1`\);/, "la confirmation de l'adresse n'est plus signalée au questionnaire");
+    assert.match(codeNu("src/app/auth/confirm/route.ts"), /return NextResponse\.redirect\(`\$\{origin\}\/onboarding\?confirme=\$\{searchParams\.get\("appli"\) === "1" \? "appli" : "1"\}`\);/, "la confirmation de l'adresse n'est plus signalée au questionnaire");
     const ob = codeNu("src/app/onboarding/page.tsx");
-    assert.match(ob, /setConfirme\(new URLSearchParams\(window\.location\.search\)\.get\("confirme"\) === "1"\)/);
-    assert.match(ob, /\{confirme && \(\s*<p data-hors-appli role="status"[^>]*>\s*\{\(AUTH\[lang as Lang\] \?\? AUTH\.fr\)\.signup\.confirmeAppli\}/, "le questionnaire ne dit pas qu'on peut revenir dans l'appli");
+    // 23/12/2026 : la phrase « reviens dans l'appli » ne va plus qu'aux comptes créés dans l'appli
+    // (`confirme=appli`, posé d'après la signature de l'appli à l'envoi du mail).
+    assert.match(ob, /setConfirme\(c === "appli" \? "appli" : c === "1" \? "site" : null\);/);
+    assert.match(codeNu("src/app/api/auth/confirmation/route.ts"), /&type=signup&next=\/onboarding\$\{depuisAppli \? "&appli=1" : ""\}`;/, "le lien d'un compte créé dans l'appli ne le dit plus : le navigateur ne rappellera pas l'appli");
+    assert.match(ob, /\{confirme && \(\s*<p data-hors-appli role="status"[^>]*>\s*\{confirme === "appli" \? \(AUTH\[lang as Lang\] \?\? AUTH\.fr\)\.signup\.confirmeAppli :/, "le questionnaire ne dit pas qu'on peut revenir dans l'appli");
   });
 
   console.log("\n6. CAPTCHA DANS L'APPLI");

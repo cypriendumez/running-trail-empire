@@ -20,7 +20,8 @@ type Tr = (k: string, v?: Record<string, string | number>) => string;
  * Le choix « Je n'ai pas de montre » n'ouvre rien : le plan fonctionne sans.
  *
  * 23/12/2026 (Cyprien : « il faut vraiment rendre ça très très simple ») : une seule phrase avant
- * l'encadré, qui dit ce qu'est intervals.icu et quoi faire sur sa page. L'encadré « ce que Pacevo
+ * l'encadré, qui dit ce qu'est intervals.icu et quoi faire sur sa page (24/12/2026 : elle annonce aussi
+ * le geste du retour, et un avertissement « navigateur déjà connecté » suit l'encadré). L'encadré « ce que Pacevo
  * demande » reste ENTIER et visible avant le bouton : les conditions d'API d'intervals.icu
  * (clause 5.2) l'exigent, on ne le replie pas.
  *
@@ -29,7 +30,7 @@ type Tr = (k: string, v?: Record<string, string | number>) => string;
  * « Terminer », puis seulement quitte la page. Sans application configurée, l'écran le dit et
  * « Terminer » reste possible : on reliera sa montre plus tard, depuis Sync Montre.
  */
-export function EtapeMontre({ tr, cid, marque, onMarque, onOAuth, oauthEnCours }: {
+export function EtapeMontre({ tr, cid, marque, onMarque, onOAuth, oauthEnCours, onBoutonPret }: {
   tr: Tr;
   cid: string;
   marque: MarqueId | null;
@@ -38,6 +39,8 @@ export function EtapeMontre({ tr, cid, marque, onMarque, onOAuth, oauthEnCours }
   onOAuth: () => void;
   /** L'enregistrement qui précède le départ est en cours. */
   oauthEnCours: boolean;
+  /** Dit à la page si « Autoriser Pacevo » existe : sinon sa barre garde un vrai bouton pour terminer. */
+  onBoutonPret: (pret: boolean) => void;
 }) {
   const suite = useRef<HTMLElement>(null);
 
@@ -48,8 +51,8 @@ export function EtapeMontre({ tr, cid, marque, onMarque, onOAuth, oauthEnCours }
     let actif = true;
     fetch("/api/intervals/status")
       .then((r) => r.json())
-      .then((s) => { if (actif) setOauth(s?.oauth === true); })
-      .catch(() => { if (actif) setOauth(false); });
+      .then((s) => { if (actif) { setOauth(s?.oauth === true); onBoutonPret(s?.oauth === true); } })
+      .catch(() => { if (actif) { setOauth(false); onBoutonPret(false); } });
     return () => { actif = false; };
   }, []);
 
@@ -73,7 +76,7 @@ export function EtapeMontre({ tr, cid, marque, onMarque, onOAuth, oauthEnCours }
     <div className="mt-8 space-y-4">
       {/* ── Quelle montre ? ── */}
       <section className="rounded-2xl border border-zinc-200 bg-white px-5 py-6 sm:px-7">
-        <GrilleMarques tr={tr} cid={cid} marque={marque} onMarque={onMarque} />
+        <GrilleMarques tr={tr} cid={cid} marque={marque} onMarque={onMarque} sansAide />
       </section>
 
       {m?.chemin === "aucun" && (
@@ -92,17 +95,20 @@ export function EtapeMontre({ tr, cid, marque, onMarque, onOAuth, oauthEnCours }
           {oauth && (
             <>
               <p className="max-w-prose text-sm leading-relaxed text-zinc-600">{tr("mOAuthIntro")}</p>
-              <DonneesDemandees className="mt-0" />
-              <button type="button" onClick={onOAuth} disabled={oauthEnCours} className="btn-brand disabled:opacity-60">
+              <DonneesDemandees sansCadre />
+              {/* Un navigateur déjà connecté à intervals.icu relie CE compte-là en un clic, sans rien demander
+                  (vécu le 24/12/2026 : un compte d'essai relié au compte habituel). Lu AVANT le bouton. */}
+              <p className="max-w-prose text-sm leading-relaxed text-zinc-600">{tr("mDejaConnecte")}</p>
+              <button type="button" onClick={onOAuth} disabled={oauthEnCours} className="btn-brand w-full justify-center py-3 disabled:opacity-60 sm:w-auto">
                 {oauthEnCours && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
                 {oauthEnCours ? tr("mOAuthEnCours") : tr("mOAuthBouton")}
               </button>
-              <p className="max-w-prose text-sm leading-relaxed text-zinc-500">
-                {m.chemin === "companion" ? tr("mEnsuiteApple") : m.nom ? tr("mEnsuite", { m: m.nom }) : tr("mEnsuiteAutre")}
-              </p>
-              {/* Le secours de celui qu'intervals.icu ne ramène pas après un compte neuf : lu APRÈS le
-                  bouton, il ne retarde plus celui qui a déjà un compte (23/12/2026). */}
-              <p className="max-w-prose text-sm leading-relaxed text-zinc-500">{tr("mPasDeCompte")}</p>
+              <div className="max-w-prose space-y-2 text-sm leading-relaxed text-zinc-600">
+                <p>{m.chemin === "companion" ? tr("mEnsuiteApple") : m.nom ? tr("mEnsuite", { m: m.nom }) : tr("mEnsuiteAutre")}</p>
+                {/* Le secours de celui qu'intervals.icu ne ramène pas après un compte neuf : lu APRÈS le
+                    bouton, il ne retarde plus celui qui a déjà un compte (23/12/2026). */}
+                <p className="text-[13px] text-zinc-500">{tr("mPasDeCompte")}</p>
+              </div>
             </>
           )}
           {oauth === null && (

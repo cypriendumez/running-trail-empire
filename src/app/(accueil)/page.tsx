@@ -18,7 +18,9 @@ import { btnClass } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { LANDING, CATEGORY_CODES } from "@/components/landing/landingI18n";
 import { COMPARATEUR_ACTIF } from "@/lib/shop/comparateurActif";
-import { CHIFFRES_LANDING, chiffreAffiche } from "@/lib/brand/stats";
+import { CHIFFRES, chiffreAffiche } from "@/lib/brand/stats";
+import { useCoursesAVenir } from "@/components/auth/CoursesAVenir";
+import { fmtNombre } from "@/lib/i18n/nombres";
 // Les montants et le formatage viennent de `lib/billing/prix` — ils étaient
 // recopiés ici, dans /pricing, et une TROISIÈME fois (faux) dans les réglages.
 import { fonctionsVisibles, RANG_COMPARATEUR } from "@/lib/shop/fonctionsFormule";
@@ -83,7 +85,8 @@ const FEATURE_ICONS: LucideIcon[] = [Watch, Heart, Mountain, MapPin, ClipboardLi
 //  de flottaison d'un site qui vend de la mesure honnête.
 //
 //  Ce qui reste se recompte :
-//   · (plus aucun nombre de courses depuis le 30/11/2026 : calendrier réduit aux sources légales) ;
+//   · les courses à venir, comptées en base chaque jour (`(accueil)/layout.tsx`, 25/12/2026 :
+//     elles remplacent les « 300+ fiches chaussures ») ;
 //   · data/parcours_certifies.json contient 39 000 parcours (relevé du 29/11/2026) ;
 //   · buildWeekPlan pose 7 jours de plan glissant ;
 //   · .github/workflows/sync-coach.yml demande deux passages par heure — et c'est bien
@@ -94,7 +97,6 @@ const FEATURE_ICONS: LucideIcon[] = [Watch, Heart, Mountain, MapPin, ClipboardLi
 // Les valeurs vivent dans `lib/brand/stats` — elles étaient recopiées ici ET dans le
 // panneau des pages d'auth, qui affichait encore trois chiffres INVENTÉS longtemps
 // après leur retrait d'ici. Une seule source, importée des deux côtés.
-const STAT_VALUES = CHIFFRES_LANDING;
 // Plateformes réellement synchronisables — chacune est justifiée dans le commentaire de
 // la section « SYNCHRONISATION » plus bas. Ne rien ajouter ici sans preuve dans le code :
 // une marque affichée est une promesse d'intégration.
@@ -109,6 +111,10 @@ const STAT_VALUES = CHIFFRES_LANDING;
 // le plus strict des cinq sur son symbole. C'est un arbitrage assumé, pas un oubli : ne
 // pas les retirer « pour bien faire » sans lui en reparler.
 //
+// Amazfit, Huawei et Polar ont le leur depuis le 25/12/2026 (Cyprien : « mets les vrais
+// logos »), pris sur les sites officiels des trois marques, dessin et couleurs intacts
+// (seule la marge vide autour d'Amazfit est rognée).
+//
 // ⚠️ SAUF APPLE, RETIRÉ LE 30/11/2026 (audit juridique, accord de Cyprien). La charte
 // d'Apple (« Guidelines for Using Apple Trademarks and Copyrights », lue le 30/11/2026)
 // interdit tout logo ou symbole Apple sur un site web : seul le NOM peut dire la
@@ -122,31 +128,19 @@ const STAT_VALUES = CHIFFRES_LANDING;
  *
  * ⚠️ DEUX CHANGEMENTS DU 21/08/2026, tous deux voulus par Cyprien avant publication.
  *
- * 1. PLUS DE FICHIERS DE LOGO. Citer une marque pour dire la compatibilité est un usage
- *    nominatif admis ; reproduire son LOGO ne l'est pas de la même façon — Garmin, Apple
- *    et Suunto publient des chartes qui l'encadrent, et Apple est particulièrement strict
- *    sur son symbole. Le nom en toutes lettres dit exactement la même chose et ne demande
- *    l'autorisation de personne. Le site est mis en vente : ce risque ne vaut pas la
- *    brillance de quelques images.
+ * 1. LOGOS RETIRÉS, PUIS REMIS le même jour sur décision de Cyprien (voir plus haut). Ne pas les retirer.
  *
  * 2. STRAVA RETIRÉ. Ce n'est pas une montre — c'est un journal d'activités. Sa place dans
  *    une rangée de montres laissait croire à un poignet.
  *
- * 3. TROIS MARQUES RETIRÉES LE 23/08/2026 : Wahoo, Amazfit et Huawei. Décision
- *    ÉDITORIALE de Cyprien, pas une correction technique — leurs champs d'envoi existent
- *    bel et bien chez intervals.icu (`wahoo_upload_workouts`, `zepp_upload_workouts`,
- *    `huawei_upload_workouts`, relevés à nouveau sur l'API le 23/08/2026) et l'application
- *    continue de les reconnaître et de leur envoyer la séance. Ce qui disparaît, c'est la
- *    PROMESSE PUBLIQUE : le site est mis en vente, et chaque marque affichée est une
- *    intégration que l'acheteur devra maintenir. On n'annonce plus que les cinq qu'un
- *    coureur de fond porte réellement.
+ * 3. LES HUIT MARQUES RELIÉES SONT ANNONCÉES (Cyprien, 25/12/2026 : « il y en a d'autres »).
+ *    Wahoo, Amazfit, Huawei et Polar avaient quitté la vitrine le 23/08/2026, alors que
+ *    l'application continuait de les servir. Elles reviennent, chacune avec ce qu'elle fait
+ *    vraiment : les trois premières reçoivent la séance, Polar non (ligne à part).
  *
- * ⚠️ CONSÉQUENCE SUR L'INVARIANT, à ne pas défaire par mégarde. La page et le code ne
- * sont plus en ÉGALITÉ : ils sont en INCLUSION. Tout ce que la page promet doit être
- * détecté par l'application — promettre l'envoi à une marque qu'on ne sait pas reconnaître
- * reste un mensonge commercial. L'inverse est désormais permis et VOULU : l'application
- * livre plus qu'elle n'annonce. Le test `tests/coach.test.ts` porte cette asymétrie avec
- * la liste explicite des marques tues.
+ * ⚠️ INVARIANT : tout ce que la page promet doit être détecté par l'application
+ * (`DESTINATIONS_MONTRE`), et tout ce que l'application sert est annoncé — ou nommé dans
+ * `TUES_VOLONTAIREMENT` (`tests/coach.test.ts`), vide aujourd'hui.
  *
  * Zwift reste dans cette liste mais N'EST PAS une pastille (`appli: true`) : il reçoit la
  * séance sans se porter. Il est annoncé sur sa propre ligne.
@@ -158,16 +152,12 @@ const SYNC: { nom: string; logo?: string; passerelle?: boolean; passerelleApp?: 
   { nom: "Garmin", logo: "garmin.svg", pousse: true },
   { nom: "COROS", logo: "coros.png", pousse: true },
   { nom: "Suunto", logo: "suunto.svg", pousse: true },
-  // ❌❌ POLAR N'EST PLUS DANS CETTE LISTE — retiré de la vitrine le 23/08/2026, sur
-  // décision de Cyprien, après qu'on lui ait dit ce que ça coûte. La preuve reste ici :
-  // sans elle, quelqu'un remettra Polar dans six mois en constatant que la lecture marche.
-  //
-  // ⚠️ POLAR FONCTIONNE, DANS LE SENS QUI PORTE LE PRODUIT. Ses sorties arrivent dans
-  // Pacevo (`polar_sync_activities`) : allures, zones cardio, VFC, sommeil, charge. Un
-  // porteur de Polar a sa VMA, sa fraîcheur, son plan glissant, son calendrier, le Ghost
-  // Runner et ses analyses. La seule chose qu'il n'a pas, c'est la séance AU POIGNET : il
-  // la lit dans l'application. Le retirer de la vitrine lui fait donc conclure que Pacevo
-  // ne lui sert à rien — c'est le coût assumé de la décision, pas un oubli.
+  { nom: "Wahoo", logo: "wahoo.svg", pousse: true },
+  { nom: "Amazfit", logo: "amazfit.svg", pousse: true },
+  { nom: "Huawei", logo: "huawei.svg", pousse: true },
+  // ⚠️ POLAR LIT SANS RECEVOIR. Revenu dans la vitrine le 25/12/2026 (retiré le 23/08/2026) :
+  // ses sorties arrivent, par intervals.icu ou par la liaison directe. `pousse` RESTE FAUX et
+  // sa ligne dit que la séance se suit dans l'application.
   //
   // POURQUOI IL NE PEUT PAS RECEVOIR, vérifié sous quatre angles le 23/08/2026 :
   //  1. API intervals.icu : cinq champs `polar_*`, tous en lecture
@@ -188,8 +178,8 @@ const SYNC: { nom: string; logo?: string; passerelle?: boolean; passerelleApp?: 
   //     une API ouverte, donc un tiers a pu bâtir « Intervals Companion ». Polar n'a
   //     aucune porte équivalente côté montre. C'est toute la différence entre les deux.
   //
-  // À QUELLE CONDITION LE REMETTRE : le jour où Polar publiera une API d'écriture. Pas
-  // avant, et pas « parce que la lecture marche » — c'est justement ce qu'on a tranché.
+  // Passer `pousse` à vrai le jour où Polar publiera une API d'écriture, pas avant.
+  { nom: "Polar", logo: "polar.svg", pousse: false },
   // Apple n'a AUCUN champ chez intervals.icu, dans aucun sens — revérifié sur l'API le
   // 23/08/2026 : 162 champs, pas un seul `apple*`. Mais « pas de champ » ne veut PAS dire
   // « ne reçoit pas », et la page l'a laissé croire jusqu'au 23/08/2026 : l'Apple Watch
@@ -249,7 +239,15 @@ export default function LandingPage() {
   const navLink = solidNav ? "hover:text-zinc-900 transition-colors" : `hover:text-white transition-colors ${navOmbre}`;
 
   const filtered = activeCategory === "ALL" ? PROGRAMS : PROGRAMS.filter((p) => p.category === activeCategory);
-  const stats = [L.stats.routes, L.stats.plan, L.stats.replan, L.stats.gratuit];
+  // Compte illisible : la case disparaît, jamais une valeur de repli.
+  const courses = useCoursesAVenir();
+  // Trois chiffres, tous sur ce que contient l'appli. « 0 € · Pour commencer » retiré le 25/12/2026
+  // (Cyprien) : le gratuit se dit déjà dans les boutons et les tarifs.
+  const stats = [
+    { valeur: CHIFFRES.parcours, nom: L.stats.routes },
+    { valeur: chiffreAffiche(CHIFFRES.plan, lang), nom: L.stats.plan },
+    ...(courses != null ? [{ valeur: fmtNombre(courses, lang, 0), nom: L.stats.races }] : []),
+  ];
 
   return (
     <div className="min-h-screen bg-white font-sans text-zinc-900 antialiased">
@@ -675,11 +673,12 @@ export default function LandingPage() {
         <p className="text-center text-[11px] font-semibold text-zinc-500 first-letter:uppercase">
           {L.sync.title}
         </p>
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+        {/* Grille 2 puis 4 colonnes : huit pastilles sur une ligne débordent, et la dernière restait seule. */}
+        <div className="mx-auto mt-6 grid max-w-3xl grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           {SYNC.filter((m) => !m.appli).map((m) => (
             <span
               key={m.nom}
-              className="inline-flex h-14 items-center justify-center rounded-2xl border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 shadow-sm transition-colors hover:border-zinc-300 first-letter:uppercase"
+              className="inline-flex h-14 items-center justify-center rounded-2xl border border-zinc-200 bg-white px-3 sm:px-5 text-sm font-semibold text-zinc-700 shadow-sm transition-colors hover:border-zinc-300 first-letter:uppercase"
             >
               {m.logo
                 // eslint-disable-next-line @next/next/no-img-element
@@ -699,10 +698,8 @@ export default function LandingPage() {
             marques l'ont prouvé chacune à sa façon : Strava est un journal d'activités, il
             n'y a rien à lui envoyer ; Polar lit sans jamais pouvoir recevoir. Les taire,
             c'était promettre à leur porteur une séance qui n'arriverait jamais au poignet.
-            Depuis le 23/08/2026, la vitrine ne montre plus QUE des montres qui vont jusqu'au
-            poignet — voir le bloc de preuves sur `SYNC` en haut de ce fichier — mais les
-            trois lignes restent séparées : elles disent des choses différentes, et l'Apple
-            Watch y arrive par un chemin qui n'est pas celui de Garmin.
+            Les lignes restent donc séparées : Polar a la sienne (depuis le 25/12/2026), et
+            l'Apple Watch arrive au poignet par un chemin qui n'est pas celui de Garmin.
             La liste des marques est DÉRIVÉE de `SYNC`, jamais recopiée : ajouter demain une
             plateforme qui reçoit met la ligne à jour toute seule. */}
         <div className="mx-auto mt-7 max-w-2xl space-y-2 text-center text-xs leading-relaxed text-zinc-500">
@@ -728,6 +725,13 @@ export default function LandingPage() {
               {L.sync.pushBridgeValue.replace("{app}", m.passerelleApp ?? "")}
             </p>
           ))}
+          {/* Lit sans recevoir (Polar) : le dire ici, sinon la pastille promet une séance au poignet. */}
+          {SYNC.filter((m) => !m.pousse && !m.passerelle).map((m) => (
+            <p key={m.nom}>
+              <span className="font-semibold text-zinc-700">{L.sync.readOnly.replace("{marque}", m.nom)}</span>{" "}
+              {L.sync.readOnlyValue}
+            </p>
+          ))}
           {/* Une ligne à part pour ce qui reçoit la séance SANS être une montre : Zwift
               la reçoit vraiment, mais l'annoncer « sur ta montre » serait faux. */}
           <p>
@@ -742,11 +746,11 @@ export default function LandingPage() {
 
       {/* ── STATS ── */}
       <Container className="py-16 sm:py-20">
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 sm:grid-cols-4">
-          {stats.map((label, i) => (
-            <div key={label} className="bg-white px-3 py-7 text-center sm:px-6">
-              <div className="text-3xl font-semibold tracking-tight">{chiffreAffiche(STAT_VALUES[i], lang)}</div>
-              <div className="mt-1 text-sm text-zinc-500">{label}</div>
+        <div className={`grid gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 ${stats.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+          {stats.map((s) => (
+            <div key={s.nom} className="bg-white px-1 py-6 text-center sm:px-6 sm:py-7">
+              <div className="whitespace-nowrap text-xl font-semibold tracking-tight min-[360px]:text-2xl sm:text-3xl">{s.valeur}</div>
+              <div className="mt-1 text-[11px] leading-snug text-zinc-500 min-[360px]:text-xs sm:text-sm">{s.nom}</div>
             </div>
           ))}
         </div>

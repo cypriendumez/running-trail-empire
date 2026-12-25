@@ -9,12 +9,12 @@ import { Logo } from "@/components/brand/Logo";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { OB } from "./onboardingI18n";
-import { FOCUS, SEGMENT, TUILE, CHAMP } from "./habillage";
+import { FOCUS, SEGMENT, TUILE, TUILE_PHRASE, CHAMP } from "./habillage";
 import { EtapeMontre } from "./EtapeMontre";
 import type { MarqueId } from "./marquesMontre";
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthLabel } from "@/data/healthCatalog";
 import { TERRAINS, terrainLabel } from "@/data/terrainCatalog";
-import { AGE_MINIMUM, ageEntier, estMajeur } from "@/lib/legal/age";
+import { ageEntier, estMajeur } from "@/lib/legal/age";
 import { QUESTIONS_APTITUDE, TYPE_APTITUDE, validerAptitude, pathologieMaladieConnue, clicAptitude, reponduAptitude, type CasesAptitude, type QuestionAptitude } from "@/lib/health/aptitude";
 import { APTITUDE_UI } from "@/lib/health/aptitudeI18n";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
@@ -23,7 +23,7 @@ import { causeSansValeur } from "@/lib/journal/causeSansValeur";
 import { ecrireLangueInscription } from "@/lib/i18n/langueInscription";
 import { SupprimerInscription } from "@/components/auth/SupprimerInscription";
 import { AUTH } from "@/components/auth/authI18n";
-import { COLONNES_REPRISE, brouillon, reprendre, type EtapeReponses } from "@/lib/onboarding/reprise";
+import { COLONNES_REPRISE, BORNES_MESURE, brouillon, defautJours, mesureValide, nombreSaisi, refusEncoreVrais, reprendre, SEANCES_MIN, type EtapeReponses } from "@/lib/onboarding/reprise";
 
 /**
  * LE QUESTIONNAIRE D'INSCRIPTION — refondu le 11/10/2026.
@@ -51,6 +51,8 @@ import { COLONNES_REPRISE, brouillon, reprendre, type EtapeReponses } from "@/li
 type Step = "profile" | "training" | "health" | "watch" | "done";
 const STEPS: Step[] = ["profile", "training", "health", "watch", "done"];
 const ETAPES = 4;
+/** « Relier ma montre plus tard » : une sortie discrète, jamais à la place du bouton principal. */
+const LIEN_SORTIE = "inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-zinc-600 underline underline-offset-2 hover:text-zinc-900 disabled:opacity-50";
 
 /** Une question de la feuille : intitulé, aide d'une phrase, contrôle. */
 function Question({ id, titre, aide, marque, children }: {
@@ -70,6 +72,18 @@ function Question({ id, titre, aide, marque, children }: {
       {aide && <p id={`${id}-a`} className="mt-1 max-w-prose text-sm leading-relaxed text-zinc-500">{aide}</p>}
       <div className="mt-4">{children}</div>
     </section>
+  );
+}
+
+/**
+ * La case dessinée devant une phrase à cocher. Décorative (`aria-hidden`) : l'état est porté par l'`input` voisin.
+ * La coche double la couleur (un daltonien doit voir la différence), et le contour de la case vide se voit sur blanc.
+ */
+function CaseDessinee({ coche }: { coche: boolean }) {
+  return (
+    <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${coche ? "border-emerald-600 bg-emerald-600 text-white" : "border-zinc-500 bg-white"}`}>
+      {coche && <Check className="h-3.5 w-3.5" />}
+    </span>
   );
 }
 
@@ -103,20 +117,24 @@ function Choix<V extends string | number>({ id, options, valeur, onChange, varia
 }
 
 /** Choix MULTIPLE : de vraies cases à cocher, la coche double la couleur. */
-function Cases({ id, options, valeurs, onToggle, disposition, aide }: {
+function Cases({ id, options, valeurs, onToggle, disposition, aide, erreur, phrases }: {
   id: string; options: readonly { v: string; l: string; sr?: string }[]; valeurs: readonly string[];
   onToggle: (v: string) => void; disposition: string; aide?: boolean;
+  /** Identifiant de la phrase qui explique un refus, quand elle est affichée. */
+  erreur?: string;
+  /** Les options sont des phrases entières : alignées à gauche, une case visible devant le texte. */
+  phrases?: boolean;
 }) {
   return (
-    <div role="group" aria-labelledby={`${id}-t`} aria-describedby={aide ? `${id}-a` : undefined} className={disposition}>
+    <div role="group" aria-labelledby={`${id}-t`} aria-describedby={[aide ? `${id}-a` : "", erreur ?? ""].filter(Boolean).join(" ") || undefined} className={disposition}>
       {options.map((o) => {
         const oid = `${id}-${o.v}`;
         const coche = valeurs.includes(o.v);
         return (
           <label key={o.v} htmlFor={oid} className="relative cursor-pointer">
             <input id={oid} type="checkbox" checked={coche} onChange={() => onToggle(o.v)} className="peer sr-only" />
-            <span className={TUILE}>
-              {coche && <Check aria-hidden="true" className="h-4 w-4 shrink-0" />}
+            <span className={phrases ? TUILE_PHRASE : TUILE}>
+              {phrases ? <CaseDessinee coche={coche} /> : coche && <Check aria-hidden="true" className="h-4 w-4 shrink-0" />}
               <span aria-hidden={o.sr ? true : undefined}>{o.l}</span>
               {o.sr && <span className="sr-only">{o.sr}</span>}
             </span>
@@ -128,16 +146,35 @@ function Cases({ id, options, valeurs, onToggle, disposition, aide }: {
 }
 
 /** Mesure chiffrée, unité DANS le champ (16 px sur mobile : iOS ne zoome pas). */
-function Mesure({ id, label, unite, valeur, onChange, placeholder, min, max }: {
+/**
+ * ⚠️ `type="text"`, PAS `type="number"` (23/12/2026). Un champ « nombre » ne livre jamais la virgule :
+ * selon la langue du navigateur il rend « 72.5 » ou une chaîne VIDE, et l'écran disait alors « Poids à
+ * renseigner » devant un champ rempli. Il change aussi de valeur sous la molette et pose ses flèches
+ * sur l'unité. Le clavier chiffré du téléphone vient de `inputMode` ; le filtre ne garde que les chiffres
+ * (et un séparateur pour le poids).
+ */
+function Mesure({ id, label, unite, valeur, onChange, decimal, invalide, decritPar, onEntree, dernier }: {
   id: string; label: string; unite: string; valeur: string; onChange: (v: string) => void;
-  placeholder: string; min: number; max: number;
+  /** Clavier à virgule sur téléphone (le poids) ; sinon chiffres seuls. */
+  decimal?: boolean;
+  /** Vrai après un « Continuer » refusé, tant que la valeur manque ou reste refusée. */
+  invalide?: boolean;
+  /** L'identifiant de la phrase qui explique le refus, s'il y en a une. */
+  decritPar?: string;
+  /** Entrée : au premier champ vide parmi les suivants, sinon comme « Continuer ». */
+  onEntree?: () => void;
+  /** Dernier champ de la rangée : la touche du clavier du téléphone dit « OK », pas « Suivant ». */
+  dernier?: boolean;
 }) {
   return (
     <div>
       <label htmlFor={id} className="block text-sm font-medium text-zinc-700">{label}</label>
       <div className="relative mt-1.5">
-        <input id={id} type="number" inputMode="numeric" value={valeur} onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder} min={min} max={max} className={CHAMP} />
+        <input id={id} type="text" inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" enterKeyHint={dernier ? "done" : "next"}
+          value={valeur} onChange={(e) => onChange(decimal ? e.target.value.replace(/[^\d.,]/g, "").slice(0, 6) : e.target.value.replace(/\D/g, "").slice(0, 4))}
+          onKeyDown={(e) => { if (e.key === "Enter" && onEntree) { e.preventDefault(); onEntree(); } }}
+          aria-invalid={invalide ? true : undefined} aria-describedby={decritPar}
+          className={CHAMP} />
         <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-zinc-500">{unite}</span>
       </div>
     </div>
@@ -161,9 +198,13 @@ export default function OnboardingPage() {
   const cid = useId();
   const router = useRouter();
   const { lang } = useT();
-  // `?confirme=1` : posé par /auth/confirm. Lu après le montage, sans écart d'hydratation.
-  const [confirme, setConfirme] = useState(false);
-  useEffect(() => { setConfirme(new URLSearchParams(window.location.search).get("confirme") === "1"); }, []);
+  // `?confirme=1` (compte créé sur le site) ou `=appli` (créé dans l'appli) : posé par /auth/confirm.
+  // Lu après le montage, sans écart d'hydratation.
+  const [confirme, setConfirme] = useState<"site" | "appli" | null>(null);
+  useEffect(() => {
+    const c = new URLSearchParams(window.location.search).get("confirme");
+    setConfirme(c === "appli" ? "appli" : c === "1" ? "site" : null);
+  }, []);
   const tr = (k: string, v?: Record<string, string | number>) => {
     let s = (OB[lang] ?? OB.fr)[k] ?? OB.fr[k] ?? k;
     // `split/join` et non `replace` : une phrase peut citer deux fois la même variable
@@ -179,6 +220,8 @@ export default function OnboardingPage() {
   // L'étape où l'on a tenté de continuer avec des réponses manquantes : on ne signale
   // un manque qu'APRÈS cette tentative, pas en rouge dès l'arrivée sur la page.
   const [tente, setTente] = useState<Step | null>(null);
+  /** Ce qui manquait ou était refusé AU MOMENT du dernier « Continuer » refusé. */
+  const [refus, setRefus] = useState<{ id: string; label: string; phrase: boolean }[]>([]);
   const titreRef = useRef<HTMLHeadingElement>(null);
 
   const [profile, setProfile] = useState({
@@ -230,6 +273,15 @@ export default function OnboardingPage() {
   // Étape Montre (le détail vit dans EtapeMontre.tsx) : la page ne garde que ce dont sa
   // barre d'actions a besoin — la marque choisie et « la clé est enregistrée ».
   const [marque, setMarque] = useState<MarqueId | null>(null);
+  // « Autoriser Pacevo » existe-t-il dans la page ? Faux tant qu'on ne sait pas, et si la liaison est indisponible.
+  const [boutonMontre, setBoutonMontre] = useState(false);
+  // « Précédent » depuis la page d'intervals.icu : le navigateur peut ressortir cette page telle qu'il l'a
+  // quittée, en plein enregistrement. Sans ceci, « Autoriser Pacevo » et toute la barre resteraient éteints.
+  useEffect(() => {
+    const rouvrir = (e: PageTransitionEvent) => { if (e.persisted) setLoading(false); };
+    window.addEventListener("pageshow", rouvrir);
+    return () => window.removeEventListener("pageshow", rouvrir);
+  }, []);
 
   // ── LE QUESTIONNAIRE SE REPREND (22/12/2026, lib/onboarding/reprise) ──
   // On relit d'abord ce qui est déjà enregistré ; le formulaire s'affiche ensuite. Sans réponse
@@ -301,42 +353,78 @@ export default function OnboardingPage() {
 
   // ── Ce qui manque, étape par étape (l'identifiant sert à y amener la personne) ──
   const sansEmoji = (s: string) => s.replace(/^[^\p{L}\p{N}]+/u, "");
-  const manquants = (s: Step): { id: string; label: string }[] => {
+  const manquants = (s: Step): { id: string; label: string; phrase: boolean }[] => {
+    const ageLu = ageEntier(profile.age);
+    const ageIllisible = !!profile.age && (ageLu == null || ageLu >= 120);
+    // Deux causes, deux phrases : aucun jour coché, ou moins de jours que de séances.
+    const defaut = defautJours(profile.days_per_week, profile.available_days);
+    const phraseJours = defaut === "aucun" ? tr("joursAucun") : tr("joursInsuffisants", { n: profile.days_per_week ?? 0 });
     const m: [boolean, string, string][] =
       s === "profile" ? [
+        // Dans l'ORDRE DE L'ÉCRAN : le curseur va au premier champ de la liste.
         [!profile.age, `${cid}-age`, tr("age")],
+        // « 1978 » ou « 150 » : une faute de frappe, pas un mineur. Chaque cause a sa phrase.
+        [ageIllisible, `${cid}-age`, tr("ageIllisible")],
         // Réservé aux personnes majeures (lib/legal/age : conditions de Gemini, 09/11/2026).
-        [!!profile.age && !estMajeur(profile.age), `${cid}-age`, tr("ageMin")],
+        [!!profile.age && !ageIllisible && !estMajeur(profile.age), `${cid}-age`, tr("ageMin")],
         [!profile.height_cm, `${cid}-taille`, sansUnite(tr("height"))],
+        // Une valeur hors bornes (une taille de « 17 ») passait, puis faisait échouer TOUTE l'écriture.
+        [!!profile.height_cm && !mesureValide(profile.height_cm, BORNES_MESURE.taille), `${cid}-taille`, tr("tailleBornes")],
         [!profile.weight_kg, `${cid}-poids`, sansUnite(tr("weight"))],
+        [!!profile.weight_kg && !mesureValide(profile.weight_kg, BORNES_MESURE.poids), `${cid}-poids`, tr("poidsBornes")],
         [!profile.gender, `${cid}-genre`, tr("gender")],
       ] : s === "training" ? [
-        [profile.running_years == null, `${cid}-anciennete`, tr("expTitle")],
-        [profile.running_years === 0 && !profile.peut_courir_30min, `${cid}-trente`, tr("q30Title")],
-        [profile.days_per_week == null, `${cid}-frequence`, tr("dpwShort")],
-        [profile.main_terrains.length === 0, `${cid}-terrains`, tr("terrTitle")],
-        [!profile.elevation_pref, `${cid}-denivele`, tr("elevTitle")],
+        // Des NOMS COURTS dans la barre du bas : « Il reste à renseigner : Depuis combien de temps cours-tu ?,
+        // Séances de course par semaine, … » ne se lisait pas (24/12/2026). Toujours dans l'ordre de l'écran.
+        [profile.running_years == null, `${cid}-anciennete`, tr("cAnciennete")],
+        [profile.running_years === 0 && !profile.peut_courir_30min, `${cid}-trente`, tr("c30")],
+        [profile.days_per_week == null, `${cid}-frequence`, tr("cSeances")],
+        // Cinq séances et deux jours cochés : le plan n'en placerait que deux (`defautJours`).
+        [defaut != null, `${cid}-jours`, phraseJours],
+        [profile.main_terrains.length === 0, `${cid}-terrains`, tr("cTerrains")],
+        [!profile.elevation_pref, `${cid}-denivele`, tr("cCotes")],
       ] : s === "health" ? [
-        [!healthAnswered, `${cid}-sante`, tr("healthTitle")],
+        // « Santé & antécédents » ne correspondait à aucun intitulé de l'écran (24/12/2026).
+        [!healthAnswered, `${cid}-sante`, tr("cSante")],
         [!aptRepondu, `${cid}-aptitude`, APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].titre],
       ] : [];
-    return m.filter(([manque]) => manque).map(([, id, label]) => ({ id, label: sansEmoji(label) }));
+    // Une valeur refusée s'explique par une PHRASE entière ; une réponse absente, par son intitulé dans la liste.
+    const phrases = new Set([tr("ageIllisible"), tr("ageMin"), tr("tailleBornes"), tr("poidsBornes"), phraseJours]);
+    return m.filter(([manque]) => manque).map(([, id, label]) => ({ id, label: sansEmoji(label), phrase: phrases.has(label) }));
   };
-  const manqueIci = tente === step ? manquants(step) : [];
+  // FIGÉS AU CLIC : sans cela, retaper « 175 » après un refus affichait la phrase dès le « 1 », et un
+  // lecteur d'écran relisait le bloc à chaque chiffre. Un refus s'efface dès qu'il est corrigé, et le
+  // refus d'un champ chiffré s'OUBLIE dès que sa valeur change (`oublier`) : effacer puis retaper ne le
+  // fait pas revenir. Aucune question NOUVELLE n'est signalée avant le « Continuer » suivant ; une
+  // question déjà refusée garde sa phrase tant qu'elle est fausse, avec les chiffres du moment (`refusEncoreVrais`).
+  const manqueIci = tente === step ? refusEncoreVrais(refus, manquants(step)) : [];
   const manque = (id: string) => manqueIci.some(x => x.id === id);
+  /** La phrase qui explique le refus d'un champ (étape 1), affichée sous la rangée et reliée au champ. */
+  const phraseDe = (id: string) => (manqueIci.some(x => x.id === id && x.phrase) ? `${id}-erreur` : undefined);
+  const oublier = (id: string) => setRefus(r => (r.some(x => x.id === id) ? r.filter(x => x.id !== id) : r));
+  /** Entrée dans un champ : au premier champ VIDE parmi les suivants, sinon comme « Continuer ». */
+  const entree = (...suivants: string[]) => () => {
+    const vide = suivants.map(id => document.getElementById(id) as HTMLInputElement | null).find(el => el && !el.value);
+    if (vide) vide.focus(); else continuer();
+  };
   const marqueManque = (id: string) => (manque(id) ? { texte: tr("missingShort"), ton: "alerte" as const } : undefined);
 
-  function next() { if (stepIdx < STEPS.length - 1) setStep(STEPS[stepIdx + 1]); }
+  // Le bandeau d'arrivée (« adresse confirmée ») ne vaut que pour l'écran où l'on arrive.
+  function next() { if (stepIdx < STEPS.length - 1) { setConfirme(null); setStep(STEPS[stepIdx + 1]); } }
   function prev() { if (stepIdx > 0) { setTente(null); setStep(STEPS[stepIdx - 1]); } }
 
   /** « Continuer » reste cliquable : il dit ce qui manque et y amène, plutôt qu'un bouton mort. */
   function continuer() {
     const m = manquants(step);
     if (m.length) {
+      setRefus(m);
       setTente(step);
       const cible = document.getElementById(m[0].id);
       const doux = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      cible?.scrollIntoView({ behavior: doux ? "smooth" : "auto", block: "center" });
+      // Un bloc haut (les deux listes de santé) centré sur son MILIEU laissait son intitulé, son aide et la case
+      // qui reçoit le focus au-dessus de l'écran : il se cale sur son début (24/12/2026).
+      const haut = !!cible && cible.getBoundingClientRect().height > window.innerHeight * 0.6;
+      cible?.scrollIntoView({ behavior: doux ? "smooth" : "auto", block: haut ? "start" : "center" });
       (cible?.querySelector("input") ?? cible)?.focus?.({ preventScroll: true });
       return;
     }
@@ -364,8 +452,8 @@ export default function OnboardingPage() {
 
     const { error: profileError } = await supabase.from("profiles").update({
       age: ageEntier(profile.age), // la valeur contrôlée par `estMajeur`, pas un autre parseInt
-      height_cm: parseInt(profile.height_cm),
-      weight_kg: parseFloat(profile.weight_kg),
+      height_cm: Math.round(nombreSaisi(profile.height_cm) ?? NaN),
+      weight_kg: nombreSaisi(profile.weight_kg) ?? NaN,
       gender: profile.gender,
       // Pas de VMA à l'inscription → mode par défaut prudent ; le coach l'affine ensuite.
       mode: "ludique",
@@ -493,6 +581,7 @@ export default function OnboardingPage() {
       window.location.assign(`/api/intervals/oauth/start?retour=inscription${marque ? `&marque=${marque}` : ""}`);
       return;
     }
+    setConfirme(null);
     setStep("done");
     setLoading(false);
   }
@@ -537,7 +626,7 @@ export default function OnboardingPage() {
             dans l'appli peut y revenir (17/12/2026). Pas dans l'appli elle-même (`data-hors-appli`). */}
         {confirme && (
           <p data-hors-appli role="status" className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-            {(AUTH[lang as Lang] ?? AUTH.fr).signup.confirmeAppli}
+            {confirme === "appli" ? (AUTH[lang as Lang] ?? AUTH.fr).signup.confirmeAppli : (AUTH[lang as Lang] ?? AUTH.fr).signup.confirme}
           </p>
         )}
         {!pret && (
@@ -560,13 +649,24 @@ export default function OnboardingPage() {
         {/* ── 1. PROFIL ── */}
         {pret && step === "profile" && (
           <div className="mt-8 divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
-            <div className="grid grid-cols-3 gap-3 px-5 py-6 sm:gap-4 sm:px-7">
-              <Mesure id={`${cid}-age`} label={tr("age")} unite={tr("uAns")} valeur={profile.age}
-                onChange={(v) => setProfile(p => ({ ...p, age: v }))} placeholder="" min={AGE_MINIMUM} max={99} />
-              <Mesure id={`${cid}-taille`} label={sansUnite(tr("height"))} unite={tr("uCm")} valeur={profile.height_cm}
-                onChange={(v) => setProfile(p => ({ ...p, height_cm: v }))} placeholder="" min={140} max={220} />
-              <Mesure id={`${cid}-poids`} label={sansUnite(tr("weight"))} unite={tr("uKg")} valeur={profile.weight_kg}
-                onChange={(v) => setProfile(p => ({ ...p, weight_kg: v }))} placeholder="" min={40} max={150} />
+            <div className="px-5 py-6 sm:px-7">
+              <div className="grid grid-cols-3 gap-3 sm:gap-4">
+                <Mesure id={`${cid}-age`} label={tr("age")} unite={tr("uAns")} valeur={profile.age}
+                  onChange={(v) => { if (v !== profile.age) oublier(`${cid}-age`); setProfile(p => ({ ...p, age: v })); }}
+                  invalide={manque(`${cid}-age`)} decritPar={phraseDe(`${cid}-age`)} onEntree={entree(`${cid}-taille`, `${cid}-poids`)} />
+                <Mesure id={`${cid}-taille`} label={sansUnite(tr("height"))} unite={tr("uCm")} valeur={profile.height_cm}
+                  onChange={(v) => { if (v !== profile.height_cm) oublier(`${cid}-taille`); setProfile(p => ({ ...p, height_cm: v })); }}
+                  invalide={manque(`${cid}-taille`)} decritPar={phraseDe(`${cid}-taille`)} onEntree={entree(`${cid}-poids`)} />
+                <Mesure id={`${cid}-poids`} label={sansUnite(tr("weight"))} unite={tr("uKg")} valeur={profile.weight_kg}
+                  onChange={(v) => { if (v !== profile.weight_kg) oublier(`${cid}-poids`); setProfile(p => ({ ...p, weight_kg: v })); }}
+                  decimal dernier invalide={manque(`${cid}-poids`)} decritPar={phraseDe(`${cid}-poids`)} onEntree={entree()} />
+              </div>
+              {/* Une valeur refusée s'explique ICI, sous les champs : dans la barre du bas, le clavier du téléphone la couvrait. */}
+              {manqueIci.some(m => m.phrase) && (
+                <div role="alert" className="mt-3 space-y-2">
+                  {manqueIci.filter(m => m.phrase).map(m => <p key={m.id} id={`${m.id}-erreur`} className="text-sm text-amber-800">{m.label}</p>)}
+                </div>
+              )}
             </div>
             <Question id={`${cid}-genre`} titre={tr("gender")} marque={marqueManque(`${cid}-genre`)}>
               <Choix id={`${cid}-genre`} variante="segment" grille="grid-cols-3" valeur={profile.gender}
@@ -597,13 +697,15 @@ export default function OnboardingPage() {
             <Question id={`${cid}-frequence`} titre={tr("dpwShort")} aide={tr("dpwHint")} marque={marqueManque(`${cid}-frequence`)}>
               <Choix id={`${cid}-frequence`} variante="segment" grille="grid-cols-6" aide
                 valeur={profile.days_per_week} onChange={(v) => setProfile(p => ({ ...p, days_per_week: v }))}
-                options={[2, 3, 4, 5, 6, 7].map(n => ({ v: n, l: String(n) }))} />
+                options={[SEANCES_MIN, 3, 4, 5, 6, 7].map(n => ({ v: n, l: String(n) }))} />
             </Question>
-            <Question id={`${cid}-jours`} titre={tr("daysShortTitle")} aide={tr("daysHint")}>
-              <Cases id={`${cid}-jours`} disposition="grid grid-cols-4 gap-2 sm:grid-cols-7" aide
+            <Question id={`${cid}-jours`} titre={tr("daysShortTitle")} aide={tr("daysHint")} marque={marqueManque(`${cid}-jours`)}>
+              <Cases id={`${cid}-jours`} disposition="grid grid-cols-4 gap-2 sm:grid-cols-7" aide erreur={manque(`${cid}-jours`) ? `${cid}-jours-erreur` : undefined}
                 valeurs={profile.available_days.map(String)}
                 onToggle={(v) => { const d = Number(v); setProfile(p => ({ ...p, available_days: p.available_days.includes(d) ? p.available_days.filter(x => x !== d) : [...p.available_days, d] })); }}
                 options={[1, 2, 3, 4, 5, 6, 0].map(d => ({ v: String(d), l: tr("dayShort").split(",")[d], sr: jourLong(d) }))} />
+              {/* Le refus se dit ICI, sous les jours : c'est là qu'il se corrige. Tant qu'il est vrai il reste, avec les chiffres du moment. */}
+              {manqueIci.filter(m => m.id === `${cid}-jours`).map(m => <p key={m.id} id={`${m.id}-erreur`} role="alert" className="mt-3 text-sm text-amber-800">{m.label}</p>)}
             </Question>
             {/* Terrains — CHOIX MULTIPLE : décide si les séances se pilotent à l'allure ou à la FC. */}
             <Question id={`${cid}-terrains`} titre={tr("terrTitle")} aide={tr("terrHint2")} marque={marqueManque(`${cid}-terrains`)}>
@@ -614,7 +716,8 @@ export default function OnboardingPage() {
             </Question>
             {/* Dénivelé — place des côtes et du D+ dans le plan (lib/coach/denivele). */}
             <Question id={`${cid}-denivele`} titre={tr("elevTitle")} aide={tr("elevHint2")} marque={marqueManque(`${cid}-denivele`)}>
-              <Choix id={`${cid}-denivele`} variante="tuiles" grille="grid-cols-2 sm:grid-cols-4" aide
+              {/* Deux colonnes à toutes les largeurs : sur quatre, « Oui, j'aime ça » se coupait en deux lignes une fois coché. */}
+              <Choix id={`${cid}-denivele`} variante="tuiles" grille="grid-cols-2" aide
                 valeur={profile.elevation_pref} onChange={(v) => setProfile(p => ({ ...p, elevation_pref: v }))}
                 options={([["evite", "elevEvite"], ["modere", "elevModere"], ["aime", "elevAime"], ["specialiste", "elevSpec"]] as const).map(([v, k]) => ({ v, l: tr(k) }))} />
             </Question>
@@ -628,8 +731,10 @@ export default function OnboardingPage() {
             <div id={`${cid}-sante`} className="scroll-mt-32">
               {([["health_conditions", "condTitle", HEALTH_CONDITIONS, "pathologies"], ["injury_zones", "injTitle", INJURY_ZONES, "blessures"]] as const).map(([key, titreKey, catalogue, suffixe]) => (
                 <Question key={key} id={`${cid}-${suffixe}`} titre={tr(titreKey)}
+                  // « Rien à signaler » est sous les DEUX listes, loin du premier intitulé : la personne en bonne santé le cherchait.
+                  aide={key === "health_conditions" ? tr("condHint", { rien: tr("healthNoneLong") }) : undefined}
                   marque={manque(`${cid}-sante`) ? { texte: tr("missingShort"), ton: "alerte" } : undefined}>
-                  <Cases id={`${cid}-${suffixe}`} disposition="flex flex-wrap gap-2"
+                  <Cases id={`${cid}-${suffixe}`} disposition="flex flex-wrap gap-2" aide={key === "health_conditions"}
                     valeurs={profile[key]} onToggle={(v) => toggleHealth(key, v)}
                     options={catalogue.map(item => ({ v: item.slug, l: healthLabel(item, lang) }))} />
                 </Question>
@@ -641,8 +746,8 @@ export default function OnboardingPage() {
                   <input id={`${cid}-rien`} type="checkbox" checked={healthNone}
                     onChange={() => { setHealthNone(v => !v); setProfile(p => ({ ...p, health_conditions: [], injury_zones: [] })); }}
                     className="peer sr-only" />
-                  <span className={`${TUILE} w-full`}>
-                    {healthNone && <Check aria-hidden="true" className="h-4 w-4 shrink-0" />}
+                  <span className={`${TUILE_PHRASE} w-full`}>
+                    <CaseDessinee coche={healthNone} />
                     {tr("healthNoneLong")}
                   </span>
                 </label>
@@ -654,7 +759,7 @@ export default function OnboardingPage() {
                 aide={APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].aide} marque={marqueManque(`${cid}-aptitude`)}>
                 <Cases id={`${cid}-apt`} disposition="flex flex-col gap-2" valeurs={aptOui}
                   onToggle={(v) => setAptCases((e) => clicAptitude(e, v as QuestionAptitude))}
-                  options={QUESTIONS_APTITUDE.map((q) => ({ v: q, l: APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].questions[q] }))} />
+                  options={QUESTIONS_APTITUDE.map((q) => ({ v: q, l: APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].questions[q] }))} phrases />
                 {/* Conteneur toujours présent : la phrase est annoncée quand elle apparaît, loin sous la pathologie cochée. */}
                 <div role="status">
                   {aptLie && <p className="mt-3 text-[13px] font-medium leading-relaxed text-zinc-800">{APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].lie}</p>}
@@ -665,18 +770,21 @@ export default function OnboardingPage() {
                 <label htmlFor={`${cid}-apt-aucune`} className="relative block cursor-pointer">
                   <input id={`${cid}-apt-aucune`} type="checkbox" checked={aptAucune}
                     onChange={() => setAptCases((e) => clicAptitude(e, "aucune"))} className="peer sr-only" />
-                  <span className={`${TUILE} w-full`}>
-                    {aptAucune && <Check aria-hidden="true" className="h-4 w-4 shrink-0" />}
+                  <span className={`${TUILE_PHRASE} w-full`}>
+                    <CaseDessinee coche={aptAucune} />
                     {APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].aucune}
                   </span>
                 </label>
               </div>
             </div>
             <div className="px-5 py-6 sm:px-7">
-              <label htmlFor={`${cid}-notes`} className="text-[15px] font-semibold text-zinc-900">{tr("notesTitle")}</label>
+              <div className="flex items-baseline justify-between gap-3">
+                <label htmlFor={`${cid}-notes`} className="text-[15px] font-semibold text-zinc-900">{tr("notesTitle")}</label>
+                <span id={`${cid}-notes-facultatif`} className="shrink-0 text-xs font-medium text-zinc-500">{tr("facultatif")}</span>
+              </div>
               <textarea id={`${cid}-notes`} value={profile.health_notes}
                 onChange={e => setProfile(p => ({ ...p, health_notes: e.target.value }))}
-                placeholder={tr("notesPh")} rows={3} maxLength={500} aria-describedby={`${cid}-notes-aide`}
+                placeholder={tr("notesPh")} rows={3} maxLength={500} aria-describedby={`${cid}-notes-facultatif ${cid}-notes-aide`}
                 className="mt-3 w-full resize-none rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 sm:text-[15px]" />
               <p id={`${cid}-notes-aide`} className="mt-2 text-[13px] leading-relaxed text-zinc-500">{tr("notesAide")}</p>
             </div>
@@ -687,7 +795,7 @@ export default function OnboardingPage() {
         {/* ── 4. MONTRE ── on choisit sa marque, puis on ne lit que ses gestes (12/10/2026). */}
         {step === "watch" && (
           <EtapeMontre tr={tr} cid={cid} marque={marque} onMarque={setMarque}
-            onOAuth={() => handleFinish("oauth")} oauthEnCours={loading} />
+            onOAuth={() => handleFinish("oauth")} oauthEnCours={loading} onBoutonPret={setBoutonMontre} />
         )}
 
         {/* ── FIN ── */}
@@ -709,10 +817,10 @@ export default function OnboardingPage() {
       {pret && step !== "done" && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
           <div className="mx-auto max-w-2xl px-4 pt-3 pb-[max(env(safe-area-inset-bottom),12px)] sm:px-6">
-            {manqueIci.length > 0 && (
+            {manqueIci.some(m => !m.phrase) && (
               <p role="alert" className="mb-3 flex items-start gap-2 text-sm text-amber-800">
                 <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{tr("missing")} {manqueIci.map(m => m.label).join(", ")}</span>
+                <span>{tr("missing")} {manqueIci.filter(m => !m.phrase).map(m => m.label).join(", ")}</span>
               </p>
             )}
             <div className="flex items-center justify-between gap-3">
@@ -731,7 +839,12 @@ export default function OnboardingPage() {
               ) : (
                 // Sortie facultative : on termine sans montre et on synchronisera plus tard.
                 // C'est l'écran qui coûte le plus d'inscriptions — il ne doit jamais être un mur.
-                <button type="button" onClick={handleFinish} disabled={loading} className="btn-secondary justify-center disabled:opacity-60">
+                // Marque choisie ET bouton vert « Autoriser Pacevo » présent dans la page, sous l'explication
+                // (clause 5.2 d'intervals.icu) : ici, à la place où les étapes 1 à 3 mettent « Continuer », un
+                // bouton à contour faisait sauter l'étape par habitude ; la sortie devient un simple lien
+                // (24/12/2026). Liaison indisponible : aucun bouton vert, la sortie reste un vrai bouton.
+                <button type="button" onClick={handleFinish} disabled={loading}
+                  className={marque && boutonMontre ? LIEN_SORTIE : "btn-secondary justify-center disabled:opacity-60"}>
                   {loading && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
                   {loading ? tr("saving") : marque ? tr("wLater") : tr("wSkip2")}
                 </button>
