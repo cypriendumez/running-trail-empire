@@ -4,7 +4,9 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { placeSeule } from "@/lib/coach/placeSeule";
-import { ecartMemeSortie, memeDuree } from "@/lib/intervals/workoutRow";
+import { sansVides, tempsCommun } from "@/lib/enregistrer/dejaMontre";
+import { colonneAbsente } from "@/lib/enregistrer/traceMontre";
+import { ecartMemeSortie } from "@/lib/intervals/workoutRow";
 import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 
 export type Rangement = { fresh: number; refus: number; dejaLa: number; error?: string; status?: number };
@@ -31,26 +33,19 @@ function chevauche(a: Datee, b: Datee): boolean | null {
   return Math.abs(ta - tb) < 1000 * (Number(ta < tb ? a.duration_seconds : b.duration_seconds) || 0);
 }
 
-/**
- * Parties ensemble, la même sortie entière ? Au moins la moitié de la plus courte en commun (une pause coupée par un seul
- * appareil raccourcit sa durée : 1 h 35 et 2 h), et la même distance à 15 % près, ou la même durée si une distance manque.
- * ⚠️ Un appareil éteint à mi-course n'a que la moitié des kilomètres : la garder seule perdait l'autre. Mieux vaut deux lignes.
- */
-function memeSortieEntiere(a: Datee, b: Datee): boolean {
-  const ta = Date.parse(String(a.debut)) / 1000, tb = Date.parse(String(b.debut)) / 1000, la = Number(a.duration_seconds), lb = Number(b.duration_seconds);
-  const commun = Math.min(ta + la, tb + lb) - Math.max(ta, tb), ka = Number(a.distance_km), kb = Number(b.distance_km);
-  return commun * 2 >= Math.min(la, lb) && (ka > 0 && kb > 0 ? Math.abs(ka - kb) <= 0.15 * Math.max(ka, kb) : memeDuree(la, lb));
-}
-
 async function ranger(admin: SupabaseClient, p: Demande): Promise<Rangement> {
   let fresh = 0, refus = 0, dejaLa = 0;
   if (!p.lignes.length) return { fresh, refus, dejaLa };
   const jours = [...new Set(p.lignes.map((l) => String(l.date)))];
-  const lu = await admin.from("workouts").select(`id, date, external_id, duration_seconds, sport, distance_km${p.uneParUne ? ", debut, created_at, source" : ""}`).eq("user_id", p.userId).in("date", jours);
+  // Garmin, Hammerhead et Wahoo exigent la migration 064. Polar, ouvert avant elle, marche sans l'heure de départ : on sonde.
+  // Une panne n'est pas une colonne absente : on s'arrête, le passage suivant reprend.
+  const sonde = p.uneParUne ? null : await admin.from("workouts").select("debut").limit(1);
+  if (sonde?.error && !colonneAbsente(sonde.error)) return { fresh, refus, dejaLa, error: `Heures de départ illisibles : ${sonde.error.code ?? "?"} ${sonde.error.message}`, status: sonde.status || 503 };
+  const aDebut = !sonde?.error;
+  const lu = await admin.from("workouts").select(`id, date, external_id, duration_seconds, sport, distance_km${aDebut ? ", debut" : ""}${p.uneParUne ? ", created_at, source" : ""}`).eq("user_id", p.userId).in("date", jours);
   // Sans l'existant, on ne sait pas lesquelles sont nouvelles : on s'arrête, le passage suivant reprend.
   // Le statut est celui de la base : un refus durable (colonne absente) n'est pas pris pour une panne.
   if (lu.error) return { fresh, refus, dejaLa, error: `Séances en base illisibles : ${lu.error.code ?? "?"} ${lu.error.message}`, status: lu.status || 503 };
-  // `debut` n'existe qu'avec la migration 064 : Polar, déjà en ligne, ne la demande pas.
   const enBase = (lu.data ?? []) as unknown as { id: string; date: string; external_id: string | null; duration_seconds: number | null; sport: string | null; distance_km: number | string | null; debut?: string | null; created_at?: string; source?: string | null }[];
   const existantes = new Map(enBase.filter((w) => w.external_id).map((w) => [String(w.external_id), String(w.id)]));
   // ⚠️ La même sortie est peut-être DÉJÀ là par une autre source (activité reprise par intervals.icu,
@@ -87,7 +82,7 @@ async function ranger(admin: SupabaseClient, p: Demande): Promise<Rangement> {
     const ensemble = chevauche(l, w);
     // Une séance écrite avant que la sortie commence n'est pas elle.
     if (ensemble === false || Date.parse(w.created_at ?? "") < Date.parse(String(l.debut ?? ""))) return null;
-    if (ensemble && l.sport === w.sport && memeSortieEntiere(l, w)) return Math.abs(Number(l.duration_seconds) - Number(w.duration_seconds)) - 1e6;
+    if (ensemble && tempsCommun(l, w)) return Math.abs(Number(l.duration_seconds) - Number(w.duration_seconds)) - 1e6;
     const ecart = ecartMemeSortie(w, { durees: [l.duration_seconds as number], sport: l.sport as string, km: l.distance_km == null ? null : Number(l.distance_km) });
     if (ecart != null) {
       const fin = Date.parse(String(l.debut ?? "")) + Number(l.duration_seconds) * 1000;
@@ -119,6 +114,7 @@ async function ranger(admin: SupabaseClient, p: Demande): Promise<Rangement> {
   const aEcrire = [...absentes.filter((l) => !deja.has(l)), ...p.lignes].sort((a, b) => Number(deja.has(a)) - Number(deja.has(b)));
   for (const ligne of aEcrire) {
     if (!aAppareil) delete ligne.appareil;
+    if (!aDebut || !ligne.debut) delete ligne.debut;
     const cle = String(ligne.external_id);
     const idBase = existantes.get(cle);
     if (!idBase && deja.has(ligne)) {
@@ -138,12 +134,12 @@ async function ranger(admin: SupabaseClient, p: Demande): Promise<Rangement> {
     const { elevation_gain_m: _g, elevation_loss_m: _p, ...sansRelief } = ligne;
     void _g; void _p;
     const { error: ePremiere } = idBase
-      ? await admin.from("workouts").update(sansRelief).eq("id", idBase)
+      ? await admin.from("workouts").update(sansVides(sansRelief)).eq("id", idBase)
       : await admin.from("workouts").insert(ligne);
     let error = ePremiere, nouvelle = !idBase;
     // 23505 : un autre passage vient d'écrire la même séance (index unique user_id, external_id).
     if (error?.code === "23505" && !idBase) {
-      const { error: eSeconde } = await admin.from("workouts").update(sansRelief).eq("user_id", p.userId).eq("external_id", String(ligne.external_id));
+      const { error: eSeconde } = await admin.from("workouts").update(sansVides(sansRelief)).eq("user_id", p.userId).eq("external_id", String(ligne.external_id));
       error = eSeconde; nouvelle = false;
     }
     if (!error && reconnues.has(cle)) {

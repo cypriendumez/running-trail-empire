@@ -6,6 +6,8 @@
 import { fetchIntervals } from "./limite";
 import { lireListe } from "./echecSynchro";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { reserveTelephone, sansVides } from "@/lib/enregistrer/dejaMontre";
+import { lireDuTelephone } from "@/lib/enregistrer/traceMontre";
 import { buildWorkoutRow, makeMatcher } from "./workoutRow";
 import { ligneSommeil, ligneVfc, type IcuWellness } from "./wellnessRow";
 import { roleOf, sportOf } from "./sport";
@@ -112,6 +114,9 @@ export async function syncIntervalsForUser(
   // identifiant, et une ligne ne peut être revendiquée qu'UNE seule fois : la seconde
   // activité du jour crée sa propre ligne au lieu d'écraser la première.
   const match = makeMatcher(existing as Parameters<typeof makeMatcher>[0]);
+  // La même course, enregistrée d'abord par le téléphone : la montre reprend sa ligne (`dejaMontre`).
+  const telephone = await lireDuTelephone(admin, userId, dates);
+  const duTelephone = reserveTelephone(telephone.lignes);
 
   // Colonnes issues de migrations éventuellement non appliquées : PostgREST rejette
   // l'écriture ENTIÈRE si l'une d'elles manque (42703). On sonde une fois.
@@ -136,11 +141,24 @@ export async function syncIntervalsForUser(
     // Construction PARTAGÉE avec l'autre chemin de synchronisation, et testée contre des
     // activités réelles : c'est ici que se logeaient l'arrondi manquant et les noms de
     // champs inexistants.
-    const payload = buildWorkoutRow(act, { userId, type: workoutType, hasNewCols, hasAppareil, tempAir: tempsAir.get(String(act.id)) ?? null });
+    const payload = buildWorkoutRow(act, { userId, type: workoutType, hasNewCols, hasAppareil, hasDebut: telephone.connu, tempAir: tempsAir.get(String(act.id)) ?? null });
 
     const id = match({ id: act.id, date, title, reperes: { durees: [act.moving_time, act.elapsed_time], sport: sportOf(act.type), km: act.distance ? act.distance / 1000 : null } });
+    const reprise = id ? undefined : duTelephone(payload);
+    if (reprise) {
+      // Elle arrive de la montre MAINTENANT : avec la date d'envoi du téléphone, l'analyse d'office la croyait trop ancienne.
+      const arrivee = { ...sansVides(payload), created_at: new Date().toISOString() };
+      // `external_id` encore vide : deux synchros croisées n'en font qu'une nouveauté.
+      const { data: prise, error: eReprise } = await admin.from("workouts").update(arrivee).eq("id", reprise).is("external_id", null).select("id");
+      // 23505 : l'activité a déjà sa ligne (heure corrigée, autre passage). On la met à jour, celle du téléphone reste.
+      const { error: eDejaLa } = eReprise?.code === "23505" ? await admin.from("workouts").update(sansVides(payload)).eq("user_id", userId).eq("external_id", String(payload.external_id)) : { error: eReprise };
+      if (eDejaLa) failures.push(`${date} « ${title} » : ${eDejaLa.code ?? "?"} ${eDejaLa.message}`);
+      // Du neuf pour le plan : l'enregistrement du téléphone ne l'avait pas revu.
+      else if (prise?.length) synced++;
+      continue;
+    }
     const { error: eEcriture } = id
-      ? await admin.from("workouts").update(payload).eq("id", id)
+      ? await admin.from("workouts").update(sansVides(payload)).eq("id", id)
       : await admin.from("workouts").insert(payload);
     let error = eEcriture;
     // ⚠️ 23505 : la séance EXISTE déjà — index unique (user_id, external_id). Deux cas réels :
@@ -149,7 +167,7 @@ export async function syncIntervalsForUser(
     // bornée aux jours de la fenêtre, ne l'a pas vue. On met donc à jour la ligne existante :
     // ce n'est ni une nouveauté (pas de replanification), ni un refus (rien au journal).
     if (error?.code === "23505" && !id && payload.external_id) {
-      const { error: eDejaLa } = await admin.from("workouts").update(payload)
+      const { error: eDejaLa } = await admin.from("workouts").update(sansVides(payload))
         .eq("user_id", userId).eq("external_id", String(payload.external_id));
       if (!eDejaLa) continue;
       error = eDejaLa;
@@ -276,7 +294,7 @@ export async function syncIntervalsForUser(
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 interface IntervalsActivity {
-  id: string; name?: string; type?: string; start_date_local?: string;
+  id: string; name?: string; type?: string; start_date_local?: string; start_date?: string;
   moving_time?: number; elapsed_time?: number; distance?: number;
   total_elevation_gain?: number; total_elevation_loss?: number;
   average_heartrate?: number; max_heartrate?: number; average_speed?: number;
