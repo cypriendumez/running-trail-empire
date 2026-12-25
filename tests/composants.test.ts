@@ -91,7 +91,7 @@ test("chaque page porte un titre", () => {
   for (const f of fichiers("src/app")) {
     if (!f.endsWith("page.tsx")) continue;
     // La page d'accueil hérite légitimement du titre par défaut du gabarit racine.
-    if (f === "src/app/page.tsx") continue;
+    if (f === "src/app/(accueil)/page.tsx") continue;
     const src = readFileSync(f, "utf8");
     if (/export (const|async function) (metadata|generateMetadata)/.test(src)) continue;
     // ⚠️ UNE PAGE « use client » NE PEUT PAS EXPORTER `metadata` — Next l'interdit, et

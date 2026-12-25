@@ -210,7 +210,7 @@ test("le hero propose une variante d'au moins 2560 px aux écrans retina", () =>
 
 test("le hero ne reste pas noir sous Safari : décodage synchrone et repli JPEG", () => {
   // 30/11/2026 : sous Safari, le hero s'affichait parfois tout noir (photo absente, texte présent).
-  const src = readFileSync("src/app/page.tsx", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+  const src = readFileSync("src/app/(accueil)/page.tsx", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
   const i = src.indexOf('src="/hero-paris.jpg"');
   assert.ok(i > 0, "image du hero introuvable");
   const balise = src.slice(src.lastIndexOf("<img", i), src.indexOf("/>", i));

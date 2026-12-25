@@ -54,7 +54,7 @@ if (!/id="liste-attente"/.test(sec)) fail("la section n'a pas d'ancre #liste-att
 c += 3;
 
 // ── 4. Réellement montée sur la landing ──────────────────────────────────────
-const landing = sansComm(readFileSync("src/app/page.tsx", "utf8"));
+const landing = sansComm(readFileSync("src/app/(accueil)/page.tsx", "utf8"));
 if (!/<WaitlistSection\s*\/>/.test(landing)) fail("la liste d'attente n'est pas montée sur la landing");
 if (!/import \{ WaitlistSection \}/.test(landing)) fail("WaitlistSection n'est pas importée dans la landing");
 c += 2;

@@ -65,14 +65,6 @@ export const CHIFFRES = {
   gratuit: "0 €",
 } as const;
 
-/** Ordre d'affichage du bandeau de la page d'accueil (4 chiffres). */
-export const CHIFFRES_LANDING = [
-  CHIFFRES.parcours,
-  CHIFFRES.plan,
-  CHIFFRES.modeles,
-  CHIFFRES.gratuit,
-] as const;
-
 /**
  * Le chiffre FIXE du panneau de marque des pages de compte. L'autre, les courses à venir, est
  * compté en base par `nombreCoursesAVenir` (`lib/races/catalogue`) : il bouge chaque jour.

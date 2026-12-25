@@ -596,7 +596,7 @@ test("petits écrans : graphique lisible, cible cardiaque et libellé entiers", 
   assert.match(g, /min-h-\[200px\]/, "la page saute quand le graphique prend sa hauteur");
   assert.match(g, /\(\(e\.clientX - r\.left\) \/ r\.width\) \* L;/, "le doigt ne désigne plus le bon jour");
   assert.deepEqual(indicesDates(12, 640), [0, 2, 4, 6, 8, 10, 11], "ordinateur : dates d'avant");
-  assert.match(codeNu("src/app/page.tsx"), /bg-white px-3 py-7 text-center sm:px-6/, "« cartographiés » déborde de sa case à 320 px");
+  assert.match(codeNu("src/app/(accueil)/page.tsx"), /bg-white px-3 py-7 text-center sm:px-6/, "« cartographiés » déborde de sa case à 320 px");
   assert.match(codeNu("src/components/dashboard/BentoDashboard.tsx"), /"w-14 text-zinc-500">\{s\.label\}/, "« Profundo » dépasse de sa colonne en espagnol");
   assert.match(codeNu("src/components/ghost-runner/GhostRunner.tsx"), /c\.v\.length > 6 \? "text-\[18px\] max-\[374px\]:text-\[15px\] md:text-\[22px\]" : "text-\[22px\]"/, "« 138–148 bpm » touche le bord de la carte");
   assert.match(codeNu("src/components/carte/commandesCarte.tsx"), /line-clamp-2 w-full text-center text-\[14px\] font-bold/, "« Os meus percursos » est de nouveau coupé sous le gros bouton");

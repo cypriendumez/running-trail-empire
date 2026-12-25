@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { execSync } from "node:child_process";
-import { CHIFFRES, CHIFFRES_LANDING, CHIFFRES_AUTH } from "../src/lib/brand/stats";
+import { CHIFFRES, CHIFFRES_AUTH } from "../src/lib/brand/stats";
 import { LANGS } from "../src/lib/i18n/base";
 import { refusReponse, REPONSE_MAX } from "../src/lib/avis/store";
 import { JOURS_ESSAI } from "../src/lib/billing/access";
@@ -77,7 +77,7 @@ const TOUS = fichiers(SRC).map((p) => ({
 // ── Garde-fou du garde-fou ───────────────────────────────────────────────────
 test("le scanner voit réellement le source", () => {
   assert.ok(TOUS.length > 100, `seulement ${TOUS.length} fichiers scannés`);
-  for (const f of ["app/page.tsx", "components/auth/AuthShell.tsx", "components/auth/authI18n.ts"]) {
+  for (const f of ["app/(accueil)/page.tsx", "components/auth/AuthShell.tsx", "components/auth/authI18n.ts"]) {
     assert.ok(TOUS.some((x) => x.rel === f), `${f} n'a pas été scanné`);
   }
 });
@@ -104,7 +104,7 @@ test("aucun chiffre inventé n'est affiché", () => {
 
 // ── 2. Une seule source pour les chiffres vérifiables ────────────────────────
 test("l'accueil et les pages d'auth lisent la MÊME source", () => {
-  for (const f of ["app/page.tsx", "components/auth/AuthShell.tsx"]) {
+  for (const f of ["app/(accueil)/page.tsx", "components/auth/AuthShell.tsx"]) {
     const x = TOUS.find((t) => t.rel === f)!;
     assert.ok(
       /from "@\/lib\/brand\/stats"/.test(x.code),
@@ -125,9 +125,8 @@ test("les chiffres publiés sont ceux de la source", () => {
   // Et l'arrondi doit rester PRUDENT : on n'annonce jamais plus qu'on n'a.
   assert.ok(annonce > 0 && annonce <= Object.keys(catalogue).length);
 
-  assert.equal(CHIFFRES_LANDING.length, 4);
   assert.equal(CHIFFRES_AUTH.length, 1); // l'autre, les courses à venir, est compté en base ; « 7 j » retiré le 23/12/2026
-  for (const v of [...CHIFFRES_LANDING, ...CHIFFRES_AUTH]) {
+  for (const v of CHIFFRES_AUTH) {
     assert.ok(Object.values(CHIFFRES).includes(v as never), `« ${v} » ne vient pas de CHIFFRES`);
     void 0;
   }
@@ -334,7 +333,7 @@ test("chaque logo annoncé par la page existe vraiment", () => {
   // les fichiers avaient été retirés parce que citer un NOM est un usage nominatif admis
   // alors que reproduire un LOGO est encadré par la charte de chaque titulaire, Apple
   // étant le plus strict des sept. Cyprien a été informé du risque et a choisi de les
-  // remettre : c'est son produit et sa décision, et le commentaire dans `app/page.tsx`
+  // remettre : c'est son produit et sa décision, et le commentaire dans `app/(accueil)/page.tsx`
   // le dit pour que personne ne les retire « pour bien faire » sans lui en reparler.
   //
   // Ce qui reste utile à garder, en revanche : un `logo` qui pointe vers un fichier
@@ -346,7 +345,7 @@ test("chaque logo annoncé par la page existe vraiment", () => {
   // qu'on rabote à chaque retrait : il ne sert plus qu'à détecter une rangée qui se VIDE
   // (une regex cassée, un tableau écrasé). La composition exacte, elle, est figée ailleurs,
   // par `tests/synchro.crash.test.ts` — c'est LUI qui rougit si une marque entre ou sort.
-  const landing = sansCommentaires(readFileSync(join(ROOT, "src/app/page.tsx"), "utf8"));
+  const landing = sansCommentaires(readFileSync(join(ROOT, "src/app/(accueil)/page.tsx"), "utf8"));
   const cites = [...landing.matchAll(/logo:\s*"([^"]+)"/g)].map((m) => m[1]);
   // 3 depuis le 30/11/2026 : l'Apple Watch s'affiche en toutes lettres (charte d'Apple).
   assert.ok(cites.length >= 3, `seulement ${cites.length} logo(s) cité(s) — la rangée s'est-elle vidée ?`);
@@ -676,11 +675,11 @@ test("la page « notre histoire » est atteignable depuis les deux barres de nav
   // dessine sa propre barre (elle a un hero transparent), les autres pages utilisent
   // `SiteHeader`. N'en modifier qu'un laisse la page invisible depuis l'accueil — soit
   // exactement la page que personne ne trouvera.
-  for (const f of ["src/components/layout/SiteHeader.tsx", "src/app/page.tsx"]) {
+  for (const f of ["src/components/layout/SiteHeader.tsx", "src/app/(accueil)/page.tsx"]) {
     assert.match(readFileSync(join(ROOT, f), "utf8"), /\/notre-histoire/, `${f} ne mène pas à la page`);
   }
   // La landing a AUSSI un menu mobile, listé séparément : deux occurrences attendues.
-  const landing = readFileSync(join(ROOT, "src/app/page.tsx"), "utf8");
+  const landing = readFileSync(join(ROOT, "src/app/(accueil)/page.tsx"), "utf8");
   const n = (landing.match(/\/notre-histoire/g) ?? []).length;
   assert.ok(n >= 2, `seulement ${n} lien sur l'accueil : le menu mobile ou le menu bureau a été oublié`);
   // Le libellé doit exister dans les cinq langues des DEUX dictionnaires.
@@ -1238,7 +1237,7 @@ test("ce que la page des tarifs promet, le verrou l'accorde vraiment", () => {
     assert.ok(d.pricing.etudiant.includes("{pct}"), `${l} : le pourcentage étudiant est écrit en dur`);
     assert.ok(!/\b20\b/.test(d.pricing.etudiant), `${l} : « 20 » recopié dans le texte étudiant`);
   }
-  for (const f of ["src/app/page.tsx", "src/app/pricing/page.tsx"]) {
+  for (const f of ["src/app/(accueil)/page.tsx", "src/app/pricing/page.tsx"]) {
     assert.match(sansCommentaires(readFileSync(join(ROOT, f), "utf8")), /<OffreEtudiante texte=/, `${f} n'affiche plus le tarif étudiant`);
   }
   const offre = sansCommentaires(readFileSync(join(ROOT, "src/components/landing/OffreEtudiante.tsx"), "utf8"));

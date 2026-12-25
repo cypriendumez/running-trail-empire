@@ -43,7 +43,7 @@ async function main() {
 
   await test("3.1.1 : tout fichier qui affiche PRIX_AFFICHES est connu et gardé", () => {
     const vus = fichiers("src").filter((f) => /PRIX_AFFICHES/.test(nu(f)) && f !== "src/lib/billing/prix.ts").sort();
-    assert.deepEqual(vus, ["src/app/page.tsx", "src/app/pricing/page.tsx", "src/components/profile/ProfileSettings.tsx", "src/lib/billing/reconduction.ts", "src/lib/billing/vente.ts", "src/lib/plans/demarrer.ts"],
+    assert.deepEqual(vus, ["src/app/(accueil)/page.tsx", "src/app/pricing/page.tsx", "src/components/profile/ProfileSettings.tsx", "src/lib/billing/reconduction.ts", "src/lib/billing/vente.ts", "src/lib/plans/demarrer.ts"],
       "un nouvel écran lit les prix du SITE : le masquer dans l'appli (`data-hors-appli`), puis l'ajouter ici");
   });
 
@@ -52,7 +52,7 @@ async function main() {
       const t = LANDING[l], brut = t.pricing.plans[0].features;
       assert.equal(fonctionsVisibles(brut, t.features.items).length, brut.length - 1, `${l} : le comparateur n'est pas retiré`);
     }
-    for (const f of ["src/app/page.tsx", "src/app/pricing/page.tsx", "src/components/profile/ProfileSettings.tsx"]) {
+    for (const f of ["src/app/(accueil)/page.tsx", "src/app/pricing/page.tsx", "src/components/profile/ProfileSettings.tsx"]) {
       assert.match(nu(f), /fonctionsVisibles\(/, f);
       assert.doesNotMatch(nu(f), /\.features\.map\(/, `${f} : une liste de formule non filtrée`);
     }

@@ -1278,7 +1278,7 @@ export const ARTICLES: Article[] = [
   // Demandé par Cyprien le 13/11/2026 (hors carnet). ⚠️ PAS DE COMPARATIF NOMINATIF : un
   // classement des concurrents écrit par l'un des classés ne vaut rien, et aucune de leurs
   // fonctions n'a été vérifiée. L'article donne des questions, puis NOS réponses — chacune
-  // relue dans le code le 13/11/2026 (montres : `SYNC` de `app/page.tsx` ; VMA sans
+  // relue dans le code le 13/11/2026 (montres : `SYNC` de `app/(accueil)/page.tsx` ; VMA sans
   // repli : `effectiveVma` ; douleur : `SEUIL_DOULEUR_DECLAREE` et `qualityBudget` ;
   // raisonnement du calendrier : `CalendarView` ; sous-traitants : `legalI18n`).
   // Si l'une de ces réponses change dans le produit, elle change ici le même jour.

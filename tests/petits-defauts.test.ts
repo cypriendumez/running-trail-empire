@@ -87,7 +87,7 @@ test("« 7 j » et « parcours » dans la langue de l'écran", () => {
   assert.equal(chiffreAffiche(CHIFFRES.plan, "en"), "7 d", "[P31] « 7 j » reste en anglais");
   assert.equal(chiffreAffiche(CHIFFRES.plan, "de"), "7 T", "[P32] « 7 j » reste en allemand");
   assert.equal(chiffreAffiche(CHIFFRES.parcours, "en"), CHIFFRES.parcours, "[P33] un autre chiffre est modifié");
-  assert.match(code("src/app/page.tsx"), /chiffreAffiche\(STAT_VALUES\[i\], lang\)/, "[P34] l'accueil affiche « 7 j » brut");
+  assert.match(code("src/app/(accueil)/page.tsx"), /chiffreAffiche\(CHIFFRES\.plan, lang\)/, "[P34] l'accueil affiche « 7 j » brut");
   assert.match(code("src/components/auth/AuthShell.tsx"), /chiffreAffiche\(valeur, lang\)/, "[P35] la connexion affiche « 7 j » brut");
   for (const lg of LANGUES) {
     assert.equal(AUTH[lg].shell.stats[0], LANDING[lg].stats.routes.charAt(0).toLowerCase() + LANDING[lg].stats.routes.slice(1),

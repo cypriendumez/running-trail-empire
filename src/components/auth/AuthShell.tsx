@@ -16,7 +16,7 @@ import { CHROME } from "@/components/layout/chromeI18n";
  *
  * Le panneau était un aplat NOIR : sur une app de course et de trail, c'était l'écran le
  * plus neutre possible, juste avant de demander un mot de passe. On aurait pu y mettre
- * une photo, mais `app/page.tsx` documente la bataille déjà perdue sur le hero — une
+ * une photo, mais `app/(accueil)/page.tsx` documente la bataille déjà perdue sur le hero — une
  * silhouette sur une piste n'a aucun contraste STABLE, il change à chaque pixel, et
  * aucun voile ne le rattrape partout. Un motif qu'on DESSINE a un contraste connu : il
  * ne peut pas manger le texte. Il n'a pas non plus de droit à l'image.
