@@ -14,6 +14,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BASE_API } from "./oauth";
 import { ligneSeance, PREFIXE_ID, type ExercicePolar } from "./exercices";
+import { sansVides, tempsCommun } from "@/lib/enregistrer/dejaMontre";
+import { lireDuTelephone } from "@/lib/enregistrer/traceMontre";
 import { ecartMemeSortie } from "@/lib/intervals/workoutRow";
 import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
@@ -95,6 +97,15 @@ export async function synchroniserPolar(
     const autres = enBase.filter((w) => !w.external_id?.startsWith(PREFIXE_ID));
     // Migration 054 (montre) peut-être pas passée : PostgREST rejetterait la ligne ENTIÈRE.
     const aAppareil = !(await admin.from("workouts").select("appareil").limit(1)).error;
+    // L'heure de départ (065) tranche quand elle est connue des deux côtés : la même course, même coupée autrement, ou une autre,
+    // même semblable (aller et retour). Sinon, durée et distance, comme avant.
+    const telephone = await lireDuTelephone(admin, liaison.user_id, jours);
+    const departs = new Map(telephone.lignes.map((t) => [t.id, t]));
+    const ecartDe = (l: Record<string, unknown>, w: (typeof enBase)[number]) => {
+      const t = departs.get(w.id), commun = t ? tempsCommun(t, l) : null;
+      if (commun != null) return commun > 0 ? 0 : null;
+      return ecartMemeSortie(w, { durees: [l.duration_seconds as number], sport: l.sport as string, km: l.distance_km as number | null });
+    };
     // La plus PROCHE d'abord : deux courses le même jour (30 et 32 min) dont une seule déjà en base, et
     // « la première qui convient » écartait la mauvaise et doublait l'autre.
     // Les séances déjà écrites participent aussi : sinon la course du téléphone jumelle de A « prenait »
@@ -103,24 +114,25 @@ export async function synchroniserPolar(
     const prises = new Set<string>();
     const paires = bonnes.flatMap((l) => autres
       .filter((w) => w.date === l.date)
-      .map((w) => ({ l, w, ecart: ecartMemeSortie(w, { durees: [l.duration_seconds as number], sport: l.sport as string, km: l.distance_km as number | null }) })))
+      .map((w) => ({ l, w, ecart: ecartDe(l, w) })))
       .filter((p): p is typeof p & { ecart: number } => p.ecart != null)
       .sort((a, b) => a.ecart - b.ecart || Number(existantes.has(String(a.l.external_id))) - Number(existantes.has(String(b.l.external_id))));
     for (const { l, w } of paires) if (!deja.has(l) && !prises.has(w.id)) { deja.add(l); prises.add(w.id); }
     for (const ligne of bonnes) {
       if (!aAppareil) delete ligne.appareil;
+      if (!telephone.connu || !ligne.debut) delete ligne.debut;
       const idBase = existantes.get(String(ligne.external_id));
       if (!idBase && deja.has(ligne)) { dejaLa++; continue; }
       // À la mise à jour, le dénivelé n'est pas réécrit : on n'efface pas une valeur posée depuis.
       const { elevation_gain_m: _g, elevation_loss_m: _p, ...sansRelief } = ligne;
       void _g; void _p;
       const { error: ePremiere } = idBase
-        ? await admin.from("workouts").update(sansRelief).eq("id", idBase)
+        ? await admin.from("workouts").update(sansVides(sansRelief)).eq("id", idBase)
         : await admin.from("workouts").insert(ligne);
       let error = ePremiere;
       // 23505 : un autre passage vient d'écrire la même séance (index unique user_id, external_id).
       if (error?.code === "23505" && !idBase) {
-        const { error: eSeconde } = await admin.from("workouts").update(sansRelief).eq("user_id", liaison.user_id).eq("external_id", String(ligne.external_id));
+        const { error: eSeconde } = await admin.from("workouts").update(sansVides(sansRelief)).eq("user_id", liaison.user_id).eq("external_id", String(ligne.external_id));
         error = eSeconde;
         if (!error) continue;
       }

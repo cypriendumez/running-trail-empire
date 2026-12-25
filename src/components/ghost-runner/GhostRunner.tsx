@@ -545,7 +545,8 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
     if (session) toast.error(d["t.session"], { duration: 10000 }); else toast.info(d[PROFILS_SPORT[corps.sport].sport === "run" ? "t.queued" : "t.queuedSortie"], { duration: 8000 });
   }
   /** Envoie une course terminée ; sans réseau, la met en file d'attente sur le téléphone. */
-  async function envoyerCourse(corps: { title: string; distanceKm: number; durationSeconds: number; track?: [number, number][]; temps?: number[]; type: string; sport: SportEnregistre; date?: string }, demarreeA: number) {
+  async function envoyerCourse(course: { title: string; distanceKm: number; durationSeconds: number; track?: [number, number][]; temps?: number[]; type: string; sport: SportEnregistre; date?: string }, demarreeA: number) {
+    const corps = { ...course, debut: demarreeA || undefined };
     const st = typeof localStorage !== "undefined" ? localStorage : null;
     // ⚠️ HORS LIGNE, ON N'ESSAIE MÊME PAS : la course va directement dans la file, et
     // `FileAttenteCourses` (layout) l'enverra dès que le réseau revient.

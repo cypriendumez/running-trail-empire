@@ -234,7 +234,7 @@ test("la montre branchée ne devient pas « non configurée » sur une panne", (
 test("la synchro du navigateur ne crée pas de doublons, dit chaque refus et les journalise", () => {
   const sync = codeNu("src/app/api/intervals/sync/route.ts");
   assert.match(sync, /if \(repli\.error\) return NextResponse\.json\([\s\S]{0,100}status: 503/, "des séances en base illisibles font tout réinsérer");
-  assert.match(sync, /\.update\(payload\)\.eq\("id", id\)[\s\S]{0,120}else syncErrors\.push\(/, "le refus d'une mise à jour de séance disparaît");
+  assert.match(sync, /\.update\(sansVides\(payload\)\)\.eq\("id", id\)\s*\.then[\s\S]{0,120}else syncErrors\.push\(/, "le refus d'une mise à jour de séance disparaît");
   assert.match(sync, /if \(!wellnessRes\.ok\) syncErrors\.push\(/, "un bien-être refusé passe pour « aucune mesure »");
   assert.match(sync, /journaliserRefus\(admin, \{ userId: user\.id, canal: "navigateur", failures: syncErrors \}\)/, "les refus de la synchro du navigateur n'atteignent pas error_logs");
   assert.match(codeNu("src/lib/intervals/refusSynchro.ts"), /navigateur: "\/api\/intervals\/sync"/);

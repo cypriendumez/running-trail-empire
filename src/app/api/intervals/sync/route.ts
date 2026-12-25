@@ -5,6 +5,8 @@ import { fetchIntervals, pauseRestante, PAUSE_PAR_DEFAUT_S, estCoupureReseau } f
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { debutActivite, reserveTelephone, sansVides } from "@/lib/enregistrer/dejaMontre";
+import { lireDuTelephone } from "@/lib/enregistrer/traceMontre";
 import { buildWorkoutRow, reservePolar, PREFIXE_POLAR } from "@/lib/intervals/workoutRow";
 import { ligneSommeil, ligneVfc, type IcuWellness } from "@/lib/intervals/wellnessRow";
 import { roleOf, sportOf } from "@/lib/intervals/sport";
@@ -179,6 +181,10 @@ export async function GET(req: Request) {
     // Une séance déjà lue en direct chez Polar est REPRISE par l'activité d'intervals.icu de même
     // jour et de même durée, au lieu d'être comptée deux fois (`reservePolar`).
     const polarDirect = reservePolar(existingRows as Parameters<typeof reservePolar>[0]);
+    // La même course, enregistrée d'abord par le téléphone : la montre reprend sa ligne (`dejaMontre`).
+    const telephone = await lireDuTelephone(supabase, user.id, [...new Set(validActivities.map((a) => a.start_date_local!.split("T")[0]))]);
+    const duTelephone = reserveTelephone(telephone.lignes);
+    const reprises: { id: string; payload: Record<string, unknown> }[] = [];
 
     // Migration 054 (montre) peut-être pas encore passée : sans la colonne, on ne l'écrit pas.
     const hasAppareil = !(await supabase.from("workouts").select("appareil").limit(1)).error;
@@ -199,10 +205,12 @@ export async function GET(req: Request) {
       const title = act.name ?? workoutType;
 
       // Construction PARTAGÉE et testée : voir lib/intervals/workoutRow.
-      const payload = buildWorkoutRow(act, { userId: user.id, type: workoutType, hasAppareil, tempAir: tempsAir.get(String(act.id)) ?? null });
+      const payload = buildWorkoutRow(act, { userId: user.id, type: workoutType, hasAppareil, hasDebut: telephone.connu, tempAir: tempsAir.get(String(act.id)) ?? null });
 
       const existingId = byExt.get(String(act.id)) ?? existingMap.get(`${date}__${title}`) ?? polarDirect(date, { durees: [act.moving_time, act.elapsed_time], sport: sportOf(act.type), km: act.distance ? act.distance / 1000 : null });
+      const reprise = existingId ? undefined : duTelephone({ debut: debutActivite(act.start_date), duration_seconds: Math.max(act.elapsed_time ?? 0, act.moving_time ?? 0), sport: sportOf(act.type), distance_km: act.distance ? act.distance / 1000 : null });
       if (existingId) toUpdate.push({ id: existingId, payload });
+      else if (reprise) reprises.push({ id: reprise, payload });
       else toInsert.push(payload);
     }
 
@@ -243,7 +251,7 @@ export async function GET(req: Request) {
           if (e2?.code === "23505" && p.external_id) {
             // `.select("id")` : une mise à jour qui ne touche AUCUNE ligne (RLS, ligne effacée
             // entre-temps) ne renvoie pas d'erreur. Sans lignes rendues, rien n'est synchronisé.
-            const { data: majDejaLa, error: eDejaLa } = await supabase.from("workouts").update(p)
+            const { data: majDejaLa, error: eDejaLa } = await supabase.from("workouts").update(sansVides(p))
               .eq("user_id", user.id).eq("external_id", String(p.external_id)).select("id");
             if (!eDejaLa && (majDejaLa?.length ?? 0) > 0) { freshWorkouts--; synced.workouts++; continue; }
             e2 = eDejaLa ?? { code: "0_ligne", message: "doublon introuvable : aucune ligne mise à jour" };
@@ -255,12 +263,21 @@ export async function GET(req: Request) {
       }
     }
 
+    for (const { id, payload } of reprises) {
+      // `external_id` encore vide : deux synchros croisées n'en font qu'une nouveauté. Comptée APRÈS l'écriture.
+      const { data: prise, error: eReprise } = await supabase.from("workouts").update(sansVides(payload)).eq("id", id).is("external_id", null).select("id, sport, date");
+      // 23505 : l'activité a déjà sa ligne (heure corrigée, autre passage). On la met à jour, celle du téléphone reste.
+      const { error } = eReprise?.code === "23505" ? await supabase.from("workouts").update(sansVides(payload)).eq("user_id", user.id).eq("external_id", String(payload.external_id)) : { error: eReprise };
+      if (error) syncErrors.push(`${String(payload.date ?? "?")} « ${String(payload.title ?? "?")} » : ${error.code ?? "?"} ${error.message}`);
+      else if (prise?.length) { freshWorkouts++; synced.workouts++; inserees.push(...(prise as typeof inserees)); }
+    }
+
     // Parallel updates (20 concurrent)
     for (let i = 0; i < toUpdate.length; i += 20) {
       // ⚠️ LE REFUS D'UNE MISE À JOUR SE DIT, comme celui d'une insertion : une séance
       // refusée n'était jamais rafraîchie, sans trace nulle part.
       await Promise.all(toUpdate.slice(i, i + 20).map(({ id, payload }) =>
-        supabase.from("workouts").update(payload).eq("id", id)
+        supabase.from("workouts").update(sansVides(payload)).eq("id", id)
           .then(({ error }) => {
             if (!error) synced.workouts++;
             else syncErrors.push(`${String(payload.date ?? "?")} « ${String(payload.title ?? "?")} » : ${error.code ?? "?"} ${error.message}`);
@@ -476,6 +493,7 @@ interface IntervalsActivity {
   name?: string;
   type?: string;
   start_date_local?: string;
+  start_date?: string;
   moving_time?: number;
   elapsed_time?: number;
   distance?: number;

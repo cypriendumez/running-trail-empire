@@ -14,7 +14,7 @@ import { roleOf, sportOf } from "@/lib/intervals/sport";
 import { nomAppareil, PREFIXE_POLAR } from "@/lib/intervals/workoutRow";
 
 export type ExercicePolar = {
-  id?: unknown; start_time?: unknown; duration?: unknown; distance?: unknown; device?: unknown;
+  id?: unknown; start_time?: unknown; start_time_utc_offset?: unknown; duration?: unknown; distance?: unknown; device?: unknown;
   heart_rate?: { average?: unknown; maximum?: unknown } | null;
   sport?: unknown; detailed_sport_info?: unknown;
 };
@@ -79,6 +79,12 @@ export function creditPolar(device: unknown): string {
   return /polar/i.test(nom) ? nom : nomAppareil(`Polar ${nom}`) ?? "Polar";
 }
 
+/** Le départ en temps universel : heure locale moins le décalage (minutes). Sans décalage : inconnu. */
+export function debutPolar(ex: ExercicePolar): string | null {
+  const t = typeof ex.start_time === "string" ? Date.parse(`${ex.start_time}Z`) : NaN, d = ex.start_time_utc_offset;
+  return Number.isFinite(t) && typeof d === "number" && Math.abs(d) <= 14 * 60 ? new Date(t - d * 60_000).toISOString() : null;
+}
+
 /**
  * La ligne à écrire, ou `null` quand la séance ne peut pas être rangée honnêtement : sans identifiant,
  * sans jour, ou sans durée (la colonne `duration_seconds` exige > 0 : on n'invente pas une seconde).
@@ -111,6 +117,7 @@ export function ligneSeance(ex: ExercicePolar, userId: string): Record<string, u
     elevation_gain_m: null,
     elevation_loss_m: null,
     appareil,
+    debut: debutPolar(ex),
     source: "polar",
   };
 }

@@ -1,0 +1,39 @@
+/** Lectures et écritures de `dejaMontre` : ce que le téléphone a déjà en base, et son tracé. */
+/**
+ * LE TRACÉ DU TÉLÉPHONE ATTEND CELUI DE LA MONTRE (25/12/2026). Une ligne `activity_tracks` valait « tracé importé » : sur une
+ * course reprise par la montre, sa FC, son altitude et sa cadence point par point n'arrivaient jamais. Le tracé du téléphone
+ * porte donc `du_telephone` (migration 065) : l'import le remplace si la montre en a un, et le garde sinon.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { joursVoisins, type LigneTelephone } from "./dejaMontre";
+
+/** La colonne manque : la migration 065 n'est pas passée. Toute autre erreur est une panne, et se dit. */
+export const colonneAbsente = (e: { code?: string } | null) => e?.code === "42703";
+
+/**
+ * Les courses que seul le téléphone a enregistrées, autour de ces jours. `connu: false` : colonne pas encore en base, ou
+ * lecture en panne. On ne réunit alors rien, et on n'écrit pas `debut`.
+ */
+export async function lireDuTelephone(sb: SupabaseClient, userId: string, jours: string[]): Promise<{ connu: boolean; lignes: LigneTelephone[] }> {
+  const { data, error } = await sb.from("workouts").select("id, sport, duration_seconds, distance_km, debut")
+    .eq("user_id", userId).in("date", joursVoisins(jours)).is("external_id", null);
+  if (error && !colonneAbsente(error)) await journaliserEchecUneFois(sb, { source: "synchro", userId, message: `Courses du téléphone illisibles, doublon non vérifié : ${error.code ?? "?"} ${causeStable(error)}` });
+  return { connu: !error, lignes: error ? [] : ((data ?? []) as LigneTelephone[]).filter((w) => w.debut) };
+}
+
+type Faite = { workout_id: string; du_telephone?: boolean };
+
+/** Les tracés déjà en base. Sans la colonne (065 pas passée), tous comptent comme faits, comme avant. */
+export async function tracesFaites(sb: SupabaseClient, userId: string): Promise<{ data: Faite[] | null; error: { code?: string; message: string } | null }> {
+  const lu = await sb.from("activity_tracks").select("workout_id, du_telephone").eq("user_id", userId);
+  if (!lu.error) return { data: lu.data as Faite[], error: null };
+  const repli = await sb.from("activity_tracks").select("workout_id").eq("user_id", userId);
+  return { data: repli.data as Faite[] | null, error: repli.error };
+}
+
+/** Écrit le tracé de la montre : à la place de celui du téléphone, sauf si la montre n'a pas de GPS. */
+export async function rangerTrace(sb: SupabaseClient, duTelephone: ReadonlySet<string>, ligne: { workout_id: string; has_gps: boolean } & Record<string, unknown>) {
+  if (!duTelephone.has(ligne.workout_id)) return sb.from("activity_tracks").insert(ligne);
+  return sb.from("activity_tracks").update(ligne.has_gps ? { ...ligne, du_telephone: false } : { du_telephone: false }).eq("workout_id", ligne.workout_id);
+}

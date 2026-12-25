@@ -13,6 +13,7 @@
 //
 //  Un seul endroit, testé contre des activités réelles.
 // ─────────────────────────────────────────────────────────────────────────────
+import { debutActivite } from "@/lib/enregistrer/dejaMontre";
 import { sportOf } from "./sport";
 
 /** Champs d'une activité intervals.icu effectivement lus. Les noms sont EXACTS : toute
@@ -21,6 +22,8 @@ import { sportOf } from "./sport";
 // type qui ne l'admet pas force des conversions qui masquent les vraies erreurs.
 type N = number | null | undefined;
 export type IcuActivity = {
+  /** Le départ en temps universel. */
+  start_date?: string | null;
   id?: string | null; name?: string | null; type?: string | null; start_date_local?: string | null;
   moving_time?: N; elapsed_time?: N; distance?: N;
   total_elevation_gain?: N; total_elevation_loss?: N;
@@ -67,10 +70,13 @@ export function buildWorkoutRow(
     tempAir?: number | null;
     /** La colonne `appareil` existe (migration 054) : on y écrit la montre, si elle est connue. */
     hasAppareil?: boolean;
+    /** La colonne `debut` existe (migration 065). */
+    hasDebut?: boolean;
   },
 ): Record<string, unknown> {
   // Absente → la clé n'est pas écrite : une mise à jour n'efface pas une montre déjà connue.
   const appareil = opts.hasAppareil ? nomAppareil(act.device_name) : null;
+  const debut = opts.hasDebut ? debutActivite(act.start_date) : null;
   const title = act.name ?? opts.type;
   return {
     user_id: opts.userId,
@@ -78,6 +84,7 @@ export function buildWorkoutRow(
     type: opts.type,
     date: String(act.start_date_local ?? "").split("T")[0],
     ...(appareil ? { appareil } : {}),
+    ...(debut ? { debut } : {}),
     ...(opts.hasNewCols === false ? {} : {
       sport: sportOf(act.type),
       external_id: act.id != null ? String(act.id) : null,

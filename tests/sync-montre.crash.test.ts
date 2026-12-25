@@ -263,7 +263,7 @@ test("la route du navigateur : accord santé, période, coupure, refus classé e
   assert.ok(!/detail:/.test(src), "le corps brut d'intervals.icu repart à l'écran");
   assert.ok(!/activitiesRes\.json\(\)|wellnessRes\.json\(\)/.test(src), "`res.json()` refait tomber la route sur une page HTML");
   assert.match(src, /const lues = await lireListe<IntervalsActivity>\(activitiesRes\);\s*if \(!lues\) \{\s*await journaliserEchecUneFois\(/);
-  assert.match(src, /if \(e2\?\.code === "23505" && p\.external_id\) \{[\s\S]{0,200}\.update\(p\)\s*\.eq\("user_id", user\.id\)\.eq\("external_id", String\(p\.external_id\)\)\.select\("id"\);\s*if \(!eDejaLa && \(majDejaLa\?\.length \?\? 0\) > 0\) \{ freshWorkouts--; synced\.workouts\+\+; continue; \}\s*e2 = eDejaLa \?\? \{/, "deux synchros croisées : une mise à jour qui ne touche aucune ligne compte pour synchronisée");
+  assert.match(src, /if \(e2\?\.code === "23505" && p\.external_id\) \{[\s\S]{0,200}\.update\(sansVides\(p\)\)\s*\.eq\("user_id", user\.id\)\.eq\("external_id", String\(p\.external_id\)\)\.select\("id"\);\s*if \(!eDejaLa && \(majDejaLa\?\.length \?\? 0\) > 0\) \{ freshWorkouts--; synced\.workouts\+\+; continue; \}\s*e2 = eDejaLa \?\? \{/, "deux synchros croisées : une mise à jour qui ne touche aucune ligne compte pour synchronisée");
   for (const c of ["eProfil", "repli.error"]) assert.match(src, new RegExp(`if \\(${c.replace(".", "\\.")}\\) return NextResponse\\.json\\([^\\n]*status: 503`), `${c} : la page ne lit plus « base illisible » (503)`);
 });
 
