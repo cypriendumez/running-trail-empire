@@ -42,6 +42,8 @@ async function main() {
   await test("les identifiants sont uniques et chaque logo existe dans public/", () => {
     assert.equal(new Set(MARQUES.map((m) => m.id)).size, MARQUES.length);
     for (const m of MARQUES) if (m.logo) assert.ok(existsSync(`public${m.logo}`), `logo absent : ${m.logo}`);
+    // 25/12/2026 (Cyprien : « mets le logo pour chaque marque », à part Apple) : Polar restait en texte.
+    assert.deepEqual(MARQUES.filter((m) => m.nom && !m.logo).map((m) => m.id), ["apple"], "une marque s'affiche en texte au milieu des logos");
   });
 
   await test("l'Apple Watch passe par l'app iPhone, les autres par la page Connexions", () => {
