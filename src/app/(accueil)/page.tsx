@@ -5,8 +5,6 @@ import { JOURS_ESSAI } from "@/lib/billing/access";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight, ChevronRight, Check, Menu, X,
-  Bot, Heart, Trophy, Ghost, ShoppingBag, Zap, Watch, Mountain, MapPin, ClipboardList, GraduationCap, Medal,
-  type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { Wordmark } from "@/components/brand/Wordmark";
@@ -23,7 +21,7 @@ import { useCoursesAVenir } from "@/components/auth/CoursesAVenir";
 import { fmtNombre } from "@/lib/i18n/nombres";
 // Les montants et le formatage viennent de `lib/billing/prix` — ils étaient
 // recopiés ici, dans /pricing, et une TROISIÈME fois (faux) dans les réglages.
-import { fonctionsVisibles, RANG_COMPARATEUR } from "@/lib/shop/fonctionsFormule";
+import { fonctionsVisibles } from "@/lib/shop/fonctionsFormule";
 import { PRIX_AFFICHES as PRIX, euros, moisOfferts, MOIS_OFFERTS_MAX } from "@/lib/billing/prix";
 import { StoreBadges } from "@/components/layout/StoreBadges";
 import { OffreEtudiante } from "@/components/landing/OffreEtudiante";
@@ -61,22 +59,18 @@ const photoCarte = (id: string, largeur: number) =>
 /** Paliers du srcset : 1 colonne (mobile), 2 colonnes, puis 3 colonnes en Retina. */
 const LARGEURS_CARTE = [400, 600, 900];
 
-// Les icônes suivent l'ORDRE des dictionnaires. Elles ne sont plus posées sur une tuile
-// menthe arrondie : c'est le motif le plus reconnaissable des pages « générées », et
-// c'est lui qui faisait amateur bien plus que les textes.
-const PILLAR_ICONS: LucideIcon[] = [Bot, Ghost, Zap];
-// ⚠️ LA GRILLE SUIT LES ONGLETS DE L'APPLICATION (Cyprien, 22/10/2026 : « voici les
-// principaux onglets de mon application, je pense que ça sera plus pertinent »), avec les
-// MÊMES icônes que le menu (`components/layout/navigation.ts`) : ce qu'on voit ici, on le
-// retrouve tel quel une fois connecté. « Météo réelle » et « Trail Builder » en sont sortis
-// à sa demande ; « Smart Journal vocal » aussi, parce que l'écran n'existe plus depuis le
-// 30/09/2026 — on ne vend pas ce qu'on a retiré.
-const FEATURE_ICONS: LucideIcon[] = [Watch, Heart, Mountain, MapPin, ClipboardList, Trophy, GraduationCap, ShoppingBag, Medal];
-
-// ⚠️ COMPARATEUR DE PRIX ÉTEINT (14/12/2026, `lib/shop/comparateurActif`) : « on ne vend
-// pas ce qu'on a retiré ». La carte « Comparateur de chaussures » (rang 7, même rang dans
-// les 5 langues, et même libellé que la ligne du palier gratuit — tests/comparateur-masque)
-// promet le verdict « ce qui convient à ton kilométrage », qui vit dans la page éteinte.
+// ⚠️ CE QUI EST PAYANT SE DIT SUR PLACE (25/12/2026) : « tes séances repartent vers ta montre » ne
+// disait pas que l'envoi s'arrête après l'essai. Même ordre que `features.pillars` et
+// `features.items` dans les 5 langues (`tests/accueil-fonctions.test.ts`). `abonnement` = toute
+// formule payante ; `premium` = Premium seul (le pack jour J n'est pas dans Starter).
+// La grille ne suit plus les onglets de l'application (demande du 22/10/2026, remplacée le
+// 25/12/2026 avec l'accord de Cyprien) : elle dit ce que le coureur y gagne.
+type Repere = "gratuit" | "abonnement" | "premium";
+const PILIERS = [{ cle: "replanification", acces: "gratuit" }, { cle: "montre", acces: "abonnement" }, { cle: "jourJ", acces: "premium" }] as const;
+const LIGNES = [
+  { cle: "analyse", acces: "abonnement" }, { cle: "douleur", acces: "gratuit" }, { cle: "voix", acces: "gratuit" },
+  { cle: "courses", acces: "gratuit" }, { cle: "parcours", acces: "gratuit" }, { cle: "cours", acces: "gratuit" },
+] as const;
 
 // ── CHIFFRES DU BANDEAU — chacun est VÉRIFIABLE, aucun n'est décoratif ──────
 //  « 10k+ coureurs actifs », « 4,9 ★ de note moyenne » et « 98 % de satisfaction »
@@ -241,6 +235,15 @@ export default function LandingPage() {
   const filtered = activeCategory === "ALL" ? PROGRAMS : PROGRAMS.filter((p) => p.category === activeCategory);
   // Compte illisible : la case disparaît, jamais une valeur de repli.
   const courses = useCoursesAVenir();
+  // Les nombres de la section « Ce que fait Pacevo » viennent des mêmes compteurs que le bandeau.
+  const lignes = L.features.items.map((f, i) => ({
+    ...f, acces: LIGNES[i].acces as Repere,
+    desc: LIGNES[i].cle === "courses"
+      ? (courses != null ? f.desc.replace("{courses}", fmtNombre(courses, lang, 0)) : L.features.coursesSansCompte)
+      : f.desc.replace("{parcours}", CHIFFRES.parcours).replace("{chapitres}", CHIFFRES.chapitres),
+  }));
+  // Comparateur éteint (`lib/shop/comparateurActif`) : on ne vend pas ce qu'on a retiré.
+  if (COMPARATEUR_ACTIF) lignes.push({ ...L.features.comparateur, acces: "gratuit" });
   // Trois chiffres, tous sur ce que contient l'appli. « 0 € · Pour commencer » retiré le 25/12/2026
   // (Cyprien) : le gratuit se dit déjà dans les boutons et les tarifs.
   const stats = [
@@ -831,58 +834,42 @@ export default function LandingPage() {
           qu'aucun typage ne voit, puisqu'une ancre morte est du HTML parfaitement
           valide. `tests/chiffres.test.ts` vérifie désormais que toute ancre interne
           vise un `id` qui existe. */}
-      <Section id="features" className="scroll-mt-20 bg-zinc-50">
+      <Section id="features" className="scroll-mt-20 bg-zinc-50 pb-12 sm:pb-16">
         <Container>
           <SectionHeading
             eyebrow={L.features.eyebrow}
             title={L.features.title}
             subtitle={L.features.subtitle}
           />
-          {/* ── TROIS PILIERS ─────────────────────────────────────────────────
-              Douze cartes de poids RIGOUREUSEMENT identique ne hiérarchisent rien :
-              l'œil ne sait pas par où commencer et la page se lit comme du papier
-              peint. On met donc en avant ce qui distingue réellement le produit, avec
-              un chiffre vérifiable par pilier, et la première carte en sombre pour
-              créer le point d'entrée qui manquait. */}
+          {/* Trois cartes, sans icône ni faux chiffre : le repère dit ce qui est gratuit. */}
           <div className="mt-14 grid gap-4 lg:grid-cols-3">
             {L.features.pillars.map((p, i) => {
-              const Icon = PILLAR_ICONS[i];
+              const { cle, acces } = PILIERS[i];
               const sombre = i === 0;
               return (
-                <div key={p.title}
+                <div key={cle}
                   className={`rounded-2xl border p-7 ${sombre ? "surface-brand border-transparent" : "border-zinc-200 bg-white"}`}>
-                  <Icon className={sombre ? "h-5 w-5 text-[#34d399]" : "h-5 w-5 text-[#059669]"} strokeWidth={1.6} />
-                  <div className="mt-7 text-[1.75rem] font-semibold leading-none tracking-tight">{p.metric}</div>
-                  <div className={`mt-2 text-[11px] font-semibold ${sombre ? "text-white/45" : "text-zinc-500"}`}>
-                    {p.metricLabel}
-                  </div>
-                  <h3 className="mt-6 text-[17px] font-semibold tracking-tight">{p.title}</h3>
-                  <p className={`mt-2 text-sm leading-relaxed ${sombre ? "text-white/65" : "text-zinc-500"}`}>{p.desc}</p>
+                  <p className={`text-[13px] font-medium ${sombre ? "text-white/80" : "text-[#047857]"}`}>
+                    {L.features[acces]}
+                  </p>
+                  <h3 className="mt-4 text-xl font-semibold leading-snug tracking-tight">{p.title}</h3>
+                  <p className={`mt-3 text-[15px] leading-relaxed ${sombre ? "text-white/80" : "text-zinc-600"}`}>{p.desc}</p>
                 </div>
               );
             })}
           </div>
 
-          {/* ── LE RESTE : UNE LISTE, PAS DES CARTES ──────────────────────────
-              Neuf cadres de plus rejoueraient exactement le défaut qu'on vient de
-              corriger. Des filets et de l'air suffisent — et l'ancienne pastille d'un
-              mot (« Essentiel », « Santé », « Exclusif »…) disparaît : douze catégories
-              employées chacune UNE fois ne classent rien, elles décorent. */}
+          {/* Le reste : une liste à filets, pas des cartes. Six lignes, pleines en 1, 2 et 3 colonnes. */}
           <div className="mt-12 grid border-t border-zinc-200 sm:grid-cols-2 sm:gap-x-12 lg:grid-cols-3">
-            {L.features.items.map((f, i) => {
-              if (!COMPARATEUR_ACTIF && i === RANG_COMPARATEUR) return null;
-              const Icon = FEATURE_ICONS[i];
-              return (
-                <div key={f.title} className="flex gap-3.5 border-b border-zinc-200 py-5">
-                  <Icon className="mt-0.5 h-[18px] w-[18px] flex-shrink-0 text-[#059669]" strokeWidth={1.7} />
-                  <div className="min-w-0">
-                    <h3 className="text-[15px] font-semibold tracking-tight text-zinc-900">{f.title}</h3>
-                    <p className="mt-1 text-[13px] leading-relaxed text-zinc-500">{f.desc}</p>
-                  </div>
-                </div>
-              );
-            })}
+            {lignes.map((f) => (
+              <div key={f.title} className="border-b border-zinc-200 py-6">
+                <h3 className="text-base font-semibold tracking-tight text-zinc-900">{f.title}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-zinc-600">{f.desc}</p>
+                {f.acces !== "gratuit" && <p className="mt-2 text-[13px] font-medium text-[#047857]">{L.features[f.acces]}</p>}
+              </div>
+            ))}
           </div>
+          <p className="mt-6 max-w-3xl text-sm leading-relaxed text-zinc-600">{L.features.note.replace("{n}", String(JOURS_ESSAI))}</p>
         </Container>
       </Section>
 
@@ -896,7 +883,7 @@ export default function LandingPage() {
           chaque chose UNE fois convainc mieux qu'une page qui se répète. */}
 
       {/* ── TARIFS ── */}
-      <Section id="tarifs" className="scroll-mt-20 bg-zinc-50">
+      <Section id="tarifs" className="scroll-mt-20 bg-zinc-50 pt-12 sm:pt-16">
         <Container>
           <SectionHeading
             eyebrow={L.pricing.eyebrow}
@@ -947,7 +934,7 @@ export default function LandingPage() {
                   </div>
                   <p className={`mt-4 text-sm ${vedette ? "text-white/70" : "text-zinc-500"}`}>{plan.pitch}</p>
                   <ul className="mt-6 flex-1 space-y-3">
-                    {fonctionsVisibles(plan.features, L.features.items).map((f) => (
+                    {fonctionsVisibles(plan.features, L.features.comparateur).map((f) => (
                       <li key={f} className={`flex items-start gap-2.5 text-sm ${vedette ? "text-white/75" : "text-zinc-600"}`}>
                         <Check className={`mt-0.5 h-4 w-4 flex-shrink-0 ${vedette ? "text-[#34d399]" : "text-[#059669]"}`} />
                         {f}

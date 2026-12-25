@@ -112,17 +112,17 @@ test("fiche publique : ni prix conseillé, ni promesse du verdict du comparateur
     "l'encart de l'index public n'est plus gardé par le drapeau");
 });
 
-test("accueil : la carte et la ligne « Comparateur » sont retirées, au bon rang dans les 5 langues", () => {
+test("accueil : la carte et la ligne « Comparateur » sont retirées, dans les 5 langues", () => {
   const src = code("src/app/(accueil)/page.tsx");
-  assert.match(code("src/lib/shop/fonctionsFormule.ts"), /RANG_COMPARATEUR = 7;/);
-  assert.match(src, /if \(!COMPARATEUR_ACTIF && i === RANG_COMPARATEUR\) return null;/, "la carte du comparateur n'est plus masquée");
+  // Depuis le 25/12/2026, la fiche a sa propre clé : plus aucun rang à tenir.
+  assert.match(src, /if \(COMPARATEUR_ACTIF\) lignes\.push\(\{ \.\.\.L\.features\.comparateur/, "la carte du comparateur n'est plus masquée");
+  assert.equal(src.split("features.comparateur").length - 1, 2, "le comparateur est lu ailleurs que sous son drapeau et dans le filtre des formules");
   // Une seule règle pour les trois pages qui listent les formules (22/12/2026) : `fonctionsVisibles`.
-  assert.match(src, /fonctionsVisibles\(plan\.features, L\.features\.items\)/,
+  assert.match(src, /fonctionsVisibles\(plan\.features, L\.features\.comparateur\)/,
     "la ligne du palier gratuit n'est plus masquée");
-  // Le masquage vise un RANG : si une carte est insérée avant, il masquerait la mauvaise.
   for (const [lg, d] of Object.entries(LANDING)) {
-    const titre = d.features.items[7]?.title ?? "";
-    assert.match(titre, /compar|Vergleich/i, `${lg} : le rang 7 n'est plus le comparateur (« ${titre} »)`);
+    const titre = d.features.comparateur.title;
+    assert.match(titre, /compar|Vergleich/i, `${lg} : la fiche n'est plus celle du comparateur (« ${titre} »)`);
     assert.ok(d.pricing.plans[0].features.includes(titre), `${lg} : la ligne du palier gratuit ne porte plus le libellé de la carte`);
   }
 });

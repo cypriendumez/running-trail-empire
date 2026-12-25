@@ -280,7 +280,7 @@ export default function PricingPage() {
                   </div>
                   <p className={`mt-4 text-sm ${vedette ? "text-white/70" : "text-zinc-500"}`}>{plan.pitch}</p>
                   <ul className="mt-6 flex-1 space-y-3">
-                    {fonctionsVisibles(plan.features, (LANDING[lang] ?? LANDING.fr).features.items).map((f) => (
+                    {fonctionsVisibles(plan.features, (LANDING[lang] ?? LANDING.fr).features.comparateur).map((f) => (
                       <li key={f} className={`flex items-start gap-2.5 text-sm ${vedette ? "text-white/75" : "text-zinc-600"}`}>
                         <Check className={`mt-0.5 h-4 w-4 flex-shrink-0 ${vedette ? "text-[#34d399]" : "text-[#059669]"}`} />
                         {f}
