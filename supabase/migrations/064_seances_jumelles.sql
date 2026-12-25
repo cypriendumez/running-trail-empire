@@ -22,13 +22,18 @@ revoke all on table public.seances_jumelles from anon, authenticated;
 grant select, insert, update, delete on table public.seances_jumelles to service_role;
 comment on table public.seances_jumelles is 'Sorties reçues en direct déjà présentes par une autre source. Serveur seulement.';
 
--- UN SEUL PLAN EN CONSTRUCTION PAR COUREUR, quelle que soit la marque (`src/lib/coach/planUnique.ts`). La ligne part une fois
--- le plan refait ; restée plus de deux minutes, elle se reprend.
-create table if not exists public.plans_en_cours (
-  user_id uuid primary key references public.profiles(id) on delete cascade,
-  pris_le timestamptz not null
+-- L'heure de départ, quand la marque la donne : deux appareils partis ensemble ont suivi la même sortie, l'aller et le retour non.
+alter table public.workouts add column if not exists debut timestamptz;
+
+-- UN SEUL TRAVAIL À LA FOIS PAR COUREUR entre Garmin et Hammerhead (`src/lib/coach/placeSeule.ts`) : ranger une sortie, refaire
+-- le plan. La ligne part à la fin ; restée plus de deux minutes, elle se reprend.
+create table if not exists public.travaux_en_cours (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  travail text not null,
+  pris_le timestamptz not null,
+  primary key (user_id, travail)
 );
-alter table public.plans_en_cours enable row level security;
-revoke all on table public.plans_en_cours from anon, authenticated;
-grant select, insert, update, delete on table public.plans_en_cours to service_role;
-comment on table public.plans_en_cours is 'Plan en cours de construction, un par coureur. Serveur seulement.';
+alter table public.travaux_en_cours enable row level security;
+revoke all on table public.travaux_en_cours from anon, authenticated;
+grant select, insert, update, delete on table public.travaux_en_cours to service_role;
+comment on table public.travaux_en_cours is 'Rangement ou plan en cours, un par coureur. Serveur seulement.';

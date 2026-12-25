@@ -20,11 +20,6 @@ import { repereDuJourCoureur } from "@/lib/time/fuseau";
  * inconnue ». L'appelant garde alors son repli d'avant plutôt que de calculer sur un trou.
  */
 export async function fcMaxDeLAthlete(sb: SupabaseClient, userId: string, maintenant = repereDuJourCoureur()): Promise<number | null | undefined> {
-  return (await reperesFcDeLAthlete(sb, userId, maintenant))?.max;
-}
-
-/** La même lecture, avec le seuil MESURÉ (`null` s'il ne l'a jamais été). `undefined` : panne, déjà journalisée. */
-export async function reperesFcDeLAthlete(sb: SupabaseClient, userId: string, maintenant = repereDuJourCoureur()): Promise<{ max: number | null; seuil: number | null } | undefined> {
   const [base, prof, pic] = await Promise.all([
     sb.from("performance_baselines").select("max_hr,lt_hr").eq("user_id", userId)
       .order("tested_at", { ascending: false }).limit(1).maybeSingle(),
@@ -40,9 +35,8 @@ export async function reperesFcDeLAthlete(sb: SupabaseClient, userId: string, ma
   }
   const b = base.data as { max_hr?: number | null; lt_hr?: number | null } | null;
   const p = prof.data as { max_hr?: number | null; garmin_metrics?: Record<string, unknown> | null } | null;
-  const seuil = seuilMesure(b?.lt_hr, p?.garmin_metrics?.lthr);
-  return { seuil, max: fcMaxConnue({
+  return fcMaxConnue({
     declaree: Number(b?.max_hr) || Number(p?.max_hr) || null, montre: p?.garmin_metrics?.maxHR,
-    observee: (pic.data as { max_hr?: number | null } | null)?.max_hr, seuil,
-  }).max };
+    observee: (pic.data as { max_hr?: number | null } | null)?.max_hr, seuil: seuilMesure(b?.lt_hr, p?.garmin_metrics?.lthr),
+  }).max;
 }

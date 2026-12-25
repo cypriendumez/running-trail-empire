@@ -93,6 +93,7 @@ function base(o: { liaison?: LiaisonGarmin | null; erreurLiaison?: Erreur; profi
           if (panne === `${table}.${op}`) return { data: null, error: { code: "57014", message: "x" } };
           const vues = lignes.filter((r) => ou.every((x) => x(r)));
           if (op === "update") vues.forEach((r) => Object.assign(r, v));
+          if (op === "insert" && table === "travaux_en_cours" && lignes.some((r) => r.user_id === (v as Record<string, unknown>).user_id && r.travail === (v as Record<string, unknown>).travail)) return { data: null, error: { code: "23505", message: "x" } };
           if (op === "insert") lignes.push(...[v].flat() as Record<string, unknown>[]);
           if (op === "delete") t[table] = t[table].filter((r) => !vues.includes(r));
           if (op === "upsert" && table === "seances_jumelles") { const n = v as Record<string, unknown>; if (t[table].some((r) => r.external_id !== n.external_id && r.marque === n.marque && r.workout_id === n.workout_id)) return { data: null, error: { code: "23505", message: "x" } }; }
@@ -103,7 +104,7 @@ function base(o: { liaison?: LiaisonGarmin | null; erreurLiaison?: Erreur; profi
         for (const m of ["insert", "upsert", "update"]) q[m] = (x: unknown) => { op = m; v = x; return q; };
         q.delete = () => { op = "delete"; return q; };
         const et = (f: (r: Record<string, unknown>) => boolean) => { ou.push(f); return q; };
-        Object.assign(q, { eq: (c: string, x: unknown) => et((r) => r[c] === x), in: (c: string, x: unknown[]) => et((r) => x.includes(r[c])), gte: (c: string, x: string) => et((r) => String(r[c]) >= x), is: (c: string) => et((r) => r[c] == null), or: (x: string) => et((r) => x.split(",").some((c) => cond(r, c))),
+        Object.assign(q, { eq: (c: string, x: unknown) => et((r) => r[c] === x), in: (c: string, x: unknown[]) => et((r) => x.includes(r[c])), lt: (c: string, x: string) => et((r) => String(r[c]) < x), gte: (c: string, x: string) => et((r) => String(r[c]) >= x), is: (c: string) => et((r) => r[c] == null), or: (x: string) => et((r) => x.split(",").some((c) => cond(r, c))),
           maybeSingle: async () => { const r = await fin(); return { data: r.data?.[0] ?? null, error: null }; }, then: (ok: (x: unknown) => unknown, ko: (e: unknown) => unknown) => fin().then(ok, ko) });
         return q;
       },
@@ -247,7 +248,7 @@ async function main() {
       const x = memoire(); x.t.workouts = [{ ...m.t.workouts[0] }];
       const jouer = (a: readonly unknown[]) => traiterAlertes(x.admin, { activities: [...a] }, T0);
       const rs = nom === "simultanés" ? await Promise.all(envois.map(jouer)) : [await jouer(envois[0]), ...(envois[1] ? [await jouer(envois[1])] : [])];
-      if (nom === "simultanés") assert.equal(rs.filter((r) => r.aRenvoyer).length, 1, "un des deux est refusé, donc renvoyé");
+      if (nom === "simultanés") assert.ok(rs.every((r) => !r.aRenvoyer), "le second attend le premier");
       for (const [i, r] of rs.entries()) if (r.aRenvoyer) assert.equal((await jouer(envois[i]!)).aRenvoyer, false);
       assert.deepEqual(x.t.workouts.map((w) => w.external_id), [null, "garmin:retour"], nom);
       assert.deepEqual(x.t.seances_jumelles.map((j) => j.external_id), ["garmin:aller"], nom);

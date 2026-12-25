@@ -27,6 +27,7 @@ export function ligneSortie(id: string, activityType: unknown, r: ResumeFit, use
     sport: sportOf(type),
     date: r.decalage != null ? new Date((r.debut + r.decalage) * 1000).toISOString().slice(0, 10) : aujourdhui(fuseau, new Date(r.debut * 1000)),
     external_id: `${PREFIXE_HAMMERHEAD}${id}`,
+    debut: new Date(r.debut * 1000).toISOString(),
     duration_seconds: duree,
     distance_km: metres != null ? metres / 1000 : null,
     avg_hr: arrondi(positif(r.fcMoy)),

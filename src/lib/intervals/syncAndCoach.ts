@@ -17,7 +17,7 @@
 //
 //  Tout ce qui suit l'écriture des séances vit donc ICI, une fois.
 // ─────────────────────────────────────────────────────────────────────────────
-import { planSeul } from "@/lib/coach/planUnique";
+import { placeSeule } from "@/lib/coach/placeSeule";
 import { aujourdhui, fuseauOuDefaut } from "@/lib/time/fuseau";
 import { porteeNuitTardive } from "@/lib/coach/recuperation";
 import { heureDe } from "@/lib/coach/alertesCoach";
@@ -263,7 +263,7 @@ export async function recalerApresGarmin(admin: SupabaseClient, userId: string, 
   try {
     for (let tour = 0; tour < 2 && m?.a_recaler_depuis; tour++) {
       const { a_recaler_seance: parSeance, a_recaler_nuit: parNuit }: Marque = m;
-      const p = await planSeul(admin, userId, async () => {
+      const p = await placeSeule(admin, userId, "plan", async () => {
         const seance = parSeance ? await surSeance(admin, { userId, fresh: 1 }) : null;
         return { seance, nuit: !seance?.replanned && parNuit ? await surNuit(admin, { userId, nuitRecue: String(parNuit).slice(0, 10) }) : null };
       });

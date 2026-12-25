@@ -286,7 +286,8 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
   const series = data?.series ?? null;
   const laps = data?.laps ?? null;
   const sections = a ? construireSections(a, data?.power ?? null, lang, { toursAffiches: laps && laps.length > 1 ? laps.length : null }) : [];
-  // Le vélo se lit en km/h partout sur la page : en-tête, courbe et tours.
+  // Le vélo se lit en km/h partout sur la page : en-tête, courbe et tours. La route plafonne l'allure à 12 min/km :
+  // une vitesse plus basse n'est pas connue, elle ne se dessine pas.
   const velo = a != null && activiteEnVitesse(a);
   const hasLapPower = !!laps?.some((l) => l.power != null);
   const zones = a && Array.isArray(a.icu_hr_zone_times) ? (a.icu_hr_zone_times as number[]) : null;
@@ -556,7 +557,7 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
                 <h2 className="mb-3 font-semibold text-zinc-900">{t.titreCourbes} <span className="text-xs font-normal text-zinc-400">· {t.axeDistance}</span></h2>
                 <div className="grid gap-3 lg:grid-cols-2">
                   {velo
-                    ? <Chart data={series.map((p) => ({ ...p, kmh: p.pace ? 60 / p.pace : null }))} dataKey="kmh" label={t.vitesse} unit="km/h" color="#2563eb" lang={lang} />
+                    ? <Chart data={series.map((p) => ({ ...p, kmh: p.pace && p.pace < 12 ? 60 / p.pace : null }))} dataKey="kmh" label={t.vitesse} unit="km/h" color="#2563eb" lang={lang} />
                     : <Chart data={series} dataKey="pace" label={t.allure} unit="/km" color="#2563eb" lang={lang} />}
                   <Chart data={series} dataKey="hr" label={t.courbeFc} unit="bpm" color="#ef4444" lang={lang} />
                   <Chart data={series} dataKey="power" label={t.sPuissance} unit="W" color="#8b5cf6" lang={lang} />

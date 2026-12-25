@@ -59,6 +59,8 @@ export function ligneActivite(a: ActiviteGarmin, userId: string): Record<string,
     sport,
     date: new Date((debut + decalage) * 1000).toISOString().slice(0, 10),
     external_id: `${PREFIXE_GARMIN}${id}`,
+    // L'heure de départ dit si deux appareils ont suivi la même sortie (`rangerSeances`).
+    debut: new Date(debut * 1000).toISOString(),
     duration_seconds: duree,
     distance_km: km,
     avg_hr: arrondi(positif(a.averageHeartRateInBeatsPerMinute)),
