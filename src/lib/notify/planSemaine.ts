@@ -412,7 +412,10 @@ export async function sendPlanSemaineEmail(
   opts: { userId: string; lundi?: string; blanc?: boolean },
 ): Promise<EnvoiSemaine> {
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) return { sent: false, skipped: "RESEND_API_KEY absente" };
+  if (!apiKey) {
+    await journaliserEchecUneFois(admin, { source: "plan-semaine", url: "/api/cron/plan-semaine", message: "RESEND_API_KEY absente : aucun plan de la semaine envoyé" });
+    return { sent: false, skipped: "RESEND_API_KEY absente" };
+  }
 
   // ⚠️ UNE LECTURE EN PANNE N'ENVOIE RIEN (17/12/2026). Supabase RETOURNE ses erreurs : les
   // séances illisibles devenaient « aucune séance », l'objectif illisible disparaissait du

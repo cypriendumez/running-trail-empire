@@ -54,7 +54,9 @@ export async function GET(req: Request) {
   lundi.setUTCDate(lundi.getUTCDate() - ((now.getUTCDay() + 6) % 7));
   const dateLundi = lundi.toISOString().slice(0, 10);
 
-  const resultats: { userId: string; sent: boolean; skipped?: string }[] = [];
+  // ⚠️ DES COMPTES, JAMAIS UN IDENTIFIANT DE COUREUR (25/12/2026) : GitHub Actions affiche cette réponse, et ses journaux
+  // sont PUBLICS.
+  let envoyes = 0;
   for (const p of profiles ?? []) {
     const r = await sendPlanSemaineEmail(admin, { userId: p.id as string, lundi: dateLundi, blanc })
       .catch(async (e: unknown) => {
@@ -62,9 +64,8 @@ export async function GET(req: Request) {
         await journaliserEchec(admin, { source: "plan-semaine", userId: p.id as string, url: "/api/cron/plan-semaine", message: `Envoi du plan de la semaine en exception : ${causeStable(e)}` });
         return { sent: false, skipped: "exception" };
       });
-    resultats.push({ userId: p.id as string, ...r });
+    if (r.sent) envoyes++;
   }
 
-  const envoyes = resultats.filter((r) => r.sent).length;
-  return NextResponse.json({ ok: true, blanc, lundi: dateLundi, athletes: resultats.length, envoyes, resultats });
+  return NextResponse.json({ ok: true, blanc, lundi: dateLundi, athletes: (profiles ?? []).length, envoyes });
 }

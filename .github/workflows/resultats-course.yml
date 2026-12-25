@@ -41,7 +41,8 @@ jobs:
             "https://pacevo.fr/api/cron/resultats-course")
           corps=$(printf '%s' "$reponse" | sed '$d')
           code=$(printf '%s' "$reponse" | tail -n1)
-          echo "$corps"
+          # ⚠️ JOURNAL PUBLIC : des comptes, jamais la réponse entière (nom de course, identifiant de coureur).
+          printf '%s' "$corps" | jq -r '"\(.objectifs) objectif(s) · \(.dansLaFenetre) dans la fenêtre · \(.envoyes) envoyé(s) · \(.echecs // 0) en échec \(.error // "")"' 2>/dev/null || echo "(résumé indisponible)"
           if [ "$code" != "200" ]; then
             echo "::error::La route a répondu $code."
             exit 1
