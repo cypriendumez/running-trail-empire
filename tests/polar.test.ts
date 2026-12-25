@@ -114,6 +114,11 @@ async function main() {
     assert.deepEqual(await enregistrerUtilisateur({ jeton: "t", memberId: "u", polarUserId: 9 }, espion(() => reponse(500)).f), { ok: false, code: "indisponible", status: 500 });
     assert.deepEqual(await enregistrerUtilisateur({ jeton: "t", memberId: "u", polarUserId: 9 }, espion(() => reponse(204)).f), { ok: false, code: "refuse", status: 204 });
   });
+  await testA("201 (créé) est une réussite : Polar le répond en vrai, là où sa documentation annonce 200 (25/12/2026)", async () => {
+    const e = espion(() => reponse(201, {}));
+    assert.deepEqual(await enregistrerUtilisateur({ jeton: "t", memberId: "u", polarUserId: 9 }, e.f), { ok: true });
+    assert.equal(e.appels.length, 1);
+  });
   await testA("409 ne vaut réussite que si CE compte Polar est bien enregistré (GET 200) ; sinon la liaison est refusée", async () => {
     // Déjà enregistré : le contrôle répond 200.
     const oui = espion((url, init) => reponse(init.method === "POST" ? 409 : 200, {}));

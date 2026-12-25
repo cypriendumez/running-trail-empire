@@ -126,7 +126,9 @@ export async function enregistrerUtilisateur(p: { jeton: string; memberId: strin
   } catch {
     return { ok: false, code: "indisponible", status: 503 };
   }
-  if (res.status === 200) return { ok: true };
+  // ⚠️ La documentation annonce 200 ; Polar répond 201 (créé) en vrai, constaté au premier essai le 25/12/2026 :
+  // une liaison réussie s'affichait « n'a pas abouti ». 204 reste un refus : aucun coureur dans la réponse.
+  if (res.status === 200 || res.status === 201) return { ok: true };
   if (res.status === 403) return { ok: false, code: "consentement", status: 403 };
   if (res.status === 409) {
     let v: Response;
