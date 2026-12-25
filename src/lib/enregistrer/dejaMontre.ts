@@ -12,6 +12,8 @@ export type Creneau = { debut?: string | null; duration_seconds?: number | null;
 
 /**
  * Le temps commun (s) de deux enregistrements de la même sortie ; 0 : deux sorties ; `null` : on ne sait pas.
+ * Les durées sont celles de la base (temps en mouvement), dans les deux ordres : le temps total faisait dépendre le résultat de
+ * l'ordre d'arrivée, et une montre oubliée en pause avalait la course du soir.
  * La moitié du plus court suffit : une pause coupée par un seul appareil raccourcit sa durée.
  * ⚠️ Même heure, mais une montre morte à mi-course ou une appli tuée : réunir jetait la moitié des kilomètres. Il faut aussi la
  * même DISTANCE (15 %), ou la même durée quand un appareil n'a pas de distance. Sinon, deux séances.

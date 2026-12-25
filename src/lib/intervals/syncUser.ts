@@ -6,7 +6,7 @@
 import { fetchIntervals } from "./limite";
 import { lireListe } from "./echecSynchro";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { debutActivite, reserveTelephone, sansVides } from "@/lib/enregistrer/dejaMontre";
+import { reserveTelephone, sansVides } from "@/lib/enregistrer/dejaMontre";
 import { lireDuTelephone } from "@/lib/enregistrer/traceMontre";
 import { buildWorkoutRow, makeMatcher } from "./workoutRow";
 import { ligneSommeil, ligneVfc, type IcuWellness } from "./wellnessRow";
@@ -144,10 +144,12 @@ export async function syncIntervalsForUser(
     const payload = buildWorkoutRow(act, { userId, type: workoutType, hasNewCols, hasAppareil, hasDebut: telephone.connu, tempAir: tempsAir.get(String(act.id)) ?? null });
 
     const id = match({ id: act.id, date, title, reperes: { durees: [act.moving_time, act.elapsed_time], sport: sportOf(act.type), km: act.distance ? act.distance / 1000 : null } });
-    const reprise = id ? undefined : duTelephone({ debut: debutActivite(act.start_date), duration_seconds: Math.max(act.elapsed_time ?? 0, act.moving_time ?? 0), sport: sportOf(act.type), distance_km: act.distance ? act.distance / 1000 : null });
+    const reprise = id ? undefined : duTelephone(payload);
     if (reprise) {
+      // Elle arrive de la montre MAINTENANT : avec la date d'envoi du téléphone, l'analyse d'office la croyait trop ancienne.
+      const arrivee = { ...sansVides(payload), created_at: new Date().toISOString() };
       // `external_id` encore vide : deux synchros croisées n'en font qu'une nouveauté.
-      const { data: prise, error: eReprise } = await admin.from("workouts").update(sansVides(payload)).eq("id", reprise).is("external_id", null).select("id");
+      const { data: prise, error: eReprise } = await admin.from("workouts").update(arrivee).eq("id", reprise).is("external_id", null).select("id");
       // 23505 : l'activité a déjà sa ligne (heure corrigée, autre passage). On la met à jour, celle du téléphone reste.
       const { error: eDejaLa } = eReprise?.code === "23505" ? await admin.from("workouts").update(sansVides(payload)).eq("user_id", userId).eq("external_id", String(payload.external_id)) : { error: eReprise };
       if (eDejaLa) failures.push(`${date} « ${title} » : ${eDejaLa.code ?? "?"} ${eDejaLa.message}`);

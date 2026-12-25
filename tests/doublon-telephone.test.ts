@@ -19,7 +19,7 @@ async function test(nom: string, fn: () => void | Promise<void>) {
 const JOUR = "2026-12-20", h = (x: number) => new Date(Date.parse(`${JOUR}T00:00:00Z`) + x * 3600_000).toISOString(), ms = (x: number) => Date.parse(h(x));
 Date.now = () => ms(20); // les routes lisent l'heure : le jour du test ne doit pas vieillir
 
-let tables: Record<string, Ligne[]> = {},  sansColonne = false, panne = false, n = 0;
+let tables: Record<string, Ligne[]> = {},  sansColonne = false, panne = false, panneTrace = false, n = 0;
 const base = {
   auth: { getUser: async () => ({ data: { user: { id: "u", app_metadata: {} } } }) },
   rpc: async () => ({ data: null, error: null }),
@@ -29,6 +29,7 @@ const base = {
     const rendre = () => {
       if (sansColonne && /debut|du_telephone/.test(cols + JSON.stringify(ecrit))) return { data: null, error: { code: "42703", message: "colonne absente" } };
       if (panne && !ecrit && cols.includes("debut")) return { data: null, error: { code: "57014", message: "panne" } };
+      if (panneTrace && !ecrit && cols === "points") return { data: null, error: { code: "57014", message: "panne" } };
       const cle = ecrit && nom === "workouts" && !Array.isArray(ecrit) ? (ecrit as Ligne).external_id : null;
       if (cle && t.some((l) => l.external_id === cle && !(estMaj && filtres.every((f) => f(l))))) return { data: null, error: { code: "23505", message: "déjà là" } };
       return faire ? { data: faire(), error: null } : { data: t.filter((l) => filtres.every((f) => f(l))), error: null };
@@ -49,7 +50,12 @@ const base = {
   },
 };
 const poser = (m: string, exports: object) => { const c = require.resolve(m); require.cache[c] = { id: c, filename: c, loaded: true, exports } as never; };
-poser("../src/lib/supabase/server", { createClient: async () => base });
+// La session du coureur n'a pas le droit d'écrire dans `error_logs` : seul le client admin le peut.
+const refuse = { data: null, error: { code: "42501", message: "row-level security" } }, ferme: Record<string, unknown> = {};
+for (const m of ["select", "eq", "is", "gte", "limit", "insert"]) ferme[m] = () => ferme;
+ferme.then = (ok: (r: unknown) => unknown) => Promise.resolve(refuse).then(ok);
+const session = { ...base, from: (nom: string) => nom === "error_logs" ? ferme : base.from(nom) };
+poser("../src/lib/supabase/server", { createClient: async () => session });
 poser("../src/lib/supabase/admin", { createAdminClient: () => base });
 poser("../src/lib/trail/altitude", { chargerProfil: async (p: unknown[]) => ({ altitudes: p.map(() => 100), gain: 77, perte: 66 }) });
 
@@ -60,7 +66,9 @@ const montre = (o: Ligne = {}): Ligne => ({ id: "m", user_id: "u", date: JOUR, t
 const tel = (o: Ligne = {}): Ligne => montre({ id: "t", title: "Course 12 km", external_id: null, source: "phone_gps", duration_seconds: 3630, distance_km: 12.1, elevation_gain_m: 180, avg_hr: null, ...o });
 const track = Array.from({ length: 30 }, (_, i) => [50 + i / 1000, 3]), temps = track.map((_, i) => i * 60);
 
-const trace = (o: Ligne = {}): Ligne => ({ workout_id: "t", user_id: "u", points: "telephone", has_gps: true, du_telephone: true, ...o });
+/** Un tracé enregistré de `m` points, 111 m entre deux ; `fc` : celui de la montre. */
+const pts = (m: number, fc: number | null = null) => Array.from({ length: m }, (_, i) => [50 + i / 1000, 3, i * 60, null, fc, null, null]);
+const trace = (o: Ligne = {}): Ligne => ({ workout_id: "t", user_id: "u", points: pts(18), has_gps: true, du_telephone: true, ...o });
 const vrai = globalThis.fetch;
 const flux = (gps: boolean) => gps ? [{ type: "latlng", data: [50, 50.01, 50.02], data2: [3, 3, 3] }, { type: "time", data: [0, 60, 120] }, { type: "heartrate", data: [140, 150, 160] }] : [{ type: "time", data: [0, 60] }];
 
@@ -98,19 +106,24 @@ const flux = (gps: boolean) => gps ? [{ type: "latlng", data: [50, 50.01, 50.02]
     assert.deepEqual(tables.activity_tracks.map((x) => [x.workout_id, x.du_telephone]), [["m", true]], "le tracé de la montre ne pourrait plus le remplacer");
   });
   await test("le dénivelé (même nul) et le tracé de la montre ne sont jamais réécrits ; une montre sans distance reçoit celle du téléphone", async () => {
-    await enregistrer([montre({ elevation_gain_m: 0 })], {}, { activity_tracks: [{ workout_id: "m", points: "montre" }] });
-    assert.equal(tables.workouts[0].elevation_gain_m, 0); assert.deepEqual(tables.activity_tracks, [{ workout_id: "m", points: "montre" }]);
+    await enregistrer([montre({ elevation_gain_m: 0 })], {}, { activity_tracks: [{ workout_id: "m", points: pts(27, 150) }] });
+    assert.equal(tables.workouts[0].elevation_gain_m, 0); assert.deepEqual(tables.activity_tracks, [{ workout_id: "m", points: pts(27, 150) }]);
     await enregistrer([montre({ distance_km: null })]); assert.deepEqual([tables.workouts[0].distance_km, tables.workouts[0].avg_pace_min_km], [12.1, 5]);
   });
   await test("montre sans GPS : le tracé du téléphone remplit la ligne vide, et l'import ne le redemande pas", async () => {
     await enregistrer([montre({ external_id: "i1", distance_km: null })], {}, { activity_tracks: [{ workout_id: "m", points: [], has_gps: false, du_telephone: false }] });
     const [x] = tables.activity_tracks; assert.ok((x.points as unknown[]).length > 1); assert.deepEqual([x.has_gps, x.du_telephone], [true, false]);
-    await enregistrer([montre()], {}, { activity_tracks: [{ workout_id: "m", points: "montre", has_gps: true }] }); assert.equal(tables.activity_tracks[0].points, "montre");
+    await enregistrer([montre()], {}, { activity_tracks: [{ workout_id: "m", points: pts(10, 150), has_gps: true, du_telephone: false }] });
+    const [y] = tables.activity_tracks; assert.ok((y.points as number[][]).at(-1)![0] > 50.028, "un bout du parcours cachait le tracé entier du téléphone"); assert.equal(y.du_telephone, false);
   });
   await test("autour de minuit, le jour ne sépare pas la même course ; une lecture en panne se voit et n'empêche rien", async () => {
     assert.deepEqual((await enregistrer([montre({ date: "2026-12-19" })])).ids, ["m"]);
     panne = true; try { const r = await enregistrer([montre()]); assert.deepEqual([r.statut, r.ids.length], [200, 2]); assert.match(JSON.stringify(tables.error_logs), /doublon non vérifié/); } finally { panne = false; }
     await enregistrer([tel()]); assert.deepEqual([tables.workouts.length, tables.activity_tracks[0].du_telephone], [1, true], "renvoi : la montre pourra donner son tracé");
+  });
+  await test("tracé de la montre illisible : rien n'est écrasé, et l'échec se voit", async () => {
+    panneTrace = true; try { const r = await enregistrer([montre()], {}, { activity_tracks: [{ workout_id: "m", points: pts(2, 150), has_gps: true }] }); assert.equal(r.statut, 200); } finally { panneTrace = false; }
+    assert.deepEqual(tables.activity_tracks[0].points, pts(2, 150)); assert.match(JSON.stringify(tables.error_logs), /Tracé non enregistré/);
   });
   await test("une AUTRE course entre toujours, avec son heure", async () => {
     for (const [nom, w, o] of [
@@ -144,7 +157,7 @@ const flux = (gps: boolean) => gps ? [{ type: "latlng", data: [50, 50.01, 50.02]
       assert.deepEqual(tables.workouts.map((w) => [w.id, w.external_id, w.avg_hr, w.elevation_gain_m]), [["t", "i1", 150, 190]]);
       assert.equal(await passer(tables.workouts, [act()]), 0, "au passage suivant, ce n'est plus du neuf"); assert.equal(tables.workouts.length, 1);
       assert.equal(await passer([tel()], [act()], 2), 1, "deux synchros en même temps"); assert.equal(tables.workouts.length, 1);
-      assert.equal(await passer([tel({ date: "2026-12-19" })], [act()]), 1); assert.equal(tables.workouts.length, 1, "minuit");
+      assert.equal(await passer([tel({ date: "2026-12-19", created_at: h(1) })], [act()]), 1); assert.equal(tables.workouts.length, 1, "minuit"); assert.ok(String(tables.workouts[0].created_at) > h(1), "arrivée tard, elle n'était jamais analysée d'office");
       assert.equal(await passer([tel(), montre({ external_id: "i1", date: "2026-11-01", avg_hr: 1 })], [act()]), 0, "déjà en base à une autre date"); assert.deepEqual(tables.workouts.map((w) => [w.id, w.external_id, w.avg_hr]), [["t", null, null], ["m", "i1", 150]]);
       panne = true; try { assert.equal(await passer([tel()], [act()]), 1); assert.match(JSON.stringify(tables.error_logs), /doublon non vérifié/); } finally { panne = false; }
     });
@@ -153,6 +166,10 @@ const flux = (gps: boolean) => gps ? [{ type: "latlng", data: [50, 50.01, 50.02]
       assert.deepEqual(tables.workouts.map((w) => [w.external_id, w.distance_km, w.elevation_gain_m, w.avg_hr]), [["i1", 12.1, 180, 141]]);
     });
     await test(`${nom} : une autre course reste à part, et porte son heure`, async () => {
+      // Montre lancée 20 min avant de courir, puis oubliée en pause : même réponse que quand la montre arrive d'abord.
+      const pause = { start_date: h(8), moving_time: 1800, elapsed_time: 40_000, distance: 6000 }, court = { debut: h(8 + 1 / 3), duration_seconds: 1810, distance_km: 6.05 };
+      assert.equal(await passer([tel(court)], [act(pause)]), 1); assert.equal(tables.workouts.length, 2);
+      assert.equal((await enregistrer([montre({ duration_seconds: 1800, distance_km: 6 })], { debut: ms(8 + 1 / 3), durationSeconds: 1810, distanceKm: 6.05 })).ids.length, 2);
       for (const [cas, t, a] of [
         ["matin et soir", {}, { start_date: h(18) }], ["montre morte à mi-course", {}, { moving_time: 1900, elapsed_time: 1900, distance: 6000 }], ["aller et retour courts", { debut: h(8.25), duration_seconds: 740, distance_km: 2 }, { moving_time: 720, elapsed_time: 720, distance: 2000 }], ["autre sport", { sport: "bike" }, {}],
         ["heure du téléphone inconnue", { debut: null }, {}], ["autre coureur", { user_id: "v" }, {}], ["déjà reprise par une autre activité", { external_id: "i5" }, {}],
@@ -171,6 +188,8 @@ const flux = (gps: boolean) => gps ? [{ type: "latlng", data: [50, 50.01, 50.02]
     return { appels, t: tables.activity_tracks };
   };
   await test("le tracé de la montre remplace celui du téléphone ; sans GPS, celui du téléphone reste ; demandé une seule fois", async () => {
+    const bout = await importer(true, [trace({ points: pts(30) })]); assert.deepEqual([bout.appels, bout.t], [1, [trace({ points: pts(30), du_telephone: false })]], "la montre a perdu le GPS : le parcours entier disparaissait");
+    panneTrace = true; try { const p = await importer(true, [trace()]); assert.deepEqual([p.appels, p.t], [2, [trace()]], "lecture en panne : rien d'écrit, on réessaie"); } finally { panneTrace = false; }
     const a = await importer(true, [trace()]); assert.deepEqual([a.appels, a.t.length, a.t[0].du_telephone, (a.t[0].points as number[][])[0][4]], [1, 1, false, 140]);
     const b = await importer(false, [trace()]); assert.deepEqual([b.appels, b.t], [1, [trace({ du_telephone: false })]]);
     assert.equal((await importer(true, [trace({ du_telephone: false })])).appels, 0, "un tracé de montre est redemandé");

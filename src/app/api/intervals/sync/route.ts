@@ -5,7 +5,7 @@ import { fetchIntervals, pauseRestante, PAUSE_PAR_DEFAUT_S, estCoupureReseau } f
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { debutActivite, reserveTelephone, sansVides } from "@/lib/enregistrer/dejaMontre";
+import { reserveTelephone, sansVides } from "@/lib/enregistrer/dejaMontre";
 import { lireDuTelephone } from "@/lib/enregistrer/traceMontre";
 import { buildWorkoutRow, reservePolar, PREFIXE_POLAR } from "@/lib/intervals/workoutRow";
 import { ligneSommeil, ligneVfc, type IcuWellness } from "@/lib/intervals/wellnessRow";
@@ -208,7 +208,7 @@ export async function GET(req: Request) {
       const payload = buildWorkoutRow(act, { userId: user.id, type: workoutType, hasAppareil, hasDebut: telephone.connu, tempAir: tempsAir.get(String(act.id)) ?? null });
 
       const existingId = byExt.get(String(act.id)) ?? existingMap.get(`${date}__${title}`) ?? polarDirect(date, { durees: [act.moving_time, act.elapsed_time], sport: sportOf(act.type), km: act.distance ? act.distance / 1000 : null });
-      const reprise = existingId ? undefined : duTelephone({ debut: debutActivite(act.start_date), duration_seconds: Math.max(act.elapsed_time ?? 0, act.moving_time ?? 0), sport: sportOf(act.type), distance_km: act.distance ? act.distance / 1000 : null });
+      const reprise = existingId ? undefined : duTelephone(payload);
       if (existingId) toUpdate.push({ id: existingId, payload });
       else if (reprise) reprises.push({ id: reprise, payload });
       else toInsert.push(payload);
@@ -265,7 +265,7 @@ export async function GET(req: Request) {
 
     for (const { id, payload } of reprises) {
       // `external_id` encore vide : deux synchros croisées n'en font qu'une nouveauté. Comptée APRÈS l'écriture.
-      const { data: prise, error: eReprise } = await supabase.from("workouts").update(sansVides(payload)).eq("id", id).is("external_id", null).select("id, sport, date");
+      const { data: prise, error: eReprise } = await supabase.from("workouts").update({ ...sansVides(payload), created_at: new Date().toISOString() }).eq("id", id).is("external_id", null).select("id, sport, date");
       // 23505 : l'activité a déjà sa ligne (heure corrigée, autre passage). On la met à jour, celle du téléphone reste.
       const { error } = eReprise?.code === "23505" ? await supabase.from("workouts").update(sansVides(payload)).eq("user_id", user.id).eq("external_id", String(payload.external_id)) : { error: eReprise };
       if (error) syncErrors.push(`${String(payload.date ?? "?")} « ${String(payload.title ?? "?")} » : ${error.code ?? "?"} ${error.message}`);

@@ -7,7 +7,7 @@ import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { echantillonnerTrace } from "@/lib/enregistrer/gps";
 import { PROFILS_SPORT, sportEnregistre } from "@/lib/enregistrer/sports";
 import { debutTelephone, joursVoisins, memeSortie, type Creneau } from "@/lib/enregistrer/dejaMontre";
-import { colonneAbsente } from "@/lib/enregistrer/traceMontre";
+import { colonneAbsente, couvre } from "@/lib/enregistrer/traceMontre";
 import { ligneTrace, pointsHorodates, reliefDuTrace } from "@/lib/enregistrer/trace";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
@@ -142,13 +142,20 @@ async function garderTrace(sb: Awaited<ReturnType<typeof createClient>>, workout
     if (e) await journaliserEchec(createAdminClient(), { source: "workouts/log", userId, url: "/api/workouts/log", message: `Dénivelé non enregistré : ${causeStable(e)}`, meta: { workout_id: workoutId } });
   }
   const trace = ligneTrace(workoutId, userId, relief?.pts ?? pts);
-  // Marqué : le tracé de la montre, avec sa FC, le remplacera s'il existe. Le sien n'est jamais remplacé.
+  const refus = async (e: { message: string }) => journaliserEchec(createAdminClient(), { source: "workouts/log", userId, url: "/api/workouts/log", message: `Tracé non enregistré : ${causeStable(e)}`, meta: { workout_id: workoutId } });
+  if (montre) {
+    // La montre a déjà rangé une ligne vide (pas de GPS) ou un bout du parcours : le tracé entier du téléphone le remplace.
+    const lu = await sb.from("activity_tracks").select("points").eq("workout_id", workoutId).maybeSingle();
+    if (lu.error) await refus(lu.error);
+    else if (lu.data && !couvre(lu.data.points, trace.points)) {
+      const { error: eBout } = await sb.from("activity_tracks").update(trace).eq("workout_id", workoutId);
+      if (eBout) await refus(eBout);
+      return;
+    }
+  }
+  // Marqué : le tracé de la montre, avec sa FC, le remplacera s'il couvre le parcours. Le sien n'est jamais remplacé.
   const { error } = await sb.from("activity_tracks").upsert(
     { ...trace, ...(marquer ? { du_telephone: true } : {}) },
     { onConflict: "workout_id", ignoreDuplicates: montre != null });
-  if (error) await journaliserEchec(createAdminClient(), { source: "workouts/log", userId, url: "/api/workouts/log", message: `Tracé non enregistré : ${causeStable(error)}`, meta: { workout_id: workoutId } });
-  if (!montre) return;
-  // Une montre sans GPS a déjà laissé une ligne vide (`has_gps: false`) : le téléphone la remplit.
-  const { error: eVide } = await sb.from("activity_tracks").update(trace).eq("workout_id", workoutId).eq("has_gps", false);
-  if (eVide) await journaliserEchec(createAdminClient(), { source: "workouts/log", userId, url: "/api/workouts/log", message: `Tracé non enregistré : ${causeStable(eVide)}`, meta: { workout_id: workoutId } });
+  if (error) await refus(error);
 }
