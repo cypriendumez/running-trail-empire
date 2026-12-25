@@ -578,7 +578,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
                 <div className="flex items-center gap-3">
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-900 text-white"><Watch className="h-5 w-5" /></span>
                   <div>
-                    <div className="text-sm font-semibold text-zinc-900">intervals.icu / Garmin</div>
+                    <div className="text-sm font-semibold text-zinc-900">intervals.icu</div>
                     <div className={`text-xs font-semibold ${intervalsOn ? "text-emerald-600" : "text-zinc-400"}`}>{intervalsOn ? `● ${t("set.conn.connected")}` : `○ ${t("set.conn.disconnected")}`}</div>
                   </div>
                 </div>

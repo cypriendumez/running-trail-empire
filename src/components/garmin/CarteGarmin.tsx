@@ -15,7 +15,8 @@ import { GARMIN_I18N, LIEN_GARMIN } from "./garminI18n";
 export type StatutGarmin = { disponible: boolean; reliee: boolean; intervals?: boolean; derniereReception?: string | null; envoiAccepte?: boolean; envoiRefuse?: boolean; accesPerdu?: boolean; seances?: boolean | null };
 type Retour = "ok" | "refuse" | "erreur" | "invalide" | "indisponible" | "intervals" | "dejaRelie" | "sansSeances";
 const RETOURS: readonly Retour[] = ["ok", "refuse", "erreur", "invalide", "indisponible", "intervals", "dejaRelie", "sansSeances"];
-export type EtatGarmin = "reliee" | "non" | "illisible";
+/** `coupee` : reliée, mais Garmin refuse l'accès ou ne partage pas les séances. `libre` : proposée, pas reliée. */
+export type EtatGarmin = "reliee" | "coupee" | "libre" | "non" | "illisible";
 
 const BOUTON = "inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60";
 const DISCRET = "inline-flex min-h-11 items-center rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-60";
@@ -38,7 +39,7 @@ export function CarteGarmin({ lang, onEtat }: { lang: Lang; onEtat?: (etat: Etat
       .then(async (r) => {
         if (!r.ok) throw new Error(String(r.status));
         const s = (await r.json()) as StatutGarmin;
-        if (g === generation.current) { setStatut(s); onEtat?.(s.disponible === true && s.reliee === true ? "reliee" : "non"); }
+        if (g === generation.current) { setStatut(s); onEtat?.(!s.disponible ? "non" : !s.reliee ? (s.intervals ? "non" : "libre") : s.accesPerdu || s.seances === false ? "coupee" : "reliee"); }
       })
       // Un état déjà lu reste à l'écran : après un geste, tout effacer cacherait aussi sa réponse.
       .catch(() => { if (g === generation.current) { setStatut((s) => (s && s !== "illisible" ? s : "illisible")); setMessage((m) => m ?? { ok: false, texte: d.illisible }); onEtat?.("illisible"); } });
@@ -83,7 +84,10 @@ export function CarteGarmin({ lang, onEtat }: { lang: Lang; onEtat?: (etat: Etat
   }
 
   const textes: Record<Retour, string> = { ok: d.retOk, refuse: d.retRefuse, erreur: d.retErreur, invalide: d.retErreur, indisponible: d.retIndisponible, intervals: d.intervals, dejaRelie: d.retDejaRelie, sansSeances: d.retSansSeances };
-  const bandeau = retour && (
+  // Ce que la carte dit déjà juste dessous ne se répète pas dans le bandeau.
+  const lu = statut !== null && statut !== "illisible" && statut.disponible ? statut : null;
+  const double = !!lu && ((retour === "intervals" && !!lu.intervals && !lu.reliee) || (retour === "sansSeances" && lu.reliee && !lu.intervals && lu.seances === false));
+  const bandeau = retour && !double && (
     <p role="status" className={`mb-3 flex items-start gap-2 rounded-xl border px-3 py-2 text-sm ${retour === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
       {retour === "ok" ? <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" /> : <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />}
       <span>{textes[retour]}</span>

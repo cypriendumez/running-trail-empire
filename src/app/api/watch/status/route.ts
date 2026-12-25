@@ -77,7 +77,7 @@ export async function GET(req: Request) {
     // Sans intervals.icu : le compte Garmin relié en direct, s'il y en a un (25/12/2026).
     const g = await montreGarmin(user.id);
     if (g.etat === "illisible") return NextResponse.json({ inconnu: true }, { status: 503, headers: { "Retry-After": "60" } });
-    if (g.etat !== "nonReliee") return NextResponse.json({ connected: true, direct: true, pushReady: g.etat === "prete", device: "Garmin", lastUpload: null, lecture: null });
+    if (g.etat !== "nonReliee") return NextResponse.json({ connected: true, direct: true, aRelier: g.etat === "aRelier", pushReady: g.etat === "prete", device: "Garmin", lastUpload: null, lecture: null });
     return NextResponse.json({ connected: false, pushReady: false, device: null });
   }
 

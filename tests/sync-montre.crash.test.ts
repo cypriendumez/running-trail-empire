@@ -396,7 +396,7 @@ test("Sync Montre : la pastille, dans chaque situation, pannes comprises", () =>
   assert.equal(p(null, "non").cacherPolar, true);
   assert.equal(p(null, "non", undefined, true).cacherPolar, false);
   const src = code("src/app/dashboard/sync/page.tsx");
-  assert.match(src, /\{pastille === "illisible" \? d\["st\.illisible"\] : pastille === "verif" \? d\["st\.checking"\]\s*: pastille === "garmin" \? \(GARMIN_I18N\[lang\] \?\? GARMIN_I18N\.fr\)\.reliee\s*: pastille === "polar" \? \(POLAR_I18N\[lang\] \?\? POLAR_I18N\.fr\)\.reliee\s*: pastille === "hammerhead" \? \(HAMMERHEAD_I18N\[lang\] \?\? HAMMERHEAD_I18N\.fr\)\.reliee\s*: pastille === "wahoo" \? \(WAHOO_I18N\[lang\] \?\? WAHOO_I18N\.fr\)\.reliee\s*: pastille === "reliee" \? e\["st\.reliee"\] : pastille === "autorise" \? e\["st\.autorise"\] : e\["st\.nonReliee"\]\}/);
+  assert.match(src, /\{pastille === "illisible" \? d\["st\.illisible"\] : pastille === "verif" \? d\["st\.checking"\]\s*: pastille === "garmin" \? \(GARMIN_I18N\[lang\] \?\? GARMIN_I18N\.fr\)\.reliee\s*: pastille === "polar" \? \(POLAR_I18N\[lang\] \?\? POLAR_I18N\.fr\)\.reliee\s*: pastille === "hammerhead" \? \(HAMMERHEAD_I18N\[lang\] \?\? HAMMERHEAD_I18N\.fr\)\.reliee\s*: pastille === "wahoo" \? \(WAHOO_I18N\[lang\] \?\? WAHOO_I18N\.fr\)\.reliee\s*: pastille === "reliee" \? e\["st\.reliee"\] : pastille === "autorise" \? e\["st\.autorise"\] : pastille === "coupee" \? e\["st\.coupee"\] : e\["st\.nonReliee"\]\}/);
 });
 
 test("Sync Montre : Garmin relié en direct vaut une montre ; un compteur de vélo, non", () => {
@@ -405,6 +405,17 @@ test("Sync Montre : Garmin relié en direct vaut une montre ; un compteur de vé
   assert.deepEqual([g.pastille, g.montreVue, g.aAutoriser, g.barreVisible, g.ongletsVisibles, g.cacherGarmin, g.boutonDansOnglet], ["garmin", true, false, false, true, false, true], "« Montre non reliée » à un coureur relié à Garmin");
   assert.equal(v({ garmin: null }).aAutoriser, false, "la carte clignote avant que Garmin ait répondu");
   assert.deepEqual([v({ garmin: "illisible" }).aAutoriser, v({ garmin: "illisible" }).pastille], [true, "illisible"], "une panne de Garmin cache le bouton, ou se lit « non reliée »");
+  // Accès coupé ou séances non partagées : jamais de vert, et la carte qui permet de relier à nouveau reste.
+  const k = v({ garmin: "coupee" });
+  assert.deepEqual([k.pastille, k.montreVue, k.aAutoriser, k.cacherGarmin], ["coupee", false, false, false], "« Compte Garmin relié » en vert alors que Garmin refuse l'accès");
+  assert.equal(vuePour({ configured: true, polar: "non", derniereSeance: SEANCE, garmin: "coupee" }).cacherGarmin, false);
+  for (const x of ["hammerhead", "wahoo"]) { const c = v({ [x]: "coupee" }); assert.deepEqual([c.pastille, c.montreVue, c.aAutoriser], ["coupee", false, true], x); }
+  assert.deepEqual([v({ garmin: "libre" }).pastille, v({ garmin: "libre" }).aAutoriser], ["nonReliee", true]);
+  assert.match(code("src/components/garmin/CarteGarmin.tsx"), /s\.accesPerdu \|\| s\.seances === false \? "coupee" : "reliee"/);
+  for (const X of ["hammerhead/CarteHammerhead", "wahoo/CarteWahoo"]) assert.match(code(`src/components/${X}.tsx`), /s\.accesPerdu \? "coupee" : "reliee"/, X);
+  // Deux boutons pour une même montre : la page dit lequel prendre, et le lien mène à la carte.
+  const pg = code("src/app/dashboard/sync/page.tsx");
+  assert.match(pg, /\{garmin === "libre" && <p data-hors-appli=""[^>]*>\{e\["garmin\.plutot"\]\} <a href="#garmin-direct"/); assert.match(pg, /id="garmin-direct"/);
   // Un Karoo ou un ELEMNT n'est pas sa montre : le compte se dit relié, le bouton pour la montre reste.
   for (const x of ["hammerhead", "wahoo"]) { const c = v({ [x]: "reliee" }); assert.deepEqual([c.pastille, c.montreVue, c.aAutoriser], [x, false, true], x); }
   // Relié à intervals.icu : les cartes directes s'effacent, sauf reliées (sinon plus moyen de retirer l'accès) ou au retour.

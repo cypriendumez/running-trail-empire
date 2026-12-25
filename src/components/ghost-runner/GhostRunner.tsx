@@ -362,7 +362,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
   // d'Apple Watch ayant tout branché lisait « configure ta montre » — un réglage qui
   // n'existe pas, Apple n'ayant aucun champ d'envoi chez intervals.icu.
   type EtatMontre = {
-    connected: boolean; pushReady: boolean; device: string | null; direct?: boolean;
+    connected: boolean; pushReady: boolean; device: string | null; direct?: boolean; aRelier?: boolean;
     lecture?: { appareil: string | null; source: string | null; date: string | null } | null;
   };
   const [watchStatus, setWatchStatus] = useState<EtatMontre | null>(null);
@@ -1188,6 +1188,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
       }
       else if (j.sansChrono) toast.info(d[`sansChrono.${j.sansChrono === "attente" ? "attente" : "illisible"}`], { duration: 8000 });
       else if (j.sensation) toast.info(d["sensation.montre"], { duration: 8000 });
+      else if (j.aRelier) toast.info(d["w.aRelier"], { duration: 8000 });
       else if (j.sansAccordEnvoi) toast.info(d["w.sansAccord"], { duration: 8000 });
       else if (j.needsSetup) toast.error(erreurServeur(j.message, lang, d["t.watchSetup"]), { duration: 5000 });
       else toast.error(erreurServeur(j.error, lang, d["t.watchErr"]));
@@ -2546,7 +2547,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
                         // cette app (« Intervals Companion »), on dit le réglage à activer.
                         ? tg(messageLecture(watchStatus.lecture), { d: nomLecture(watchStatus.lecture) })
                         : watchStatus.connected
-                        ? d[watchStatus.direct ? "acc.accord" : "acc.almost"]
+                        ? d[watchStatus.aRelier ? "acc.aRelier" : watchStatus.direct ? "acc.accord" : "acc.almost"]
                         : d["acc.no"]}
                     </span>
                   )}

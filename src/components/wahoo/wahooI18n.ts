@@ -10,7 +10,7 @@ type Cles =
 export const WAHOO_I18N: Record<Lang, Record<Cles, string>> = {
   fr: {
     titre: "Wahoo, en direct",
-    desc: "Relie ton compte Wahoo : les séances de ton compteur ou de ta montre Wahoo arrivent toutes seules dans Pacevo.",
+    desc: "Relie ton compte Wahoo : les séances de ton compteur Wahoo arrivent toutes seules dans Pacevo.",
     donnees: "Pacevo lit tes séances terminées (sport, durée, distance, dénivelé, fréquence cardiaque et puissance si tu as les capteurs), jamais ton tracé GPS. La durée sert à adapter ton plan, le cœur aussi selon ta formule. Celles des 30 derniers jours arrivent aussi.",
     limites: "Pacevo n'envoie rien à Wahoo : ton plan se lit dans Pacevo. Tes séances ne partent pas à l'IA de Google : les textes écrits par l'IA se ferment tant que la liaison existe.",
     confidentialite: "Ce que Pacevo fait de tes données",
@@ -34,7 +34,7 @@ export const WAHOO_I18N: Record<Lang, Record<Cles, string>> = {
   },
   en: {
     titre: "Wahoo, direct",
-    desc: "Link your Wahoo account: workouts from your Wahoo bike computer or watch arrive in Pacevo on their own.",
+    desc: "Link your Wahoo account: workouts from your Wahoo bike computer arrive in Pacevo on their own.",
     donnees: "Pacevo reads your completed workouts (sport, duration, distance, elevation, and heart rate and power if you have the sensors), never your GPS track. Duration is used to adapt your plan, and heart rate too depending on your subscription. Workouts from the last 30 days come in too.",
     limites: "Pacevo sends nothing to Wahoo: your plan is in Pacevo. Your workouts are not sent to Google's AI: AI-written texts are switched off while the link exists.",
     confidentialite: "What Pacevo does with your data",
@@ -58,7 +58,7 @@ export const WAHOO_I18N: Record<Lang, Record<Cles, string>> = {
   },
   de: {
     titre: "Wahoo, direkt",
-    desc: "Verbinde dein Wahoo-Konto: Die Einheiten deines Wahoo-Fahrradcomputers oder deiner Wahoo-Uhr kommen von selbst in Pacevo an.",
+    desc: "Verbinde dein Wahoo-Konto: Die Einheiten deines Wahoo-Fahrradcomputers kommen von selbst in Pacevo an.",
     donnees: "Pacevo liest deine abgeschlossenen Einheiten (Sportart, Dauer, Distanz, Höhenmeter sowie Herzfrequenz und Leistung, wenn du die Sensoren hast), nie deine GPS-Strecke. Die Dauer dient zur Anpassung deines Plans, die Herzfrequenz je nach Abo ebenfalls. Die Einheiten der letzten 30 Tage kommen auch an.",
     limites: "Pacevo sendet nichts an Wahoo: Deinen Plan findest du in Pacevo. Deine Einheiten gehen nicht an die KI von Google: Von der KI geschriebene Texte sind aus, solange die Verbindung besteht.",
     confidentialite: "Was Pacevo mit deinen Daten macht",
@@ -82,7 +82,7 @@ export const WAHOO_I18N: Record<Lang, Record<Cles, string>> = {
   },
   es: {
     titre: "Wahoo, directo",
-    desc: "Vincula tu cuenta Wahoo: las sesiones de tu ciclocomputador o reloj Wahoo llegan solas a Pacevo.",
+    desc: "Vincula tu cuenta Wahoo: las sesiones de tu ciclocomputador Wahoo llegan solas a Pacevo.",
     donnees: "Pacevo lee tus sesiones terminadas (deporte, duración, distancia, desnivel, y frecuencia cardíaca y potencia si tienes los sensores), nunca tu trazado GPS. La duración sirve para adaptar tu plan, y la frecuencia cardíaca también según tu suscripción. También llegan las de los últimos 30 días.",
     limites: "Pacevo no envía nada a Wahoo: tu plan se consulta en Pacevo. Tus sesiones no se envían a la IA de Google: los textos escritos por la IA se cierran mientras exista el vínculo.",
     confidentialite: "Qué hace Pacevo con tus datos",
@@ -106,7 +106,7 @@ export const WAHOO_I18N: Record<Lang, Record<Cles, string>> = {
   },
   pt: {
     titre: "Wahoo, direto",
-    desc: "Liga a tua conta Wahoo: as sessões do teu ciclocomputador ou relógio Wahoo chegam sozinhas ao Pacevo.",
+    desc: "Liga a tua conta Wahoo: as sessões do teu ciclocomputador Wahoo chegam sozinhas ao Pacevo.",
     donnees: "O Pacevo lê as tuas sessões terminadas (desporto, duração, distância, desnível, e frequência cardíaca e potência se tiveres os sensores), nunca o teu percurso GPS. A duração serve para adaptar o teu plano, e a frequência cardíaca também consoante a tua subscrição. As dos últimos 30 dias também chegam.",
     limites: "O Pacevo não envia nada à Wahoo: o teu plano consulta-se no Pacevo. As tuas sessões não são enviadas à IA da Google: os textos escritos pela IA ficam fechados enquanto a ligação existir.",
     confidentialite: "O que o Pacevo faz com os teus dados",

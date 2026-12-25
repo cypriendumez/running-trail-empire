@@ -13,7 +13,8 @@ import { HAMMERHEAD_I18N } from "./hammerheadI18n";
 export type StatutHammerhead = { disponible: boolean; reliee: boolean; intervals?: boolean; accesPerdu?: boolean; derniereSynchro?: string | null };
 type Retour = "ok" | "refuse" | "erreur" | "invalide" | "indisponible" | "intervals" | "dejaRelie" | "sansSorties";
 const RETOURS: readonly Retour[] = ["ok", "refuse", "erreur", "invalide", "indisponible", "intervals", "dejaRelie", "sansSorties"];
-export type EtatHammerhead = "reliee" | "non" | "illisible";
+/** `coupee` : reliée, mais Hammerhead refuse l'accès. */
+export type EtatHammerhead = "reliee" | "coupee" | "non" | "illisible";
 type Textes = (typeof HAMMERHEAD_I18N)["fr"];
 
 const BOUTON = "inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60";
@@ -46,7 +47,7 @@ export function CarteHammerhead({ lang, onEtat }: { lang: Lang; onEtat?: (etat: 
       .then(async (r) => {
         if (!r.ok) throw new Error(String(r.status));
         const s = (await r.json()) as StatutHammerhead;
-        if (g === generation.current) { setStatut(s); onEtat?.(s.disponible === true && s.reliee === true ? "reliee" : "non"); }
+        if (g === generation.current) { setStatut(s); onEtat?.(!s.disponible || !s.reliee ? "non" : s.accesPerdu ? "coupee" : "reliee"); }
       })
       // Un état déjà lu reste à l'écran : tout effacer cacherait aussi la réponse au dernier geste.
       .catch(() => { if (g === generation.current) { setStatut((s) => (s && s !== "illisible" ? s : "illisible")); onEtat?.("illisible"); } });
@@ -93,7 +94,9 @@ export function CarteHammerhead({ lang, onEtat }: { lang: Lang; onEtat?: (etat: 
   }, []);
 
   const textes: Record<Retour, string> = { ok: d.retOk, refuse: d.retRefuse, erreur: d.retErreur, invalide: d.retErreur, indisponible: d.retIndisponible, intervals: d.intervals, dejaRelie: d.retDejaRelie, sansSorties: d.retSansSorties };
-  const bandeau = retour && (
+  // Ce que la carte dit déjà juste dessous ne se répète pas dans le bandeau.
+  const double = retour === "intervals" && statut !== null && statut !== "illisible" && statut.disponible && !!statut.intervals && !statut.reliee;
+  const bandeau = retour && !double && (
     <p role="status" className={`mb-3 flex items-start gap-2 rounded-xl border px-3 py-2 text-sm ${retour === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
       {retour === "ok" ? <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" /> : <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />}
       <span>{textes[retour]}</span>
@@ -149,7 +152,7 @@ export function CorpsHammerhead({ d, lang, statut, occupe, onLire, onRetirer }: 
           ))}
         <button type="button" onClick={onRetirer} disabled={occupe !== null} className={DISCRET}>{d.retirer}</button>
       </div>
-      <p className="mt-3 text-xs text-zinc-400">{d.source}</p>
+      <p className="mt-3 text-xs text-zinc-500">{d.source}</p>
     </>
   );
 }

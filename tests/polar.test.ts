@@ -458,7 +458,7 @@ async function main() {
   test("relié à Polar seul : la page montre ne dit plus « pas reliée », et n'affirme rien avant d'avoir lu", () => {
     const page = codeSeul("src/app/dashboard/sync/page.tsx");
     assert.match(page, /<CartePolar lang=\{lang\} onEtat=\{setPolar\} \/>/);
-    assert.match(page, /const directe = polar === "reliee" \|\| garmin === "reliee";\s*const reliee: boolean \| null = configured === true \|\| directe \? true\s*: configured === null \|\| polar === null \|\| garmin === null \|\| polar === "illisible" \|\| garmin === "illisible" \? null : false/);
+    assert.match(page, /const directe = polar === "reliee" \|\| garmin === "reliee" \|\| garmin === "coupee";\s*const reliee: boolean \| null = configured === true \|\| directe \? true\s*: configured === null \|\| polar === null \|\| garmin === null \|\| polar === "illisible" \|\| garmin === "illisible" \? null : false/);
     // 25/12/2026 (Sync Montre refaite) : la carte d'autorisation remplace l'encadré ambre. Elle ne s'affiche ni à
     // qui est relié par Polar seul, ni avant que Polar ait répondu ; une lecture Polar en panne ne la cache pas
     // (sans elle, plus aucun bouton pour relier sa montre), et la pastille dit alors « statut illisible ».

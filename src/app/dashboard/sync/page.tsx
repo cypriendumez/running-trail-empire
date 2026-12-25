@@ -340,7 +340,7 @@ export default function SyncPage() {
   const accesActivites = !retourOAuth?.manque.includes("activity");
   // « Reliée » = par intervals.icu OU en direct (Polar, Garmin). Tant que l'un d'eux n'est pas lu, on ne
   // l'affirme pas : `null` (vérification en cours, ou lecture ratée).
-  const directe = polar === "reliee" || garmin === "reliee";
+  const directe = polar === "reliee" || garmin === "reliee" || garmin === "coupee";
   const reliee: boolean | null = configured === true || directe ? true
     : configured === null || polar === null || garmin === null || polar === "illisible" || garmin === "illisible" ? null : false;
   const liaisonIllisible = statutIllisible || polar === "illisible" || garmin === "illisible";
@@ -352,12 +352,13 @@ export default function SyncPage() {
   const aAutoriser = configured === false && polar !== null && garmin !== null && !directe;
   // Une séance de montre est bien ARRIVÉE (ni `null`, ni lecture ratée) : seul cas où l'on dit « reliée ».
   const seanceRecue = derniereSeance != null && derniereSeance !== "illisible";
-  const montreVue = directe || (configured === true && seanceRecue);
+  // Garmin relié mais coupé : plus rien n'arrive, la pastille verte serait fausse.
+  const montreVue = polar === "reliee" || garmin === "reliee" || (configured === true && seanceRecue);
   // Pas encore répondu, ou statut en panne : Polar relié se dit quand même (relecture du 25/12/2026, la pastille
   // affichait « Montre non reliée » à un coureur Polar tant qu'intervals.icu n'avait pas répondu).
   // Ce que dit la pastille. Autorisé sans séance : « Pacevo est autorisé », pas « en attente de ta sortie » (c'est
   // la montre qu'il reste à relier, pas une sortie à faire).
-  const pastille = reliee === null ? (liaisonIllisible ? "illisible" : "verif") : configured === true && seanceRecue ? "reliee" : garmin === "reliee" ? "garmin" : polar === "reliee" ? "polar" : configured === true ? "autorise" : hammerhead === "reliee" ? "hammerhead" : wahoo === "reliee" ? "wahoo" : "nonReliee";
+  const pastille = reliee === null ? (liaisonIllisible ? "illisible" : "verif") : configured === true && seanceRecue ? "reliee" : garmin === "reliee" ? "garmin" : polar === "reliee" ? "polar" : garmin === "coupee" ? "coupee" : configured === true ? "autorise" : hammerhead === "reliee" ? "hammerhead" : wahoo === "reliee" ? "wahoo" : hammerhead === "coupee" || wahoo === "coupee" ? "coupee" : "nonReliee";
   // La période, « Synchroniser » et les onglets ne s'affichent que s'ils servent : une barre grisée et
   // trois onglets vides sous la carte noyaient le seul geste à faire. Quelqu'un qui a déjà des données
   // (GPX importé, montre détachée) les garde, MÊME hors de la période affichée : `ancien` regarde les deux ans que
@@ -371,9 +372,9 @@ export default function SyncPage() {
   // Avant la réponse, elle attend aussi (sinon elle apparaît puis disparaît).
   const sansCarteDirecte = configured === true || (configured === null && !statutIllisible);
   const cacherPolar = sansCarteDirecte && polar !== "reliee" && !retourPolar;
-  const cacherGarmin = sansCarteDirecte && garmin !== "reliee" && !retourGarmin;
-  const cacherHammerhead = sansCarteDirecte && hammerhead !== "reliee" && !retourHammerhead;
-  const cacherWahoo = sansCarteDirecte && wahoo !== "reliee" && !retourWahoo;
+  const cacherGarmin = sansCarteDirecte && garmin !== "reliee" && garmin !== "coupee" && !retourGarmin;
+  const cacherHammerhead = sansCarteDirecte && hammerhead !== "reliee" && hammerhead !== "coupee" && !retourHammerhead;
+  const cacherWahoo = sansCarteDirecte && wahoo !== "reliee" && wahoo !== "coupee" && !retourWahoo;
   // Refus, expiration ou erreur alors que la carte d'autorisation n'est pas à l'écran : le bouton est dans « Ma montre ».
   const boutonDansOnglet = oauth && (configured === true || directSeul);
 
@@ -513,7 +514,7 @@ export default function SyncPage() {
               : pastille === "polar" ? (POLAR_I18N[lang] ?? POLAR_I18N.fr).reliee
               : pastille === "hammerhead" ? (HAMMERHEAD_I18N[lang] ?? HAMMERHEAD_I18N.fr).reliee
               : pastille === "wahoo" ? (WAHOO_I18N[lang] ?? WAHOO_I18N.fr).reliee
-              : pastille === "reliee" ? e["st.reliee"] : pastille === "autorise" ? e["st.autorise"] : e["st.nonReliee"]}
+              : pastille === "reliee" ? e["st.reliee"] : pastille === "autorise" ? e["st.autorise"] : pastille === "coupee" ? e["st.coupee"] : e["st.nonReliee"]}
           </div>
         </div>
 
@@ -589,6 +590,8 @@ export default function SyncPage() {
           <CarteAutoriser lang={lang} bouton={oauth} indispo={d["oa.indispo"]}>
             {credsIllisibles && <p role="alert" className="mb-4 mt-3 max-w-prose rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{e["err.creds"]}</p>}
             {avisLiaison}
+            {/* Deux chemins pour une Garmin : dire lequel prendre AVANT le bouton. Absent de l'appli, où la carte Garmin l'est aussi. */}
+            {garmin === "libre" && <p data-hors-appli="" className="mt-3 max-w-prose rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2.5 text-sm text-zinc-700">{e["garmin.plutot"]} <a href="#garmin-direct" className="font-medium text-zinc-900 underline underline-offset-2">{e["garmin.voir"]}</a></p>}
           </CarteAutoriser>
         )}
 
@@ -598,7 +601,7 @@ export default function SyncPage() {
           <CartePolar lang={lang} onEtat={setPolar} />
         </div>
         {/* Garmin en direct (25/12/2026) : même règle. Sans clés Garmin ni table 062, le serveur la dit indisponible et rien ne s'affiche. */}
-        <div key={`garmin-${deconnexions}`} hidden={cacherGarmin} className="max-w-3xl empty:hidden">
+        <div key={`garmin-${deconnexions}`} hidden={cacherGarmin} id="garmin-direct" className="scroll-mt-24 max-w-3xl empty:hidden">
           <CarteGarmin lang={lang} onEtat={setGarmin} />
         </div>
         {/* Hammerhead et Wahoo en direct (25/12/2026) : même règle, invisibles tant que leurs clés et leur table manquent. */}
