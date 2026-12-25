@@ -6,6 +6,9 @@ import { estJetonOAuth, jetonDe } from "@/lib/intervals/auth";
 import { revoquer } from "@/lib/intervals/oauth";
 import { supprimerUtilisateur } from "@/lib/polar/oauth";
 import { lireLiaison } from "@/lib/polar/synchro";
+import { configurationGarmin } from "@/lib/garmin/oauth";
+import { lireLiaison as lireLiaisonGarmin } from "@/lib/garmin/liaison";
+import { rendreAccesGarmin } from "@/lib/garmin/retrait";
 import { stripe, stripeConfigured } from "@/lib/stripe/client";
 import { SEAU_PJ } from "@/lib/messages/piecesJointes";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
@@ -91,6 +94,15 @@ export async function POST() {
     const passager = r.status >= 500 || r.status === 429 || r.status === 408;
     if (r.etat !== "fait" && passager) return echec("retrait de l'accès Polar", `HTTP ${r.status}`);
     if (r.etat !== "fait") await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Utilisateur Polar ${polar.liaison.polar_user_id} : Polar répond ${r.status} au retrait, à la suppression du compte ; désinscription à vérifier dans l'outil AccessLink` });
+  }
+
+  // Garmin : même règle que Polar. Occupé, on s'arrête sans rien effacer ; refus durable, on continue et on l'écrit.
+  const garmin = await lireLiaisonGarmin(admin, user.id);
+  if (garmin.etat === "illisible") return echec("lecture de la liaison Garmin", garmin.cause);
+  if (garmin.etat === "reliee") {
+    const r = await rendreAccesGarmin(admin, configurationGarmin(), garmin.liaison);
+    if (r.etat === "aReessayer") return echec("retrait de l'accès Garmin", `HTTP ${r.status}`);
+    if (r.etat === "aLaMain") await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Compte Garmin ${garmin.liaison.garmin_user_id} : Garmin répond ${r.status} au retrait, accès à retirer à la main` });
   }
 
   // 1. Les fichiers : avatar public et pièces jointes, rangés sous `<compte>/`, retirés par

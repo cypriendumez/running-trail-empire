@@ -84,8 +84,21 @@ export const CONSENTEMENT_EFFACE = { consentement_cgu_le: null, consentement_san
  * peut changer d'avis dans Paramètres › Compte, aussi simplement qu'il a dit oui (art. 7(3)).
  */
 export function aAccordIA(appMetadata: Record<string, unknown> | null | undefined): boolean {
+  if (recoitGarminDirect(appMetadata)) return false;
   const le = appMetadata?.consentement_ia_le;
   return aConsenti(appMetadata) && typeof le === "string" && le.length > 0;
+}
+
+/**
+ * ⚠️ SÉANCES REÇUES EN DIRECT DE GARMIN : RIEN DE CE COMPTE NE PART CHEZ GEMINI (25/12/2026). Les conditions
+ * de Garmin encadrent l'usage de ses données par une IA ; tant que Cyprien n'a pas tranché, c'est non. Le
+ * marqueur est posé par le serveur AVANT d'enregistrer la liaison, et reste après le retrait : les séances
+ * déjà reçues sont toujours là.
+ */
+export const champsGarminDirect = (maintenant = new Date()) => ({ garmin_direct_le: maintenant.toISOString() });
+export const GARMIN_DIRECT_EFFACE = { garmin_direct_le: null };
+export function recoitGarminDirect(appMetadata: Record<string, unknown> | null | undefined): boolean {
+  return !!appMetadata?.garmin_direct_le;
 }
 
 /** Oui, non, ou jamais répondu (on lui pose alors la question une fois). */
@@ -93,6 +106,8 @@ export type EtatAccordIA = "oui" | "non" | "inconnu";
 
 export function etatAccordIA(appMetadata: Record<string, unknown> | null | undefined): EtatAccordIA {
   if (aAccordIA(appMetadata)) return "oui";
+  // Garmin en direct : un oui n'ouvrirait rien, la question n'est donc pas posée.
+  if (recoitGarminDirect(appMetadata)) return "non";
   const refus = appMetadata?.consentement_ia_refus_le;
   return typeof refus === "string" && refus.length > 0 ? "non" : "inconnu";
 }

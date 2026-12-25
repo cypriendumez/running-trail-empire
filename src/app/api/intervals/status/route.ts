@@ -51,7 +51,7 @@ export async function GET() {
   // et l'erreur est LUE : un compte illisible répond `null`, pas « rien en base ».
   const seances = configured
     ? await supabase.from("workouts").select("id", { count: "exact", head: true })
-        .eq("user_id", user.id).not("external_id", "is", null).not("external_id", "like", "polar:%")
+        .eq("user_id", user.id).not("external_id", "is", null).not("external_id", "like", "polar:%").not("external_id", "like", "garmin:%")
     : null;
   const premierImport = premierImportDu(configured, seances);
 
@@ -63,7 +63,7 @@ export async function GET() {
   let derniereSeance: { recueLe: string; date: string } | null | "illisible" = null;
   if (configured) {
     const { data: d, error: eDerniere } = await supabase.from("workouts").select("created_at, date")
-      .eq("user_id", user.id).not("external_id", "is", null).not("external_id", "like", "polar:%")
+      .eq("user_id", user.id).not("external_id", "is", null).not("external_id", "like", "polar:%").not("external_id", "like", "garmin:%")
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     derniereSeance = eDerniere ? "illisible" : d?.created_at ? { recueLe: String(d.created_at), date: String(d.date) } : null;
   }

@@ -1,0 +1,25 @@
+export const dynamic = "force-dynamic";
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { identifiantsDe } from "@/lib/intervals/identifiants";
+import { configurationGarmin } from "@/lib/garmin/oauth";
+import { lireLiaison } from "@/lib/garmin/liaison";
+
+/** GET /api/garmin/status : l'état de la liaison, sans jeton ni identifiant Garmin. Lecture ratée : 503, jamais « non relié ». */
+export async function GET() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user || !configurationGarmin()) return NextResponse.json({ disponible: false, reliee: false });
+  const l = await lireLiaison(createAdminClient(), user.id);
+  if (l.etat === "fermee") return NextResponse.json({ disponible: false, reliee: false });
+  if (l.etat === "illisible") return NextResponse.json({ error: "statut_illisible" }, { status: 503 });
+  const { data: profil, error } = await supabase.from("profiles").select("intervals_athlete_id, intervals_api_key").eq("id", user.id).single();
+  if (error) return NextResponse.json({ error: "statut_illisible" }, { status: 503 });
+  const li = l.etat === "reliee" ? l.liaison : null;
+  return NextResponse.json({
+    disponible: true, reliee: !!li, intervals: !!identifiantsDe(profil), relieeLe: li?.reliee_le ?? null, derniereReception: li?.derniere_reception ?? null,
+    // `null` : Garmin ne nous l'a pas dit. L'écran n'affirme alors rien.
+    seances: li?.autorisations ? li.autorisations.includes("ACTIVITY_EXPORT") : null,
+  });
+}

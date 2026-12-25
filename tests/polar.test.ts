@@ -341,7 +341,7 @@ async function main() {
     assert.match(route, /select\("id, date, title, external_id, duration_seconds, sport, distance_km"\)/);
     assert.match(route, /\?\? polarDirect\(date, \{ durees: \[act\.moving_time, act\.elapsed_time\], sport: sportOf\(act\.type\)/);
     // Dans la route du navigateur aussi, une ligne Polar ne s'apparie pas par son titre.
-    assert.match(route, /if \(!w\.external_id\?\.startsWith\(PREFIXE_POLAR\)\) existingMap\.set\(/);
+    assert.match(route, /if \(!estLiaisonDirecte\(w\.external_id\)\) existingMap\.set\(/);
     // Une séance Polar n'est pas « une séance reçue d'intervals.icu » (premier import, dernière séance).
     assert.equal((codeSeul("src/app/api/intervals/status/route.ts").match(/\.not\("external_id", "like", "polar:%"\)/g) ?? []).length, 2);
   });

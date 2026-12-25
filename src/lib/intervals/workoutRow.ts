@@ -131,6 +131,10 @@ export function buildWorkoutRow(
  */
 /** L'identifiant d'origine d'une séance lue en direct chez Polar (`lib/polar/exercices`). */
 export const PREFIXE_POLAR = "polar:";
+/** Celui d'une séance reçue en direct de Garmin (`lib/garmin/activites`). */
+export const PREFIXE_GARMIN = "garmin:";
+/** Séance arrivée en direct d'une marque, sans intervals.icu : aucune trace GPS à y demander, et intervals.icu peut la ramener. */
+export const estLiaisonDirecte = (id: string | null | undefined): boolean => !!id && (id.startsWith(PREFIXE_POLAR) || id.startsWith(PREFIXE_GARMIN));
 
 /**
  * Deux durées décrivent-elles la MÊME sortie ? Les sources ne comptent pas pareil (pauses, arrêt
@@ -144,7 +148,7 @@ export function memeDuree(a: number | null | undefined, b: number | null | undef
 /**
  * ⚠️ UN COUREUR RELIÉ À POLAR EN DIRECT QUI BRANCHE ENSUITE INTERVALS.ICU (24/12/2026) : l'import
  * ramène les mêmes sorties sous un autre identifiant. Sans appariement, chacune était insérée une
- * seconde fois (volume doublé, plan faussé). Les lignes `polar:` du jour sont donc mises de côté :
+ * seconde fois (volume doublé, plan faussé). Les lignes `polar:` (et `garmin:`) du jour sont donc mises de côté :
  * l'activité d'intervals.icu de même jour et de même durée REPREND la ligne (elle y écrit son
  * identifiant), une seule fois par ligne.
  */
@@ -168,7 +172,7 @@ export function ecartMemeSortie(ligne: LigneReperes, r: Reperes): number | null 
 export function reservePolar(existing: ({ id: string; date: string; external_id?: string | null } & LigneReperes)[]) {
   const parJour = new Map<string, ({ id: string } & LigneReperes)[]>();
   for (const w of existing) {
-    if (!w.external_id?.startsWith(PREFIXE_POLAR)) continue;
+    if (!estLiaisonDirecte(w.external_id)) continue;
     parJour.set(w.date, [...(parJour.get(w.date) ?? []), w]);
   }
   return (date: string, r: Reperes): string | undefined => {
