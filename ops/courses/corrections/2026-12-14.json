@@ -1,0 +1,112 @@
+{
+ "operations": [
+  {
+   "id": "21d513ba-6a17-42e9-a08c-655300eff4f1",
+   "action": "modifier",
+   "code": "manuel.ville_illisible",
+   "champs": {
+    "city": "Bagnères-de-Luchon"
+   },
+   "avant": {
+    "city": "Bagn\ufffd\ufffdres-de-Luchon"
+   },
+   "raison": "LUCHON ANETO TRAIL 65 km 2027-07-02 — fiche DATAtourisme https://data.datatourisme.fr/33/c10efe8f-3826-302f-9116-d83060847d9c (fichier datatourisme-fma.csv du 14/12/2026, Licence Ouverte) : « 31110#Bagnères-de-Luchon » ; Géoplateforme IGN https://data.geopf.fr/geocodage/search?q=Bagn%C3%A8res-de-Luchon&postcode=31110&type=municipality : commune 31042, Haute-Garonne. Ville écrite mal décodée par l'import DATAtourisme du 08/12/2026 (U+FFFD)."
+  },
+  {
+   "id": "c5536985-8523-4f46-a504-e84ae6fcf8f4",
+   "action": "modifier",
+   "code": "manuel.ville_illisible",
+   "champs": {
+    "city": "Bagnères-de-Luchon"
+   },
+   "avant": {
+    "city": "Bagn\ufffd\ufffdres-de-Luchon"
+   },
+   "raison": "LUCHON ANETO TRAIL 85 km 2027-07-02 — fiche DATAtourisme https://data.datatourisme.fr/33/c10efe8f-3826-302f-9116-d83060847d9c (fichier datatourisme-fma.csv du 14/12/2026, Licence Ouverte) : « 31110#Bagnères-de-Luchon » ; Géoplateforme IGN https://data.geopf.fr/geocodage/search?q=Bagn%C3%A8res-de-Luchon&postcode=31110&type=municipality : commune 31042, Haute-Garonne. Ville écrite mal décodée par l'import DATAtourisme du 08/12/2026 (U+FFFD)."
+  },
+  {
+   "id": "cda6cab5-82b1-41a0-8f98-175b9090afab",
+   "action": "modifier",
+   "code": "manuel.ville_illisible",
+   "champs": {
+    "city": "Bagnères-de-Luchon"
+   },
+   "avant": {
+    "city": "Bagn\ufffd\ufffdres-de-Luchon"
+   },
+   "raison": "LUCHON ANETO TRAIL 10 km 2027-07-02 — fiche DATAtourisme https://data.datatourisme.fr/33/c10efe8f-3826-302f-9116-d83060847d9c (fichier datatourisme-fma.csv du 14/12/2026, Licence Ouverte) : « 31110#Bagnères-de-Luchon » ; Géoplateforme IGN https://data.geopf.fr/geocodage/search?q=Bagn%C3%A8res-de-Luchon&postcode=31110&type=municipality : commune 31042, Haute-Garonne. Ville écrite mal décodée par l'import DATAtourisme du 08/12/2026 (U+FFFD)."
+  },
+  {
+   "id": "d6ca00b1-4a8f-4290-9cb7-8954abbec489",
+   "action": "modifier",
+   "code": "manuel.ville_illisible",
+   "champs": {
+    "city": "Bagnères-de-Luchon"
+   },
+   "avant": {
+    "city": "Bagn\ufffd\ufffdres-de-Luchon"
+   },
+   "raison": "LUCHON ANETO TRAIL 45 km 2027-07-02 — fiche DATAtourisme https://data.datatourisme.fr/33/c10efe8f-3826-302f-9116-d83060847d9c (fichier datatourisme-fma.csv du 14/12/2026, Licence Ouverte) : « 31110#Bagnères-de-Luchon » ; Géoplateforme IGN https://data.geopf.fr/geocodage/search?q=Bagn%C3%A8res-de-Luchon&postcode=31110&type=municipality : commune 31042, Haute-Garonne. Ville écrite mal décodée par l'import DATAtourisme du 08/12/2026 (U+FFFD)."
+  },
+  {
+   "id": "e155ac2e-8978-425c-a9d9-c138e18e10a6",
+   "action": "modifier",
+   "code": "manuel.ville_illisible",
+   "champs": {
+    "city": "Bagnères-de-Luchon"
+   },
+   "avant": {
+    "city": "Bagn\ufffd\ufffdres-de-Luchon"
+   },
+   "raison": "LUCHON ANETO TRAIL 21 km 2027-07-02 — fiche DATAtourisme https://data.datatourisme.fr/33/c10efe8f-3826-302f-9116-d83060847d9c (fichier datatourisme-fma.csv du 14/12/2026, Licence Ouverte) : « 31110#Bagnères-de-Luchon » ; Géoplateforme IGN https://data.geopf.fr/geocodage/search?q=Bagn%C3%A8res-de-Luchon&postcode=31110&type=municipality : commune 31042, Haute-Garonne. Ville écrite mal décodée par l'import DATAtourisme du 08/12/2026 (U+FFFD)."
+  },
+  {
+   "id": "f8a10851-6001-4b5f-a827-dafea8799e0f",
+   "action": "modifier",
+   "code": "manuel.ville_illisible",
+   "champs": {
+    "city": "Bagnères-de-Luchon"
+   },
+   "avant": {
+    "city": "Bagn\ufffd\ufffdres-de-Luchon"
+   },
+   "raison": "LUCHON ANETO TRAIL 42 km 2027-07-02 — fiche DATAtourisme https://data.datatourisme.fr/33/c10efe8f-3826-302f-9116-d83060847d9c (fichier datatourisme-fma.csv du 14/12/2026, Licence Ouverte) : « 31110#Bagnères-de-Luchon » ; Géoplateforme IGN https://data.geopf.fr/geocodage/search?q=Bagn%C3%A8res-de-Luchon&postcode=31110&type=municipality : commune 31042, Haute-Garonne. Ville écrite mal décodée par l'import DATAtourisme du 08/12/2026 (U+FFFD)."
+  },
+  {
+   "id": "55cbed98-e210-417f-8016-02dd5e82a26d",
+   "action": "modifier",
+   "code": "manuel.ville_illisible",
+   "champs": {
+    "city": "Le Ménil"
+   },
+   "avant": {
+    "city": "Le M\ufffd\ufffdnil"
+   },
+   "raison": "Trail des Hautes-Vosges 30 km 2027-03-06 — fiche DATAtourisme https://data.datatourisme.fr/10/fce8628a-cf32-3a28-beff-5682b08e6c0c (fichier datatourisme-fma.csv du 14/12/2026, Licence Ouverte) : « 88160#Le Ménil » ; Géoplateforme IGN https://data.geopf.fr/geocodage/search?q=Le%20M%C3%A9nil&postcode=88160&type=municipality : commune 88302, Vosges. Ville écrite mal décodée par l'import DATAtourisme du 08/12/2026 (U+FFFD)."
+  },
+  {
+   "id": "8801ff7d-98a9-454a-b16d-f45208643d90",
+   "action": "modifier",
+   "code": "manuel.ville_illisible",
+   "champs": {
+    "city": "Le Ménil"
+   },
+   "avant": {
+    "city": "Le M\ufffd\ufffdnil"
+   },
+   "raison": "Trail des Hautes-Vosges 14.2 km 2027-03-06 — fiche DATAtourisme https://data.datatourisme.fr/10/fce8628a-cf32-3a28-beff-5682b08e6c0c (fichier datatourisme-fma.csv du 14/12/2026, Licence Ouverte) : « 88160#Le Ménil » ; Géoplateforme IGN https://data.geopf.fr/geocodage/search?q=Le%20M%C3%A9nil&postcode=88160&type=municipality : commune 88302, Vosges. Ville écrite mal décodée par l'import DATAtourisme du 08/12/2026 (U+FFFD)."
+  },
+  {
+   "id": "cd35551f-3e52-4078-b451-4e9377b8eeab",
+   "action": "modifier",
+   "code": "manuel.ville_illisible",
+   "champs": {
+    "city": "Le Ménil"
+   },
+   "avant": {
+    "city": "Le M\ufffd\ufffdnil"
+   },
+   "raison": "Trail des Hautes-Vosges 42 km 2027-03-06 — fiche DATAtourisme https://data.datatourisme.fr/10/fce8628a-cf32-3a28-beff-5682b08e6c0c (fichier datatourisme-fma.csv du 14/12/2026, Licence Ouverte) : « 88160#Le Ménil » ; Géoplateforme IGN https://data.geopf.fr/geocodage/search?q=Le%20M%C3%A9nil&postcode=88160&type=municipality : commune 88302, Vosges. Ville écrite mal décodée par l'import DATAtourisme du 08/12/2026 (U+FFFD). Doublon exact de 3e4aea2d-fb59-41d7-896f-b6b7405de573 (42 km, même date) : à retirer par un retrait gardé."
+  }
+ ]
+}

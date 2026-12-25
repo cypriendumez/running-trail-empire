@@ -16,6 +16,7 @@
 import { estChrono, typeDe } from "./majFinishers";
 import { departementDuCodePostal, type Departement } from "./departements";
 import { motsDistinctifs } from "./resultatsSite";
+import { texteIllisible } from "./auditCatalogue";
 
 /** Lecture CSV (RFC 4180) : guillemets, guillemets doublés, retours à la ligne dans un champ. */
 export function lireCsv(texte: string): string[][] {
@@ -88,6 +89,10 @@ export function evenementCourse(r: Record<string, string>, aujourdhui: string): 
   const [cp, commune] = String(r.Code_postal_et_commune ?? "").split("|")[0].split("#");
   const departement = departementDuCodePostal(cp);
   if (!departement || !commune) return null;
+  // ⚠️ UN NOM OU UNE COMMUNE ILLISIBLE NE S'IMPORTE PAS. Le 08/12/2026, « Bagn‹?›‹?›res-de-Luchon »
+  // a été inséré : la commune mal décodée ne ressemblait à aucune course du catalogue, d'où
+  // des doublons (9 lignes mal décodées). La fiche revient d'elle-même le jour où le fichier est relisible.
+  if (texteIllisible(nom) || texteIllisible(commune)) return null;
   // ⚠️ SANS SITE, PAS DE COURSE : l'identifiant DATAtourisme (data.datatourisme.fr/…) ne
   // s'ouvre pas dans un navigateur (vérifié le 29/09/2026) — la fiche n'aurait aucun lien.
   const site = String(r.Contacts_du_POI ?? "").match(/https?:\/\/[^\s#|<>"]+/)?.[0] ?? null;
