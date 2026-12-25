@@ -473,9 +473,12 @@ async function main() {
     assert.ok(!/<details|type="checkbox"/.test(h)); assert.ok(h.includes(d.source));
     assert.ok(!rendu({ reliee: true, envoiAccepte: true }).includes(d.envoiOui)); assert.ok(!rendu({ reliee: true, intervals: true }).includes(d.envoiOui));
     assert.ok(rendu({ reliee: true, intervals: true, envoiAccepte: true }).includes(d.envoiNon), "en pause, l'accord ne peut plus être retiré"); assert.ok(rendu({ reliee: true, envoiAccepte: true, envoiRefuse: true }).includes(d.envoiBloque)); assert.ok(rendu({ reliee: true, seances: false }).includes(d.retSansSeances));
+    // Un seul message par état : ni « relié » en vert sans les séances, ni « tes données arrivent » sous un accès coupé.
+    assert.ok(!rendu({ reliee: true, seances: false }).includes(d.reliee)); assert.ok(!p.includes(d.jamais)); assert.ok(h.includes(d.jamais) && h.includes(d.reliee));
   });
   await test("la politique de confidentialité et la suppression de compte nomment Garmin dans les 5 langues", () => {
     const l = readFileSync(join(ROOT, "src/app/legalI18n.ts"), "utf8"), g = l.match(/"Garmin — [^"]*"/g) ?? [];
+    assert.equal((l.match(/title: "6\. [^\n]*Garmin Würzburg GmbH/g) ?? []).length, 5, "le § 6 tait où vont les séances envoyées à Garmin");
     assert.equal(g.length, 5); for (const x of g) { assert.ok(x.includes(LIEN_GARMIN) && x.includes("Gemini")); }
     assert.equal((readFileSync(join(ROOT, "src/app/suppression-compte/textes.ts"), "utf8").match(/Garmin/g) ?? []).length >= 5, true);
   });

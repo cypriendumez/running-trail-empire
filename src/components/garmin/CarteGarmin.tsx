@@ -129,12 +129,13 @@ export function CorpsGarmin({ d, lang, statut, occupe, onEnvoi, onRetirer }: {
   const derniere = statut.derniereReception ? new Date(statut.derniereReception) : null;
   return (
     <>
-      {!statut.accesPerdu && <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-emerald-700"><CheckCircle2 aria-hidden="true" className="h-4 w-4" /> {d.reliee}</p>}
-      <p className="mt-1 text-sm text-zinc-500">
+      {!statut.accesPerdu && (statut.seances !== false || statut.intervals) && <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-emerald-700"><CheckCircle2 aria-hidden="true" className="h-4 w-4" /> {d.reliee}</p>}
+      {/* Accès perdu : l'encadré le dit ; « tes données arrivent » juste au-dessus le contredirait. */}
+      {(!statut.accesPerdu || statut.intervals) && <p className="mt-1 text-sm text-zinc-500">
         {statut.intervals ? d.pause : statut.seances === false ? d.retSansSeances
           : derniere && !Number.isNaN(derniere.getTime()) ? d.derniere.replace("{t}", derniere.toLocaleString(lang, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }))
           : d.jamais}
-      </p>
+      </p>}
       {/* Le bouton sort vers Garmin : dans l'appli iPhone/Android, le retour perdrait la session, comme pour la première liaison. */}
       {statut.accesPerdu && !statut.intervals && (
         <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3">
