@@ -70,7 +70,7 @@ export function buildWorkoutRow(
     tempAir?: number | null;
     /** La colonne `appareil` existe (migration 054) : on y écrit la montre, si elle est connue. */
     hasAppareil?: boolean;
-    /** La colonne `debut` existe (migration 065). */
+    /** La colonne `debut` existe (migrations 064 et 065). */
     hasDebut?: boolean;
   },
 ): Record<string, unknown> {

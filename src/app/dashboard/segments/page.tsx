@@ -1,81 +1,56 @@
 export const dynamic = "force-dynamic";
+// La première visite lit jusqu'à cent traces complètes ; les suivantes, celle de la nouvelle course.
+export const maxDuration = 30;
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { PerfTabs } from "@/components/segments/PerfTabs";
-import { leaderboard, maitreDuSegment } from "@/lib/segments/match";
-import { lireEfforts } from "@/lib/segments/efforts";
+import { mesSegments } from "@/lib/segments/mesSegments";
 import { SegmentList, type SegmentVue } from "@/components/segments/SegmentList";
 import { getAccountLang } from "@/lib/i18n/serverLang";
-import { T, fill } from "@/lib/i18n/translations";
+import { T } from "@/lib/i18n/translations";
 import { metadataTitre } from "@/lib/i18n/titresPages";
+import { aujourdhui, formatDateCivile, fuseauOuDefaut } from "@/lib/time/fuseau";
 
 export const generateMetadata = metadataTitre("segments");
 
 /**
- * Les segments ne sont pas dessinés à la main : ils sont DÉTECTÉS dans l'historique,
- * et n'existent que s'ils ont été parcourus plusieurs fois. Un segment créé sur une
- * sortie unique n'aurait qu'un concurrent à son classement et un « maître » qui n'y
- * est passé qu'une fois — un objet vide portant un nom.
+ * Les segments ne sont pas dessinés à la main : ils sont DÉTECTÉS dans les courses du
+ * coureur, à l'ouverture de cette page, et n'existent que s'il les a courus au moins trois
+ * fois. Lui seul les voit (cf. lib/segments/mesSegments).
  */
 export default async function SegmentsPage() {
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) redirect("/login");
-  const d = T[await getAccountLang(sb, user.id)];
+  const lang = await getAccountLang(sb, user.id);
+  const d = T[lang];
 
-  const { data: segments, error } = await sb.from("segments")
-    .select("id, name, distance_m, elevation_gain_m, avg_grade_pct, polyline")
-    .order("distance_m", { ascending: false }).limit(50);
+  const jour = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
+  const r = await mesSegments(sb, { userId: user.id, jour });
 
-  // Le socle n'est pas encore activé en base : on le DIT, au lieu d'afficher une
-  // page vide qui laisserait croire qu'aucun segment n'existe.
-  if (error) {
-    return (
-      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <p className="text-lg font-semibold text-zinc-900">{d["seg.off.title"]}</p>
-        <p className="mt-2 text-sm text-zinc-500">{d["seg.off.sub"]}</p>
-      </div>
-    );
-  }
-
-  const ids = (segments ?? []).map((s) => String((s as { id: string }).id));
-  // ⚠️ LECTURE PAGINÉE. Sans elle, PostgREST s'arrête à 1 000 efforts sans erreur :
-  // mesuré le 03/09/2026, la base en comptait 1 063 et 63 passages disparaissaient des
-  // classements, du record et du « Maître du segment ».
-  const parSegment = await lireEfforts(sb, ids);
-
-  const vues: SegmentVue[] = (segments ?? []).map((s) => {
-    const seg = s as unknown as { id: string; name: string; distance_m: number; elevation_gain_m: number; avg_grade_pct: number | null; polyline: string | null };
-    const es = parSegment.get(seg.id) ?? [];
-    const classement = leaderboard(es);
-    const maitre = maitreDuSegment(es);
-    const mien = classement.findIndex((e) => e.user_id === user.id);
-    return {
-      id: seg.id, name: seg.name, distance_m: seg.distance_m, elevation_gain_m: seg.elevation_gain_m,
-      polyline: seg.polyline, avg_grade_pct: seg.avg_grade_pct,
-      passages: es.length,
-      coureurs: classement.length,
-      record: classement[0]?.elapsed_seconds ?? null,
-      monRang: mien >= 0 ? mien + 1 : null,
-      monTemps: mien >= 0 ? classement[mien].elapsed_seconds : null,
-      maitreCount: maitre?.count ?? null,
-      jeSuisMaitre: !!maitre?.userIds.includes(user.id),
-      maitreExAequo: (maitre?.userIds.length ?? 0) > 1,
-    };
-  });
+  const vues: SegmentVue[] = r.etat === "ok" ? r.segments.map((s) => ({
+    id: s.id, numero: s.numero, commune: s.commune, distance_m: s.distance_m, montee_m: s.montee_m, polyline: s.polyline,
+    sorties: s.passages.length,
+    record: Math.min(...s.passages.map((p) => p.secondes)),
+    dernier: s.passages[0].secondes,
+    dernierJour: formatDateCivile(s.passages[0].date, lang, { day: "numeric", month: "short", ...(s.passages[0].date.slice(0, 4) !== jour.slice(0, 4) ? { year: "numeric" as const } : {}) }),
+  })) : [];
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-8">
       <PerfTabs />
       <header className="mb-6">
         <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">{d["seg.title"]}</h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          {vues.length > 0
-            ? fill(d["seg.sub"], { n: vues.length })
-            : d["seg.empty"]}
-        </p>
+        <p className="mt-1 text-sm text-zinc-500">{d["seg.sub"]}</p>
       </header>
-      <SegmentList segments={vues} />
+      {/* Une panne n'est pas « aucun segment » : on dit laquelle des deux. */}
+      {r.etat === "panne" ? (
+        <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-12 text-center">
+          <p className="font-semibold text-zinc-900">{d["seg.off.title"]}</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500">{d["seg.off.sub"]}</p>
+        </div>
+      ) : <SegmentList segments={vues} />}
     </div>
   );
 }

@@ -9,11 +9,18 @@ import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur
 import { haversineM } from "./gps";
 import { joursVoisins, type LigneTelephone } from "./dejaMontre";
 
-/** La colonne manque : la migration 065 n'est pas passée. Toute autre erreur est une panne, et se dit. */
+/** La colonne manque : sa migration n'est pas passée. Toute autre erreur est une panne, et se dit. */
 export const colonneAbsente = (e: { code?: string } | null) => e?.code === "42703";
 
 /**
- * Les courses que seul le téléphone a enregistrées, autour de ces jours. `connu: false` : colonne pas encore en base, ou
+ * L'erreur qui empêche de marquer un tracé `du_telephone` (065), ou `null`. ⚠️ `debut` existe dès la 064 (Garmin) : réunir
+ * sans pouvoir marquer faisait passer le tracé du téléphone pour celui de la montre, dont la FC point par point n'était alors
+ * JAMAIS demandée (relectures du 25/12/2026). Sans marque, on ne réunit donc rien avec le téléphone.
+ */
+export const refusDeMarque = async (sb: SupabaseClient) => (await sb.from("activity_tracks").select("du_telephone").limit(1)).error;
+
+/**
+ * Les courses que seul le téléphone a enregistrées, autour de ces jours. `connu: false` : `debut` pas encore en base, ou
  * lecture en panne. On ne réunit alors rien, et on n'écrit pas `debut`.
  */
 export async function lireDuTelephone(sb: SupabaseClient, userId: string, jours: string[]): Promise<{ connu: boolean; lignes: LigneTelephone[] }> {
@@ -21,7 +28,8 @@ export async function lireDuTelephone(sb: SupabaseClient, userId: string, jours:
     .eq("user_id", userId).in("date", joursVoisins(jours)).is("external_id", null);
   // `null` : client admin. `sb` est parfois la session du coureur, à qui `error_logs` est fermée.
   if (error && !colonneAbsente(error)) await journaliserEchecUneFois(null, { source: "synchro", userId, message: `Courses du téléphone illisibles, doublon non vérifié : ${error.code ?? "?"} ${causeStable(error)}` });
-  return { connu: !error, lignes: error ? [] : ((data ?? []) as LigneTelephone[]).filter((w) => w.debut) };
+  const lignes = error ? [] : ((data ?? []) as LigneTelephone[]).filter((w) => w.debut);
+  return { connu: !error, lignes: lignes.length && !(await refusDeMarque(sb)) ? lignes : [] };
 }
 
 type Faite = { workout_id: string; du_telephone?: boolean };

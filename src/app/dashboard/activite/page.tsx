@@ -10,9 +10,11 @@ import { StravaBlocks, type Chiffre, type EffortVu } from "@/components/activity
 import { AnalyseCoach } from "@/components/activity/AnalyseCoach";
 import { meilleursEfforts, chrono as fmtChrono, allure as fmtAllure } from "@/lib/activities/efforts";
 import { MetricChart, type ChiffreCourbe } from "@/components/activity/MetricChart";
-import { SessionSegments, type EffortVue } from "@/components/activity/SessionSegments";
-import { leaderboard, type StoredEffort } from "@/lib/segments/match";
-import { lireEfforts } from "@/lib/segments/efforts";
+import { SegmentsDeLaSeance } from "./SegmentsDeLaSeance";
+import { Suspense } from "react";
+import { isRun } from "@/lib/intervals/sport";
+import { aujourdhui, fuseauOuDefaut } from "@/lib/time/fuseau";
+import { cookies } from "next/headers";
 import { getPublicLang, getAccountLang } from "@/lib/i18n/serverLang";
 import { EditerSortie } from "@/components/activity/EditerSortie";
 import { colonnesEditionPresentes, COLONNES_EDITION } from "@/lib/activities/colonnes";
@@ -27,6 +29,7 @@ import { journaliserTraceIllisible } from "@/lib/journal/traceIllisible";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 export const generateMetadata = metadataTitre("seance");
 
@@ -77,7 +80,7 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
   let profil: ReturnType<typeof elevationProfile> = null;
   const chiffres: Chiffre[] = [];
   let courbes: { cle: string; titre: string; unite: string; couleur: string; points: { d: number; v: number }[]; chiffres: ChiffreCourbe[]; moyenne: ChiffreCourbe }[] = [];
-  let effortsVus: EffortVue[] = [];
+  let segmentsDe: { userId: string; seance: string; jour: string } | null = null;
   let efforts: EffortVu[] = [];
   let forme: Chiffre[] = [];
   let survolHref: string | null = null;
@@ -225,30 +228,8 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
           });
 
           // ── Segments franchis pendant CETTE sortie ──────────────────────────
-          const { data: mes } = await sb.from("segment_efforts")
-            .select("id, segment_id, elapsed_seconds").eq("workout_id", String(wk.id));
-          const segIds = [...new Set((mes ?? []).map((e) => String((e as { segment_id: string }).segment_id)))];
-          if (segIds.length) {
-            // ⚠️ MÊME PLAFOND DE 1 000 LIGNES QUE SUR LA PAGE DES SEGMENTS. Le
-            // classement affiché sous une séance était amputé de la même façon, en
-            // silence : PostgREST s'arrête à 1 000 sans erreur.
-            const [{ data: segs }, parSeg] = await Promise.all([
-              sb.from("segments").select("id, name, distance_m").in("id", segIds),
-              lireEfforts(sb, segIds),
-            ]);
-            effortsVus = (mes ?? []).map((e) => {
-              const ef = e as unknown as { id: string; segment_id: string; elapsed_seconds: number };
-              const seg = (segs ?? []).find((x) => String((x as { id: string }).id) === ef.segment_id) as
-                { id: string; name: string; distance_m: number } | undefined;
-              const cl = leaderboard(parSeg.get(ef.segment_id) ?? []);
-              const rang = cl.findIndex((x) => x.user_id === user.id);
-              return {
-                id: ef.id, name: seg?.name ?? "Segment", distance_m: seg?.distance_m ?? 0,
-                elapsed_seconds: ef.elapsed_seconds,
-                rang: rang >= 0 ? rang + 1 : null, total: cl.length,
-                record: cl[0]?.elapsed_seconds === ef.elapsed_seconds,
-              };
-            }).sort((a, b) => b.distance_m - a.distance_m);
+          if (isRun(wk.sport as string | null)) {
+            segmentsDe = { userId: user.id, seance: String(wk.id), jour: aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? ""))) };
           }
         }
       }
@@ -269,11 +250,11 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
             placeholderNom: T[langue]["edit.phNom"], placeholderDescr: T[langue]["edit.phDescr"], echec: T[langue]["edit.echec"],
           }} />
       )}
-      {(polyline || splits.length > 0 || chiffres.length > 0 || courbes.length > 0 || effortsVus.length > 0 || efforts.length > 0 || forme.length > 0) && (
+      {(polyline || splits.length > 0 || chiffres.length > 0 || courbes.length > 0 || efforts.length > 0 || forme.length > 0) && (
         <div className="mx-auto w-full max-w-4xl space-y-6 px-4 pb-10">
           <StravaBlocks polyline={polyline} chiffres={chiffres} splits={splits} profil={profil}
             efforts={efforts} forme={forme} survolHref={survolHref} enVitesse={enVitesse} />
-          <SessionSegments efforts={effortsVus} />
+          {segmentsDe && <Suspense fallback={null}><SegmentsDeLaSeance {...segmentsDe} /></Suspense>}
           {idSeance && (
             <AnalyseCoach key={idSeance} workoutId={idSeance} auto={analyseAuto} textes={{
               titre: T[langue]["an.titre"], demander: T[langue]["an.demander"], encours: T[langue]["an.encours"],

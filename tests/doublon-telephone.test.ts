@@ -19,7 +19,7 @@ async function test(nom: string, fn: () => void | Promise<void>) {
 const JOUR = "2026-12-20", h = (x: number) => new Date(Date.parse(`${JOUR}T00:00:00Z`) + x * 3600_000).toISOString(), ms = (x: number) => Date.parse(h(x));
 Date.now = () => ms(20); // les routes lisent l'heure : le jour du test ne doit pas vieillir
 
-let tables: Record<string, Ligne[]> = {}, sansColonne = false, sansMarque = false, panne = false, panneTrace = false, n = 0;
+let tables: Record<string, Ligne[]> = {}, sansColonne = false, sansMarque = false, panneMarque = false, panne = false, panneTrace = false, n = 0;
 const base = {
   auth: { getUser: async () => ({ data: { user: { id: "u", app_metadata: {} } } }) },
   rpc: async () => ({ data: null, error: null }),
@@ -29,6 +29,7 @@ const base = {
     const rendre = () => {
       if (sansColonne && /debut|du_telephone/.test(cols + JSON.stringify(ecrit))) return { data: null, error: { code: "42703", message: "colonne absente" } };
       if (sansMarque && /du_telephone/.test(cols + JSON.stringify(ecrit))) return { data: null, error: { code: "42703", message: "colonne absente" } };
+      if (panneMarque && cols === "du_telephone") return { data: null, error: { code: "57014", message: "panne" } };
       if (panne && !ecrit && cols.includes("debut")) return { data: null, error: { code: "57014", message: "panne" } };
       if (panneTrace && !ecrit && cols === "points") return { data: null, error: { code: "57014", message: "panne" } };
       const cle = ecrit && nom === "workouts" && !Array.isArray(ecrit) ? (ecrit as Ligne).external_id : null;
@@ -139,12 +140,6 @@ const flux = (gps: boolean) => gps ? [{ type: "latlng", data: [50, 50.01, 50.02]
     sansColonne = true; try { const r = await enregistrer([montre()]); assert.deepEqual([r.statut, r.ids.length, tables.activity_tracks.length, "debut" in tables.workouts[1], "du_telephone" in tables.activity_tracks[0]], [200, 2, 1, false, false]); } finally { sansColonne = false; }
   });
 
-  await test("la 064 sans la 065 (`debut` sans `du_telephone`) : le tracé du téléphone est gardé, seul ou avec la montre", async () => {
-    sansMarque = true; try {
-      for (const enBase of [[], [montre()]]) { await enregistrer(enBase); assert.equal(tables.workouts.length, 1); assert.equal(tables.activity_tracks?.length, 1, "le tracé du téléphone était refusé"); assert.equal(tables.error_logs, undefined); }
-    } finally { sansMarque = false; }
-  });
-
   console.log("\nLe téléphone d'abord (intervals.icu)");
   const act = (o: Ligne = {}): Ligne => ({ id: "i1", type: "Run", name: "Lille", start_date: h(8), start_date_local: `${JOUR}T09:00:00`, moving_time: 3600, elapsed_time: 3600, distance: 12000, average_heartrate: 150, total_elevation_gain: 190, ...o });
   const { syncIntervalsForUser } = require("../src/lib/intervals/syncUser") as typeof import("../src/lib/intervals/syncUser");
@@ -225,10 +220,28 @@ const flux = (gps: boolean) => gps ? [{ type: "latlng", data: [50, 50.01, 50.02]
     panne = true; try { const r = await polar([tel()]); assert.match(String(r.error), /Heures de départ illisibles/); assert.equal(tables.workouts.length, 1, "lecture en panne : on s'arrête, sans doubler"); } finally { panne = false; }
   });
 
+  // L'état réel de la base le 25/12/2026 au soir : la 064 (Garmin) a créé `debut`, la 065 n'est pas passée.
+  await test("la 064 sans la 065 : rien n'est réuni, rien n'est refusé, et la montre donne son tracé avec sa FC", async () => {
+    const fc = () => tables.activity_tracks.map((x) => (x.points as number[][])[0][4]).sort();
+    const importe = async () => { globalThis.fetch = (async () => new Response(JSON.stringify(flux(true)), { status: 200 })) as never; try { await importMissingTracks(base as never, { userId: "u", apiKey: "k" }); } finally { globalThis.fetch = vrai; } };
+    sansMarque = true; try {
+      await enregistrer([montre({ external_id: "i1" })]); assert.equal(tables.workouts.length, 2, "réunie sans pouvoir marquer son tracé"); assert.ok(tables.workouts[1].debut); assert.equal(tables.activity_tracks.length, 1); assert.equal(tables.error_logs, undefined);
+      await importe(); assert.deepEqual(fc(), [140, null], "la FC de la montre n'arrivait jamais");
+      for (const [nom, lancer] of chemins) {
+        await enregistrer([]); globalThis.fetch = (async (u: unknown) => new Response(JSON.stringify(/streams/.test(String(u)) ? flux(true) : /\/activities/.test(String(u)) ? [act()] : []), { status: 200 })) as never;
+        tables.profiles = [{ id: "u", intervals_api_key: "k", intervals_athlete_id: "i9", intervals_icu_id: "i9" }];
+        try { assert.equal(await lancer(), 1, nom); } finally { globalThis.fetch = vrai; }
+        assert.equal(tables.workouts.length, 2, nom); assert.ok(tables.workouts[1].debut, nom); await importe(); assert.deepEqual(fc(), [140, null], nom);
+      }
+    } finally { sansMarque = false; }
+    panneMarque = true; try { await enregistrer([]); assert.equal(tables.activity_tracks[0].du_telephone, true, "une panne n'est pas une colonne absente"); } finally { panneMarque = false; }
+  });
+
   await test("l'écran envoie l'heure du départ, aussi pour une course gardée hors ligne ou retrouvée ; le SQL crée les deux colonnes", () => {
     const g = readFileSync("src/components/ghost-runner/GhostRunner.tsx", "utf8"), sql = readFileSync("supabase/migrations/065_workouts_debut.sql", "utf8");
     assert.match(g, /const corps = \{ \.\.\.course, debut: demarreeA \|\| undefined \};/); assert.equal(g.split("body: JSON.stringify(corps)").length - 1, 1); assert.equal(g.split("garderCourse(st, corps, demarreeA").length - 1, 4);
     assert.match(sql, /^alter table public\.workouts add column if not exists debut timestamptz;$/m); assert.match(sql, /^alter table public\.activity_tracks add column if not exists du_telephone boolean not null default false;$/m);
+    assert.match(sql, /update public\.activity_tracks t set du_telephone = true from public\.workouts w\n where w\.id = t\.workout_id and w\.source = 'phone_gps' and w\.external_id is null/, "les courses d'avant la 065 cachaient le tracé de la montre");
   });
 
   console.log(`\n${passed} réussis, ${fails.length} échoués`);

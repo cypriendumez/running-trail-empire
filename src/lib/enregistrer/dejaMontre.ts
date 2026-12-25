@@ -3,7 +3,7 @@
  *
  * ⚠️ PERDRE UNE COURSE EST PIRE QUE LA COMPTER DEUX FOIS. Même jour, même sport, durée et distance proches ne prouvent rien :
  * un aller et son retour se ressemblent, et l'un des deux disparaissait (relectures du 25/12/2026). La seule preuve est
- * l'HEURE : on ne court pas deux fois en même temps. Sans les deux heures de départ (`workouts.debut`, migration 065), on ne
+ * l'HEURE : on ne court pas deux fois en même temps. Sans les deux heures de départ (`workouts.debut`, migrations 064 et 065), on ne
  * réunit rien : deux séances, comme avant.
  */
 import { memeDuree } from "@/lib/intervals/workoutRow";

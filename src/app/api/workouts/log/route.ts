@@ -7,7 +7,7 @@ import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { echantillonnerTrace } from "@/lib/enregistrer/gps";
 import { PROFILS_SPORT, sportEnregistre } from "@/lib/enregistrer/sports";
 import { debutTelephone, joursVoisins, memeSortie, type Creneau } from "@/lib/enregistrer/dejaMontre";
-import { colonneAbsente, couvre } from "@/lib/enregistrer/traceMontre";
+import { colonneAbsente, couvre, refusDeMarque } from "@/lib/enregistrer/traceMontre";
 import { ligneTrace, pointsHorodates, reliefDuTrace } from "@/lib/enregistrer/trace";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
@@ -65,7 +65,7 @@ export async function POST(req: Request) {
   };
 
   // ⚠️ DÉJÀ REÇUE DE LA MONTRE (25/12/2026) : si les horaires se recouvrent, c'est la même course (`dejaMontre`). Sa séance
-  // fait foi, le téléphone n'ajoute que ce qui lui manque. Cette lecture dit aussi si la migration 065 est passée.
+  // fait foi, le téléphone n'ajoute que ce qui lui manque. Cette lecture dit aussi si `debut` existe (064 ou 065).
   const debut = debutTelephone(b.debut);
   const jour = await sb.from("workouts").select("id, sport, duration_seconds, debut, distance_km, elevation_gain_m")
     .eq("user_id", user.id).in("date", joursVoisins([date])).not("external_id", "is", null).not("debut", "is", null);
@@ -84,7 +84,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, id: meme.id });
   }
 
-  const montre = memeSortie((jour.data ?? []) as SeanceMontre[], { debut, duration_seconds, sport: row.sport, distance_km: row.distance_km });
+  const jumelle = memeSortie((jour.data ?? []) as SeanceMontre[], { debut, duration_seconds, sport: row.sport, distance_km: row.distance_km });
+  const montre = jumelle && !(await refusDeMarque(sb)) ? jumelle : null;
   if (montre) {
     if (montre.distance_km == null) {
       const { error: eKm } = await sb.from("workouts").update({ distance_km: row.distance_km, avg_pace_min_km: row.avg_pace_min_km }).eq("id", montre.id).eq("user_id", user.id);
@@ -153,9 +154,8 @@ async function garderTrace(sb: Awaited<ReturnType<typeof createClient>>, workout
       return;
     }
   }
-  // ⚠️ `debut` ET `du_telephone` NE VIENNENT PAS FORCÉMENT ENSEMBLE : la migration 064 (Garmin) crée aussi `debut`. Marquer sans
-  // vérifier faisait refuser TOUS les tracés du téléphone tant que la 065 n'était pas passée. On sonde donc la vraie colonne.
-  const marquer = !(await sb.from("activity_tracks").select("du_telephone").limit(1)).error;
+  // Colonne absente (065 pas passée) : écrit sans marque, comme avant. Une panne n'est pas une absence : on marque.
+  const marquer = !colonneAbsente(await refusDeMarque(sb));
   // Marqué : le tracé de la montre, avec sa FC, le remplacera s'il couvre le parcours. Le sien n'est jamais remplacé.
   const { error } = await sb.from("activity_tracks").upsert(
     { ...trace, ...(marquer ? { du_telephone: true } : {}) },
