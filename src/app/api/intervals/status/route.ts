@@ -64,6 +64,8 @@ export async function GET() {
   if (configured) {
     const { data: d, error: eDerniere } = await supabase.from("workouts").select("created_at, date")
       .eq("user_id", user.id).not("external_id", "is", null).not("external_id", "like", "polar:%")
+      // Un fichier GPX déposé à la main n'est pas une séance venue de la montre (« Montre reliée » serait faux).
+      .not("external_id", "like", "gpx:%")
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     derniereSeance = eDerniere ? "illisible" : d?.created_at ? { recueLe: String(d.created_at), date: String(d.date) } : null;
   }

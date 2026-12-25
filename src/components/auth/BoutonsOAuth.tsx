@@ -35,7 +35,8 @@ export function BoutonsOAuth({ lang, seulement, avant, separateur = false }: {
   lang: Lang;
   /** Restreint aux fournisseurs d'un compte précis (encadré « ce compte s'ouvre avec Google »). */
   seulement?: readonly Fournisseur[];
-  avant?: () => boolean;
+  /** Reçoit le fournisseur cliqué : l'inscription ouvre sa fenêtre d'accord pour CE bouton. */
+  avant?: (fournisseur: Fournisseur) => boolean;
   /** Ajoute la ligne « ou » sous les boutons, avant le formulaire. */
   separateur?: boolean;
 }) {
@@ -45,7 +46,7 @@ export function BoutonsOAuth({ lang, seulement, avant, separateur = false }: {
   if (actifs.length === 0) return null;
 
   async function lancer(provider: Fournisseur) {
-    if (avant && !avant()) return;
+    if (avant && !avant(provider)) return;
     try {
       setEnCours(provider);
       const supabase = createClient();

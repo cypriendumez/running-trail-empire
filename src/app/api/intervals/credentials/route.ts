@@ -6,6 +6,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { cleApiCoupee, estJetonOAuth, jetonDe, jourCoupure } from "@/lib/intervals/auth";
 import { revoquer } from "@/lib/intervals/oauth";
+import { lireNomCompte } from "@/lib/intervals/compte";
+import { TYPE_MONTRE_DELIEE, dateDetachement, fenetreNettoyage, retirerDansLeDelai } from "@/lib/intervals/liaisonUnique";
+import { retirerSeancesCoachDesJours } from "@/lib/watch/intervals";
 
 // GET — fetch user's saved credentials (masked)
 export async function GET() {
@@ -27,8 +30,25 @@ export async function GET() {
   }
 
   // ⚠️ Un jeton OAuth (« oauth:… ») ne se montre pas, même tronqué : ses quatre premiers
-  // caractères seraient toujours « oaut ». L'écran affiche « autorisation intervals.icu ».
+  // caractères seraient toujours « oaut ». L'écran ne montre alors que le compte relié.
   const oauth = estJetonOAuth(profile?.intervals_api_key);
+  const ids = identifiantsDe(profile);
+
+  // QUEL compte intervals.icu est relié (24/12/2026) : son nom, lu chez intervals.icu, jamais gardé
+  // chez nous. Illisible : `null`, l'écran montre l'identifiant seul. Voir `lib/intervals/compte`.
+  const compte = ids ? await lireNomCompte(ids) : null;
+
+  // Montre détachée parce que ce compte intervals.icu a été relié à un AUTRE compte Pacevo
+  // (`lib/intervals/liaisonUnique`) : l'écran dit pourquoi, au lieu d'un « Non configuré » muet.
+  // Lue seulement quand rien n'est relié. Une lecture ratée ne vaut pas « jamais détachée » : journal.
+  let detacheeLe: string | null = null;
+  if (!ids) {
+    const { data: trace, error: eTrace } = await supabase.from("notifications").select("data")
+      .eq("user_id", user.id).eq("type", TYPE_MONTRE_DELIEE).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (eTrace) await journaliserEchecUneFois(null, { source: "montre-identifiants", userId: user.id, url: "/api/intervals/credentials", message: `Trace de détachement illisible : ${eTrace.code ?? "?"} ${causeStable(eTrace)}` });
+    else detacheeLe = dateDetachement(trace);
+  }
+
   return NextResponse.json({
     athleteId: profile?.intervals_athlete_id ?? null,
     mode: oauth ? "oauth" : profile?.intervals_api_key ? "cle" : null,
@@ -39,6 +59,8 @@ export async function GET() {
       : null,
     // Même règle que partout (`identifiantsDe`) : une clé coupée n'est plus un identifiant valide.
     hasCredentials: identifiantsDe(profile) !== null,
+    compte,
+    detacheeLe,
     // Clé API collée refusée depuis le 31/12/2026 : l'écran dit pourquoi la montre n'est plus reliée.
     coupee: cleApiCoupee(profile?.intervals_api_key, jourCoupure()),
   });
@@ -90,6 +112,17 @@ export async function DELETE() {
     .update({ intervals_athlete_id: null, intervals_api_key: null })
     .eq("id", user.id);
   if (error) return NextResponse.json({ error: "Déconnexion impossible, tes identifiants sont toujours enregistrés" }, { status: 500 });
+
+  // ⚠️ DÉLIER LAISSAIT LES SÉANCES SUR LA MONTRE (24/12/2026). Les séances que le coach avait envoyées
+  // restaient dans le calendrier intervals.icu : quelqu'un relié par mégarde au compte d'un autre et qui
+  // se déliait y laissait son plan, à côté de celui du vrai propriétaire. Elles partent ici, APRÈS
+  // l'effacement réussi (un effacement en échec ne doit rien avoir retiré) et AVANT la révocation
+  // (après, le jeton ne vaut plus rien). Au mieux : un retrait raté s'écrit au journal.
+  const relie = identifiantsDe(profile);
+  if (relie) {
+    const m = await retirerDansLeDelai(retirerSeancesCoachDesJours, { athleteId: relie.athleteId, apiKey: relie.apiKey, userId: user.id, ...fenetreNettoyage() });
+    if (!m.ok) await journaliserEchec(null, { source: "intervals-oauth", userId: user.id, url: "/api/intervals/credentials", message: `Séances du coach restées au calendrier intervals.icu après la déconnexion de la montre (${m.error ?? "cause inconnue"})`, meta: { status: m.status ?? null, retirees: m.supprimees } });
+  }
 
   // OAuth : on révoque l'autorisation, ce qui coupe aussi les alertes de l'application.
   // ⚠️ APRÈS l'effacement, plus avant (audit du 08/11/2026) : révoqué d'abord, un effacement

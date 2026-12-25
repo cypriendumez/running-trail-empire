@@ -34,8 +34,11 @@ function relancerImport() {
  * déjà fait. Pas encore : elle dit quoi regarder, AVANT les étapes. Inconnu (Apple Watch, lecture en panne) : le
  * texte d'attente d'avant, aucun verdict. Un appel par geste de la personne, jamais en boucle.
  * La carte reste affichée tant qu'aucune séance n'est arrivée : c'est toujours le serveur qui la retire.
+ *
+ * 25/12/2026 : `autre`. Dans l'onglet « Ma montre », la même carte sert à relier une AUTRE montre ou à
+ * revoir les gestes (elle remplace l'étape générique à fausse maquette). « Dernière étape » y serait faux.
  */
-export function CarteRelierMontre({ lang, marque, onMarque }: { lang: Lang; marque: MarqueId | null; onMarque: (m: MarqueId) => void }) {
+export function CarteRelierMontre({ lang, marque, onMarque, autre = false }: { lang: Lang; marque: MarqueId | null; onMarque: (m: MarqueId) => void; autre?: boolean }) {
   const m = marqueDe(marque);
   const cid = useId();
   const [cherche, setCherche] = useState(false);
@@ -90,11 +93,13 @@ export function CarteRelierMontre({ lang, marque, onMarque }: { lang: Lang; marq
   const etapes = !reliee || revoir || (lue?.manque.length ?? 0) > 0;
 
   return (
-    <section aria-labelledby="relier-montre-t" className="rounded-2xl border border-emerald-200 bg-white p-5 sm:p-6">
-      <p className="flex items-center gap-2 text-sm font-medium text-emerald-800">
-        <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-600" />{reliee && nom ? tr("mAutoriseSeul") : tr("mAutorise")}
-      </p>
-      <h2 id="relier-montre-t" className="mt-3 text-lg font-semibold text-zinc-900">
+    <section aria-labelledby="relier-montre-t" className={`max-w-3xl rounded-2xl border bg-white p-5 sm:p-6 ${autre ? "border-zinc-200" : "border-emerald-200"}`}>
+      {!autre && (
+        <p className="mb-3 flex items-center gap-2 text-sm font-medium text-emerald-800">
+          <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-600" />{reliee && nom ? tr("mAutoriseSeul") : tr("mAutorise")}
+        </p>
+      )}
+      <h2 id="relier-montre-t" className={`text-lg font-semibold text-zinc-900 ${autre ? "mb-4" : ""}`}>
         {reliee && nom ? tr("mRelieeTitre", { m: nom }) : m?.chemin === "companion" ? tr("mEtape2Apple") : m?.nom ? tr("mEtape2Lien", { m: m.nom }) : tr("wStep2")}
       </h2>
       {reliee && nom ? (
@@ -106,11 +111,12 @@ export function CarteRelierMontre({ lang, marque, onMarque }: { lang: Lang; marq
         </div>
       ) : lue?.etat === "pasEncore" && nom ? (
         // AVANT les étapes : le texte dit « les étapes ci-dessous ». Et jamais sous « Déjà fait ? Tu n'as rien à faire ».
+        // (`autre` : « cet encadré disparaît dès ta première séance » y serait faux, la phrase est masquée.)
         <p role="status" className="mb-4 mt-1 max-w-prose rounded-xl bg-zinc-100 px-4 py-3 text-sm leading-relaxed text-zinc-800">
           {tr(lue.manque.includes("connexion") ? "mPasConnexion" : "mPasActivites", { m: nom })}
         </p>
       ) : (
-        <p className="mb-4 mt-1 max-w-prose text-sm leading-relaxed text-zinc-600">{tr("mDejaReliee")}</p>
+        <p hidden={autre} className="mb-4 mt-1 max-w-prose text-sm leading-relaxed text-zinc-600">{tr("mDejaReliee")}</p>
       )}
       {grille
         ? <div className="mb-5"><GrilleMarques tr={tr} cid={cid} marque={marque} onMarque={onMarque} sansAucune /></div>
@@ -122,7 +128,7 @@ export function CarteRelierMontre({ lang, marque, onMarque }: { lang: Lang; marq
       {/* Sous les étapes : la vérification en cours, ou, sans réponse exploitable, le texte d'attente d'avant (seulement après un geste). */}
       {liaison === "verifie" ? (
         <p role="status" className="mt-4 max-w-prose rounded-xl bg-zinc-100 px-4 py-3 text-sm leading-relaxed text-zinc-700">{tr("mVerifie")}</p>
-      ) : cherche && !lue ? (
+      ) : cherche && !lue && !autre ? (
         <p role="status" className="mt-4 max-w-prose rounded-xl bg-zinc-100 px-4 py-3 text-sm leading-relaxed text-zinc-700">{tr("mCherche")}</p>
       ) : null}
       {m?.chemin === "companion" && (

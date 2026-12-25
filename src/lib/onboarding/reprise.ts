@@ -32,10 +32,63 @@ export type Reponses = {
  *  `peut_courir_30min`, ajoutée à la main, se lit et s'écrit à part (page de l'inscription). */
 export const COLONNES_REPRISE = "onboarding_completed,age,height_cm,weight_kg,gender,running_years,main_terrains,elevation_pref,health_conditions,injury_zones,health_notes,health_declared,days_per_week,available_days";
 
+/**
+ * BORNES DE SAISIE de la taille et du poids (23/12/2026) : ce que la base accepte, à moins d'un kilo près pour le poids
+ * (`001_initial_schema` : 100 < cm < 250, 30 < kg < 300), pour ne refuser personne qu'elle prendrait
+ * (un adulte de 1,10 m existe) tout en arrêtant une faute de frappe (« 17 » pour 175 cm, un zéro de trop).
+ * Hors de ces limites la base refuse TOUTE l'écriture : sans ce contrôle, « Continuer » passait, le
+ * brouillon échouait sans rien dire, et la personne ne lisait « Erreur lors de la sauvegarde » qu'à
+ * « Terminer », trois écrans plus loin.
+ */
+export const BORNES_MESURE = { taille: { min: 101, max: 249 }, poids: { min: 31, max: 299 } } as const;
+
+/** Un nombre saisi, virgule ou point, ou `null` si ce n'en est pas un. */
+export function nombreSaisi(valeur: string): number | null {
+  const v = String(valeur ?? "").trim().replace(",", ".");
+  // « 72, » : la virgule est tapée, le chiffre pas encore. C'est 72, pas une faute.
+  if (!/^\d+(\.\d*)?$/.test(v)) return null;
+  return Number(v);
+}
+
+export function mesureValide(valeur: string, bornes: { min: number; max: number }): boolean {
+  const n = nombreSaisi(valeur);
+  return n != null && n >= bornes.min && n <= bornes.max;
+}
+
+/** Le plus petit nombre de séances par semaine que propose l'inscription. */
+export const SEANCES_MIN = 2;
+
+/**
+ * ASSEZ DE JOURS POUR LES SÉANCES CHOISIES (24/12/2026). « 5 séances par semaine » avec deux jours cochés
+ * passait « Continuer » : le plan ne place rien hors des jours cochés, donc deux séances au lieu de cinq
+ * (au mieux une note dans le « pourquoi » d'un jour). Aucun jour coché était pire : le coach lit une liste
+ * vide comme « tous les jours ».
+ *
+ * Au plus petit choix ({@link SEANCES_MIN}), un seul jour suffit : on ne peut pas « choisir moins de
+ * séances », et la personne qui n'a qu'un jour ne doit pas en cocher un second où elle ne peut pas courir.
+ */
+export function defautJours(seances: number | null, jours: readonly number[]): "aucun" | "trop-peu" | null {
+  const n = new Set(jours).size;
+  if (n === 0) return "aucun";
+  if (seances == null || seances <= SEANCES_MIN) return null;
+  return n < seances ? "trop-peu" : null;
+}
+export const joursSuffisants = (seances: number | null, jours: readonly number[]): boolean => defautJours(seances, jours) == null;
+
+/**
+ * LES REFUS À MONTRER : ce qui a été refusé au dernier « Continuer » ET qui est encore faux, avec son
+ * libellé d'AUJOURD'HUI. Comparer les libellés effaçait la phrase des jours dès qu'on changeait le nombre
+ * de séances (elle le cite) alors qu'il manquait toujours des jours (trois relectures, 24/12/2026).
+ * Rien de nouveau n'apparaît avant le « Continuer » suivant : seuls les identifiants refusés comptent.
+ */
+export function refusEncoreVrais<M extends { id: string }>(refuses: readonly { id: string }[], manquants: readonly M[]): M[] {
+  return manquants.filter((m) => refuses.some((r) => r.id === m.id));
+}
+
 /** Ce que « Continuer » enregistre, étape par étape. */
 export function brouillon(etape: EtapeReponses, r: Reponses): Record<string, unknown> {
   if (etape === "profile") return {
-    age: ageEntier(r.age), height_cm: parseInt(r.height_cm), weight_kg: parseFloat(r.weight_kg),
+    age: ageEntier(r.age), height_cm: Math.round(nombreSaisi(r.height_cm) ?? NaN), weight_kg: nombreSaisi(r.weight_kg) ?? NaN,
     gender: r.gender || null,
   };
   if (etape === "training") return {
@@ -83,6 +136,6 @@ export function reprendre(ligne: Record<string, unknown> | null | undefined): { 
   const r = reponses;
   const etape: EtapeReponses = !estMajeur(r.age) || !r.height_cm || !r.weight_kg || !r.gender ? "profile"
     : r.running_years == null || (r.running_years === 0 && !r.peut_courir_30min) || r.days_per_week == null
-      || !r.main_terrains.length || !r.elevation_pref ? "training" : "health";
+      || !joursSuffisants(r.days_per_week, r.available_days) || !r.main_terrains.length || !r.elevation_pref ? "training" : "health";
   return { reponses, rienASignaler, etape };
 }

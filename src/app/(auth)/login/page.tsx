@@ -59,12 +59,18 @@ export default function LoginPage() {
     setAnnonce(p.get("compte") === "supprime" ? L.compteSupprime : p.get("mdp") === "change" ? L.mdpChange : null);
   }, [L]);
 
-  // Surface une erreur renvoyée par /auth/callback ou /auth/confirm
+  // Surface une erreur renvoyée par /auth/callback ou /auth/confirm.
+  // Un lien d'e-mail qui ne marche plus (`confirm`, `lien`) s'explique dans la page et y RESTE :
+  // la personne arrive d'un autre onglet, un message de quatre secondes était déjà parti (23/12/2026).
+  const [lienMort, setLienMort] = useState<string | null>(null);
+  const texteLienMort = (err: string | null) =>
+    err === "confirm" ? L.errConfirm : err === "lien" ? L.errLien : err === "passager" ? L.errPassager : null;
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const err = params.get("error");
-    if (err === "confirm") toast.error(L.errConfirm);
+    const err = new URLSearchParams(window.location.search).get("error");
+    const dit = texteLienMort(err);
+    if (dit) setLienMort(dit);
     else if (err) toast.error(L.errGeneric);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [L]);
 
   // L'adresse tapée sur l'inscription ou « mot de passe oublié » suit la personne ici.
@@ -87,6 +93,10 @@ export default function LoginPage() {
       const supabase = createClient();
       const demande = new URLSearchParams(window.location.search).get("next");
       if (await secondFacteurAttendu(supabase)) {
+        // L'encadré du lien mort disparaît avec cette page : le message suit la personne sur
+        // l'écran du code (celle qui a perdu son téléphone y retombait sans explication).
+        const dit = texteLienMort(new URLSearchParams(window.location.search).get("error"));
+        if (dit) toast.error(dit, { duration: 10000 });
         router.replace(`/verification-2fa?next=${encodeURIComponent(cheminSur(demande))}`);
         return;
       }
@@ -152,6 +162,7 @@ export default function LoginPage() {
     // Le jeton n'est pas encore là (clic juste après le remplissage par le trousseau) : on l'ATTEND.
     setLoading(true);
     setAide(null);
+    setLienMort(null);
     const jeton = CLE_TURNSTILE ? await jetonPourEnvoi(widget, captcha, C) : null;
     if (CLE_TURNSTILE && !jeton) { setLoading(false); return; }
     const supabase = createClient();
@@ -202,7 +213,7 @@ export default function LoginPage() {
     <AuthShell>
         {/* Logo */}
         <div className="text-center mb-10">
-          <Link href="/" className="inline-flex items-center gap-2.5 mb-6">
+          <Link href="/" className="mb-6 inline-flex items-center gap-2.5 lg:hidden">
             <Logo size={40} />
             <Wordmark className="text-xl" />
           </Link>
@@ -212,6 +223,9 @@ export default function LoginPage() {
 
         {annonce && (
           <p role="status" className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{annonce}</p>
+        )}
+        {lienMort && (
+          <p role="alert" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{lienMort}</p>
         )}
 
         {/* Les mêmes boutons que sur l'inscription (composant partagé). */}

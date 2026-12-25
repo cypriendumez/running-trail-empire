@@ -112,14 +112,15 @@ async function main() {
       fr: "Exercice Apple Watch", en: "Apple Watch Workout", de: "Apple Watch-Training",
       es: "Entreno con el Apple Watch", pt: "Treino com o Apple Watch",
     };
-    const sync = readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8");
-    const lignesSync = sync.split("\n").filter((l) => l.includes('"s1.appleEnvoi": '));
-    assert.equal(lignesSync.length, 5, "« s1.appleEnvoi » manque dans une langue de la page Sync Montre");
     for (const [lang, nom] of Object.entries(NOMS)) {
       assert.ok(OB[lang as keyof typeof OB].mAuto2.includes(nom), `${lang} : le questionnaire ne nomme pas « ${nom} »`);
-      assert.ok(lignesSync.some((l) => l.includes(nom)), `${lang} : la page Sync Montre ne nomme pas « ${nom} »`);
     }
-    assert.ok(/\{d\["s1\.appleEnvoi"\]\}/.test(code("src/app/dashboard/sync/page.tsx")), "la page Sync Montre n'affiche plus la recette");
+    // 25/12/2026 : la page Sync Montre n'a plus SA version de la recette (un second texte à tenir à jour, qui
+    // nommait le déclencheur à sa façon). Elle rouvre la carte par marque : c'est la recette ci-dessus qu'on y lit.
+    const sync = readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8");
+    const page = code("src/app/dashboard/sync/page.tsx");
+    assert.ok(!sync.includes('"s1.appleEnvoi"') && !page.includes("s1.appleEnvoi"), "une seconde recette est revenue sur la page Sync Montre");
+    assert.ok(/autreMontre\s*\? <CarteRelierMontre lang=\{lang\} marque=\{marqueAutre\} onMarque=\{setMarqueAutre\} autre \/>/.test(page), "la page Sync Montre n'affiche plus la recette");
     assert.ok(readFileSync("src/data/helpKb.ts", "utf8").includes("Ma séance Apple Watch n'arrive pas dans l'app"), "l'assistant ne sait plus répondre");
   });
 

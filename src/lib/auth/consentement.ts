@@ -29,7 +29,9 @@
  *
  * Module PUR (importable par les pages) : l'écriture passe par l'API d'administration.
  */
-export const VERSION_CONSENTEMENT = "2026-12-06";
+// 2026-12-23 : à l'inscription, la case santé tient en une phrase et son texte complet se déplie
+// dessous, mot pour mot (`CasesAccord`). Forme seule : `VERSION_CONSENTEMENT_EXIGEE` ne bouge pas.
+export const VERSION_CONSENTEMENT = "2026-12-23";
 
 /**
  * La plus ancienne version d'accord encore valable. Un changement de PURE FORME du texte

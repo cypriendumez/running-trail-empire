@@ -6,6 +6,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { emailNouvelInscrit } from "@/lib/notify/nouvelInscrit";
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { cheminSur } from "@/lib/social/amisLiens";
+import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
 /**
  * Confirmation d'email (et autres OTP par lien) — flux `token_hash` recommandé
@@ -23,6 +25,8 @@ export async function GET(request: Request) {
   // donnait `https://pacevo.fr@site-tiers.fr`, c'est-à-dire une redirection vers un autre site
   // depuis un lien qui porte notre adresse. Seul un chemin SUR le site passe.
   const next = cheminSur(searchParams.get("next"));
+  // Les deux seuls types qui ouvrent un compte : ce sont eux qui passent par le questionnaire.
+  const inscription = type === "signup" || type === "email";
 
   if (token_hash && type) {
     const supabase = await createClient();
@@ -65,16 +69,43 @@ export async function GET(request: Request) {
             .eq("id", user.id)
             .single();
           if (!profile?.onboarding_completed) {
-            // `?confirme=1` : le lien du mail s'ouvre dans le navigateur, même pour un compte créé
-            // dans l'appli. Le questionnaire le dit : on peut revenir dans l'appli (17/12/2026).
-            return NextResponse.redirect(`${origin}/onboarding?confirme=1`);
+            // `?confirme=…` : le questionnaire dit que l'adresse est confirmée. Le lien du mail
+            // s'ouvre dans le navigateur, même pour un compte créé dans l'appli : à celui-là
+            // (`appli=1`, posé par la route qui envoie le mail), il dit aussi qu'on peut y revenir
+            // (17/12/2026). À qui s'est inscrit sur le site, il ne parle plus d'une appli (23/12/2026).
+            return NextResponse.redirect(`${origin}/onboarding?confirme=${searchParams.get("appli") === "1" ? "appli" : "1"}`);
           }
         }
       }
       return NextResponse.redirect(`${origin}${next}`);
     }
+
+    // ── LE LIEN NE MARCHE PLUS : DÉJÀ UTILISÉ, OU TROP ANCIEN (23/12/2026) ─────────
+    // Le cas le plus courant n'est pas une panne : un SECOND clic sur un lien qui a marché.
+    // L'écran de connexion répondait pourtant « lien invalide ou expiré, demande un nouvel
+    // e-mail », quatre secondes, à quelqu'un dont le compte était actif. Si ce navigateur porte
+    // déjà une session, c'est presque toujours la sienne : la porte du tableau de bord la mène au
+    // questionnaire s'il n'est pas fini. (Reste connu : sur un ordinateur partagé, la session peut
+    // être celle d'un autre compte. On n'y donne aucun accès nouveau, et le jeton ne dit pas à qui il est.)
+    if (inscription) {
+      const { data: { user: dejaLa } } = await supabase.auth.getUser();
+      if (dejaLa) return NextResponse.redirect(`${origin}/dashboard`);
+    }
+    // Un refus sans trace est un échec muet : on ne saurait jamais qu'une messagerie ouvre les
+    // liens avant leur destinataire. Le CODE de l'erreur seulement, jamais le jeton ; une ligne
+    // par heure et par cause au plus (la route est publique).
+    // Passager ou refus : un service qui ne répond pas n'est pas un lien périmé. Le dire « expiré »
+    // ferait redemander un mail à quelqu'un qui n'a qu'à cliquer de nouveau.
+    const passager = estErreurTransitoire(error, error.status);
+    await journaliserEchecUneFois(null, {
+      source: "lien-email", url: "/auth/confirm",
+      message: `${passager ? "lien non vérifié, panne passagère" : "lien refusé"} (${inscription ? "inscription" : "autre demande"}) : ${error.code ?? error.status ?? "sans code"}`,
+    }, 60 * 60 * 1000);
+    if (passager) return NextResponse.redirect(`${origin}/login?error=passager`);
   }
-  return NextResponse.redirect(`${origin}/login?error=confirm`);
+  // `confirm` : l'écran de connexion propose de se connecter (et de recevoir un nouveau lien si
+  // l'adresse n'est pas confirmée). `lien` : mot de passe, double authentification — refaire la demande.
+  return NextResponse.redirect(`${origin}/login?error=${inscription ? "confirm" : "lien"}`);
 }
 
 
