@@ -17,6 +17,7 @@
 //
 //  Tout ce qui suit l'écriture des séances vit donc ICI, une fois.
 // ─────────────────────────────────────────────────────────────────────────────
+import { planSeul } from "@/lib/coach/planUnique";
 import { aujourdhui, fuseauOuDefaut } from "@/lib/time/fuseau";
 import { porteeNuitTardive } from "@/lib/coach/recuperation";
 import { heureDe } from "@/lib/coach/alertesCoach";
@@ -261,8 +262,14 @@ export async function recalerApresGarmin(admin: SupabaseClient, userId: string, 
   if (!m) return false;
   try {
     for (let tour = 0; tour < 2 && m?.a_recaler_depuis; tour++) {
-      const seance = m.a_recaler_seance ? await surSeance(admin, { userId, fresh: 1 }) : null;
-      const nuit = !seance?.replanned && m.a_recaler_nuit ? await surNuit(admin, { userId, nuitRecue: String(m.a_recaler_nuit).slice(0, 10) }) : null;
+      const { a_recaler_seance: parSeance, a_recaler_nuit: parNuit }: Marque = m;
+      const p = await planSeul(admin, userId, async () => {
+        const seance = parSeance ? await surSeance(admin, { userId, fresh: 1 }) : null;
+        return { seance, nuit: !seance?.replanned && parNuit ? await surNuit(admin, { userId, nuitRecue: String(parNuit).slice(0, 10) }) : null };
+      });
+      // Un plan se construit déjà pour ce coureur (Hammerhead) : la marque reste, `passageGarmin` reviendra.
+      if (!p.pris) break;
+      const { seance, nuit } = p.r;
       refait = refait || seance?.replanned === true || nuit?.replanned === true;
       if (REMIS.has(seance?.skipped ?? null) || REMIS.has(nuit?.skipped ?? null)) break;
       const { data: efface, error: eEfface } = await admin.from("garmin_liaisons").update({ a_recaler_depuis: null, a_recaler_seance: false, a_recaler_nuit: null, recalage_pris_le: null })

@@ -15,6 +15,8 @@ import { replanIfFresh } from "@/lib/intervals/syncAndCoach";
 import { PREFIXE_HAMMERHEAD } from "@/lib/intervals/workoutRow";
 import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { fuseauDuCoureur } from "@/lib/time/fuseauCoureur";
+import { completerChargeVelo } from "@/lib/coach/chargeVelo";
+import { planSeul } from "@/lib/coach/planUnique";
 import { rangerSeances } from "@/lib/watch/rangerSeances";
 import { lireFit } from "./fit";
 import { activiteValable, aRenouveler, BASE_API, compteValable, occupe, renouveler, type Configuration } from "./oauth";
@@ -182,6 +184,7 @@ export async function synchroniserHammerhead(admin: SupabaseClient, conf: Config
       r.illisibles++;
       await journal(admin, l.user_id, "Une sortie Hammerhead n'a pas de fichier : non enregistrée");
     } else if (s.etat === "ligne") {
+      await completerChargeVelo(admin, l.user_id, [s.ligne]);
       const g = await rangerSeances(admin, { userId: l.user_id, lignes: [s.ligne], prefixe: PREFIXE_HAMMERHEAD, source: "hammerhead", marque: "Hammerhead", uneParUne: true });
       if (g.error) { await journal(admin, l.user_id, causeStable(g.error)); return { ...r, etat: "indisponible" }; }
       r.fresh += g.fresh;
@@ -230,7 +233,11 @@ export async function recalerApresHammerhead(admin: SupabaseClient, userId: stri
   try {
     // Au-delà d'un jour, le passage de nuit a refait le plan avec cette sortie : il n'y a plus rien à revoir.
     const perimee = Date.now() - Date.parse(depuis) > 24 * 3600_000;
-    if (!perimee && !(await (o.replan ?? replanIfFresh)(admin, { userId, fresh: 1 })).replanned) return false;
+    if (!perimee) {
+      // Un plan se construit déjà pour ce coureur (Garmin) : la marque reste, le passage suivant revient.
+      const p = await planSeul(admin, userId, () => (o.replan ?? replanIfFresh)(admin, { userId, fresh: 1 }));
+      if (!p.pris || !p.r.replanned) return false;
+    }
     const { error: eMarque } = await admin.from("hammerhead_liaisons").update({ a_recaler_depuis: null }).eq("user_id", userId).eq("a_recaler_depuis", depuis);
     if (eMarque) await journal(admin, userId, `Plan revu, marque non effacée : ${cause(eMarque)}`);
     return !perimee;

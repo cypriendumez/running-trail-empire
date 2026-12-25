@@ -382,7 +382,7 @@ async function main() {
     const admin = { from: (table: string) => {
       let op = "select", v: Record<string, unknown> = {}; const ou: (() => boolean)[] = []; const q: Record<string, unknown> = {};
       const fin = () => { if (table !== "garmin_liaisons") return { data: [], error: null }; const ok = ou.every((x) => x()); if (op === "update" && ok) Object.assign(l, v); return { data: ok ? [{ ...l }] : [], error: null }; };
-      Object.assign(q, { select: () => q, limit: () => q, gte: () => q, is: () => q, insert: () => q, not: (c: string) => { ou.push(() => l[c] != null); return q; }, or: () => { ou.push(() => l.recalage_pris_le == null || Date.parse(String(l.recalage_pris_le)) < Date.now() - 120_000); return q; },
+      Object.assign(q, { select: () => q, limit: () => q, gte: () => q, is: () => q, insert: () => q, delete: () => q, not: (c: string) => { ou.push(() => l[c] != null); return q; }, or: () => { ou.push(() => l.recalage_pris_le == null || Date.parse(String(l.recalage_pris_le)) < Date.now() - 120_000); return q; },
         eq: (c: string, x: unknown) => { if (c !== "user_id") ou.push(() => l[c] === x); return q; }, update: (x: Record<string, unknown>) => { op = "update"; v = x; return q; },
         maybeSingle: async () => { const r = fin(); return { data: r.data[0] ?? null, error: null }; }, then: (ok: (x: unknown) => unknown) => Promise.resolve(fin()).then(ok) });
       return q; } } as never;

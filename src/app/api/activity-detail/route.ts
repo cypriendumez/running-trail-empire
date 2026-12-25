@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { PREFIXE_GARMIN, PREFIXE_HAMMERHEAD } from "@/lib/intervals/workoutRow";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
+import { seLitEnVitesse } from "@/lib/activities/vitesse";
 import { enteteIntervals } from "@/lib/intervals/auth";
 
 const BASE = "https://intervals.icu/api/v1";
@@ -27,7 +28,7 @@ async function fromWorkout(admin: ReturnType<typeof createAdminClient>, userId: 
   // Par l'identifiant, pas par `source` : une séance importée d'intervals.icu porte aussi « garmin ».
   const direct = w.source === "polar" ? "polar" as const : String(w.external_id ?? "").startsWith(PREFIXE_GARMIN) ? "garmin" as const : String(w.external_id ?? "").startsWith(PREFIXE_HAMMERHEAD) ? "hammerhead" as const : null;
   const activity = {
-    name: w.title, type: "Run",
+    name: w.title, type: seLitEnVitesse(w.sport as string | null) ? "Ride" : "Run",
     distance: km * 1000, moving_time: sec, elapsed_time: sec,
     total_elevation_gain: w.elevation_gain_m, total_elevation_loss: w.elevation_loss_m,
     average_heartrate: w.avg_hr, max_heartrate: w.max_hr,
@@ -50,7 +51,8 @@ async function fromWorkout(admin: ReturnType<typeof createAdminClient>, userId: 
     appareil: w.source === "phone_gps" ? "telephone_gps" : null,
   };
   // `origine` : l'écran ne doit pas signer « données intervals.icu » une séance qui n'en vient pas.
-  return { activity, series: null, power: null, laps: null, origine: direct ?? "seance" as const };
+  const watts = Number(w.avg_power_watts) || 0;
+  return { activity, series: null, power: watts > 0 ? { avg: watts, max: Number(w.max_power_watts) || 0, np: null } : null, laps: null, origine: direct ?? "seance" as const };
 }
 
 // POST /api/activity-detail {date, distance_km}  (version CLIENT : l'athlète connecté voit SA séance)

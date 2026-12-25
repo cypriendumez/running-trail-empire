@@ -21,3 +21,14 @@ alter table public.seances_jumelles enable row level security;
 revoke all on table public.seances_jumelles from anon, authenticated;
 grant select, insert, update, delete on table public.seances_jumelles to service_role;
 comment on table public.seances_jumelles is 'Sorties reçues en direct déjà présentes par une autre source. Serveur seulement.';
+
+-- UN SEUL PLAN EN CONSTRUCTION PAR COUREUR, quelle que soit la marque (`src/lib/coach/planUnique.ts`). La ligne part une fois
+-- le plan refait ; restée plus de deux minutes, elle se reprend.
+create table if not exists public.plans_en_cours (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  pris_le timestamptz not null
+);
+alter table public.plans_en_cours enable row level security;
+revoke all on table public.plans_en_cours from anon, authenticated;
+grant select, insert, update, delete on table public.plans_en_cours to service_role;
+comment on table public.plans_en_cours is 'Plan en cours de construction, un par coureur. Serveur seulement.';
