@@ -42,14 +42,14 @@
 //  D'où le plafond ci-dessous : large pour un usage réel (un athlète en fait trois
 //  ou quatre), mais qui borne le pire cas à une fraction supportable du prix.
 //
-//  AUCUNE MIGRATION : le compteur vit dans `notifications`, le fourre-tout typé déjà
-//  utilisé pour `user_settings`, `race_objective`, `auto_coach_state`…
+//  ⚠️ LE COMPTEUR N'EST PLUS DANS `notifications` (25/12/2026). Le coureur a le droit d'effacer
+//  et de modifier SES lignes de cette table : il pouvait remettre son compteur à zéro. Et le
+//  « lire, puis écrire » laissait passer ensemble des appels simultanés. Il vit maintenant dans
+//  `rate_limits` (migration 037, déjà en production), que seule la clé de service atteint, et
+//  `rate_limit_hit` compte et décide en UNE opération.
 // ─────────────────────────────────────────────────────────────────────────────
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { jourLocal } from "@/lib/streak/compute";
 import type { Acces } from "@/lib/billing/access";
-
-export const TYPE_QUOTA = "ai_quota";
 
 /**
  * Appels IA autorisés par jour, selon l'accès.
@@ -57,13 +57,14 @@ export const TYPE_QUOTA = "ai_quota";
  * CHIFFRÉ LE 25/12/2026 SUR LE CAS LE PLUS DUR, avec la formule unique (12,99 €/mois ou
  * 99,90 €/an) : abonnement à l'ANNÉE, coach ET aide saturés chaque jour, commission du store
  * et TVA retenues, cotisations et impôt payés, TVA de 20 % non récupérable sur l'IA. Trente
- * appels au coach et vingt questions d'aide y vendaient à perte (−1,62 €/mois). Vingt et cinq
+ * appels au coach et vingt questions d'aide y vendaient à perte (−4,29 €/mois). Vingt et cinq
  * laissent encore un bénéfice, À CONDITION d'être inscrit au Small Business Program d'Apple (15 %) :
  * sans lui, la commission est de 26 % dans l'Union et ce cas repasse sous zéro.
  *
  * ⚠️ CE QUE CE CALCUL NE PROMET PAS : il compte les échanges à leur coût MOYEN. Vingt échanges de
- * longueur MAXIMALE chaque jour feraient perdre ≈ 1,90 €/mois sur l'année achetée en boutique ; dix
- * par jour laissent encore un bénéfice partout. `tests/plafond-support.test.ts` refait les deux calculs.
+ * longueur MAXIMALE chaque jour feraient perdre ≈ 1,72 €/mois sur l'année achetée en boutique et
+ * ≈ 1,05 €/mois sur l'année étudiante du site ; dix par jour laissent encore un bénéfice partout, à la
+ * même condition des 15 %. `tests/plafond-support.test.ts` fige ces chiffres.
  *
  * ⚠️ C'est le tarif ANNUEL qui contraint : les mois offerts diminuent le revenu, pas l'IA.
  * L'usage courant tourne autour de quatre appels par jour : le plafond ne borne que la boucle,
@@ -88,8 +89,7 @@ export const TYPE_QUOTA = "ai_quota";
  *
  * 2. C'EST UN COMPTEUR À PART, pas une ponction sur `PLAFOND_JOUR`. Un client payant
  *    qui demande où changer sa langue ne doit pas y perdre un appel au coach : il aurait
- *    payé une question d'interface au prix d'une séance analysée. Les deux compteurs
- *    vivent dans la MÊME ligne (`n` et `nSupport`), donc aucune migration.
+ *    payé une question d'interface au prix d'une séance analysée. Chaque compteur a sa clé.
  *
  * Rappel : une réponse trouvée dans la base de connaissances (32 % des questions) ne
  * passe par aucun modèle et ne doit RIEN consommer. Seul l'appel au modèle est compté.
@@ -106,7 +106,6 @@ export const PLAFOND_SUPPORT_JOUR: Record<Acces, number> = {
 
 /** Quel compteur du jour : le coach et l'analyse, ou la bulle d'aide. */
 export type Compteur = "ia" | "support";
-const CHAMP: Record<Compteur, "n" | "nSupport"> = { ia: "n", support: "nSupport" };
 const PLAFONDS: Record<Compteur, Record<Acces, number>> = {
   ia: null as unknown as Record<Acces, number>,      // rempli juste après (PLAFOND_JOUR)
   support: null as unknown as Record<Acces, number>,
@@ -128,106 +127,60 @@ PLAFONDS.ia = PLAFOND_JOUR;
 PLAFONDS.support = PLAFOND_SUPPORT_JOUR;
 
 /**
- * `accorde` dit si CET appel a le droit de partir. Le déduire d'un `utilises >= plafond`
- * chez l'appelant est exactement le genre de comparaison qu'on écrit de travers une fois
- * sur deux — et la première version de ce module l'avait écrite de travers : au 26ᵉ appel,
- * un `utilises > plafond` laissait passer parce que le compteur, déjà bloqué à 25,
- * n'était plus incrémenté. On rend donc la décision explicite.
+ * `accorde` dit si CET appel a le droit de partir. Le déduire d'une comparaison chez
+ * l'appelant est exactement ce qu'on écrit de travers une fois sur deux (la première version
+ * de ce module laissait passer le 26ᵉ appel) : on rend donc la décision explicite.
  */
 export type EtatQuota = {
-  utilises: number; plafond: number; restants: number; accorde: boolean;
+  plafond: number; accorde: boolean;
   /**
-   * Le compteur n'a pas pu être LU ou ÉCRIT. Ce n'est pas « plafond atteint » : on
-   * refuse parce qu'on ne sait pas, et il faut pouvoir le DIRE — les deux situations
-   * ne se résolvent pas du même geste (attendre demain / réessayer dans un instant).
+   * Le compteur n'a pas répondu, et pourquoi. Ce n'est pas « plafond atteint » : on refuse
+   * parce qu'on ne sait pas, et il faut pouvoir le DIRE — les deux situations ne se résolvent
+   * pas du même geste (attendre demain / réessayer dans un instant).
    */
-  indisponible?: true;
+  indisponible?: string;
 };
 
-/** Lit le compteur du jour sans l'incrémenter — pour l'affichage. */
-export async function quotaDuJour(
-  supabase: SupabaseClient,
-  userId: string,
-  etat: Acces,
-  aujourdhui: string = jourLocal(),
-  compteur: Compteur = "ia",
-): Promise<EtatQuota> {
-  const plafond = PLAFONDS[compteur][etat];
-  const { data, error } = await supabase.from("notifications")
-    .select("data").eq("user_id", userId).eq("type", TYPE_QUOTA).maybeSingle();
-  /**
-   * ⚠️ CETTE ERREUR N'ÉTAIT PAS LUE, ET LE PLAFOND CÉDAIT DANS LE MAUVAIS SENS.
-   *
-   * Sans compteur, `utilises` retombait à 0 et `accorde` passait à `true` : une base
-   * momentanément illisible OUVRAIT le plafond en grand au lieu de le fermer. Sur une
-   * clé Gemini payante, il n'y a aucune borne côté Google — c'est la facture qui monte,
-   * en silence, exactement ce que ce module existe pour empêcher.
-   *
-   * Un garde-fou de dépense se ferme quand il ne sait pas. Un refus d'une minute se
-   * rattrape ; une boucle facturée, non.
-   */
-  if (error) return { utilises: 0, plafond, restants: 0, accorde: false, indisponible: true };
-  const d = (data as { data?: { jour?: string; n?: number; nSupport?: number } } | null)?.data;
-  // Un compteur d'hier ne compte pas : le jour a changé, la remise à zéro est implicite.
-  // ⚠️ LES DEUX COMPTEURS PARTAGENT LE MÊME JOUR : ils se remettent à zéro ensemble.
-  const utilises = d?.jour === aujourdhui ? Number(d?.[CHAMP[compteur]] ?? 0) : 0;
-  return { utilises, plafond, restants: Math.max(0, plafond - utilises), accorde: utilises < plafond };
+/** La journée du compteur : 24 heures alignées sur minuit UTC (1 h ou 2 h du matin à Paris). */
+export const FENETRE_JOUR_MS = 86_400_000;
+
+/**
+ * Compte UN appel sous cette clé et dit s'il passe. `admin` = client de SERVICE : la fonction
+ * refuse tout autre rôle.
+ *
+ * ⚠️ PAS DE REPLI SUR LA MÉMOIRE, contrairement à `autoriserPartage` (lib/auth/limiteur) : là-bas,
+ * bloquer une connexion légitime serait pire ; ici, une mémoire par instance rouvrirait le plafond
+ * sur une clé payante. Un garde-fou de dépense se ferme quand il ne sait pas : un refus d'une
+ * minute se rattrape, une boucle facturée, non.
+ */
+export async function compterAppelDuJour(admin: SupabaseClient, cle: string, max: number): Promise<EtatQuota> {
+  if (max <= 0) return { plafond: max, accorde: false };
+  try {
+    const { data, error } = await admin.rpc("rate_limit_hit", { p_cle: cle, p_fenetre_ms: FENETRE_JOUR_MS, p_max: max });
+    if (error) return { plafond: max, accorde: false, indisponible: `${error.code ?? "?"} ${error.message}` };
+    if (typeof data !== "boolean") return { plafond: max, accorde: false, indisponible: "réponse inattendue du compteur" };
+    return { plafond: max, accorde: data };
+  } catch (e) {
+    return { plafond: max, accorde: false, indisponible: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 /**
- * Consomme un appel. Renvoie l'état APRÈS consommation, ou l'état de refus.
+ * Consomme un appel et dit s'il est accordé.
  *
- * ⚠️ ON INCRÉMENTE AVANT L'APPEL, pas après. Compter après le succès paraît plus
- * juste pour l'athlète, mais laisse passer autant d'appels simultanés qu'on veut :
- * dix requêtes parties en même temps liraient toutes le même compteur et le
- * dépasseraient ensemble. C'est précisément le scénario d'une boucle, donc celui
- * qu'on cherche à borner. Un appel qui échoue coûte donc un crédit — c'est le prix
- * d'un plafond qui tient vraiment, et il en reste d'autres.
+ * ⚠️ ON COMPTE AVANT L'APPEL, pas après. Compter après le succès paraît plus juste pour
+ * l'athlète, mais dix requêtes parties en même temps passeraient toutes. Un appel qui échoue
+ * coûte donc un crédit : c'est le prix d'un plafond qui tient vraiment.
+ *
+ * La formule est dans la clé : la base compte aussi les refus, et un coureur en essai qui a
+ * insisté après son plafond, puis s'abonne le même jour, resterait sinon bloqué jusqu'au lendemain.
+ * Le jour où il change de formule, il peut donc cumuler les deux plafonds (10 + 20), une fois.
  */
-export async function consommerAppelIA(
-  supabase: SupabaseClient,
+export function consommerAppelIA(
+  admin: SupabaseClient,
   userId: string,
   etat: Acces,
-  aujourdhui: string = jourLocal(),
   compteur: Compteur = "ia",
 ): Promise<EtatQuota> {
-  const avant = await quotaDuJour(supabase, userId, etat, aujourdhui, compteur);
-  if (!avant.accorde) return avant;   // plafond déjà atteint : on n'incrémente plus
-
-  const n = avant.utilises + 1;
-  // ⚠️ PAS d'`upsert` : `onConflict: "user_id,type"` exigerait une contrainte unique
-  // sur (user_id, type), qui n'existe PAS — `notifications` porte au contraire
-  // plusieurs lignes du même type par athlète (les séances du coach, par exemple).
-  // L'upsert aurait donc échoué en production, ou pire, inséré un doublon par appel.
-  // On suit le motif déjà utilisé pour `auto_coach_state` : on cherche, puis on met à
-  // jour ou on insère.
-  // ⚠️ ON RELIT L'AUTRE COMPTEUR POUR LE PRÉSERVER. Écrire `{ jour, n }` en dur
-  // effacerait `nSupport` à chaque appel au coach — et réciproquement : la bulle d'aide
-  // remettrait le compteur du coach à zéro, ce qui ouvrirait le plafond en grand.
-  const { data: existante, error: eLecture } = await supabase.from("notifications")
-    .select("id,data").eq("user_id", userId).eq("type", TYPE_QUOTA).maybeSingle();
-  const precedent = (existante as { data?: { jour?: string; n?: number; nSupport?: number } } | null)?.data;
-  const memeJour = precedent?.jour === aujourdhui;
-  const autre: Compteur = compteur === "ia" ? "support" : "ia";
-  const ligne = {
-    jour: aujourdhui,
-    [CHAMP[compteur]]: n,
-    [CHAMP[autre]]: memeJour ? Number(precedent?.[CHAMP[autre]] ?? 0) : 0,
-  };
-  if (eLecture) return { utilises: avant.utilises, plafond: avant.plafond, restants: 0, accorde: false, indisponible: true };
-  const { error: eEcriture } = (existante as { id?: string } | null)?.id
-    ? await supabase.from("notifications").update({ data: ligne }).eq("id", (existante as { id: string }).id)
-    : await supabase.from("notifications")
-        .insert({ user_id: userId, type: TYPE_QUOTA, title: "quota ia", body: "", read: true, data: ligne });
-  /**
-   * ⚠️ UN APPEL NON COMPTÉ EST UN APPEL GRATUIT — POUR TOUJOURS.
-   *
-   * L'échec de cette écriture n'était pas lu : la fonction rendait `accorde: true` avec
-   * un compteur qui n'avait jamais été enregistré. L'appel suivant relisait l'ancienne
-   * valeur, et ainsi de suite : le plafond ne montait JAMAIS. Le seul verrou qui borne
-   * la facture Gemini devenait décoratif, sans la moindre erreur nulle part.
-   */
-  if (eEcriture) return { utilises: avant.utilises, plafond: avant.plafond, restants: 0, accorde: false, indisponible: true };
-  // Cet appel-ci est accordé : c'est lui qu'on vient de compter.
-  return { utilises: n, plafond: avant.plafond, restants: Math.max(0, avant.plafond - n), accorde: true };
+  return compterAppelDuJour(admin, `ia:${compteur}:${etat}:${userId}`, PLAFONDS[compteur][etat]);
 }

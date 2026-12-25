@@ -5038,43 +5038,8 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     }
   });
 
-  test("le plafond IA tient au 26e appel, pas seulement au 25e", () => {
-    // Une clé Gemini payante SANS plafond par athlète est un chèque en blanc : le
-    // risque cesse d'être une panne bruyante et devient une facture silencieuse.
-    // Mesuré sur le compte réel : 4 584 jetons par appel, ≈ 0,29 centime. À 25/jour
-    // le pire cas coûte 2,16 €/mois contre 14,99 € encaissés ; à 100/jour, 8,63 €.
-    //
-    // ⚠️ CE TEST EXISTE POUR UN BOGUE QUE J'AI ÉCRIT : la première version décidait
-    // par `utilises > plafond` chez l'appelant. Au 26e appel, le compteur — déjà
-    // bloqué à 25 et donc plus incrémenté — donnait 25 > 25 = faux, et l'appel
-    // passait. Le plafond ne bornait rien.
-    // On rejoue la décision du module SANS base : `accorde` ne doit dépendre que du
-    // compteur et du plafond, et c'est cette comparaison-là qui était fausse.
-    const accorde = (utilises: number, plafond: number) => utilises < plafond;
-    const P = PLAFOND_JOUR.premium;
-    assert.equal(accorde(P - 1, P), true, `le ${P}e appel doit passer`);
-    assert.equal(accorde(P, P), false, `le ${P + 1}e appel doit être refusé`);
-    // Le compteur cesse d'avancer une fois le plafond atteint : c'est ce gel qui
-    // faisait échouer un test écrit en « utilises > plafond ».
-    assert.equal(accorde(P, P), accorde(P + 5, P), "le refus doit tenir même si le compteur est gelé au plafond");
-    // Et le module doit bien décider ainsi, pas autrement.
-    const src = codeOf("src/lib/billing/aiQuota.ts");
-    assert.ok(/accorde: utilises < plafond/.test(src), "la décision d'octroi a changé de forme");
-    assert.ok(!/depasse/.test(src), "le drapeau ambigu « depasse » est revenu");
-    // Un changement de jour remet le compteur à zéro : sans ça, le plafond serait une
-    // coupure définitive déguisée.
-    // ⚠️ FORMULATION MISE À JOUR LE 07/09/2026, INTENTION INCHANGÉE. Le module compte
-    // désormais DEUX quotas dans la même ligne (`n` pour le coach, `nSupport` pour la
-    // bulle d'aide), donc le champ lu est choisi par `CHAMP[compteur]`. Ce qui doit
-    // rester vrai, et que ce test protège, c'est que la comparaison de JOUR commande la
-    // remise à zéro — sans elle le plafond serait une coupure définitive déguisée.
-    assert.ok(/d\?\.jour === aujourdhui \? Number\(d\?\.\[CHAMP\[compteur\]\] \?\? 0\) : 0/.test(src),
-      "le compteur ne se réinitialise plus au changement de jour");
-    // Et les deux compteurs doivent partager ce même jour, sinon l'un se remettrait à
-    // zéro sans l'autre et le plafond deviendrait incohérent selon la porte empruntée.
-    assert.ok(/const CHAMP: Record<Compteur, "n" \| "nSupport">/.test(src),
-      "les deux compteurs ne sont plus distingués");
-  });
+  // Le plafond lui-même (appels simultanés, appel de trop, panne, compteurs séparés) se rejoue dans
+  // tests/plafond-ia.test.ts : le compteur a quitté `notifications` le 25/12/2026.
 
   test("le plan reste DÉTERMINISTE, même s'il est devenu payant", () => {
     // Le plan est facturé pour pousser à l'abonnement, pas parce qu'il coûte : `autoPlan`
@@ -5174,18 +5139,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     const g = codeOf("src/lib/billing/guard.ts");
     assert.ok(/consommerAppelIA\(/.test(g), "le verrou ne consomme aucun crédit");
     assert.ok(/status: 429/.test(g), "un plafond atteint doit répondre 429, pas 402 : ce n'est pas un problème d'abonnement");
-    // Et il ne doit pas se contenter de lire : `quotaDuJour` n'incrémente rien.
-    assert.ok(!/quotaDuJour\(supabase/.test(g), "le verrou lit le compteur au lieu de le consommer");
-  });
-
-  test("le compteur de quota n'invente aucune contrainte de base", () => {
-    // `upsert({ onConflict: "user_id,type" })` exigerait une contrainte unique sur
-    // (user_id, type) qui n'existe PAS — `notifications` porte plusieurs lignes du même
-    // type par athlète (les séances du coach). L'upsert aurait échoué en production, ou
-    // pire, inséré un doublon par appel.
-    const q = codeOf("src/lib/billing/aiQuota.ts");
-    assert.ok(!/upsert\(/.test(q), "upsert sur notifications : la contrainte unique n'existe pas");
-    assert.ok(/\.update\(/.test(q) && /\.insert\(/.test(q), "il faut chercher puis mettre à jour ou insérer");
+    assert.ok(!/consommerAppelIA\(supabase/.test(g), "le verrou compte avec le client du coureur, qui pourrait alors effacer son compteur");
   });
 
   test("un chiffre absent de la source condamne le résumé", () => {

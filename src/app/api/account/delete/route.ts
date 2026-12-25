@@ -163,6 +163,11 @@ export async function POST() {
   if (eProfil) {
     return echec("profil", eProfil.message);
   }
+  // Les compteurs du jour (plafond d'IA, commentaires, contacts) portent l'identifiant du compte dans leur
+  // clé, et `rate_limits` ne dépend d'aucune table. APRÈS le profil : avant, une suppression interrompue
+  // remettrait le plafond d'IA à zéro. Un échec ne bloque plus rien : il s'écrit.
+  const { error: eCompteurs } = await admin.from("rate_limits").delete().like("cle", `%:${user.id}`);
+  if (eCompteurs) await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Compteurs du jour non effacés à la suppression du compte : ${eCompteurs.code ?? "?"} ${eCompteurs.message}` });
   // Au mieux : `revoquer` ne lève jamais, et un refus d'intervals.icu ne retient pas la suppression.
   const jeton = montre?.intervals_api_key;
   if (estJetonOAuth(jeton) && !(await revoquer(jetonDe(String(jeton))))) {

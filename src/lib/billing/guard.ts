@@ -14,6 +14,7 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { accesDe, peut, motifRefus, COLONNES_ACCES, type Capacite, type EtatAcces } from "@/lib/billing/access";
 import { consommerAppelIA } from "@/lib/billing/aiQuota";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 // Réexporté pour que les appelants n'aient qu'un import à faire.
@@ -29,11 +30,15 @@ export type Refus = { reponse: NextResponse; acces: EtatAcces };
  * « ce n'est pas un problème de droits, c'est un problème d'abonnement », et il
  * permet au client de distinguer une session expirée d'une formule trop courte
  * sans lire le corps de la réponse.
+ *
+ * `compter: false` : vérifie le droit SANS consommer d'échange, pour une route qui a une réponse
+ * en mémoire à resservir. Elle rappelle la porte (sans l'option) juste avant le modèle.
  */
 export async function exigeAcces(
   supabase: SupabaseClient,
   userId: string,
   quoi: Capacite,
+  options: { compter?: boolean } = {},
 ): Promise<Refus | null> {
   /**
    * ⚠️ ON NE CHANGE PAS LA POLITIQUE, ON LA REND VISIBLE.
@@ -63,13 +68,16 @@ export async function exigeAcces(
   //  et le produit tombe en panne pour tout le monde ; sur une clé payante, il n'y a
   //  plus de plafond du tout et c'est la facture qui monte, en silence. Le plafond
   //  par athlète est ce qui rend la clé payante utilisable — voir lib/billing/aiQuota.
-  if (quoi === "ia" && peut(acces.etat, quoi)) {
-    const q = await consommerAppelIA(supabase, userId, acces.etat);
+  if (quoi === "ia" && options.compter !== false && peut(acces.etat, quoi)) {
+    // Le client de SERVICE, jamais celui du coureur : il ne doit pas pouvoir toucher son compteur.
+    const q = await consommerAppelIA(createAdminClient() as unknown as SupabaseClient, userId, acces.etat);
     if (!q.accorde) {
       // ⚠️ NE PAS CONFONDRE « PLAFOND ATTEINT » ET « COMPTEUR ILLISIBLE ». Le premier se
       // résout demain, le second dans une minute : annoncer l'un pour l'autre envoie
       // l'athlète attendre vingt-quatre heures pour une panne de quelques secondes.
       if (q.indisponible) {
+        // Toute l'IA est fermée tant que le compteur ne répond pas : ça ne doit pas rester muet.
+        await journaliserEchecUneFois(null, { source: "quota-ia", userId, message: `Compteur d'IA indisponible, appel refusé : ${causeStable(q.indisponible)}` });
         return {
           acces,
           reponse: NextResponse.json(
@@ -81,7 +89,7 @@ export async function exigeAcces(
       return {
         acces,
         reponse: NextResponse.json(
-          { error: "quota_ia_atteint", etat: acces.etat, plafond: q.plafond, utilises: q.utilises },
+          { error: "quota_ia_atteint", etat: acces.etat, plafond: q.plafond },
           { status: 429 },
         ),
       };

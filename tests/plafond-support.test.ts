@@ -87,50 +87,40 @@ test("coach, aide et relecture saturés chaque jour, remise la plus forte compri
       assert.ok(r > 0, `${canal} ${periode}${remise ? ` −${remise} %` : ""} : au pire ${r.toFixed(2)} €/mois, la formule vend à perte`);
     }
   }
-  // LIMITE CONNUE, ASSUMÉE : vingt échanges au plus long CHAQUE jour perdent sur l'année en boutique, moins de 2 €/mois.
-  const extreme = reste("store", "an", 0, c, a, APPEL_MAX);
-  assert.ok(extreme < 0 && extreme > -2, `cas extrême : ${extreme.toFixed(2)} €/mois, à récrire dans aiQuota`);
+  // LIMITE CONNUE, ASSUMÉE : vingt échanges au plus long CHAQUE jour font perdre de l'argent sur deux formules à
+  // l'année. Les montants sont FIGÉS et doivent être ceux écrits dans aiQuota (un « < 0 » laissait passer un faux).
+  const ecrit = readFileSync("src/lib/billing/aiQuota.ts", "utf8");
+  const fige = (quoi: string, calcul: number, montant: string) => {
+    assert.ok(Math.abs(calcul + Number(montant.replace(",", "."))) < 0.005, `${quoi} : ${calcul.toFixed(2)} €/mois, pas −${montant}`);
+    assert.ok(ecrit.includes(`${montant} €/mois`), `${quoi} : ${montant} n'est plus écrit dans aiQuota`);
+  };
+  fige("année en boutique, vingt au plus long", reste("store", "an", 0, c, a, APPEL_MAX), "1,72");
+  fige("année étudiante, vingt au plus long", reste("site", "an", REMISE_ETUDIANTE_PCT, c, a, APPEL_MAX), "1,05");
+  for (const [canal, periode, remise] of [["site", "mois", 0], ["site", "an", 0], ["site", "mois", REMISE_ETUDIANTE_PCT], ["store", "mois", 0]] as const)
+    assert.ok(reste(canal, periode, remise, c, a, APPEL_MAX) > 0, `${canal} ${periode} −${remise} % : une troisième formule perd de l'argent, à dire dans aiQuota`);
   // Témoin : les anciens plafonds (30 et 20) vendaient bien à perte à ce prix.
-  assert.ok(reste("store", "an", 0, 30, 20) < 0, "le calcul ne voit plus la perte qui a fait baisser les plafonds");
+  fige("anciens plafonds", reste("store", "an", 0, 30, 20), "4,29");
   assert.ok(reste("store", "an", 0, 20, 10) < 0, "dix questions d'aide par jour vendaient aussi à perte : le coût de la notice n'est plus compté");
-});
-
-console.log("\nLES DEUX COMPTEURS NE SE MARCHENT PAS DESSUS");
-
-test("chaque compteur a son champ, et l'autre est préservé", () => {
-  // ⚠️ LE PIÈGE DE CE MONTAGE. Les deux compteurs vivent dans la MÊME ligne. Écrire
-  // `{ jour, n }` en dur effacerait `nSupport` à chaque appel au coach — et
-  // réciproquement, la bulle d'aide remettrait le compteur du coach à zéro, ce qui
-  // ouvrirait le plafond en grand à chaque question posée.
-  const src = codeOf("src/lib/billing/aiQuota.ts");
-  assert.match(src, /const CHAMP: Record<Compteur, "n" \| "nSupport"> = \{ ia: "n", support: "nSupport" \}/,
-    "les deux compteurs ne sont plus distingués");
-  assert.match(src, /\[CHAMP\[autre\]\]: memeJour \? Number\(precedent\?\.\[CHAMP\[autre\]\] \?\? 0\) : 0/,
-    "l'autre compteur n'est plus préservé à l'écriture : un appel en remettrait un autre à zéro");
-  assert.match(src, /\.select\("id,data"\)/, "la ligne existante est relue sans ses données : l'autre compteur sera perdu");
-});
-
-test("un compteur d'hier ne compte pas, pour les deux", () => {
-  const src = codeOf("src/lib/billing/aiQuota.ts");
-  assert.match(src, /d\?\.jour === aujourdhui \? Number\(d\?\.\[CHAMP\[compteur\]\] \?\? 0\) : 0/,
-    "la remise à zéro quotidienne ne suit plus le compteur demandé");
 });
 
 console.log("\nLA ROUTE");
 
 test("le plafond est consommé, et au bon endroit", () => {
   const src = codeOf("src/app/api/ai/support/route.ts");
-  assert.match(src, /consommerAppelIA\(sb, user\.id, etatAcces\.etat, undefined, "support"\)/,
+  assert.match(src, /await consommerAppelIA\(admin as unknown as SupabaseClient, user\.id, etatAcces\.etat, "support"\)/,
     "la bulle d'aide ne consomme plus de plafond : elle redevient sans limite");
   // ⚠️ L'ORDRE EST LA MOITIÉ DU CORRECTIF. Avant `reponseImmediate`, on ferait payer un
   // crédit pour une réponse qui ne coûte pas un jeton ; après `generateContent`, on ne
   // bornerait rien du tout, puisque c'est l'appel qui coûte.
   const iImmediate = src.indexOf("reponseImmediate(message, lang)");
-  const iQuota = src.indexOf('consommerAppelIA(sb, user.id, etatAcces.etat, undefined, "support")');
+  const iQuota = src.indexOf('user.id, etatAcces.etat, "support")');
   const iModele = src.indexOf("await generateContent(contents");
   assert.ok(iImmediate >= 0 && iQuota >= 0 && iModele >= 0, "un des trois jalons a disparu");
   assert.ok(iImmediate < iQuota,
     "le plafond est consommé AVANT la base de connaissances : une réponse gratuite coûterait un crédit");
+  const iMemoire = src.indexOf("if (e && utilisable(e,");
+  assert.ok(iMemoire > 0 && iMemoire < iQuota, "une réponse déjà en mémoire coûte une question à l'athlète");
+  assert.match(src, /const admin = createAdminClient\(\);/, "le compteur d'aide n'est plus tenu par la clé de service");
   assert.ok(iQuota < iModele,
     "le plafond est consommé APRÈS l'appel au modèle : il ne borne plus rien");
 });

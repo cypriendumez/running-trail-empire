@@ -28,6 +28,7 @@
  *  · l'appel passe par le quota du palier (`PLAFOND_JOUR`), donc le plafond de
  *    dépense par athlète existe déjà et n'a pas à être réinventé.
  */
+import { normLang, type Lang } from "@/lib/i18n/base";
 
 export type JourPlan = { date: string; type: string; title: string };
 
@@ -152,6 +153,25 @@ export function validerAjustement(
  * ⚠️ Elle inclut le BUDGET, pas seulement les séances : deux plans identiques sur le
  * papier mais dont l'un a été allégé pour fatigue n'appellent pas le même conseil.
  */
+/** Un plan de sept jours, quelques jours doublés compris. */
+export const JOURS_RECUS_MAX = 21;
+
+/**
+ * Ce que le navigateur envoie, BORNÉ avant de partir au modèle (25/12/2026). Le plafond du jour limite le
+ * NOMBRE d'appels, pas leur taille : un corps de plusieurs Mo se payait au prix de centaines d'échanges.
+ * Plus de `JOURS_RECUS_MAX` jours : ce n'est pas un plan, rien n'est gardé.
+ */
+export function planBorne(recu: { week?: unknown; raisons?: unknown; lang?: unknown } | null | undefined): { week: JourPlan[]; raisons: string[]; lang: Lang } {
+  const texte = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+  const jours = Array.isArray(recu?.week) && recu.week.length <= JOURS_RECUS_MAX ? recu.week as unknown[] : [];
+  return {
+    week: jours.filter((d): d is Record<string, unknown> => !!d && typeof d === "object")
+      .map((d) => ({ date: texte(d.date, 10), type: texte(d.type, 60), title: texte(d.title, 200) })),
+    raisons: (Array.isArray(recu?.raisons) ? recu.raisons as unknown[] : []).slice(0, 4).map((r) => texte(r, 500)).filter(Boolean),
+    lang: normLang(typeof recu?.lang === "string" ? recu.lang : "fr"),
+  };
+}
+
 export function empreintePlan(week: JourPlan[], qBudget: number): string {
   return `${qBudget}|${week.map((d) => `${d.date}:${d.type}`).join(",")}`;
 }
