@@ -19,6 +19,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Lang } from "@/lib/i18n/translations";
 import { coquille, carte, bouton, esc } from "@/lib/notify/gabarit";
 import { envoyerEmail } from "@/lib/email/envoyer";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { nomCanonique } from "@/lib/races/groupes";
 import { lienClassementPropre } from "@/lib/races/lienPropre";
 
@@ -142,24 +143,30 @@ export function construireEmail(i: { lang: Lang; nom: string; date: string; lien
   return { subject, text, html: coquille({ lang: i.lang, sujet: subject, apercu: t.apercu, contenu, appUrl: i.appUrl, piedTexte: t.footer, piedLien: t.manage }) };
 }
 
-export type EnvoiResultats = { sent: boolean; skipped?: string; apercu?: { to: string; subject: string; lien: Lien } };
+/** `echec` : une panne, pas un refus normal (déjà envoyé, classement pas publié). */
+export type EnvoiResultats = { sent: boolean; skipped?: string; echec?: true; apercu?: { to: string; subject: string; lien: Lien } };
 
 /**
  * Envoie l'e-mail des résultats à un athlète, si et seulement si les règles de l'en-tête
  * sont réunies. Ne lève jamais : un échec ne doit pas interrompre le balayage.
  */
 export async function envoyerResultatsCourse(admin: SupabaseClient, opts: { userId: string; aujourdhui: string; blanc?: boolean }): Promise<EnvoiResultats> {
-  if (!process.env.RESEND_API_KEY && !opts.blanc) return { sent: false, skipped: "RESEND_API_KEY absente" };
+  // Une panne va dans `error_logs` : le journal de GitHub est public, il n'affiche que des comptes (25/12/2026).
+  const panne = async (motif: string): Promise<EnvoiResultats> => {
+    await journaliserEchecUneFois(admin, { source: "resultats-course", url: "/api/cron/resultats-course", message: `E-mail des résultats non envoyé : ${motif}` });
+    return { sent: false, skipped: motif, echec: true };
+  };
+  if (!process.env.RESEND_API_KEY && !opts.blanc) return panne("RESEND_API_KEY absente");
   // 1. Consentement — AVANT tout le reste.
   const { data: prof, error: ep } = await admin.from("profiles").select("email, preferred_language, notif_coach").eq("id", opts.userId).maybeSingle();
-  if (ep) return { sent: false, skipped: `profil illisible : ${ep.message}` };
+  if (ep) return panne(`profil illisible : ${causeStable(ep)}`);
   const p = prof as { email?: string | null; preferred_language?: string | null; notif_coach?: boolean | null } | null;
   if (!p?.notif_coach) return { sent: false, skipped: "notifications du coach désactivées dans le profil" };
   if (!p.email) return { sent: false, skipped: "aucune adresse e-mail au profil" };
 
   // 2. La course visée, dans la fenêtre.
   const { data: obj, error: eo } = await admin.from("notifications").select("data").eq("user_id", opts.userId).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle();
-  if (eo) return { sent: false, skipped: `objectif illisible : ${eo.message}` };
+  if (eo) return panne(`objectif illisible : ${causeStable(eo)}`);
   // La course visée, ou celle qu'un nouvel objectif vient de remplacer : fixer son prochain
   // objectif le lendemain d'un marathon ne doit pas priver du classement de celui-ci.
   const o = (obj as { data?: Objectif & { precedente?: Objectif } } | null)?.data;
@@ -169,14 +176,14 @@ export async function envoyerResultatsCourse(admin: SupabaseClient, opts: { user
   // 4. Une seule fois par course (vérifié avant de chercher le lien).
   const cle = `${c.date}|${nomCanonique(c.nom)}`;
   const { data: deja, error: ed } = await admin.from("notifications").select("id").eq("user_id", opts.userId).eq("type", TYPE_ENVOI).eq("data->>cle", cle).limit(1);
-  if (ed) return { sent: false, skipped: `envois illisibles : ${ed.message}` };
+  if (ed) return panne(`envois illisibles : ${causeStable(ed)}`);
   if (deja?.length) return { sent: false, skipped: "déjà envoyé pour cette course" };
 
   // 3. Le lien : la ligne du catalogue qui est cette course.
   const veille = new Date(Date.parse(`${c.date}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
   const lendemain = new Date(Date.parse(`${c.date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   const { data: lignes, error: el } = await admin.from("races").select("name, date, distance_km, city, resultats_url, resultats_annee").gte("date", veille).lte("date", lendemain).limit(1000);
-  if (el) return { sent: false, skipped: `catalogue illisible : ${el.message}` };
+  if (el) return panne(`catalogue illisible : ${causeStable(el)}`);
   const lien = lienAEnvoyer(ligneDeLaCourse((lignes ?? []) as LigneCourse[], c), c);
   if (!lien) return { sent: false, skipped: "classement pas encore publié — nouvel essai demain" };
 
@@ -186,7 +193,7 @@ export async function envoyerResultatsCourse(admin: SupabaseClient, opts: { user
   if (opts.blanc) return { sent: false, skipped: "essai à blanc", apercu: { to: p.email, subject: mail.subject, lien } };
 
   const r = await envoyerEmail("resultats-course", { to: [p.email], subject: mail.subject, text: mail.text, html: mail.html }, { userId: opts.userId, url: "/api/cron/resultats-course" });
-  if (!r.ok) return { sent: false, skipped: `envoi refusé : ${r.erreur}` };
+  if (!r.ok) return { sent: false, skipped: `envoi refusé : ${r.erreur}`, echec: true };
   // Mémorisé APRÈS l'envoi réussi : un échec d'envoi sera retenté demain.
   const { error: ei } = await admin.from("notifications").insert({
     user_id: opts.userId, type: TYPE_ENVOI, title: "Résultats envoyés", body: c.nom.slice(0, 120), read: true,

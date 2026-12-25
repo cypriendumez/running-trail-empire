@@ -10,7 +10,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { generateContent } from "@/lib/ai/gemini";
 import { promptRecherche, promptExtraction, analyserReponse, objectifsAChercher, type ObjectifHeure } from "@/lib/races/heureWeb";
 import { lireTousLesObjectifs } from "@/lib/coach/lireObjectifs";
-import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { jourLocal } from "@/lib/streak/compute";
 import { plusRecentParCoureur } from "@/lib/coach/objectifRecent";
 import { accordIADuCompte } from "@/lib/ai/accordIA";
@@ -44,12 +44,18 @@ export async function GET(req: Request) {
   const debut = Date.now();
   const { data: lignes, error } = await lireTousLesObjectifs<{ id: number; user_id: string; data: unknown; created_at: string | null }>(
     sb, "id,user_id,data,created_at");
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    await journaliserEchecUneFois(sb, { source: "cron-heure-depart", message: `Objectifs illisibles, aucune recherche : ${causeStable(error)}` });
+    return NextResponse.json({ error: "objectifs_illisibles" }, { status: 500 });
+  }
 
   type Obj = ObjectifHeure;
 
   let cherchees = 0, trouvees = 0;
-  const details: { race: string; verdict: string }[] = [];
+  // ⚠️ DES COMPTES, JAMAIS LE NOM D'UNE COURSE (25/12/2026) : GitHub Actions affiche cette réponse, et ses journaux sont
+  // PUBLICS. La course objectif est un texte libre écrit par un coureur.
+  const verdicts: Record<string, number> = {};
+  const noter = (v: string) => { verdicts[v] = (verdicts[v] ?? 0) + 1; };
 
   // Un objectif par coureur (la ligne que lit tout le reste de l'application, lib/coach/objectifRecent),
   // puis ceux à chercher, jamais cherchés d'abord (règles et ordre : objectifsAChercher).
@@ -64,7 +70,7 @@ export async function GET(req: Request) {
     // ⚠️ SANS ACCORD IA, RIEN NE PART CHEZ GEMINI (18/12/2026) : l'écran d'accord promet
     // « aucune de tes données n'est envoyée à Gemini » ; la course objectif d'un coureur en est une.
     // Une lecture impossible vaut NON (accordIADuCompte). Le coureur garde l'heure qu'il saisit lui-même.
-    if (!(await accordIADuCompte(sb, l.user_id))) { details.push({ race: o.race, verdict: "pas d'accord IA, rien envoyé" }); continue; }
+    if (!(await accordIADuCompte(sb, l.user_id))) { noter("pas d'accord IA, rien envoyé"); continue; }
 
     cherchees++;
     const demande = { race: o.race, raceDate: o.raceDate, distanceKm: o.distanceKm ?? null };
@@ -83,7 +89,7 @@ export async function GET(req: Request) {
 
     const majBase: Obj = { ...o, heureCherchéeLe: aujourdhui };
     if (!rech.ok) {
-      details.push({ race: o.race, verdict: "modèle indisponible" });
+      noter("modèle indisponible");
     } else {
       // ── ÉTAPE 2 : extraire l'heure DU FORMAT DEMANDÉ ─────────────────────────
       //  Le texte trouvé contient presque toujours plusieurs départs (« le marathon à
@@ -95,7 +101,7 @@ export async function GET(req: Request) {
         { jusquA: debut + ECHEANCE_MS },
       );
       const v = ext.ok ? analyserReponse(ext.text, rech.sources) : { retenue: false as const, motif: "inconnu" as const };
-      details.push({ race: o.race, verdict: v.retenue ? v.heure : v.motif });
+      noter(v.retenue ? "heure trouvée" : v.motif);
       if (v.retenue) {
         majBase.heureDepart = v.heure;
         majBase.heureSource = v.sources;
@@ -115,7 +121,7 @@ export async function GET(req: Request) {
     // course a changé, l'heure trouvée pour l'ancienne n'est pas posée sur la nouvelle.
     const { data: actuelle, error: eRelue } = await sb.from("notifications").select("data").eq("id", l.id).maybeSingle();
     if (eRelue || !actuelle) {
-      details.push({ race: o.race, verdict: eRelue ? "relecture impossible, rien écrit" : "objectif supprimé entre-temps" });
+      noter(eRelue ? "relecture impossible, rien écrit" : "objectif supprimé entre-temps");
       continue;
     }
     const now = ((actuelle as { data?: Obj }).data ?? {}) as Obj;
@@ -124,7 +130,7 @@ export async function GET(req: Request) {
       // La recherche portait sur l'ANCIENNE course : rien n'est écrit, pas même « cherchée
       // aujourd'hui », pour que la nouvelle soit cherchée au prochain passage.
       if (majBase.heureDepart) trouvees--;
-      details.push({ race: o.race, verdict: "objectif modifié pendant la recherche, heure non posée" });
+      noter("objectif modifié pendant la recherche, heure non posée");
       continue;
     }
     const ajout: Obj = { heureCherchéeLe: aujourdhui };
@@ -141,11 +147,11 @@ export async function GET(req: Request) {
       // Dans le journal que Cyprien lit : un marqueur qui n'écrit jamais garderait le même objectif
       // en tête chaque jour, et ceux d'après ne seraient plus jamais cherchés.
       await journaliserEchecUneFois(sb, { source: "cron-heure-depart", message: `marqueur non écrit : ${eMarqueur.message}`, userId: l.user_id });
-      details.push({ race: o.race, verdict: "marqueur non enregistré" });
+      noter("marqueur non enregistré");
     }
   }
 
   // Un passage tronqué se dit : s'il l'est tous les jours, la file ne se vide plus.
   if (restants > 0) await journaliserEchecUneFois(sb, { source: "cron-heure-depart", message: "passage arrêté avant la fin : objectifs reportés au lendemain", userId: null });
-  return NextResponse.json({ ok: true, objectifs: lignes.length, aChercher: aChercher.length, cherchees, restants, trouvees, details });
+  return NextResponse.json({ ok: true, objectifs: lignes.length, aChercher: aChercher.length, cherchees, restants, trouvees, verdicts });
 }

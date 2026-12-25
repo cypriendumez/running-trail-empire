@@ -126,7 +126,8 @@ jobs:
             corps=$(printf '%s' "$reponse" | sed '$d')
             code=$(printf '%s' "$reponse" | tail -n1)
             echo "tentative ${essai} → HTTP ${code}"
-            echo "${corps}"
+            # ⚠️ JOURNAL PUBLIC : des comptes, jamais la réponse entière (identifiants des coureurs).
+            printf '%s' "${corps}" | jq -r '"\(.athletes // 0) coureur(s) · \(.envoyes // 0) envoyé(s) \(.skippedGlobal // "") \(.error // "")"' 2>/dev/null || echo "(résumé indisponible)"
             [ "${code}" = "200" ] && break
             [ "${essai}" -lt 3 ] && sleep 30
           done
@@ -143,8 +144,8 @@ jobs:
           #    apercevoir avant que les athlètes ne se plaignent. On le rend bruyant.
           if printf '%s' "${corps}" | grep -q '"skippedGlobal"'; then
             if [ "${{ github.event_name }}" = "schedule" ]; then
-              echo "::error::Le plan de la semaine n'a été envoyé à PERSONNE : la route a refusé (${corps})."
+              echo "::error::Le plan de la semaine n'a été envoyé à PERSONNE : la route a refusé."
               exit 1
             fi
-            echo "::warning::Route ignorée (normal hors lundi lors d'un lancement manuel) : ${corps}"
+            echo "::warning::Route ignorée (normal hors lundi lors d'un lancement manuel)."
           fi
