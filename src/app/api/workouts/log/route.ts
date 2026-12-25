@@ -80,7 +80,7 @@ export async function POST(req: Request) {
     .eq("duration_seconds", duration_seconds).eq("distance_km", row.distance_km).limit(10);
   const meme = (deja.data ?? []).find((w) => w.source === "phone_gps" || w.source === "manual");
   if (meme) {
-    await garderTrace(sb, String(meme.id), user.id, b, aDebut);
+    await garderTrace(sb, String(meme.id), user.id, b);
     return NextResponse.json({ ok: true, id: meme.id });
   }
 
@@ -90,7 +90,7 @@ export async function POST(req: Request) {
       const { error: eKm } = await sb.from("workouts").update({ distance_km: row.distance_km, avg_pace_min_km: row.avg_pace_min_km }).eq("id", montre.id).eq("user_id", user.id);
       if (eKm) await journaliserEchec(createAdminClient(), { source: "workouts/log", userId: user.id, url: "/api/workouts/log", message: `Distance non ajoutée à la séance de la montre : ${causeStable(eKm)}` });
     }
-    await garderTrace(sb, montre.id, user.id, b, true, montre);
+    await garderTrace(sb, montre.id, user.id, b, montre);
     return NextResponse.json({ ok: true, id: montre.id });
   }
   if (aDebut && debut) Object.assign(row, { debut });
@@ -125,14 +125,14 @@ export async function POST(req: Request) {
     await journaliserEchec(createAdminClient(), { source: "workouts/log", userId: user.id, url: "/api/workouts/log", message: causeStable(error) });
     return NextResponse.json({ error: "Enregistrement momentanément impossible.", code: "panne" }, { status: 500 });
   }
-  if (data?.id) await garderTrace(sb, String(data.id), user.id, b, aDebut);
+  if (data?.id) await garderTrace(sb, String(data.id), user.id, b);
   return NextResponse.json({ ok: true, id: data?.id });
 }
 
 type SeanceMontre = Creneau & { id: string; elevation_gain_m?: number | null };
 
 /** Range le tracé là où les écrans le lisent. La course est déjà enregistrée : un échec se journalise, il ne la refuse pas. */
-async function garderTrace(sb: Awaited<ReturnType<typeof createClient>>, workoutId: string, userId: string, b: { track?: unknown; temps?: unknown }, marquer: boolean, montre?: SeanceMontre) {
+async function garderTrace(sb: Awaited<ReturnType<typeof createClient>>, workoutId: string, userId: string, b: { track?: unknown; temps?: unknown }, montre?: SeanceMontre) {
   const pts = pointsHorodates(b.track, b.temps);
   if (!pts) return;
   const relief = await reliefDuTrace(pts);
@@ -153,6 +153,9 @@ async function garderTrace(sb: Awaited<ReturnType<typeof createClient>>, workout
       return;
     }
   }
+  // ⚠️ `debut` ET `du_telephone` NE VIENNENT PAS FORCÉMENT ENSEMBLE : la migration 064 (Garmin) crée aussi `debut`. Marquer sans
+  // vérifier faisait refuser TOUS les tracés du téléphone tant que la 065 n'était pas passée. On sonde donc la vraie colonne.
+  const marquer = !(await sb.from("activity_tracks").select("du_telephone").limit(1)).error;
   // Marqué : le tracé de la montre, avec sa FC, le remplacera s'il couvre le parcours. Le sien n'est jamais remplacé.
   const { error } = await sb.from("activity_tracks").upsert(
     { ...trace, ...(marquer ? { du_telephone: true } : {}) },

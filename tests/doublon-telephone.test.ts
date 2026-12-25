@@ -19,7 +19,7 @@ async function test(nom: string, fn: () => void | Promise<void>) {
 const JOUR = "2026-12-20", h = (x: number) => new Date(Date.parse(`${JOUR}T00:00:00Z`) + x * 3600_000).toISOString(), ms = (x: number) => Date.parse(h(x));
 Date.now = () => ms(20); // les routes lisent l'heure : le jour du test ne doit pas vieillir
 
-let tables: Record<string, Ligne[]> = {},  sansColonne = false, panne = false, panneTrace = false, n = 0;
+let tables: Record<string, Ligne[]> = {}, sansColonne = false, sansMarque = false, panne = false, panneTrace = false, n = 0;
 const base = {
   auth: { getUser: async () => ({ data: { user: { id: "u", app_metadata: {} } } }) },
   rpc: async () => ({ data: null, error: null }),
@@ -28,6 +28,7 @@ const base = {
     const q: Record<string, unknown> = {};
     const rendre = () => {
       if (sansColonne && /debut|du_telephone/.test(cols + JSON.stringify(ecrit))) return { data: null, error: { code: "42703", message: "colonne absente" } };
+      if (sansMarque && /du_telephone/.test(cols + JSON.stringify(ecrit))) return { data: null, error: { code: "42703", message: "colonne absente" } };
       if (panne && !ecrit && cols.includes("debut")) return { data: null, error: { code: "57014", message: "panne" } };
       if (panneTrace && !ecrit && cols === "points") return { data: null, error: { code: "57014", message: "panne" } };
       const cle = ecrit && nom === "workouts" && !Array.isArray(ecrit) ? (ecrit as Ligne).external_id : null;
@@ -136,6 +137,12 @@ const flux = (gps: boolean) => gps ? [{ type: "latlng", data: [50, 50.01, 50.02]
   await test("renvoyée après une coupure : toujours une seule ; migration 065 pas passée : tout s'enregistre comme avant", async () => {
     await enregistrer([montre()]); assert.deepEqual((await enregistrer(tables.workouts)).ids, ["m"]);
     sansColonne = true; try { const r = await enregistrer([montre()]); assert.deepEqual([r.statut, r.ids.length, tables.activity_tracks.length, "debut" in tables.workouts[1], "du_telephone" in tables.activity_tracks[0]], [200, 2, 1, false, false]); } finally { sansColonne = false; }
+  });
+
+  await test("la 064 sans la 065 (`debut` sans `du_telephone`) : le tracé du téléphone est gardé, seul ou avec la montre", async () => {
+    sansMarque = true; try {
+      for (const enBase of [[], [montre()]]) { await enregistrer(enBase); assert.equal(tables.workouts.length, 1); assert.equal(tables.activity_tracks?.length, 1, "le tracé du téléphone était refusé"); assert.equal(tables.error_logs, undefined); }
+    } finally { sansMarque = false; }
   });
 
   console.log("\nLe téléphone d'abord (intervals.icu)");
