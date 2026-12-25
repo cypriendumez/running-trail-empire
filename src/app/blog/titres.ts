@@ -34,6 +34,7 @@ export const TITRES_BLOG: Record<Lang, Record<string, string>> = {
     p16: "Courir dans le froid et la nuit : voies respiratoires et visibilité",
     p17: "Quelle application de coaching running choisir en 2027 ? Six questions à poser",
     p18: "Le sommeil, la séance que personne ne planifie",
+    p19: "Le seuil lactique sans jargon : pourquoi le coach le vise autant",
   },
   en: {
     p1: "Coach or software: what each one sees, and what the other misses",
@@ -54,6 +55,7 @@ export const TITRES_BLOG: Record<Lang, Record<string, string>> = {
     p16: "Running in the cold and the dark: airways and being seen",
     p17: "Which running coaching app to choose in 2027? Six questions to ask",
     p18: "Sleep: the session nobody puts on the calendar",
+    p19: "The lactate threshold without the jargon: why the coach targets it",
   },
   de: {
     p1: "Trainer oder Programm: was jeder sieht und was dem anderen entgeht",
@@ -74,6 +76,7 @@ export const TITRES_BLOG: Record<Lang, Record<string, string>> = {
     p16: "Laufen bei Kälte und Dunkelheit: Atemwege und Sichtbarkeit",
     p17: "Welche Lauf-Coaching-App 2027 wählen? Sechs Fragen, die du stellen solltest",
     p18: "Schlaf: die Einheit, die niemand einplant",
+    p19: "Die Laktatschwelle ohne Fachjargon: warum der Coach sie so anvisiert",
   },
   es: {
     p1: "Entrenador o programa: lo que ve cada uno y lo que se le escapa al otro",
@@ -94,6 +97,7 @@ export const TITRES_BLOG: Record<Lang, Record<string, string>> = {
     p16: "Correr con frío y de noche: vías respiratorias y visibilidad",
     p17: "¿Qué aplicación de entrenamiento de running elegir en 2027? Seis preguntas que hacer",
     p18: "El sueño, la sesión que nadie planifica",
+    p19: "El umbral de lactato sin jerga: por qué el entrenador lo busca tanto",
   },
   pt: {
     p1: "Treinador ou programa: o que cada um vê e o que escapa ao outro",
@@ -114,5 +118,6 @@ export const TITRES_BLOG: Record<Lang, Record<string, string>> = {
     p16: "Correr com frio e à noite: vias respiratórias e visibilidade",
     p17: "Que aplicação de treino de corrida escolher em 2027? Seis perguntas a fazer",
     p18: "O sono, a sessão que ninguém planeia",
+    p19: "O limiar de lactato sem jargão: porque o treinador o visa tanto",
   },
 };

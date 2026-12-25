@@ -1,7 +1,7 @@
 import type { Lang } from "@/lib/i18n/translations";
 
 export const BLOG_CATS = ["ALL", "AI", "TRAINING", "NUTRITION", "HEALTH", "RACES", "GEAR"] as const;
-export const POST_KEYS = ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16", "p17", "p18"] as const;
+export const POST_KEYS = ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16", "p17", "p18", "p19"] as const;
 
 export type BlogDict = {
   heroEyebrow: string; heroTitleA: string; heroAccent: string; heroSubtitle: string;
@@ -35,6 +35,7 @@ const fr: BlogDict = {
     p16: { title: "Courir dans le froid et la nuit : voies respiratoires et visibilité", excerpt: "Ce que l'hiver met en jeu, côté littérature : tes voies respiratoires, et, la nuit, le fait d'être reconnu par un conducteur. Ce que six publications mesurent — et ce qu'elles ne disent pas." },
     p17: { title: "Quelle application de coaching running choisir en 2027 ? Six questions à poser", excerpt: "Un comparatif écrit par un éditeur ne vaut pas grand-chose. Six questions à poser à n'importe quelle application, la nôtre comprise, et nos réponses, limites incluses." },
     p18: { title: "Le sommeil, la séance que personne ne planifie", excerpt: "La méta-analyse de Lopes (2023) chiffre à -0,52 l'effet du manque de sommeil sur l'endurance, et d'autant plus que l'effort dure. Ce que la littérature mesure vraiment, ce qu'elle ne tranche pas, et ce que ta montre rate de tes nuits." },
+    p19: { title: "Le seuil lactique sans jargon : pourquoi le coach le vise autant", excerpt: "La revue de Faude (2009) a recensé 25 définitions différentes du seuil. Ce que le mot désigne vraiment, à quelles distances la réponse lactique prédit le mieux ta performance, et ce qu'aucune étude n'a démontré." },
   },
 };
 
@@ -62,6 +63,7 @@ const en: BlogDict = {
     p16: { title: "Running in the cold and the dark: airways and being seen", excerpt: "What winter puts at stake, as far as the literature goes: your airways, and, after dark, being recognised by a driver. What six publications measure — and what they do not say." },
     p17: { title: "Which running coaching app to choose in 2027? Six questions to ask", excerpt: "A comparison written by one of the publishers isn't worth much. Six questions to put to any app, ours included, and our own answers, limits and all." },
     p18: { title: "Sleep: the session nobody puts on the calendar", excerpt: "Lopes' meta-analysis (2023) puts the effect of sleep deprivation on endurance at -0.52, and the longer the effort, the worse it gets. What the literature actually measures, what it leaves open, and what your watch misses about your nights." },
+    p19: { title: "The lactate threshold without the jargon: why the coach targets it", excerpt: "Faude's review (2009) counted 25 different definitions of the threshold. What the word actually means, at which distances the blood lactate response best predicts your performance, and what no study has demonstrated." },
   },
 };
 
@@ -89,6 +91,7 @@ const de: BlogDict = {
     p16: { title: "Laufen bei Kälte und Dunkelheit: Atemwege und Sichtbarkeit", excerpt: "Was im Winter laut Literatur auf dem Spiel steht: deine Atemwege — und nachts, von Fahrenden erkannt zu werden. Was sechs Publikationen messen — und was sie nicht sagen." },
     p17: { title: "Welche Lauf-Coaching-App 2027 wählen? Sechs Fragen, die du stellen solltest", excerpt: "Ein Vergleich aus der Feder eines Anbieters ist wenig wert. Sechs Fragen an jede App, auch an unsere, und unsere eigenen Antworten samt Grenzen." },
     p18: { title: "Schlaf: die Einheit, die niemand einplant", excerpt: "Die Metaanalyse von Lopes (2023) beziffert den Effekt von Schlafmangel auf die Ausdauer mit -0,52 — und je länger die Belastung, desto stärker. Was die Literatur wirklich misst, was sie offenlässt und was deine Uhr an deinen Nächten verpasst." },
+    p19: { title: "Die Laktatschwelle ohne Fachjargon: warum der Coach sie so anvisiert", excerpt: "Die Übersichtsarbeit von Faude (2009) zählte 25 verschiedene Schwellenkonzepte. Was das Wort wirklich bezeichnet, bei welchen Distanzen die Laktatantwort deine Leistung am besten vorhersagt, und was keine Studie belegt hat." },
   },
 };
 
@@ -116,6 +119,7 @@ const es: BlogDict = {
     p16: { title: "Correr con frío y de noche: vías respiratorias y visibilidad", excerpt: "Lo que el invierno pone en juego, según la literatura: tus vías respiratorias y, de noche, que un conductor te reconozca. Lo que miden seis publicaciones — y lo que no dicen." },
     p17: { title: "¿Qué aplicación de entrenamiento de running elegir en 2027? Seis preguntas que hacer", excerpt: "Una comparativa escrita por uno de los editores no vale gran cosa. Seis preguntas para cualquier aplicación, la nuestra incluida, y nuestras respuestas, con sus límites." },
     p18: { title: "El sueño, la sesión que nadie planifica", excerpt: "El metaanálisis de Lopes (2023) cifra en -0,52 el efecto de la falta de sueño sobre la resistencia, y tanto más cuanto más dura el esfuerzo. Lo que la literatura mide de verdad, lo que no zanja y lo que tu reloj no ve de tus noches." },
+    p19: { title: "El umbral de lactato sin jerga: por qué el entrenador lo busca tanto", excerpt: "La revisión de Faude (2009) recopiló 25 definiciones diferentes del umbral. Lo que la palabra designa de verdad, en qué distancias la respuesta lactática predice mejor tu rendimiento, y lo que ningún estudio ha demostrado." },
   },
 };
 
@@ -143,6 +147,7 @@ const pt: BlogDict = {
     p16: { title: "Correr com frio e à noite: vias respiratórias e visibilidade", excerpt: "O que o inverno põe em jogo, segundo a literatura: as tuas vias respiratórias e, à noite, seres reconhecido por um condutor. O que seis publicações medem — e o que não dizem." },
     p17: { title: "Que aplicação de treino de corrida escolher em 2027? Seis perguntas a fazer", excerpt: "Um comparativo escrito por um dos editores não vale grande coisa. Seis perguntas para qualquer aplicação, a nossa incluída, e as nossas respostas, com os seus limites." },
     p18: { title: "O sono, a sessão que ninguém planeia", excerpt: "A meta-análise de Lopes (2023) cifra em -0,52 o efeito da falta de sono sobre a resistência, e tanto mais quanto mais longo for o esforço. O que a literatura mede realmente, o que não decide e o que o teu relógio não vê das tuas noites." },
+    p19: { title: "O limiar de lactato sem jargão: porque o treinador o visa tanto", excerpt: "A revisão de Faude (2009) identificou 25 definições diferentes do limiar. O que a palavra designa realmente, em que distâncias a resposta lactácida prevê melhor o teu desempenho, e o que nenhum estudo demonstrou." },
   },
 };
 
