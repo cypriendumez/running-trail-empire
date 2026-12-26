@@ -89,7 +89,7 @@ async function enBoucle(c: Cas): Promise<number[]> {
       T0 = VraieDate.parse(`${d}T05:00:00Z`);
       if (7 * s < (c.douleur ?? 0)) maux.unshift(c.auRessenti
         ? { id: `r${s}`, user_id: "u", type: "session_feedback", created_at: `${hier}T18:00:00Z`, data: { rpe: 4, date: hier, ts: `${hier}T18:00:00Z`, pain: ["Tibia (périoste)"] } }
-        : { id: `d${s}`, user_id: "u", type: "pain_report", created_at: `${hier}T10:00:00Z`, data: { zone: "Mollet gauche", level: c.niveau ?? 5, date: hier, ...(c.pire ? { etat: "pire" } : {}) } });
+        : { id: `d${s}`, user_id: "u", type: "pain_report", created_at: `${hier}T10:00:00Z`, data: { zone: "Mollet gauche", level: c.niveau ?? 3, date: hier, ...(c.pire ? { etat: "pire" } : {}) } });
       else if (c.auRessenti && 7 * s < (c.douleur ?? 0) + 7) maux.unshift({ id: "fin", user_id: "u", type: "session_feedback", created_at: `${hier}T19:00:00Z`, data: { rpe: 4, date: hier, ts: `${hier}T19:00:00Z`, pain: ["Aucune douleur"] } });
       else for (const m of maux) if (m.type === "pain_report" && (m.data as Ligne).etat !== "resolu") m.data = { ...(m.data as Ligne), etat: "resolu", majA: hier };
       if (c.geneA && 7 * s >= c.geneA + 7 && !maux.some((m) => m.id === "gene")) maux.push({ id: "gene", user_id: "u", type: "pain_report", created_at: `${plusJ(debut, c.geneA)}T10:00:00Z`, data: { zone: "Genou", level: 4, date: plusJ(debut, c.geneA), etat: "resolu", majA: plusJ(debut, c.geneA + 1) } });
@@ -104,7 +104,7 @@ async function enBoucle(c: Cas): Promise<number[]> {
       let total = 0;
       for (const p of buildWeekPlan(ctx, instantDuJour(d))) {
         if (/Repos|Renfo|Vélo/i.test(p.type)) continue;
-        const n = kmPrevu(p as never) ?? (/Récup/.test(p.type) ? 5 : 11);
+        const n = kmPrevu(p as never) ?? (/Récup/.test(p.type) ? 5 : /Marche/.test(p.type) ? 4 : 11);
         // Partout dans ce fichier : aucune sortie longue ne dépasse la borne, reprise d'un arrêt et douleur comprises.
         if (/longue/i.test(p.type) && c.profil?.long_run_mode !== "bike") {
           const plafond = plafondSautKm(plusLongueSortieKm(faites as never, plusJ(d, -30), p.date));
@@ -162,12 +162,17 @@ async function main() {
       assert.ok(max(km.slice(0, 6)) <= 48, `prémisse : la douleur ne réduit plus rien (${km})`);
       // Avant : 24 km la sixième semaine, puis 34 km pendant deux mois.
       // Au tibia (cas « ressenti »), il baisse par choix : l'os peut être en cause, et il revient ensuite.
-      assert.ok(max(km.slice(4, 6)) >= ("auRessenti" in cas ? 24 : 30), `le volume fond pendant la douleur (${km})`);
-      assert.ok(max(km.slice(8)) >= 52, `le volume ne revient pas (${km})`); assert.ok(max(km) <= 64, `le volume dépasse celui d'avant (${km})`);
+      // Mollet à 3/10 : la première semaine court un jour sur deux (26/12/2026), les suivantes tiennent à 24 km au lieu de 30, et le retour est entier.
+      // Sans niveau, au tibia : des essais de marche-course seulement (26/12/2026, `lib/coach/gardesSemaine`), puis une remontée
+      // par paliers. Le jour où la règle a été écrite, il restait à 8 km, puis à 15, pour toujours.
+      const essais = "auRessenti" in cas;
+      assert.ok(essais ? max(km.slice(0, 6)) <= 12 : max(km.slice(4, 6)) >= 24, `pendant la douleur (${km})`);
+      if (essais) for (let i = 7; i < 12; i++) assert.ok(km[i] <= 1.4 * max(km.slice(i - 2, i)) + 2, `bond au retour (${km})`);
+      assert.ok(max(km.slice(8)) >= (essais ? 38 : 52), `le volume ne revient pas (${km})`); assert.ok(max(km) <= 64, `le volume dépasse celui d'avant (${km})`);
       // Deux kilomètres de marge : la distance moyenne d'un footing s'arrondit au kilomètre (6,5 devient 7), et quatre footings posent
       // alors jusqu'à 2 km de plus que la semaine visée. Mesuré au tibia : 35 km visés (1,4 fois 25), 36,5 posés. La semaine VISÉE, elle,
       // tient la limite ; l'arrondi vaut pour tous les plans, il n'est pas propre à cette reprise.
-      assert.ok(km[6] <= 1.4 * max(km.slice(4, 6)) + 2, `bond au retour (${km})`);
+      assert.ok(essais ? km[6] <= 16 : km[6] <= 1.4 * max(km.slice(4, 6)) + 2, `bond au retour (${km})`);
     }
   });
   await test("trois et quatre sorties : la limite de la sortie longue ne bloque pas le retour après une douleur ou un arrêt", async () => {
@@ -581,17 +586,18 @@ async function main() {
         { jour: "2027-01-17", km: 6, parSemaine: 6, course: 21.1, dans: 40, jours: [0, 2, 4, 6], arret: 33, repris: 26, part: 0.6 },
         { jour: "2027-01-10", km: 10, parSemaine: 5, longue: 1.8, course: 42.2, dans: 110, jours: [0, 2, 4], arret: 20, repris: 12, part: 0.5 },
         { jour: "2027-01-14", km: 16, parSemaine: 6, arret: 10, repris: 26, part: 0.3, course: 42.2, dans: 16, jours: [0, 3] },
-        { jour: "2027-01-12", km: 7, parSemaine: 5, arret: 33, repris: 35, part: 0.4, dans: 16 },
         { jour: "2027-01-10", km: 13, parSemaine: 6, arret: 33, repris: 26, part: 0.6, course: 10, dans: 100 },
         { jour: "2027-01-14", km: 10, parSemaine: 6, jours: [0, 6], course: 21.1 },
       ]) { const r = await poser(o), nom = JSON.stringify(o); assert.match(r.texte, borne, nom); assert.doesNotMatch(r.texte, autre, nom); }
+      // Depuis que les footings du retour se comptent à leur vraie taille (26/12/2026), celle-ci tient son volume : rien ne manque.
+      { const r = await poser({ jour: "2027-01-12", km: 7, parSemaine: 5, arret: 33, repris: 35, part: 0.4, dans: 16 }); assert.ok(r.total >= r.ctx.volume.targetKm - 2, `${r.total} km`); assert.doesNotMatch(r.texte, borne); assert.doesNotMatch(r.texte, autre); }
       // Quatre jours libres, quatre sorties (23/12/2026) : la semaine tient, elle n'annonce plus aucun manque.
       { const r = await poser({ jour: "2027-01-16", km: 4, parSemaine: 7, arret: 6, repris: 26, course: 5, dans: 9, jours: [0, 2, 4, 6] }); assert.doesNotMatch(r.texte, borne); assert.doesNotMatch(r.texte, autre); }
       // Plans que la borne ne touche pas : la vraie cause reste dite.
       for (const o of [
         { jour: "2027-01-11", km: 13, parSemaine: 3, part: 0.6, course: 5, dans: 16 },
         { jour: "2027-01-13", km: 8, parSemaine: 5, course: 21.1, jours: [0, 2, 4], arret: 12, repris: 14, part: 0.6 },
-        { jour: "2027-01-12", km: 6, parSemaine: 3, part: 0.8, dans: 9, jours: [2], mal: 3 },
+        { jour: "2027-01-12", km: 6, parSemaine: 3, part: 0.8, dans: 9, jours: [2], mal: 2 },
       ]) { const r = await poser(o), nom = JSON.stringify(o); assert.doesNotMatch(r.texte, borne, nom); assert.match(r.texte, autre, nom); }
     });
     await test("au retour d'un arrêt, jamais « ajoute un jour » ; hors retour, le conseil reste et compte les vrais jours de course", async () => {

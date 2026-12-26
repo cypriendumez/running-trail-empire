@@ -75,6 +75,10 @@ import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { TYPE_CONSIGNES, consignesEnVigueur, kmPourDuree, testPermisApresKine, type ConsignesKine } from "@/lib/health/consignesKine";
 import { TYPE_BILAN, BILAN_T, bilanDuJour, effetBilan, type BilanMatin } from "@/lib/health/bilanMatin";
 import { TYPE_APTITUDE, APTITUDE_T, lireAptitude, avisAttenduAvecProfil } from "@/lib/health/aptitude";
+import { douleursHorsConsignes, douleurSansQualite, gardeDouleur, joursReposApresCourse, kmEffort, type DouleurLue, type GardesSemaine } from "@/lib/coach/gardesSemaine";
+import { dplusSortieLongue, ecartObjectif, type EcartObjectif } from "@/lib/coach/conseilsSeance";
+import { ALLEGEMENT_MIN_KM } from "@/lib/coach/phase";
+import { petitVolume, plancherPetitVolume, footingHabituel, plancherFootingPetitVolume, VOLUME_SANS_DURE_KM } from "@/lib/coach/petitVolume";
 import { effortMaximalInterdit, intensiteInterdite, pilotageSensation, EFFORT_MAX_T, MALAISE_T, renfoSansSaut } from "@/lib/health/effortMaximal";
 import { cadreDeSante, lignesCadre, CADRE_FR, type CadreSante } from "@/lib/coach/cadreSante";
 import { recupAllongee, verdictExecution } from "@/lib/coach/arretsQualite";
@@ -254,6 +258,8 @@ export type AthleteContext = {
   // Squelette de semaine déterministe → permet de VALIDER/corriger le plan de l'IA.
   weekPlan: {
     qBudget: number; quality: QualitySession[]; easyPace: string | null; eased: boolean;
+    /** Son plus long footing des quatre dernières semaines, sortie longue de chaque semaine exclue (`lib/coach/petitVolume`). */
+    footingHabituelKm?: number;
     /** La dernière qualité n'a survécu que grâce au plancher « préparation en cours » :
      *  elle doit être prescrite RACCOURCIE, et le plan doit dire pourquoi. Sans ce
      *  drapeau, le plan afficherait une séance normale au milieu d'une semaine allégée. */
@@ -299,6 +305,8 @@ export type AthleteContext = {
     etaler?: { hier: boolean; aujourdhui?: boolean };
     /** Pendant une reprise, hors consignes du kinésithérapeute : aucun footing plus long (km). Absent : pas de borne. */
     footingMaxKm?: number;
+    /** Petit volume : le plus petit footing suit SA sortie habituelle, pas les 25 minutes ordinaires (`lib/coach/petitVolume`). */
+    footingPlancherKm?: number;
   };
   /** Doubles séances (matin + soir) : autorisées ou non, et ce qui manque le cas
    *  échéant. Une case cochée qui ne produit rien est un mensonge silencieux —
@@ -372,6 +380,8 @@ export type AthleteContext = {
     longueAvantSautKm?: number;
     /** La plus longue sortie que le plan pose, footings compris (même borne) ; absente sans course récente. */
     sortieMaxKm?: number;
+    /** Il remonte vers son volume d'avant une douleur ou un arrêt, hors règle de reprise. */
+    retourEnCours?: true;
   };
   /** Où l'on se situe dans le cycle : semaine allégée, affûtage, ou montée en charge. */
   cycle: { deload: boolean; taper: boolean; label: string; /** Semaine qui précède l'affûtage : pas d'allègement du bloc (09/11/2026). */ veilleAffutage?: boolean };
@@ -385,6 +395,10 @@ export type AthleteContext = {
   zonesFragiles: string[];
   /** Renforcement sans saut : antécédent sans effort maximal, fracture de fatigue, tibia ou tendon d'Achille déclarés (lib/health/effortMaximal). */
   renfoSansSaut: boolean;
+  /** Petit volume ou première année : le renforcement pour commencer, sans saut ni excentrique. */
+  renfoDebutant?: true;
+  /** Douleur, jours d'après-course, vraie fatigue : le contrôle final du plan (`lib/coach/gardesSemaine`). */
+  gardes?: GardesSemaine | null;
   /** Douleurs ACTIVES (déclarées dans Santé, ou signalées après une séance) : celles qui
    *  passent le jour au rouge. Le renforcement les lit (rien d'ajouté, zone épargnée).
    *  Optionnel : un contexte sérialisé avant le 09/11/2026 ne l'a pas. */
@@ -442,6 +456,8 @@ export type AthleteContext = {
   /** Durées d'échauffement / retour au calme du profil — MÊMES valeurs que celles
    *  appliquées par la montre, pour que le texte et la séance envoyée coïncident. */
   warmCool: { warm: number; cool: number };
+  /** Le haut de sa zone facile (70 % de la FC de réserve), si sa FC max et sa FC de repos sont connues. */
+  fcFacileMax?: number;
   /** Acclimatation à la chaleur : facteur multiplicatif de la pénalité (1 = non acclimaté). */
   heatAcclim: { hotDays: number; factor: number; label: string };
   /** % du temps passé en Z3+ s'il dépasse la cible (footings trop rapides), sinon null. */
@@ -451,7 +467,9 @@ export type AthleteContext = {
   /** `pace` : l'allure des séances à allure de course, plafonnée à sa forme (lib/coach/allureTenable). `ramenee` :
    *  l'objectif est hors de portée et la séance le dit. `depart` : l'allure de départ le jour J quand elle est plus lente
    *  que l'allure visée, sinon `null`. Optionnel : les contextes sérialisés avant le 21/12/2026 ne l'ont pas. */
-  allureCourse?: { pace: string | null; ramenee: boolean; depart?: string | null };
+  allureCourse?: { pace: string | null; ramenee: boolean; depart?: string | null; /** Chrono visé hors de portée aujourd'hui (`ecartObjectif`). */ ecart?: { visee: string } & EcartObjectif };
+  /** Objectif trail : le D+ à viser sur la sortie longue, ou `null` quand on ne sait pas le chiffrer. */
+  trail?: { dplusLongueM: number | null };
   /**
    * Les cibles de FC MESURÉES de l'athlète (`ciblesFcAthlete`) : battements envoyés à la
    * montre pour l'endurance et la récupération, et plafond au-delà duquel un footing compte
@@ -1118,10 +1136,17 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // tant que son ressenti restait parmi les cinq derniers, sans bouton « c'est passé ».
   // Désormais : 14 jours, « c'est passé » (Santé), ou un « Aucune douleur » plus récent
   // (lib/health/douleursSeance).
+  const douleursCochees = douleursDeSeance(feedback.map((f) => f.data ?? {}), todayStr);
   const pains = [...new Set([
-    ...douleursDeSeance(feedback.map((f) => f.data ?? {}), todayStr).map((d) => d.zone),
+    ...douleursCochees.map((d) => d.zone),
     ...declaredPains,
   ])];
+  /** Les mêmes, avec leur emplacement, leur niveau et leur date (`lib/coach/gardesSemaine`). */
+  const douleursLues: DouleurLue[] = [
+    ...actives(((painRes.data ?? []) as { id?: string; data: Douleur | null }[]).map((n) => ({ ...(n.data ?? {}), id: n.id })), todayStr)
+      .map((d) => ({ zone: String(d.zone), slot: d.slot, level: d.level, date: String(d.date), etat: d.etat, majA: d.majA })),
+    ...douleursCochees.map((d) => ({ zone: d.zone, date: d.date })),
+  ];
   const lastRpe = feedback[0]?.data?.rpe ?? null;
   // TENDANCE du ressenti, pas seulement la dernière valeur. Un athlète qui trouve ses
   // 3 dernières séances difficiles est en train de sur-solliciter, même si sa VFC et son
@@ -2148,6 +2173,16 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
       sansQualite: aptitudeAttente || !!consignes?.sansIntensite || consignes?.dureeMaxMin != null,
     } : null,
   };
+  // NUITS ET VFC MAUVAISES ENSEMBLE (règle de @HeadCoach, 26/12/2026) : le corps le dit deux fois. Plus aucune séance dure
+  // tant que les deux durent ; le plan se refait chaque matin, elles reviennent d'elles-mêmes.
+  const doubleSignal = sommeilSemaine && (tendance.sens === "baisse" || vfcAigue != null);
+  // UN VOLUME TROP PETIT pour une séance dure : la course facile d'abord (`lib/coach/petitVolume`).
+  const tropPetit = !repriseArret && !recup && !marcheCourse && petitVolume({ habitudeKm: robustWeekly?.km ?? null, anneesCourse: runYears, courses, aujourdhui: todayStr });
+  // Le kinésithérapeute a vu la douleur : ses consignes décident à la place de cette règle. Une douleur déclarée APRÈS elles, il ne l'a pas vue.
+  const douleursNonVues = douleursHorsConsignes(douleursLues, consignes);
+  // La première séance dure faite, la semaine n'en porte pas une seconde le lendemain : on ne regarde que ce qui a plus de sept jours.
+  entreeQualite.premiereDure = robustWeekly != null && robustWeekly.km < 35 && !workouts.some((w) => { const n = ecartJours(todayStr, String(w.date)) ?? -1; return n >= 7 && n <= 28 && isHardWk(w); }) && !repriseArret && !recup;
+  entreeQualite.sansSeanceDure = doubleSignal || tropPetit || douleurSansQualite(douleursNonVues);
   const qb = computeQualityBudget(entreeQualite);
   // Une course B ou C dans la semaine EST une séance dure : elle prend la place d'une qualité.
   // Marche de sortie d'un long arrêt : deux séances de qualité au plus, course B ou C comprise.
@@ -2554,7 +2589,11 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // fatigue, première année), 29 puis 43 km. Même toit que hors arrêt, sans descendre sous la moitié de l'habitude.
   const toitReprise = repriseArret && progressionMax < 1.1 && !habitudeArretInconnue
     ? Math.max(habitudeArretKm * 0.5, Math.max(semainePleineKm, semaineAvantKm) * 1.25) : Infinity;
-  const targetFrom = (floorKm: number) => {
+  const targetFrom = (plancherKm: number) => {
+    // ⚠️ LE PLANCHER NE DOUBLE PLUS UN PETIT VOLUME (26/12/2026) : 15 km visés à une débutante qui en court 7.
+    // (Guéri d'une douleur ou revenu d'un arrêt, un coureur qui courait plus que ce plancher n'est pas un petit volume : il restait
+    // à 8 km par semaine, sept semaines après, lui qui en courait 56.)
+    const floorKm = repriseArret || recup || retourVersKm >= plancherKm ? plancherKm : plancherPetitVolume(plancherKm, robustWeekly ? Math.max(robustWeekly.km, retourKm) : null);
     // Référence chronique : médiane des semaines RÉELLEMENT courues plutôt que moyenne
     // sur 28 jours. Une coupure de trois semaines faisait tomber la référence à 23 km
     // chez quelqu'un qui venait d'en courir 62 — un chiffre qui ne décrivait aucune de
@@ -2604,7 +2643,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     const km = s.reduce((t, w) => t + (w.distance_km ?? 0), 0), sec = km > 0 ? Math.round(s.reduce((t, w) => t + (w.duration_seconds ?? 0), 0) / km) : 0;
     return sec >= 150 && sec <= 900 ? `${Math.floor(sec / 60)}'${String(sec % 60).padStart(2, "0")}` : null;
   })();
-  const longueMaxKm = Math.max(longueHabituelle * 1.1, retourKm > 0 && !pains.length && longueHabituelle > 0 ? longueHabituelle + 1.5 : 0);
+  const longueMaxKm = Math.max(longueHabituelle * 1.1, retourKm > 0 && !pains.length && longueHabituelle > 0 ? longueHabituelle + 1.5 : 0,
+    // À petit volume, un kilomètre de plus : +10 % de 4 km s'arrondit à rien, et la sortie longue y restait pour toujours (relecture du 26/12/2026).
+    !repriseArret && !recup && !pains.length && longueHabituelle > 0 && robustWeekly != null && robustWeekly.km < VOLUME_SANS_DURE_KM ? longueHabituelle + 1 : 0);
   const longuePourTenir = (semaineKm: number) => {
     const n = Math.min(availDaysPerWeek, joursDuPlan.length);
     const longue = Math.round(Math.max(semaineKm * 0.25, Math.min(semaineKm * partLongueSelonSorties(n), longueMaxKm)));
@@ -2660,8 +2701,24 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // (`cycle.veilleAffutage`, lu par autoPlan). La veille, la qualité reste au niveau de la
   // semaine 3 du bloc : une semaine de travail, pas un pic juste avant l'affûtage.
   const veilleAffutage = weeksToRace != null && weeksToRace === semainesAffutage(objective?.distanceKm);
-  const semaineAllegeeDuBloc = allegementDuBloc(blockWeek, weeksToRace, objective?.distanceKm);
-  const blocDose = veilleAffutage ? Math.min(blockWeek, 2) : blockWeek;
+  // ⚠️ ET SEULEMENT APRÈS UNE CHARGE À DIGÉRER (règle de @HeadCoach, 26/12/2026) : « le corps assimile les trois semaines
+  // précédentes » s'affichait à une débutante de 7 km par semaine et à un volume plat depuis deux mois. Les trois dernières
+  // semaines dépassent l'habitude de 5 %, ou le corps fatigue ; jamais sous 20 km. Habitude inconnue : l'horloge seule.
+  // Contre l'habitude, OU contre ce qu'il courait il y a sept ou huit semaines : une hausse lente entre dans l'habitude à mesure
+  // qu'elle monte, et 22 km en devenaient 32 en seize semaines sans une seule semaine plus légère. Lu au LUNDI de la semaine :
+  // recalculée chaque matin, la décision s'annulait en route et la semaine finissait entière.
+  const lundiSemaine = decaleJour(todayStr, -((new Date(`${todayStr}T12:00:00Z`).getUTCDay() + 6) % 7));
+  const kmAvantLundi = (de: number, a: number) => courses.reduce((t, w) => { const d = String(w.date).slice(0, 10);
+    return d >= decaleJour(lundiSemaine, -de) && d < decaleJour(lundiSemaine, -a) ? t + (w.distance_km ?? 0) : t; }, 0);
+  // ET contre ce qu'il courait il y a onze ou douze semaines : à 80 km, une hausse de 3 à 4 % par bloc passait chaque fois sous les 5 %,
+  // et le plan montait à 99 km avec une seule semaine allégée en 23 (relecture du 26/12/2026).
+  const repereKm = Math.min(robustWeekly?.km ?? Infinity, ...[kmAvantLundi(56, 42) / 2, kmAvantLundi(84, 70) / 2].filter((k) => k > 0));
+  const allegementMerite = robustWeekly == null || (robustWeekly.km >= ALLEGEMENT_MIN_KM
+    && (kmAvantLundi(21, 0) / 3 > repereKm * 1.05 || sommeilSemaine || vfcAigue != null || douleurSansQualite(douleursNonVues)));
+  const semaineAllegeeDuBloc = allegementMerite && allegementDuBloc(blockWeek, weeksToRace, objective?.distanceKm);
+  /** Semaines d'affûtage : la dose des séances y est écrite DÉJÀ réduite (la montre lit la séance, pas la consigne). */
+  const doseAffutage = weeksToRace != null && weeksToRace >= 0 && weeksToRace <= semainesAffutage(objective?.distanceKm) - 1;
+  const blocDose = semaineAllegeeDuBloc ? blockWeek : Math.min(blockWeek, 2);
 
   /**
    * PLAFONDS DE VOLUME INTENSE — règles de Jack Daniels (Daniels' Running Formula).
@@ -2682,8 +2739,11 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const capIntervalKm = Math.min(10, weeklyRef * 0.08);
   const capThresholdKm = weeklyRef * 0.10;
   const thrSecPerKm = (() => {
-    const m = (thresholdPaceCalcul ?? "").match(/(\d+)['’](\d{2})/);
-    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+    // Sans vitesse critique mesurée, l'allure seuil estimée : la borne des 10 % ne s'appliquait à personne d'autre
+    // (5×12 min au seuil pour 28 km par semaine, 26/12/2026).
+    // Lue sur la VMA, jamais sur `paceAt` : à la sensation (grossesse), l'allure est masquée mais borne toujours la dose.
+    const m = thresholdPaceCalcul?.match(/(\d+)['’](\d{2})/);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : vma ? Math.round(3600 / (vma * 0.86)) : null;
   })();
 
   // REPRISE APRÈS UNE COURSE : la séance est écrite COURTE — le dosage de la semaine
@@ -2694,7 +2754,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // Et pendant la MARCHE DE SORTIE (visa du directeur scientifique, 23/11/2026) : la première séance qui revient
   // après la règle était un tempo dans sa dose normale (24 minutes, contre 18 pour la séance courte de la règle),
   // y compris pour un coureur resté aux footings pendant toute la règle.
-  const doseReduite = semaineAllegeeDuBloc || repriseCetteSemaine || qualiteReprise != null || marcheSortie != null;
+  const doseReduite = semaineAllegeeDuBloc || doseAffutage || repriseCetteSemaine || qualiteReprise != null || marcheSortie != null;
   /** Nombre de répétitions, plafonné par la règle des 8 % sur la distance travaillée. */
   const prog = (base: number, repMeters?: number): number => {
     const n = doseReduite ? Math.max(2, Math.round(base * 0.7)) : base + Math.min(2, blockWeek);
@@ -2707,6 +2767,13 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     if (!thrSecPerKm || !(weeklyRef > 0)) return m;
     const maxMinTotal = (capThresholdKm * thrSecPerKm) / 60;
     return Math.max(5, Math.min(m, Math.floor(maxMinTotal / blocks)));
+  };
+  /** Blocs au seuil : la borne des 10 % porte sur le TOTAL, donc sur le nombre de blocs vraiment posé. Trop de blocs : on en retire. */
+  const blocs = (base: number, minutes: number): { n: number; m: number } => {
+    const max = thrSecPerKm && weeklyRef > 0 ? (capThresholdKm * thrSecPerKm) / 60 : Infinity;
+    let n = prog(base);
+    while (n > 2 && max / n < 5) n--;
+    return { n, m: progMin(minutes, n) };
   };
   const progLabel = blockWeek === 3
     ? "SEMAINE D'ASSIMILATION (volume de qualité réduit — c'est ici que l'adaptation se produit, ne la saute pas)"
@@ -2762,11 +2829,11 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     (l) => QUALITE_T[l].tempoLongSous(progMin(24, 1), seuilBasPace),
   ]));
   const qSeuil = quali("Seuil", pickT<(l: Lang) => string>([
-    (l) => QUALITE_T[l].seuilFractionne(prog(3), progMin(8, 3), sPace),
+    (l) => QUALITE_T[l].seuilFractionne(blocs(3, 8).n, blocs(3, 8).m, sPace),
     (l) => QUALITE_T[l].seuilLongSous(progMin(13, 2), subPace),
-    (l) => QUALITE_T[l].seuilReference(prog(2), progMin(10, 2), sPace),
+    (l) => QUALITE_T[l].seuilReference(blocs(2, 10).n, blocs(2, 10).m, sPace),
     (l) => QUALITE_T[l].seuilContinuSous(progMin(21, 1), subPace),
-    (l) => QUALITE_T[l].overUnder(prog(3), progMin(6, 3), subPace, sPace),
+    (l) => QUALITE_T[l].overUnder(blocs(3, 6).n, blocs(3, 6).m, subPace, sPace),
     (l) => QUALITE_T[l].seuilProgressif(progMin(18, 1), subPace, sPace),
     (l) => QUALITE_T[l].tempoLongSous(progMin(24, 1), subPace),
   ]));
@@ -2782,15 +2849,21 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     spec1km,
     dose(3, 1.5) ? (l) => QUALITE_T[l].spec1500(nomCourse(l), dose(3, 1.5)!, allureCourse) : spec1km,
     dose(2, 2) ? (l) => QUALITE_T[l].spec2km(nomCourse(l), dose(2, 2)!, allureCourse) : spec1km,
-    repsAllureCourse(2, 3, objective?.distanceKm ?? 0, weeklyRef) ? (l) => QUALITE_T[l].spec3km(nomCourse(l), allureCourse) : spec1km,
+    !doseReduite && repsAllureCourse(2, 3, objective?.distanceKm ?? 0, weeklyRef) ? (l) => QUALITE_T[l].spec3km(nomCourse(l), allureCourse) : spec1km,
   ]) : (l) => QUALITE_T[l].specSansAllure);
   const qCote = quali("VMA", pickT<(l: Lang) => string>([
     (l) => QUALITE_T[l].cotesCourtes(prog(8)),
     (l) => QUALITE_T[l].cotesMoyennes(prog(6)),
     (l) => QUALITE_T[l].cotesLongues(prog(4)),
-    (l) => QUALITE_T[l].cotesDescente,
+    (l) => QUALITE_T[l].cotesDescente(prog(4)),
   ]));
-  const qMara = quali("Spécifique", allureCourse ? pickT<(l: Lang) => string>([
+  // MARATHON, SEMAINES D'AFFÛTAGE (@HeadCoach, 26/12/2026) : un rappel d'allure en répétitions, au plus un cinquième de la
+  // semaine et 8 km. « 40 min d'un seul tenant » sortait à dix jours du départ.
+  const rappelMaraKm = Math.min(8, weeklyRef * 0.2);
+  const qMara = quali("Spécifique", allureCourse && doseAffutage
+    ? (l: Lang) => (rappelMaraKm >= 6 ? QUALITE_T[l].spec2km(nomCourse(l), 3, allureCourse) : rappelMaraKm >= 4 ? QUALITE_T[l].spec2km(nomCourse(l), 2, allureCourse) : QUALITE_T[l].spec1km(nomCourse(l), 2, allureCourse))
+    : allureCourse && doseReduite ? (l: Lang) => QUALITE_T[l].maraFinish(allureCourse)
+    : allureCourse ? pickT<(l: Lang) => string>([
     (l) => QUALITE_T[l].maraBloc20(allureCourse),
     (l) => QUALITE_T[l].maraBloc15(allureCourse),
     (l) => QUALITE_T[l].maraFinish(allureCourse),
@@ -2999,7 +3072,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
         // d'aujourd'hui : la feuille de route reportait l'allègement à dans trois semaines, chaque
         // jour, et la semaine en cours ne l'était jamais — sous un texte « volume −20 % ».
         // Et jamais la veille de l'affûtage (`allegementDuBloc`) : la semaine suivante l'est déjà.
-        if (allegementDuBloc(blockWeek + i, wkUntil, objective?.distanceKm) && !semaineBornee) factor *= 0.8;
+        if ((i > 0 || allegementMerite) && allegementDuBloc(blockWeek + i, wkUntil, objective?.distanceKm) && !semaineBornee) factor *= 0.8;
       }
       // Après une course courue, chaque semaine de la récupération porte sa part du volume
       // (lib/coach/apresCourse) : la feuille de route dit ce que le plan fera.
@@ -3399,7 +3472,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   const rougesDurables = redFlags.filter((f) => !signauxRecup.has(f)), orangesDurables = orangeFlags.filter((f) => !signauxRecup.has(f));
   const coupesDurables = coupes.filter((n) => n !== "course" && n !== "vfc" && n !== "sommeil");
   const allegementsDurables = coupesDurables.length;
-  const longRunEaseLoin = rougesDurables.length ? 0.6 : orangesDurables.length >= 2 ? 0.8 : allegementsDurables ? 0.85 : 1;
+  const longRunEaseLoin = doubleSignal ? 0.75 : rougesDurables.length ? 0.6 : orangesDurables.length >= 2 ? 0.8 : allegementsDurables ? 0.85 : 1;
   // Une durée maximale donnée par le kinésithérapeute plafonne la sortie longue (et donc les
   // footings, bornés à 85 % d'elle) : la distance que tient cette durée à l'allure facile.
   const kmConsigne = consignes?.dureeMaxMin != null ? kmPourDuree(consignes.dureeMaxMin, allureCalcul) : null;
@@ -3534,6 +3607,9 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   const bloquesEtRecents = datesBloquees(lignesBloquees as { data?: unknown }[] | null).concat(absences.flatMap(joursDeLAbsence));
   const etaler = enRepriseArret && !espacer ? { hier: couruHier, aujourdhui: couruAujourdhui } : null;
   const footingMaxKm = habituelleRepriseKm != null ? Math.max(3, Math.floor(habituelleRepriseKm * 2) / 2) : null;
+  const footingHabituelKm = footingHabituel(courses, todayStr);
+  const footingPlancherKm = enRepriseArret || recup || consignes || retourVersKm >= VOLUME_SANS_DURE_KM ? null
+    : plancherFootingPetitVolume({ habitudeKm: robustWeekly?.km ?? null, courses, aujourdhui: todayStr, ordinaireKm: footingMinKm(allureCalcul ?? allureVecue), sortiesVoulues: Number(p?.days_per_week) || null });
   const sansLongueNiDure = repriseIntensite != null && (repriseVolumeLongue != null || semaineAuPlancher || effaceeParSaut) && longueRetiree;
   const footingsSeuls = sansLongueNiDure || semaineTropPetite;
   /** La raison que le motif donne : la sortie longue non posée (ou le plancher, dont le texte suffit) là où cette
@@ -3634,7 +3710,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
     const loinSansDouleur = Math.min(Math.max(4, Math.round(longuePlanSansSaut * coupeLoin)), plafondSaut, kmConsigne ?? Infinity);
     return {
       sortieLongueLoin: longueLoinKm > longRunKm && longueLoinKm < loinSansDouleur ? { prevueKm: loinSansDouleur, reduiteKm: longueLoinKm } : null,
-      qualiteRetiree: Math.max(0, computeQualityBudget({ ...entreeQualite, pains: [] }).qBudget - qb.qBudget),
+      qualiteRetiree: Math.max(0, computeQualityBudget({ ...entreeQualite, pains: [], sansSeanceDure: doubleSignal || tropPetit }).qBudget - qb.qBudget),
       // Une sortie longue retirée par la REPRISE n'est pas une sortie longue réduite par la douleur.
       sortieLongue: !longueRetiree && longRunKm < longueSansDouleur ? { prevueKm: longueSansDouleur, reduiteKm: longRunKm } : null,
       // Fixé par le coach automatique sur le plan RÉEL (lib/coach/footings, `lignesRetireesParDouleur`) :
@@ -4083,6 +4159,7 @@ ${catalog}`;
     // ⚠️ Allure CORRIGÉE par la relecture : c'est elle qui doit partir dans le plan,
     // sinon la boucle mesure sans jamais rien changer.
     weekPlan: {
+      ...(footingHabituelKm != null && !enRepriseArret && !recup && !consignes && retourVersKm < VOLUME_SANS_DURE_KM ? { footingHabituelKm } : {}),
       // Pendant une reprise après un arrêt, la séance est DÉJÀ écrite courte (`doseReduite`) : la dire
       // « sauvée par le plancher » la couperait une seconde fois, sous un texte qui parle de charge.
       qBudget: qBudgetDuPlan, quality: chosenDuPlan, easyPace: easyPaceCorrige, eased: easeReasons.length > 0, floored: qb.floored && qualiteReprise == null,
@@ -4107,6 +4184,7 @@ ${catalog}`;
       ...(espacer ? { espacer } : {}),
       ...(etaler ? { etaler } : {}),
       ...(footingMaxKm != null ? { footingMaxKm } : {}),
+      ...(footingPlancherKm != null ? { footingPlancherKm } : {}),
     },
     // Doubles séances : on tranche ICI, avec le volume REPRÉSENTATIF (médiane des
     // semaines courues) et non le pic — une semaine à 90 km ne fait pas un athlète
@@ -4138,7 +4216,8 @@ ${catalog}`;
       ...(allongee && longueAvantAllongement! < longRunKm ? { longRunAvantAllongementKm: longueAvantAllongement! } : {}),
       ...(allongee && !longRunEased && referenceLongueKm != null && referenceLongueKm >= longRunKm + 1
         && longRunPlanned === Math.floor(Math.round(targetKm * Math.min(1, partBloquee)) * PART_LONGUE_COURTE) ? { longueAuPlafondSemaine: true } : {}),
-      ...(longRunReserveKm > 0 ? { longRunReserveKm } : {}) },
+      ...(longRunReserveKm > 0 ? { longRunReserveKm } : {}),
+      ...(petitRetour && retourVersKm >= VOLUME_SANS_DURE_KM ? { retourEnCours: true as const } : {}) },
     cycle: { deload, taper, label: cycleLabel, veilleAffutage },
     skippedWeekdays,
     noHistory,
@@ -4154,8 +4233,21 @@ ${catalog}`;
       return r == null && c == null ? null : { ratioVertical: r, cadence: c };
     })(),
     zonesFragiles: Array.isArray(p?.injury_zones) ? (p.injury_zones as string[]).filter((z) => typeof z === "string") : [],
-    renfoSansSaut: renfoSansSaut(p?.health_conditions, p?.injury_zones),
+    ...(tropPetit || (runYears != null && runYears < 1) ? { renfoDebutant: true as const } : {}),
+    // Ni dès 65 ans, ni pendant les deux premières années de course (celles de moins d'un an ont le renforcement du débutant) : second duel, 26/12/2026.
+    renfoSansSaut: renfoSansSaut(p?.health_conditions, p?.injury_zones) || (Number(p?.age) >= 65) || (runYears != null && runYears >= 1 && runYears < 2 && !tropPetit),
     douleursActives: pains,
+    gardes: (() => {
+      const douleur = gardeDouleur(douleursNonVues, joursArret.map((j) => String(j).slice(0, 10)));
+      const effort = recup ? kmEffort(recup.distanceCourueKm, courses.filter((w) => jourDe(w) === recup.date).reduce((t, w) => t + (num(w.elevation_gain_m) ?? 0), 0)) : 0;
+      return {
+        ...(douleur ? { douleur } : {}),
+        ...(recup && recup.joursDepuis <= Math.max(14, joursReposApresCourse(effort)) ? { course: { nom: recup.nom, date: recup.date, km: effort } } : {}),
+        ...(doubleSignal ? { doubleSignal: true } : {}),
+        ...(dplusCourse != null ? { dplusObjectif: dplusCourse } : {}),
+        ...(douleur && objective?.race && daysToRace != null && daysToRace > 6 && daysToRace <= 60 ? { objectif: objective.race } : {}),
+      };
+    })(),
     effetsDouleur,
     consignes: consignes ? { ...consignes, kmMax: kmConsigne } : null,
     bilanMatin: bilan ? { ...bilan, ...effetDuBilan } : null,
@@ -4177,11 +4269,16 @@ ${catalog}`;
     forecast,
     altitude: { elevationM, lossPct: altLoss },
     warmCool,
+    ...(maxHrEff != null && restHrEff != null ? { fcFacileMax: Math.round(restHrEff + (maxHrEff - restHrEff) * 0.7) } : {}),
     heatAcclim,
     tooMuchIntensity: hardTimePct != null && hardTimePct > SEUIL_INTENSITE_PCT ? hardTimePct : null,
     causeIntensite: causeZ3,
     allureCourse: { pace: allureCourse, ramenee: ramenee != null && porteeObjectif(objective, vma)?.horsDePortee === true,
-      depart: departSec != null ? enAllure(departSec) : null },
+      depart: departSec != null ? enAllure(departSec) : null,
+      // L'objectif hors de portée se dit dans le plan, pas seulement dans l'encadré du tableau de bord (26/12/2026).
+      ...(!cadre && !sensation && goalPace ? (() => { const e = ecartObjectif(objective, vma); return e ? { ecart: { visee: goalPace, ...e } } : {}; })() : {}) },
+    ...(libGoal === "trail" || libGoal === "ultra" ? { trail: { dplusLongueM: dplusSortieLongue({
+      courses: coursesForme.map((w) => ({ date: String(w.date), dplusM: num(w.elevation_gain_m) })), aujourdhui: todayStr, dplusCourseM: dplusCourse, affutage: taper, fatigue: longRunEase < 1 }) } } : {}),
     ciblesFc,
     hillyTraining: elevWeek >= 400 || terr.paceMeaningless || preferenceDenivele(p?.elevation_pref) === "specialiste",
     thresholdPace,

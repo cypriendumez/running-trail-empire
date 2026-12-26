@@ -179,7 +179,8 @@ async function main() {
         assert.equal(ctx.objective?.targetSeconds, obj.sec, "l'objectif enregistré a changé");
         assert.ok(ctx.objectiveWarnings.some((w) => /TRÈS AMBITIEUX/.test(w)), "l'encadré ne prévient plus");
         const plan = buildWeekPlan(ctx);
-        const tout = JSON.stringify([plan, ctx.weekPlan.quality, ctx.macroPlan]);
+        // L'explication (« ton chrono demande 3'32/km ») cite l'allure visée une fois, à la première séance (26/12/2026) : elle n'est pas une consigne.
+        const tout = JSON.stringify([plan, ctx.weekPlan.quality, ctx.macroPlan]).replace(/ (?:🎯|\\ud83c\\udfaf)[^"]*/g, "");
         assert.ok(!tout.includes(`${allure(obj)}/km`), `J-${obj.dans} : l'allure visée ${allure(obj)} est encore prescrite`);
         const spe = plan.filter((d) => d.type === "Spécifique");
         for (const d of spe) {
@@ -197,7 +198,7 @@ async function main() {
     // Un seul gabarit par semaine est tiré au sort du calendrier : le source garantit les huit.
     const src = readFileSync("src/lib/ai/coachContext.ts", "utf8");
     const bloc = src.slice(src.indexOf("  const spec1km = (l: Lang)"), src.indexOf("QUALITE_T[l].maraSansAllure)"));
-    assert.equal((bloc.match(/, allureCourse(?: \?\? "\?")?\)|\(allureCourse\)/g) ?? []).length, 8, "un gabarit n'utilise pas l'allure tenable");
+    assert.equal((bloc.match(/, allureCourse(?: \?\? "\?")?\)|\(allureCourse\)/g) ?? []).length, 12, "un gabarit n'utilise pas l'allure tenable");
     assert.doesNotMatch(bloc, /\bgoalPace\b/, "un gabarit prescrit encore l'allure visée");
     assert.doesNotMatch(bloc, /spec\w+\([^\n]*prog\(/, "un gabarit de course courte échappe à la dose");
   });

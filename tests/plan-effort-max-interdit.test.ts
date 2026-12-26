@@ -282,7 +282,8 @@ async function main() {
   await test("sans VMA (ni mesurée ni estimable) : la qualité se court au ressenti, SANS renvoi au test VMA ; le témoin garde le renvoi", async () => {
     // Sorties de 3 km : trop courtes pour estimer une VMA (4 à 18 km), et aucun effort à 85 % de la FC max
     // (un pic à 190 dans la semaine : sans lui, le pic de 150 servait de FC max et 135 passait pour un effort).
-    const courtes = SEANCES.map((w) => ({ ...w, distance_km: 3, duration_seconds: 1080, tss: 18, max_hr: 190 }));
+    // (Sept par semaine, 27 km : sous 25 km faits de petites sorties, plus aucune séance dure depuis le 26/12/2026.)
+    const courtes = Array.from({ length: 70 }, (_, k) => ({ ...SEANCES[0], date: ilYa(k + 1), distance_km: 3.9, duration_seconds: 1404, tss: 23, max_hr: 190 }));
     const lire = (conditions: string[]) => buildAthleteContext(fauxClient({ profiles: [profil(conditions)], performance_baselines: [],
       workouts: courtes, notifications: [objectif(10, 10)] }), "u");
     const textes = (ctx: AthleteContext) => ctx.weekPlan.quality.flatMap((q) => [q.desc, ...Object.values(q.descAll ?? {}).map(String)]);
