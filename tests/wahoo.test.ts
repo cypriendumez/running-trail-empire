@@ -256,8 +256,11 @@ async function main() {
     assert.match(code("src/app/api/activity-detail/route.ts"), /startsWith\(PREFIXE_WAHOO\) \? "wahoo"/); assert.match(code("src/components/admin/SessionDetail.tsx"), /origine === "wahoo" \? \(WAHOO_I18N\[lang\]/);
   });
   const rendu = (s: Partial<StatutWahoo>) => renderToStaticMarkup(createElement(CorpsWahoo, { statut: { disponible: true, reliee: false, ...s }, d: WAHOO_I18N.fr, lang: "fr", occupe: null, onLire: () => {}, onRetirer: () => {} } as never)).replace(/&#x27;/g, "'");
-  await test("l'écran dit ce qui sera lu AVANT le bouton, et l'effacement avant le retrait, en 5 langues", () => {
-    const d = WAHOO_I18N.fr, h = rendu({}), b = h.indexOf('href="/api/wahoo/oauth/start"'); assert.ok(b > 0); for (const x of [d.donnees, d.limites]) assert.ok(h.indexOf(x) > 0 && h.indexOf(x) < b);
+  await test("l'écran montre le logo et le bouton, le détail se déplie dessous ; l'effacement avant le retrait, en 5 langues", () => {
+    const d = WAHOO_I18N.fr, h = rendu({}), b = h.indexOf('href="/api/wahoo/oauth/start"'); assert.ok(b > 0); const plie = h.slice(h.indexOf("<details"), h.indexOf("</details>")); for (const x of [d.donnees, d.limites, "/confidentialite"]) assert.ok(plie.includes(x), x);
+    // Qui a accepté l'IA la voit coupée : dit en clair AVANT le bouton, jamais seulement replié.
+    const ia = rendu({ iaActive: true }); assert.ok(ia.indexOf(d.iaCourt) > 0 && ia.indexOf(d.iaCourt) < ia.indexOf("oauth/start")); assert.ok(!h.includes(d.iaCourt));
+    assert.match(code("src/app/api/wahoo/status/route.ts"), /iaActive: aAccordIA\(user\.app_metadata\)/);
     assert.ok(rendu({ reliee: true }).includes(d.reliee)); const p = rendu({ reliee: true, accesPerdu: true }); assert.ok(p.includes(d.perdu) && !p.includes(d.reliee)); assert.ok(rendu({ reliee: true, intervals: true }).includes(d.pause)); assert.ok(rendu({ reliee: true, intervals: true, accesPerdu: true }).includes(d.perduPause), "l'effacement est tu"); assert.ok(!rendu({ intervals: true }).includes("oauth/start"));
     for (const [l, x] of Object.entries(WAHOO_I18N)) { assert.match(x.retirerConfirme, /effac|erased|gelöscht|borrar|apagad/, l); assert.match(x.perdu, /7 /, l); assert.match(x.donnees, /GPS/, l); assert.match(x.limites, /Google/, l); assert.ok(!JSON.stringify(x).includes("Hammerhead") && !JSON.stringify(x).includes("Karoo"), l); }
     assert.equal((readFileSync(join(ROOT, "src/app/legalI18n.ts"), "utf8").match(/"Wahoo — [^"]*Gemini[^"]*7 [^"]*"/g) ?? []).length, 5);

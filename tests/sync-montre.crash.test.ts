@@ -19,6 +19,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { GestesMontre } from "../src/components/intervals/GestesMontre";
+import { marqueDe } from "../src/app/onboarding/marquesMontre";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   CODES_ECHEC_SYNCHRO, actionPour, classerRefusIntervals, codeDeReponse, lireListe, plageSynchro,
@@ -284,7 +288,7 @@ test("les données de la page : une panne n'est pas « aucune activité », et l
 test("le statut dit quand la dernière séance est arrivée, et « illisible » n'est pas « aucune »", () => {
   const src = code("src/app/api/intervals/status/route.ts");
   assert.match(src, /derniereSeance = eDerniere \? "illisible" : d\?\.created_at \?/);
-  assert.match(src, /derniereSeance, premierImport \}\)/);
+  assert.match(src, /derniereSeance, premierImport, envoiCompris/);
 });
 
 // ── 7. La page ────────────────────────────────────────────────────────────────
@@ -302,7 +306,7 @@ test("la page : double clic verrouillé, réponse HTML lue, cause traduite, pann
   assert.match(src, /const ok = await fetch\("\/api\/intervals\/credentials", \{ method: "DELETE" \}\)\.then\(r => r\.ok\)\.catch\(\(\) => false\);\s*if \(!ok\) \{ setDisconnectEchec\(true\); return; \}/, "« déconnecté » s'affiche alors que la montre reste reliée");
   assert.match(src, /\.catch\(\(\) => setCredsIllisibles\(true\)\)/);
   // 25/12/2026 : plus un bandeau dont le bouton changeait d'onglet, mais la carte qui PORTE le bouton d'autorisation.
-  assert.match(src, /\{aAutoriser && \(\s*<CarteAutoriser lang=\{lang\} bouton=\{oauth\} indispo=\{d\["oa\.indispo"\]\}>/, "sans montre, la page ne dit pas quoi faire");
+  assert.match(src, /\{aAutoriser && \(\s*<CarteAutoriser lang=\{lang\} bouton=\{oauth\} indispo=\{d\["oa\.indispo"\]\}\s*replie=/, "sans montre, la page ne dit pas quoi faire");
   assert.match(code("src/components/intervals/CarteAutoriser.tsx"), /<a href="\/api\/intervals\/oauth\/start\?retour=sync" className="btn-brand /, "la carte « Relie ta montre » n'a plus son bouton");
   // 375 px : les métriques secondaires d'une ligne d'activité se replient.
   assert.match(src, /\{act\.tss && \(\s*<div className="hidden text-center sm:block">/);
@@ -413,9 +417,28 @@ test("Sync Montre : Garmin relié en direct vaut une montre ; un compteur de vé
   assert.deepEqual([v({ garmin: "libre" }).pastille, v({ garmin: "libre" }).aAutoriser], ["nonReliee", true]);
   assert.match(code("src/components/garmin/CarteGarmin.tsx"), /s\.accesPerdu \|\| s\.seances === false \? "coupee" : "reliee"/);
   for (const X of ["hammerhead/CarteHammerhead", "wahoo/CarteWahoo"]) assert.match(code(`src/components/${X}.tsx`), /s\.accesPerdu \? "coupee" : "reliee"/, X);
-  // Deux boutons pour une même montre : la page dit lequel prendre, et le lien mène à la carte.
+  // Des tuiles (26/12/2026) : les marques reliées en direct d'abord, les autres montres dans une tuile qui OUVRE la carte
+  // entière. Un avis ou un refus à lire ne se cache jamais dans la tuile fermée.
   const pg = code("src/app/dashboard/sync/page.tsx");
-  assert.match(pg, /\{garmin === "libre" && <p data-hors-appli=""[^>]*>\{e\["garmin\.plutot"\]\} <a href="#garmin-direct"/); assert.match(pg, /id="garmin-direct"/);
+  assert.ok(pg.indexOf("<CarteGarmin ") > 0 && pg.indexOf("<CarteGarmin ") < pg.indexOf("<CartePolar ") && pg.indexOf("<CartePolar ") < pg.indexOf("<CarteAutoriser "));
+  assert.match(pg, /replie=\{oauth && garmin === "libre" && !retourOAuth && !credsIllisibles && !existingCreds\?\.detacheeLe && !existingCreds\?\.coupee\}/);
+  assert.match(pg, /<div className=\{cacherPolar && cacherGarmin && cacherHammerhead && cacherWahoo \? \"hidden\" : \"grid /);
+  const autre = code("src/components/intervals/CarteAutoriser.tsx");
+  assert.match(autre, /if \(replie && !ouverte && !dansAppli\) return \(/); assert.match(autre, /onClick=\{\(\) => setOuverte\(true\)\}/);
+  assert.match(autre, /if \(ouverte\) titre\.current\?\.focus\(\)/, "le focus se perd à l'ouverture");
+  // Compte gratuit : rien ne part sur la montre, le chemin intervals.icu ne le promet pas non plus.
+  assert.match(code("src/app/api/intervals/status/route.ts"), /envoiCompris: profilPeut\(profile, "plan"\)/);
+  assert.match(pg, /setEnvoiCompris\(d\.envoiCompris !== false\)/);
+  const gestes = (o: object) => renderToStaticMarkup(createElement(GestesMontre, { tr: (k: string) => k, m: marqueDe("suunto")!, onPartir: () => {}, onFait: () => {}, ...o }));
+  assert.ok(gestes({}).includes("w1Perm4")); const gratuit = gestes({ sansEnvoi: "RESERVE" }); assert.ok(!gratuit.includes("w1Perm4") && gratuit.includes("RESERVE") && gratuit.includes("w1Perm1"));
+  // L'Apple Watch a ses propres gestes : son intro et son troisième réglage parlaient encore d'envoi (relecture du 26/12/2026).
+  const pomme = (o: object) => gestes({ m: marqueDe("apple")!, ...o });
+  assert.ok(pomme({}).includes("mApple3") && !pomme({}).includes("mAppleIntroSans"));
+  const pg0 = pomme({ sansEnvoi: "RESERVE" }); assert.ok(!pg0.includes("mApple3") && pg0.includes("mAppleIntroSans") && pg0.includes("RESERVE") && pg0.includes("mApple2"));
+  assert.match(pg, /const sansEnvoi = envoiCompris \? undefined : /); assert.match(pg, /\{sansEnvoi && <p [^>]*>\{sansEnvoi\}<\/p>\}/); assert.match(pg, /<CarteAutoriser [^>]*sansEnvoi=\{sansEnvoi\}/);
+  assert.match(autre, /\{sansEnvoi && <p [^>]*>\{sansEnvoi\}<\/p>\}/);
+  const cr = code("src/components/intervals/CarteRelierMontre.tsx");
+  assert.match(cr, /lue\.envoi === true && envoiCompris \?/); assert.match(cr, /\{envoiCompris && lue\.manque\.includes\("envoi"\)/); assert.match(cr, /\{envoiCompris && lue\.manque\.includes\("accordEnvoi"\)/); assert.match(cr, /sansEnvoi=\{envoiCompris \? undefined :/);
   // Un Karoo ou un ELEMNT n'est pas sa montre : le compte se dit relié, le bouton pour la montre reste.
   for (const x of ["hammerhead", "wahoo"]) { const c = v({ [x]: "reliee" }); assert.deepEqual([c.pastille, c.montreVue, c.aAutoriser], [x, false, true], x); }
   // Relié à intervals.icu : les cartes directes s'effacent, sauf reliées (sinon plus moyen de retirer l'accès) ou au retour.

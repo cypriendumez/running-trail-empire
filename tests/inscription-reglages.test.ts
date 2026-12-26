@@ -185,8 +185,8 @@ test("la page Sync Montre donne le même lien direct", () => {
   // Elle rouvre la carte par marque, dont l'étape Apple Watch porte le lien (test précédent) : après
   // l'autorisation, ET une fois la montre reliée, dans l'onglet « Ma montre ».
   const src = code("src/app/dashboard/sync/page.tsx");
-  assert.ok(/\{carteMontre && <CarteRelierMontre lang=\{lang\} marque=\{marqueARelier\} onMarque=\{choisirMarque\} \/>\}/.test(src), "après l'autorisation, la page ne montre plus les gestes de la marque");
-  assert.ok(/autreMontre\s*\? <CarteRelierMontre lang=\{lang\} marque=\{marqueAutre\} onMarque=\{setMarqueAutre\} autre \/>/.test(src), "montre reliée : plus aucun chemin vers le lien App Store sur la page Sync Montre");
+  assert.ok(/\{carteMontre && <CarteRelierMontre lang=\{lang\} marque=\{marqueARelier\} onMarque=\{choisirMarque\} envoiCompris=\{envoiCompris\} \/>\}/.test(src), "après l'autorisation, la page ne montre plus les gestes de la marque");
+  assert.ok(/autreMontre\s*\? <CarteRelierMontre lang=\{lang\} marque=\{marqueAutre\} onMarque=\{setMarqueAutre\} autre envoiCompris=\{envoiCompris\} \/>/.test(src), "montre reliée : plus aucun chemin vers le lien App Store sur la page Sync Montre");
   assert.ok(/onClick=\{\(\) => setAutreMontre\(true\)\}/.test(src), "le bouton qui rouvre les gestes par marque a disparu");
   assert.ok(/\{m && etapes && <GestesMontre /.test(code("src/components/intervals/CarteRelierMontre.tsx")), "la carte n'affiche plus les gestes de la marque");
   assert.ok(!/s1\.apple/.test(src + readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8")), "l'ancien pavé Apple Watch est revenu : deux versions du même conseil");

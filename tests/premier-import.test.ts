@@ -91,7 +91,7 @@ test("la route de statut compte les séances de MONTRE et lit l'erreur", () => {
   const src = code("src/app/api/intervals/status/route.ts");
   assert.ok(/from\("workouts"\)\.select\("id", \{ count: "exact", head: true \}\)\s*\.eq\("user_id", user\.id\)\.not\("external_id", "is", null\)/.test(src), "le compte ne porte plus sur les séances de montre de l'athlète connecté");
   assert.ok(/const premierImport = premierImportDu\(configured, seances\)/.test(src), "la route décide seule, sans premierImportDu");
-  assert.ok(/NextResponse\.json\(\{ configured, [^}]*premierImport \}\)/.test(src), "la réponse ne porte plus premierImport");
+  assert.ok(/NextResponse\.json\(\{ configured, [^}]*premierImport, envoiCompris/.test(src), "la réponse ne porte plus premierImport");
 });
 
 console.log("\nLES TRANCHES : UNE ANNÉE, LA PLUS RÉCENTE D'ABORD");

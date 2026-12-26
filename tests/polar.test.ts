@@ -452,7 +452,8 @@ async function main() {
     }
     const carte = codeSeul("src/components/polar/CartePolar.tsx");
     assert.match(carte, /\{d\.source\}/);
-    assert.match(carte, /\{d\.limites\}/);
+    // Avant de relier : le logo et le bouton, et le détail replié juste dessous (26/12/2026).
+    assert.match(carte, /<TuileMarque nom="Polar" href="\/api\/polar\/oauth\/start"[^>]*>\s*<p>\{d\.desc\}<\/p><p>\{d\.donnees\}<\/p><p>\{d\.limites\}<\/p>/);
   });
 
   test("relié à Polar seul : la page montre ne dit plus « pas reliée », et n'affirme rien avant d'avoir lu", () => {

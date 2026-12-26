@@ -309,6 +309,8 @@ html[data-lancement-vu] #lancement { display: none; }
    coquille), ce qui porte `data-hors-appli` ne s'affiche pas : connexion Google, espace de
    facturation du site. `!important` : la règle doit gagner sur `flex`, `grid`, `inline-flex`. */
 html[data-appli] [data-hors-appli] { display: none !important; }
+/* Son enveloppe non plus : une case vide laisserait un trou dans la grille de Sync Montre. */
+html[data-appli] .tuile-marque:has(> [data-hors-appli]) { display: none; }
 /* L'inverse (17/12/2026) : ce qui porte `data-seul-appli` n'existe que dans l'appli (le lien
    « Retour au tableau de bord » qui remplace l'en-tête du site, les prix du store). Posé par le
    serveur lui aussi : aucun prix du site ne s'affiche dans l'appli, même avant le JavaScript. */

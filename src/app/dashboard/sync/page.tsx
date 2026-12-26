@@ -163,6 +163,9 @@ export default function SyncPage() {
 
   // ⚠️ Plus de formulaire de clé API depuis le 02/12/2026 : les conditions d'API d'intervals.icu
   // (31/12/2026) imposent OAuth à une application utilisée par plusieurs athlètes.
+  // Compte gratuit : rien ne part sur la montre, les gestes ne le promettent pas.
+  const [envoiCompris, setEnvoiCompris] = useState(true);
+  const sansEnvoi = envoiCompris ? undefined : (GARMIN_I18N[lang] ?? GARMIN_I18N.fr).envoiFormule;
   const [existingCreds, setExistingCreds] = useState<{ athleteId: string | null; apiKeyMasked: string | null; mode?: "oauth" | "cle" | null; coupee?: boolean; compte?: string | null; detacheeLe?: string | null } | null>(null);
   // Connexion en un clic (OAuth) : proposée seulement si l'application est configurée.
   const [oauth, setOauth] = useState(false);
@@ -212,7 +215,7 @@ export default function SyncPage() {
         if (!r.ok) throw new Error(String(r.status));
         const d = await r.json();
         if (g !== generationStatut.current) return;
-        setConfigured(d.configured ?? false); setOauth(d.oauth === true);
+        setConfigured(d.configured ?? false); setOauth(d.oauth === true); setEnvoiCompris(d.envoiCompris !== false);
         setDerniereSeance(d.derniereSeance === "illisible" || d.derniereSeance === null || (d.derniereSeance && typeof d.derniereSeance.recueLe === "string") ? d.derniereSeance : undefined);
         try { const v = Number(localStorage.getItem("rte_last_auto_sync")); setDerniereVerif(v > 0 ? v : null); } catch { /* stockage refusé */ }
       })
@@ -542,6 +545,7 @@ export default function SyncPage() {
                   <p className="mt-1.5">{d["ret.partielFix"]}</p>
                   {/* Une nouvelle demande d'accès : elle s'explique aussi (clause 5.2 des conditions). */}
                   <DonneesDemandees />
+                  {sansEnvoi && <p className="mt-1.5">{sansEnvoi}</p>}
                   <a href="/api/intervals/oauth/start?retour=sync"
                     className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700">
                     <Link2 aria-hidden="true" className="h-3.5 w-3.5" /> {d["oa.again"]}
@@ -581,36 +585,39 @@ export default function SyncPage() {
             {retourOAuth.deplace && <p className="mt-1.5 max-w-prose">{d["ret.deplace"]}</p>}
           </div>
         )}
-        {carteMontre && <CarteRelierMontre lang={lang} marque={marqueARelier} onMarque={choisirMarque} />}
+        {carteMontre && <CarteRelierMontre lang={lang} marque={marqueARelier} onMarque={choisirMarque} envoiCompris={envoiCompris} />}
+
+        {/* ── LES MARQUES (26/12/2026, demande de Cyprien) : un logo, un bouton. Une marque reliée passe devant, en pleine
+            largeur ; les autres restent en tuiles. Les autres montres passent par la carte d'autorisation, dessous. ── */}
+        <div className={cacherPolar && cacherGarmin && cacherHammerhead && cacherWahoo ? "hidden" : "grid max-w-3xl items-start gap-4 sm:grid-cols-2"}>
+          {/* Garmin en direct (25/12/2026) : même règle. Sans clés Garmin ni table 062, le serveur la dit indisponible et rien ne s'affiche. */}
+          <div key={`garmin-${deconnexions}`} hidden={cacherGarmin} className={`tuile-marque empty:hidden ${garmin === "reliee" || garmin === "coupee" ? "order-first sm:col-span-2" : ""}`}>
+            <CarteGarmin lang={lang} onEtat={setGarmin} />
+          </div>
+          {/* Polar en direct, sans intervals.icu (24/12/2026) : ne s'affiche que si le serveur dit la liaison disponible.
+              `empty:hidden` : la carte qui ne rend rien ne laisse pas de vide. */}
+          <div key={deconnexions} hidden={cacherPolar} className={`tuile-marque empty:hidden ${polar === "reliee" ? "order-first sm:col-span-2" : ""}`}>
+            <CartePolar lang={lang} onEtat={setPolar} />
+          </div>
+          {/* Hammerhead et Wahoo en direct (25/12/2026) : même règle, invisibles tant que leurs clés et leur table manquent. */}
+          <div key={`hammerhead-${deconnexions}`} hidden={cacherHammerhead} className={`tuile-marque empty:hidden ${hammerhead === "reliee" || hammerhead === "coupee" ? "order-first sm:col-span-2" : ""}`}>
+            <CarteHammerhead lang={lang} onEtat={setHammerhead} />
+          </div>
+          <div key={`wahoo-${deconnexions}`} hidden={cacherWahoo} className={`tuile-marque empty:hidden ${wahoo === "reliee" || wahoo === "coupee" ? "order-first sm:col-span-2" : ""}`}>
+            <CarteWahoo lang={lang} onEtat={setWahoo} />
+          </div>
+        </div>
 
         {/* ── Rien n'est relié : la carte d'autorisation, à la place du bandeau ambre dont le bouton ne faisait que
             changer d'onglet. Ce que la page a à dire avant (montre détachée, clé API coupée) se lit DANS la carte,
             au-dessus du bouton que ces deux textes désignent. ── */}
         {aAutoriser && (
-          <CarteAutoriser lang={lang} bouton={oauth} indispo={d["oa.indispo"]}>
+          <CarteAutoriser lang={lang} bouton={oauth} indispo={d["oa.indispo"]}
+            replie={oauth && garmin === "libre" && !retourOAuth && !credsIllisibles && !existingCreds?.detacheeLe && !existingCreds?.coupee} sansEnvoi={sansEnvoi}>
             {credsIllisibles && <p role="alert" className="mb-4 mt-3 max-w-prose rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{e["err.creds"]}</p>}
-            {/* Deux chemins pour une Garmin : dire lequel prendre AVANT le bouton. Absent de l'appli, où la carte Garmin l'est aussi. */}
-            {garmin === "libre" && <p data-hors-appli="" className="mt-3 max-w-prose rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2.5 text-sm text-zinc-700">{e["garmin.plutot"]} <a href="#garmin-direct" className="font-medium text-zinc-900 underline underline-offset-2">{e["garmin.voir"]}</a></p>}
             {avisLiaison}
           </CarteAutoriser>
         )}
-
-        {/* Polar en direct, sans intervals.icu (24/12/2026) : ne s'affiche que si le serveur dit la liaison disponible.
-            SOUS la carte d'autorisation, jamais au-dessus. `empty:hidden` : la carte qui ne rend rien ne laisse pas de vide. */}
-        <div key={deconnexions} hidden={cacherPolar} className="max-w-3xl empty:hidden">
-          <CartePolar lang={lang} onEtat={setPolar} />
-        </div>
-        {/* Garmin en direct (25/12/2026) : même règle. Sans clés Garmin ni table 062, le serveur la dit indisponible et rien ne s'affiche. */}
-        <div key={`garmin-${deconnexions}`} hidden={cacherGarmin} id="garmin-direct" className="scroll-mt-24 max-w-3xl empty:hidden">
-          <CarteGarmin lang={lang} onEtat={setGarmin} />
-        </div>
-        {/* Hammerhead et Wahoo en direct (25/12/2026) : même règle, invisibles tant que leurs clés et leur table manquent. */}
-        <div key={`hammerhead-${deconnexions}`} hidden={cacherHammerhead} className="max-w-3xl empty:hidden">
-          <CarteHammerhead lang={lang} onEtat={setHammerhead} />
-        </div>
-        <div key={`wahoo-${deconnexions}`} hidden={cacherWahoo} className="max-w-3xl empty:hidden">
-          <CarteWahoo lang={lang} onEtat={setWahoo} />
-        </div>
 
         {/* ── Où en est la connexion, pour un débutant (16/12/2026) ──
             « Connecté » ne disait pas si ça marchait : on montre QUAND la dernière séance est
@@ -1018,7 +1025,7 @@ export default function SyncPage() {
                 Jamais en même temps que la carte du haut, et la grille ne s'ouvre que sur demande. ── */}
             {configured === true && !carteMontre && (
               autreMontre
-                ? <CarteRelierMontre lang={lang} marque={marqueAutre} onMarque={setMarqueAutre} autre />
+                ? <CarteRelierMontre lang={lang} marque={marqueAutre} onMarque={setMarqueAutre} autre envoiCompris={envoiCompris} />
                 : (
                   <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
                     <h2 className="text-base font-semibold text-zinc-900">{d["autre.title"]}</h2>
