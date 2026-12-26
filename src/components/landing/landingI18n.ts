@@ -73,9 +73,9 @@ export type LandingDict = {
      *  `{rythme}` (« par mois » / « par an ») viennent de `lib/billing/prix`. */
     noteEssai: string; noteAbo: string; rythme: { mois: string; an: string };
     /** À la place du bouton tant que la vente est fermée (`lib/billing/vente`). */
+    venteFermee: string;
     /** Au-dessus du bouton d'achat, à qui porte une Polar (`lib/watch/polarSansEnvoi`). */
     polar: string;
-    venteFermee: string;
     gratuitNote: string;
     // ⚠️ `badge` énonce un FAIT VÉRIFIABLE (« Le plus complet » : Premium contient tout le
     // reste), jamais une popularité. « Le plus demandé » s'est affiché alors qu'aucun
@@ -146,7 +146,7 @@ const fr: LandingDict = {
     noteEssai: "Carte bancaire demandée. Sans résiliation avant la fin des {n} jours d'essai, {prix} {rythme} prélevés automatiquement.",
     noteAbo: "{prix} {rythme}, prélevés dès aujourd'hui puis à chaque échéance, sauf résiliation.",
     rythme: { mois: "par mois", an: "par an" },
-    polar: "Ta montre Polar : tes séances arrivent dans Pacevo, mais Polar ne permet pas d'envoyer la séance du jour sur la montre. Tu la suis dans l'application.",
+    polar: "Ta montre Polar : tes sorties arrivent dans Pacevo, mais Polar ne permet pas d'envoyer la séance du jour sur la montre. Tu la suis dans l'application.",
     venteFermee: "Les abonnements payants ne sont pas encore ouverts. En attendant, crée ton compte gratuit et profite de l'essai offert à l'inscription.",
     gratuitNote: "Sans carte bancaire, sans limite de durée",
     plans: [
@@ -214,7 +214,7 @@ const en: LandingDict = {
     noteEssai: "Card required. Unless you cancel before the {n}-day trial ends, {prix} {rythme} is charged automatically.",
     noteAbo: "{prix} {rythme}, charged today and then at each renewal, unless you cancel.",
     rythme: { mois: "per month", an: "per year" },
-    polar: "Your Polar watch: your sessions reach Pacevo, but Polar does not allow the day's session to be sent to the watch. You follow it in the app.",
+    polar: "Your Polar watch: your runs reach Pacevo, but Polar does not allow the day's session to be sent to the watch. You follow it in the app.",
     venteFermee: "Paid subscriptions are not open yet. In the meantime, create your free account and enjoy the trial included at sign-up.",
     gratuitNote: "No card needed, no time limit",
     plans: [
@@ -282,7 +282,7 @@ const de: LandingDict = {
     noteEssai: "Karte erforderlich. Ohne Kündigung vor Ende der {n} Testtage werden {prix} {rythme} automatisch abgebucht.",
     noteAbo: "{prix} {rythme}, ab heute und dann zu jeder Verlängerung abgebucht, sofern du nicht kündigst.",
     rythme: { mois: "pro Monat", an: "pro Jahr" },
-    polar: "Deine Polar-Uhr: Deine Einheiten kommen in Pacevo an, aber Polar lässt nicht zu, dass die Einheit des Tages auf die Uhr gesendet wird. Du verfolgst sie in der App.",
+    polar: "Deine Polar-Uhr: Deine Läufe kommen in Pacevo an, aber Polar lässt nicht zu, dass die Einheit des Tages auf die Uhr gesendet wird. Du folgst ihr in der App.",
     venteFermee: "Kostenpflichtige Abos sind noch nicht verfügbar. Erstelle bis dahin dein Gratis-Konto und nutze die Testphase ab der Registrierung.",
     gratuitNote: "Ohne Karte, ohne zeitliche Begrenzung",
     plans: [
@@ -350,7 +350,7 @@ const es: LandingDict = {
     noteEssai: "Se pide tarjeta. Si no cancelas antes de que terminen los {n} días de prueba, se cobrarán automáticamente {prix} {rythme}.",
     noteAbo: "{prix} {rythme}, cobrados hoy y después en cada renovación, salvo cancelación.",
     rythme: { mois: "al mes", an: "al año" },
-    polar: "Tu reloj Polar: tus sesiones llegan a Pacevo, pero Polar no permite enviar la sesión del día al reloj. La sigues en la aplicación.",
+    polar: "Tu reloj Polar: tus salidas llegan a Pacevo, pero Polar no permite enviar la sesión del día al reloj. La sigues en la aplicación.",
     venteFermee: "Las suscripciones de pago aún no están abiertas. Mientras tanto, crea tu cuenta gratuita y aprovecha la prueba incluida al registrarte.",
     gratuitNote: "Sin tarjeta y sin límite de tiempo",
     plans: [
@@ -418,7 +418,7 @@ const pt: LandingDict = {
     noteEssai: "Cartão pedido. Se não cancelares antes do fim dos {n} dias de teste, são cobrados automaticamente {prix} {rythme}.",
     noteAbo: "{prix} {rythme}, cobrados hoje e depois em cada renovação, salvo cancelamento.",
     rythme: { mois: "por mês", an: "por ano" },
-    polar: "O teu relógio Polar: os teus treinos chegam ao Pacevo, mas a Polar não permite enviar o treino do dia para o relógio. Segue-lo na aplicação.",
+    polar: "O teu relógio Polar: as tuas corridas chegam ao Pacevo, mas a Polar não permite enviar o treino do dia para o relógio. Segue-lo na aplicação.",
     venteFermee: "As subscrições pagas ainda não estão abertas. Entretanto, cria a tua conta gratuita e aproveita o teste incluído no registo.",
     gratuitNote: "Sem cartão e sem limite de tempo",
     plans: [

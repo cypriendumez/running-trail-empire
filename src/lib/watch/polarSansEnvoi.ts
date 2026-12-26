@@ -8,13 +8,16 @@
  * Pur : reçoit les réponses de `/api/polar/status` et de `/api/watch/status`, ou `null` si la lecture a
  * raté. Dans le doute, `false` : la carte Premium porte la même information pour tout le monde.
  */
-type StatutPolar = { reliee?: unknown } | null;
-type StatutMontre = { pushReady?: unknown; lecture?: { appareil?: unknown; source?: unknown } | null } | null;
+type StatutPolar = { reliee?: unknown; intervals?: unknown } | null;
+type StatutMontre = { pushReady?: unknown; direct?: unknown; lecture?: { appareil?: unknown; source?: unknown } | null } | null;
 
 export function polarSansEnvoi(polar: StatutPolar, montre: StatutMontre): boolean {
   // Une autre montre reçoit déjà la séance : l'avertissement ne la concerne pas.
   if (montre?.pushReady === true) return false;
-  if (polar?.reliee === true) return true;
+  // Garmin reliée en direct, même sans accord d'envoi : une ancienne liaison Polar ne dit plus sa montre.
+  if (montre?.direct === true) return false;
+  // Relié aussi à intervals.icu, la liaison Polar directe est en pause : la dernière séance décide.
+  if (polar?.reliee === true && polar.intervals !== true) return true;
   // Reliée par intervals.icu : la marque se lit sur la dernière séance reçue.
   const l = montre?.lecture;
   return /polar/i.test(`${typeof l?.appareil === "string" ? l.appareil : ""} ${typeof l?.source === "string" ? l.source : ""}`);

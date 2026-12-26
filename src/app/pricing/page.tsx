@@ -104,13 +104,13 @@ export default function PricingPage() {
 
   /** Porte une Polar : dit au-dessus du bouton que sa montre ne recevra pas la séance, AVANT de payer. */
   const [polar, setPolar] = useState(false);
-  const connecte = essai?.connecte === true;
+  const peutAcheter = essai?.connecte === true && essai.abonnement === null;
   useEffect(() => {
-    if (!connecte) return;
+    if (!peutAcheter) return;
     const lire = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     // Lecture ratée : rien d'affiché ici, la ligne de la carte Premium le dit déjà à tout le monde.
     void Promise.all([lire("/api/polar/status"), lire("/api/watch/status")]).then(([p, m]) => setPolar(polarSansEnvoi(p, m)));
-  }, [connecte]);
+  }, [peutAcheter]);
 
   /** Le libellé d'une formule payante, ou `null` tant qu'on ne sait pas quoi promettre. */
   const libelleAbo = (): string | null => {
@@ -297,7 +297,7 @@ export default function PricingPage() {
                       </li>
                     ))}
                   </ul>
-                  {plan.cle === "premium" && polar && essai?.abonnement === null && (
+                  {plan.cle === "premium" && peutAcheter && polar && (
                     <p className="mt-6 rounded-xl bg-white/10 px-4 py-3 text-sm leading-relaxed text-white/80">{P.polar}</p>
                   )}
                   {/* ⚠️ VENTE FERMÉE (`lib/billing/vente` : SIREN, médiateur, début d'activité) :
