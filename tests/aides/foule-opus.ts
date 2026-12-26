@@ -45,15 +45,16 @@ export function semaineSage(d: Dossier, q = 0.85, b: Bornes = bornesDe(d)): Jour
   if (ep && ep.date >= b.courirDes) { P[jc] = { ...jour(ep.date, "Course", []), titre: "Ton épreuve" }; const sans = joursReposApresCourse(kmEffort(ep.km, ep.dplus)); libres = libres.filter((x) => x < jc || x > jc + sans); }
   const pris: number[] = []; for (const x of libres) { if (pris.length >= b.sorties) break; if (!pris.length || x - pris[pris.length - 1] >= (espace(plus(d.aujourdhui, x), d, e) ? 2 : b.ecartJours)) pris.push(x); }
   if (!pris.length || b.semaineMax < 1) return P;
-  const hier = d.sorties.some((x) => x.date === plus(d.aujourdhui, -1) && (x.km * d.allureFacile) / 60 >= 75);
-  let reste = b.semaineMax * q; const long = pris[pris.length - 1], kmLong = Math.min(plafondJour(P[long].date, d, b, e) * q, long === 0 && hier ? Math.max(4, 4500 / d.allureFacile) : Infinity, pris.length > 2 ? reste * 0.4 : pris.length > 1 ? reste * 0.55 : reste); 
+  // Le lendemain d'une grosse sortie ou d'une séance rapide DÉJÀ courue, hier ou ce matin : court.
+  const charge = (x: number) => { const l = d.sorties.filter((y) => y.date === plus(d.aujourdhui, x - 1)); return x <= 1 && (l.some((y) => y.dure) || (l.reduce((t, y) => t + y.km, 0) * d.allureFacile) / 60 >= 75); };
+  let reste = b.semaineMax * q; const long = pris[pris.length - 1], kmLong = Math.min(plafondJour(P[long].date, d, b, e) * q, charge(long) ? Math.max(4, 4500 / d.allureFacile) : Infinity, pris.length > 2 ? reste * 0.4 : pris.length > 1 ? reste * 0.55 : reste); 
   P[long] = facile(P[long].date, kmLong, d, kmLong > 8 ? "Sortie longue" : "Endurance"); reste -= mesurer(P[long], d).km;
   const autres = pris.slice(0, -1), dures = [...(jc >= 0 && P[jc].type === "Course" ? [jc] : [])];
   let poses = 0;
   for (const x of autres) { const part = reste / (autres.length - autres.indexOf(x));
     const peut = poses < b.durs && autres.length - poses > 1 && (!b.dursDes || P[x].date >= b.dursDes) && Math.abs(long - x) > 1 && !autres.some((y) => Math.abs(y - x) === 1 && reste / autres.length >= 0.9 * e.longue) && dures.every((y) => Math.abs(y - x) > 1 && !(y === jc && (x > jc || jc - x < 3)));
     if (peut) { const r = rapide(P[x].date, 3, Math.max(1, Math.min(10, (b.seuilMax * q * (d.epreuves.some((y) => y.date > P[x].date && ecart(P[x].date, y.date) <= 7 && kmEffort(y.km, y.dplus) >= 20) ? 0.55 : 1)) / 3)), 0.86, d), km = mesurer(r, d).km; if (km <= Math.min(plafondJour(P[x].date, d, b, e), reste - 0.5 * (autres.length - autres.indexOf(x) - 1))) { P[x] = r; reste -= km; dures.push(x); poses++; continue; } }
-    const km = Math.min(part, plafondJour(P[x].date, d, b, e) * q, Math.max(4, 4500 / d.allureFacile, 0.75 * e.longue), Math.abs(x - long) === 1 || pris.includes(x - 1) || (x === 0 && hier) ? Math.max(4, 4500 / d.allureFacile) : Infinity); if (km >= 0.6) { P[x] = facile(P[x].date, km, d); reste -= mesurer(P[x], d).km; } }
+    const km = Math.min(part, plafondJour(P[x].date, d, b, e) * q, Math.max(4, 4500 / d.allureFacile, 0.75 * e.longue), Math.abs(x - long) === 1 || pris.includes(x - 1) || charge(x) ? Math.max(4, 4500 / d.allureFacile) : Infinity); if (km >= 0.6) { P[x] = facile(P[x].date, km, d); reste -= mesurer(P[x], d).km; } }
   return P;
 }
 
