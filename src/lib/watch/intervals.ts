@@ -1076,7 +1076,9 @@ export function buildWorkoutDescription(
   // L'objectif qui n'a pas tenu dans le nom reste lisible en tête de la description.
   const objectif = objectiveRace?.trim();
   const prepa = objectif && !nom.includes(`Prépa ${objectif}`) ? `Prépa ${objectif}` : "";
-  const note = [prepa, title, detail].map((x) => (x || "").trim()).filter(Boolean).join(" · ").slice(0, 180);
+  // Un essai de reprise se fait SOUS CONDITION : en fin de texte, elle tombait à la coupe et la montre ne montrait que la séance (26/12/2026).
+  const condition = detail.match(/À faire seulement si[^.]*\.\s*Arrête-toi[^.]*\./)?.[0] ?? "";
+  const note = [condition, prepa, title, condition ? detail.replace(condition, "") : detail].map((x) => (x || "").trim()).filter(Boolean).join(" · ").slice(0, 180);
   return { name: nom, description: `${note}\n\n${steps}`, sport };
 }
 

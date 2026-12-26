@@ -236,14 +236,14 @@ async function main() {
   /** Kilomètres posés par le plan, semaine après semaine ; une séance dure sans distance compte 11 km, une récupération 5. */
   /** Ce que chaque semaine de la dernière boucle VISAIT : les kilomètres posés, eux, portent les arrondis des séances. */
   let vises: number[] = [];
-  const enBoucle = async (debut: string, semaines: number, joursDouleur: number, profil: Ligne = {}, suivi = 1, arret = 0) => {
+  const enBoucle = async (debut: string, semaines: number, joursDouleur: number, profil: Ligne = {}, suivi = 1, arret = 0, niveau = 3) => {
     const faites: Ligne[] = [], km: number[] = [], reel = T0; vises = [];
     for (let i = 200; i > arret; i--) { const d = plusJ(debut, -i), n = SEMAINE[new VraieDate(`${d}T12:00:00Z`).getUTCDay()]; if (n) faites.push(sortie(d, n)); }
     try {
       for (let s = 0; s < semaines; s++) {
         const d = plusJ(debut, 7 * s);
         T0 = VraieDate.parse(`${d}T05:00:00Z`);
-        const mal = 7 * s < joursDouleur ? [{ ...douleur[0], created_at: `${plusJ(debut, -1)}T10:00:00Z`, data: { ...douleur[0].data, date: plusJ(debut, -1) } }] : [];
+        const mal = 7 * s < joursDouleur ? [{ ...douleur[0], created_at: `${plusJ(debut, -1)}T10:00:00Z`, data: { ...douleur[0].data, level: niveau, date: plusJ(debut, -1) } }] : [];
         const { ctx } = await coach(faites, {}, false, mal, { target_weekly_km: null, days_per_week: 5, ...profil });
         vises.push(ctx.volume.targetKm);
         let total = 0;
@@ -259,12 +259,13 @@ async function main() {
   };
   await test("plan suivi huit semaines, depuis chaque jour de la semaine : ni emballement, ni blocage après une douleur", async () => {
     for (let s = 0; s < 7; s++) {
-      const debut = plusJ(JOUR, s), sain = await enBoucle(debut, 8, 0), blesse = await enBoucle(debut, 8, 14);
+      const debut = plusJ(JOUR, s), sain = await enBoucle(debut, 8, 0), blesse = await enBoucle(debut, 11, 14);
       const nom = `départ le ${debut}`;
       // Avant : 56 km stables montaient à 87 en huit semaines (progression double).
       assert.ok(Math.max(...sain) <= 80, `${nom} : le volume s'emballe (${sain})`);
       assert.ok(Math.min(...sain) >= 45, `${nom} : le volume fond sans raison (${sain})`);
       // Deux semaines de douleur réduisent le volume, puis il revient (30 km sans retour, un départ sur sept).
+      // Onze semaines (26/12/2026) : à 3/10 la première semaine court un jour sur deux, et un départ sur sept marque un palier à 50 km avant de revenir.
       assert.ok(blesse[1] < 50, `${nom}, prémisse : la douleur ne réduit rien (${blesse})`);
       assert.ok(Math.max(...blesse.slice(5)) >= 55, `${nom} : le volume ne revient pas après la douleur (${blesse})`);
       assert.ok(Math.max(...blesse) <= 75, `${nom} : le volume dépasse l'habitude au retour (${blesse})`);

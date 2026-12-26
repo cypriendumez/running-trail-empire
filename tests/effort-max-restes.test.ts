@@ -289,10 +289,10 @@ async function main() {
     // @HeadCoach et relecteur J, 5e tour : masquer l'allure n'est pas l'effacer des calculs. Elle bornait encore le
     // plafond de Daniels (2×13 min sous le seuil au lieu de 2×5), la découpe des sorties, le coût d'une séance sous le
     // seuil et le plancher des footings.
-    // Deux volumes : six sorties de 10 km par semaine, et trois de 6 km (là où les plafonds JOUENT : 10 % du volume au
+    // Deux volumes : six sorties de 10 km par semaine, et trois de 7 km (là où les plafonds JOUENT : 10 % du volume au
     // seuil, coût d'une séance, plancher des footings).
     const BAS = Array.from({ length: 70 }, (_, k) => k + 1).filter((n) => n % 7 === 1 || n % 7 === 3 || n % 7 === 5).map((n) => ({
-      user_id: "u", date: ilYa(n), type: "easy", sport: "run", distance_km: 6, duration_seconds: 2100, elevation_gain_m: 20, avg_hr: 135, max_hr: 150, tss: 35, hr_zone_seconds: [400, 1700, 0, 0, 0] }));
+      user_id: "u", date: ilYa(n), type: "easy", sport: "run", distance_km: 7, duration_seconds: 2450, elevation_gain_m: 20, avg_hr: 135, max_hr: 150, tss: 35, hr_zone_seconds: [400, 1700, 0, 0, 0] }));
     // Des footings courus PLUS LENTS (6'30) ou PLUS RAPIDES (5'15) que le modèle : la relecture d'exécution recale
     // l'allure — à la sensation, celle des calculs (relecteurs K et L, @HeadCoach, 6e tour).
     // (Sans FC de repos, l'allure facile n'est pas MESURÉE par la FC : elle vient du modèle, et la relecture la recale sur
@@ -300,7 +300,7 @@ async function main() {
     const SANS_REPOS = [{ ...BASE[0], resting_hr: null }];
     const LENTS = SEANCES.map((w) => ({ ...w, duration_seconds: 3900, avg_hr: 125 })), RAPIDES = SEANCES.map((w) => ({ ...w, duration_seconds: 3100, avg_hr: 125 }));
     const BAS4 = Array.from({ length: 70 }, (_, k) => k + 1).filter((n) => n % 7 !== 0 && n % 7 !== 2 && n % 7 !== 4).map((n) => ({
-      user_id: "u", date: ilYa(n), type: "easy", sport: "run", distance_km: 6, duration_seconds: 2100, elevation_gain_m: 20, avg_hr: 135, max_hr: 150, tss: 35, hr_zone_seconds: [400, 1700, 0, 0, 0] }));
+      user_id: "u", date: ilYa(n), type: "easy", sport: "run", distance_km: 7, duration_seconds: 2450, elevation_gain_m: 20, avg_hr: 135, max_hr: 150, tss: 35, hr_zone_seconds: [400, 1700, 0, 0, 0] }));
     // …et le faible volume réparti sur six jours disponibles : le plancher des footings (25 min) décide combien en tiennent.
     // Une REPRISE après 14 jours d'arrêt (24 km par semaine avant, 8ᵉ jour de reprise) : la petite semaine décide si une
     // séance dure tient à côté d'un footing (`qualitesTenablesAvecFooting`, PR 67), sur l'allure de CALCUL.

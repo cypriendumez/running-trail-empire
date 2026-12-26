@@ -80,6 +80,8 @@ async function contexte(profil: Ligne, seances: Ligne[] = [], notifications: Lig
 }
 /** Trois sorties par semaine depuis huit semaines : de quoi justifier une qualité hors programme
  *  (et, en marche-course, l'étape 9 — le programme n'est pas fini). */
+/** Hors programme, le même volume est trop petit pour une séance dure (26/12/2026) : le témoin court 30 km, dont une sortie d'une heure. */
+const HUIT_LONGUES = (): Ligne[] => HUIT.map((w) => ({ ...w, distance_km: 10, duration_seconds: 4200 }));
 const HUIT = Array.from({ length: 8 }, (_, s) => [1, 3, 5].map((j) => sortie(j + 7 * s))).flat();
 
 async function main() {
@@ -136,7 +138,7 @@ async function main() {
     assert.equal(ctx.marcheCourse?.etape, 1, "le contexte n'ouvre pas le programme");
     // Avec un historique qui, hors programme, justifierait une qualité : toujours aucune.
     const avecHistorique = await contexte(DEBUTANT, HUIT, [], { vma: 11 });
-    const temoin = await contexte({ ...DEBUTANT, peut_courir_30min: true }, HUIT, [], { vma: 11 });
+    const temoin = await contexte({ ...DEBUTANT, peut_courir_30min: true }, HUIT_LONGUES(), [], { vma: 11 });
     assert.ok(temoin.weekPlan.qBudget >= 1, `précondition : hors programme, ${temoin.weekPlan.qBudget} qualité pour ce profil`);
     assert.equal(avecHistorique.weekPlan.qBudget, 0, `${avecHistorique.weekPlan.qBudget} séance(s) de qualité en marche-course`);
     const plan = buildWeekPlan(ctx, new Date());

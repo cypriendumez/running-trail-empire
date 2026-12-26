@@ -57,6 +57,9 @@ export function allegementDuBloc(position: number, semainesRestantes: number | n
   return semainesRestantes !== semainesAffutage(distanceKm);
 }
 
+/** Sous ce volume habituel, pas de semaine allégée : il n'y a pas de charge à digérer (@HeadCoach, 26/12/2026). */
+export const ALLEGEMENT_MIN_KM = 20;
+
 /** La phase d'une semaine selon le nombre de semaines restant avant la course (et sa distance). */
 export function phaseDeSemaine(semainesRestantes: number, distanceKm?: number | null): Phase {
   return semainesRestantes <= semainesAffutage(distanceKm) - 1 ? "Affûtage"

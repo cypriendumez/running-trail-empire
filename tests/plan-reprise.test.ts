@@ -110,6 +110,8 @@ const sortie = (n: number, km = 10, zones = [600, 2400, 0, 0, 0]) => ({
 });
 /** Six sorties de 10 km par semaine (un jour de repos sur sept) entre `de` et `a` jours. */
 const reguliere = (de: number, a: number) => Array.from({ length: a - de + 1 }, (_, k) => de + k).filter((n) => n % 7 !== 3).map((n) => sortie(n));
+/** La même, avec trois dernières semaines (26 jours, pour couvrir un lundi décalé) à 12 % de plus. */
+const chargee = (de: number, a: number) => reguliere(de, a).map((w) => (String(w.date) >= ilYa(27) ? { ...w, distance_km: Number(w.distance_km) * 1.12, duration_seconds: Number(w.duration_seconds) * 1.12 } : w));
 const objectif = (data: Ligne) => ({ user_id: "u", type: "race_objective", data });
 async function contexte(t: { seances: Ligne[]; notifications?: Ligne[]; profil?: Ligne; baselines?: Ligne[] }): Promise<AthleteContext> {
   return buildAthleteContext(fauxClient({
@@ -342,7 +344,8 @@ async function main() {
       // Les séances sont datées par rapport au lundi visé : sinon le coureur paraîtrait arrêté
       // (reprise), et la semaine allégée serait suspendue pour une autre raison.
       const decalage = Math.round((Date.parse(`${lundiPosition3}T12:00:00Z`) - Date.parse(`${ilYa(0)}T12:00:00Z`)) / 86400000);
-      const seances = reguliere(1, 70).map((w) => ({ ...w, date: plusJours(String(w.date), decalage) }));
+      // Trois semaines plus chargées que d'habitude : sans charge à digérer, plus de semaine allégée (26/12/2026, test suivant).
+      const seances = chargee(1, 70).map((w) => ({ ...w, date: plusJours(String(w.date), decalage) }));
       const lecture = (semaines: number): Promise<AthleteContext> => aLaDate(lundiPosition3!, () => contexte({ seances, notifications: [objectif({
         race: `Course de ${d} km`, raceDate: plusJours(lundiPosition3!, 7 * semaines + 3), distanceKm: d, targetTime: "1h00", targetSeconds: 3600, targetPace: "5'00/km" })] }));
       const loin = await lecture(n + 6), veille = await lecture(n);
@@ -393,7 +396,7 @@ async function main() {
 
   await test("feuille de route, semaine en cours et dose des qualités s'allègent la même semaine", async () => {
     const semi = { race: "Semi de la ville", raceDate: ilYa(-140), distanceKm: 21.1, targetTime: "1h25", targetSeconds: 5100, targetPace: "4'02/km" };
-    const ctx = await contexte({ seances: reguliere(1, 70), notifications: [objectif(semi)] });
+    const ctx = await contexte({ seances: chargee(1, 70), notifications: [objectif(semi)] });
     const v = ctx.macroPlan.map((w) => w.volumeKm);
     assert.ok(v.length >= 8, `précondition : feuille de route de ${v.length} semaine(s)`);
     for (let i = 1; i < 7; i++) {
@@ -406,9 +409,9 @@ async function main() {
     assert.match(codeNu("src/lib/ai/coachContext.ts"), /const deload = !taper && semaineAllegeeDuBloc && /, "la semaine allégée a quitté l'horloge du bloc (ou ignore de nouveau la veille de l'affûtage)");
     // La dose des qualités suit la même règle, et ne fait pas de pic la veille de l'affûtage.
     // (16/11/2026 : la reprise après un ARRÊT écrit elle aussi sa séance courte.)
-    assert.match(codeNu("src/lib/ai/coachContext.ts"), /const doseReduite = semaineAllegeeDuBloc \|\| repriseCetteSemaine \|\| qualiteReprise != null \|\| marcheSortie != null;/, "la dose des qualités a quitté la règle de la semaine allégée");
-    assert.match(codeNu("src/lib/ai/coachContext.ts"), /const blocDose = veilleAffutage \? Math\.min\(blockWeek, 2\) : blockWeek;[\s\S]*base \+ blocDose \* 2/, "la veille de l'affûtage fait de nouveau un pic de qualité");
-    assert.match(codeNu("src/lib/ai/coachContext.ts"), /const semaineAllegeeDuBloc = allegementDuBloc\(blockWeek, weeksToRace, objective\?\.distanceKm\);/, "la semaine allégée a quitté l'horloge du bloc");
+    assert.match(codeNu("src/lib/ai/coachContext.ts"), /const doseReduite = semaineAllegeeDuBloc \|\| doseAffutage \|\| repriseCetteSemaine \|\| qualiteReprise != null \|\| marcheSortie != null;/, "la dose des qualités a quitté la règle de la semaine allégée");
+    assert.match(codeNu("src/lib/ai/coachContext.ts"), /const blocDose = semaineAllegeeDuBloc \? blockWeek : Math\.min\(blockWeek, 2\);[\s\S]*base \+ blocDose \* 2/, "la veille de l'affûtage fait de nouveau un pic de qualité");
+    assert.match(codeNu("src/lib/ai/coachContext.ts"), /const semaineAllegeeDuBloc = allegementMerite && allegementDuBloc\(blockWeek, weeksToRace, objective\?\.distanceKm\);/, "la semaine allégée a quitté l'horloge du bloc");
     assert.equal(ctx.volume.targetKm, ctx.macroPlan[0].volumeKm, "le plan de la semaine ne vise pas la feuille de route");
   });
 
@@ -654,9 +657,9 @@ async function main() {
     assert.equal(lignesRetireesParDouleur(3, {}), true);
     assert.equal(lignesRetireesParDouleur(3, { reprise: true }), false);
     const plan = codeNu("src/lib/ai/autoPlan.ts"), ctxSrc = codeNu("src/lib/ai/coachContext.ts"), coach = codeNu("src/lib/ai/autoCoach.ts");
-    assert.match(plan, /const canSpice = [^;]*&& !ctx\.weekPlan\.repriseArret(?: && !ctx\.effortMaximalInterdit)?(?: && !ctx\.weekPlan\.footingsChoisis)?;/, "la sortie longue peut de nouveau porter un bloc d'allure pendant une reprise");
+    assert.match(plan, /const canSpice = [^;]*&& !ctx\.weekPlan\.repriseArret(?: && !ctx\.effortMaximalInterdit)?(?: && !ctx\.weekPlan\.footingsChoisis)?\s*&& [^;]*;/, "la sortie longue peut de nouveau porter un bloc d'allure pendant une reprise");
     // La garde est PAR JOUR : tout footing placé avant le premier jour où une séance dure est permise.
-    assert.match(plan, /const gardesDu = \(i: number\) => \(\{ \.\.\.gardes, reprise: !!ctx\.weekPlan\.repriseArret && i < debutQualite,\s*lignesPermises: !!ctx\.weekPlan\.lignesPermises, lendemainLongue: longIdx >= 0 && i === longIdx \+ 1 \}\);/);
+    assert.match(plan, /const gardesDu = \(i: number\) => \(\{ \.\.\.gardes, effortMax: gardes\.effortMax \|\| !!ctx\.gardes\?\.doubleSignal \|\| i < sansIntensiteJusque \|\| \(!!ctx\.consignes && !ctx\.weekPlan\.qBudget\),\s*reprise: !!ctx\.weekPlan\.repriseArret && i < debutQualite,\s*lignesPermises: !!ctx\.weekPlan\.lignesPermises, lendemainLongue: longIdx >= 0 && i === longIdx \+ 1 \}\);/);
     assert.equal((plan.match(/varianteFooting\(rang, easySlots\.length, gardesDu\(i\)\)/g) ?? []).length, 2, "le titre ou le détail d'un footing ne lit plus la garde du jour");
     // L'écran Santé : la reprise a déjà retiré les lignes droites si le DEUXIÈME footing tombe avant le jour permis.
     assert.equal(lignesRetireesParReprise({ reprise: false, deuxiemeFootingJour: 2, qualiteDes: 7 }), false, "hors reprise, la reprise retire quelque chose");
@@ -1898,7 +1901,8 @@ async function main() {
       workouts: [...avantArret(70 + 90 + 1, 76, 14 / 6).map((w) => ({ ...w, duration_seconds: Math.round((14 / 6) * 480) })), ...depuisReprise(70, 14 / 6).map((w) => ({ ...w, duration_seconds: Math.round((14 / 6) * 480) }))], notifications: [] }), "u");
     assert.ok(lent.volume.targetKm <= 12, `coureur lent : ${lent.volume.targetKm} km visés`);
     assert.equal(lent.weekPlan.repriseArret, undefined, `coureur lent, 12 km plafonnés, hors règle d'intensité : sa semaine tient une séance et un footing (allure ${lent.easyPace}), elle est dite « footings seulement »`);
-    assert.equal(planDe(lent).filter((d) => DUR.test(d.type)).length, 1, `coureur lent : ${planDe(lent).map((d) => d.type).join(", ")}`);
+    // Sous 15 km par semaine, plus de séance dure (règle de @HeadCoach, 26/12/2026) : des footings, sans être dit « en reprise ».
+    assert.equal(planDe(lent).filter((d) => DUR.test(d.type)).length, 0, `coureur lent : ${planDe(lent).map((d) => d.type).join(", ")}`);
     assert.ok(planDe(lent).some((d) => /^(Endurance|R[ée]cup)$/i.test(d.type)), "coureur lent : aucun footing à côté de la séance");
     assert.equal(lent.readiness.reasons.find((r) => /^reprise après/.test(r)), "reprise après 90 jours sans courir : 12 km au plus cette semaine, ton volume d'avant l'arrêt étant déjà petit", "coureur lent, la règle d'intensité finie : le motif ne dit pas son plafond en kilomètres");
     // Et la reprise de volume finie (84ᵉ jour), plus de plafond ni de motif.
@@ -2051,7 +2055,7 @@ async function main() {
     const plan = codeNu("src/lib/ai/autoPlan.ts"), ctxSrc = codeNu("src/lib/ai/coachContext.ts");
     // (L'allure de CALCUL : `allureCalcul` vaut l'allure corrigée hors sensation — cadre de santé, 26/11/2026.)
     assert.match(plan, /const QUALITY_KM = coutQualiteKm\(ctx\.allureCalcul \?\? ctx\.easyPace, warm, cool\);/);
-    assert.match(plan, /const kmMinFooting = footingMinKm\(ctx\.allureCalcul \?\? ctx\.easyPace\);/);
+    assert.match(plan, /const kmMinFooting = ctx\.weekPlan\.footingPlancherKm \?\? footingMinKm\(ctx\.allureCalcul \?\? ctx\.easyPace\);/);
     assert.doesNotMatch(plan, /warm \+ cool \+ 25|\(25 \* 60\)/, "le plan recalcule le coût d'une séance ou le plus petit footing de son côté");
     assert.match(ctxSrc, /const semaineChiffree = \{\s*targetKm: targetKmDuPlan, longRunKm, reserveKm: longRunReserveKm, easyPace: allureCalcul, warmMin: warmCool\.warm, coolMin: warmCool\.cool \}/);
     assert.match(ctxSrc, /enRepriseArret \? qualitesTenablesAvecFooting\(semaineChiffree\)/);
@@ -2261,7 +2265,8 @@ async function main() {
     assert.equal(inconnuGrand.weekPlan.repriseArret, undefined); assert.deepEqual(inconnuGrand.readiness.reasons.filter((r) => /^reprise après/.test(r)), [], "volume d'avant inconnu, grosse semaine : un motif de reprise est ajouté");
     // (f) HORS CHAMP. Un petit coureur SANS arrêt garde ses séances ; sous consignes du kinésithérapeute, la règle
     // ne s'applique pas (leur fenêtre de séances décide déjà).
-    const sansArret = await contexte({ seances: avantReel(1, 20 / 6) });
+    // (26 km : à 20 km en six sorties de 17 minutes, plus de séance dure depuis le 26/12/2026, `tests/gardes-semaine`.)
+    const sansArret = await contexte({ seances: avantReel(1, 26 / 6) });
     assert.equal(sansArret.weekPlan.repriseArret, undefined, "un petit coureur sans arrêt est dit en reprise");
     assert.doesNotMatch(sansArret.readiness.reasons.join(" | "), /trop petite/);
     assert.ok(sansArret.weekPlan.qBudget >= 1, `précondition : le petit coureur sans arrêt n'a aucune séance de qualité (${sansArret.weekPlan.qBudget})`);
@@ -2348,7 +2353,7 @@ async function main() {
     assert.equal(normales, 4);
     assert.equal(Date, DateAvant, "l'horloge du test n'a pas été rétablie après les scènes");
     assert.ok(comparees >= 2, `précondition : ${comparees} séance(s) comparable(s) entre la marche de sortie et la semaine suivante`);
-    assert.match(codeNu("src/lib/ai/coachContext.ts"), /const doseReduite = semaineAllegeeDuBloc \|\| repriseCetteSemaine \|\| qualiteReprise != null \|\| marcheSortie != null;/);
+    assert.match(codeNu("src/lib/ai/coachContext.ts"), /const doseReduite = semaineAllegeeDuBloc \|\| doseAffutage \|\| repriseCetteSemaine \|\| qualiteReprise != null \|\| marcheSortie != null;/);
   });
 
   await test("un volume d'avant l'arrêt de 12 km ou moins est plafonné à lui-même, jamais sous un footing", async () => {

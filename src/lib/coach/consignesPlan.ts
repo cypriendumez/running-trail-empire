@@ -22,6 +22,7 @@
 //  Le texte français reste canonique : le footing réutilise `recupDetail`, que la montre lit déjà.
 // ─────────────────────────────────────────────────────────────────────────────
 import type { Lang } from "@/lib/i18n/translations";
+import { GARDES_T } from "@/lib/coach/gardesSemaineI18n";
 import { PLAN_T } from "@/lib/ai/planI18n";
 import type { PlanDay, PlanDayText } from "@/lib/ai/autoPlan";
 import type { ConsignesKine } from "@/lib/health/consignesKine";
@@ -385,7 +386,7 @@ export function appliquerAptitude(plan: readonly PlanDay[]): PlanDay[] {
       // chaque renfo dit de sauter ce qui sollicite la zone) — relecture du 10/11/2026.
       return reecrire(jour, "Renfo", (l) => {
         const avant = texteDe(jour, l).detail;
-        return { ...texteDe(jour, l), detail: SANS_COURSE[l].renfo + (avant.includes(PLAN_T[l].renfoDouleur) ? PLAN_T[l].renfoDouleur : "") };
+        return { ...texteDe(jour, l), detail: SANS_COURSE[l].renfo + (avant.includes(PLAN_T[l].renfoDouleur) || avant.includes(GARDES_T[l].renfoHaut) ? PLAN_T[l].renfoDouleur : "") };
       });
     }
     if (GARDES_SANS_COURSE.has(jour.type)) return jour;
@@ -462,6 +463,8 @@ export function pourquoiCourseMalaise(why: string, l: Lang): string {
   const kine = prendre(motifDe(T[l].course));
   const controle = prendre(new RegExp(echapper(PLAN_T[l].courseWhyControle)));
   const douleur = prendre(new RegExp(echapper(PLAN_T[l].douleurOrientation.trim())));
+  // L'avis à demander avant le départ d'une course, quand une douleur est en cours (`gardesSemaine`) : jamais coupé.
+  const depart = prendre(new RegExp(echapper(GARDES_T[l].courseDouleur)));
   const feu = prendre(motifDe(PLAN_T[l].courseFeuRouge));
   // Le feu rouge réduit à ses motifs, puis à son PREMIER motif (le second peut être long : une reprise après un arrêt).
   const avantMotif = PLAN_T[l].courseFeuRouge("§").split("§")[0].trim();
@@ -474,6 +477,7 @@ export function pourquoiCourseMalaise(why: string, l: Lang): string {
   };
   ajouter(kine?.[0].trim());
   ajouter(controle?.[0]);
+  ajouter(depart?.[0]);
   ajouter(douleur?.[0]);
   ajouter(feu?.[0].trim(), feuCourt, feuPremier);
   ajouter(reste.replace(/\s+/g, " ").trim());

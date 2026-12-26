@@ -81,7 +81,7 @@ const jourMoins = (jour: string, n: number) => { const d = new Date(`${jour}T12:
  *   - 28 j (jours ratés) : le même jour de la semaine manqué à 14 et 21 j (2 fois, pas « ≥ 3 ») ;
  *     un 3e à 28 j retirerait ce jour du plan.
  */
-type Options = { dureVeille?: boolean; objectif?: boolean; qualiteIlYa?: number; nuitCourteIlYa?: number; riche?: boolean; manquees?: number[] };
+type Options = { dureVeille?: boolean; objectif?: boolean; qualiteIlYa?: number; nuitCourteIlYa?: number; riche?: boolean; manquees?: number[]; montee?: boolean };
 function tables(jourCoureur: string, o: Options = {}): Record<string, Ligne[]> {
   const repos = o.riche ? [0, 3] : [3, 6];
   const manquees = o.manquees ?? [];
@@ -97,7 +97,7 @@ function tables(jourCoureur: string, o: Options = {}): Record<string, Ligne[]> {
     performance_baselines: [{ user_id: "u", vma_kmh: 16, max_hr: 190, tested_at: jourMoins(jourCoureur, 30) }],
     workouts: Array.from({ length: 70 }, (_, k) => k + 1).filter((n) => !repos.includes(n % 7) && !manquees.includes(n)).map((n) => ({
       user_id: "u", date: jourMoins(jourCoureur, n), type: n === 1 && o.dureVeille ? "intervals" : "easy", sport: "run",
-      distance_km: 8, duration_seconds: 2640, elevation_gain_m: 30, avg_hr: 140, max_hr: 155, tss: 40 })),
+      distance_km: o.montee && n <= 22 ? 9 : 8, duration_seconds: o.montee && n <= 22 ? 2970 : 2640, elevation_gain_m: 30, avg_hr: 140, max_hr: 155, tss: 40 })),
     sleep_data: derniereNuit == null ? [] : Array.from({ length: 14 }, (_, k) => nuit(derniereNuit + k, k === 0)),
     hrv_data: o.riche ? Array.from({ length: 30 }, (_, k) => ({ user_id: "u", date: jourMoins(jourCoureur, k + 1), rmssd: 62 + (k % 3), sdnn: null })) : [],
     notifications: [
@@ -179,8 +179,8 @@ async function main() {
   });
 
   await test("la nuit du dimanche au lundi, la semaine allégée du bloc ne saute pas", async () => {
-    const n = await lecture(nuitDe("2026-11-16", 1), "2026-11-16", { objectif: false });
-    const m = await lecture("2026-11-16T08:00:00Z", "2026-11-16", { objectif: false });
+    const n = await lecture(nuitDe("2026-11-16", 1), "2026-11-16", { objectif: false, montee: true });
+    const m = await lecture("2026-11-16T08:00:00Z", "2026-11-16", { objectif: false, montee: true });
     assert.equal(n.jourServeur, 15, "précondition : à 0 h 30 le lundi à Paris, le serveur est encore dimanche");
     assert.equal(m.ctx.cycle.deload, true, "précondition : le lundi 16/11/2026 (semaine ISO 47) ouvre la semaine allégée");
     assert.equal(n.ctx.cycle.deload, true, "à 0 h 30 le lundi, la semaine allégée a sauté (semaine du bloc prise à l'heure du serveur)");

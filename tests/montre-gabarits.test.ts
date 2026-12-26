@@ -95,7 +95,7 @@ async function main() {
     ["cotesCourtes", Q.cotesCourtes(10), "VMA Qualité", null, 10],
     ["cotesMoyennes", Q.cotesMoyennes(6), "VMA Qualité", null, 6],
     ["cotesLongues", Q.cotesLongues(4), "VMA Qualité", null, 4],
-    ["cotesDescente", Q.cotesDescente, "VMA Qualité", null, 5],
+    ["cotesDescente", Q.cotesDescente(5), "VMA Qualité", null, 5],
     ["maraBloc20", Q.maraBloc20("4'45"), "Spécifique Qualité", 2 * 1200 + 240, 2],
     ["maraBloc15", Q.maraBloc15("4'45"), "Spécifique Qualité", 3 * 900 + 2 * 180, 3],
     ["maraFinish", Q.maraFinish("4'45"), "Spécifique Qualité", 1800, 1],

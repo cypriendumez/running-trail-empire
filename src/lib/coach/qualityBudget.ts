@@ -86,6 +86,16 @@ export type QualityBudgetInput = {
   noMaxEffort: boolean;
   /** Antécédent qui interdit toute intensité (covid long, `lib/health/effortMaximal`) : zéro qualité. */
   sansIntensite?: boolean;
+  /**
+   * AUCUNE SÉANCE DURE, quel que soit le plancher (26/12/2026, règles de @HeadCoach, `lib/coach/gardesSemaine`) : douleur du
+   * bas du corps, ou nuits ET VFC mauvaises ensemble, ou volume trop petit pour en porter une (`petitVolume`).
+   */
+  sansSeanceDure?: boolean;
+  /**
+   * UNE SEULE NOUVEAUTÉ À LA FOIS (26/12/2026) : sous 35 km par semaine et sans séance dure depuis quatre semaines, la première
+   * semaine en porte UNE. Une coureuse à 28 km de footings en recevait deux d'un coup.
+   */
+  premiereDure?: boolean;
   /** Années de pratique — plafonne la qualité quel que soit le cardio. */
   runYears: number | null;
   /** Plafond du mode perte de poids, s'il est actif. */
@@ -324,6 +334,8 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   // MARCHE-COURSE : qui ne court pas encore 30 minutes d'affilée n'a rien à faire d'une
   // séance de VMA ou de seuil. En dernier, comme la récupération : aucun plancher ne la relève.
   if (i.marcheCourse) qBudget = 0;
+  if (i.premiereDure) qBudget = Math.min(1, qBudget);
+  if (i.sansSeanceDure) qBudget = 0;
 
   // SANS OBJECTIF, LE CHOIX DU COUREUR (21/12/2026). Après les planchers : « jamais zéro qualité » posait une VMA à
   // qui voulait seulement courir. Il ne relève rien : un budget déjà plus bas y reste.
