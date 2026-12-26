@@ -28,6 +28,7 @@ import { Container, Section, SectionHeading } from "@/components/ui/Container";
 import { btnClass } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { LANDING } from "@/components/landing/landingI18n";
+import { polarSansEnvoi } from "@/lib/watch/polarSansEnvoi";
 import { estAppliNative, plateformeNative } from "@/lib/natif/appli";
 import { acheterDansLAppli, restaurerAchats, prixDansLAppli } from "@/lib/natif/achat";
 import { ACHAT_NATIF, GESTION_ABONNEMENTS, type PlateformeStore } from "@/lib/natif/achatI18n";
@@ -100,6 +101,16 @@ export default function PricingPage() {
       .then((j) => { if (j && typeof j.jours === "number") setEssai({ connecte: !!j.connecte, jours: j.jours, vente: j.vente === true, abonnement: j.abonnement === "site" || j.abonnement === "autre" ? j.abonnement : null }); })
       .catch(() => { /* le bouton reste neutre : mieux qu'un chiffre inventé */ });
   }, []);
+
+  /** Porte une Polar : dit au-dessus du bouton que sa montre ne recevra pas la séance, AVANT de payer. */
+  const [polar, setPolar] = useState(false);
+  const peutAcheter = essai?.connecte === true && essai.abonnement === null;
+  useEffect(() => {
+    if (!peutAcheter) return;
+    const lire = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    // Lecture ratée : rien d'affiché ici, la ligne de la carte Premium le dit déjà à tout le monde.
+    void Promise.all([lire("/api/polar/status"), lire("/api/watch/status")]).then(([p, m]) => setPolar(polarSansEnvoi(p, m)));
+  }, [peutAcheter]);
 
   /** Le libellé d'une formule payante, ou `null` tant qu'on ne sait pas quoi promettre. */
   const libelleAbo = (): string | null => {
@@ -286,6 +297,9 @@ export default function PricingPage() {
                       </li>
                     ))}
                   </ul>
+                  {plan.cle === "premium" && peutAcheter && polar && (
+                    <p className="mt-6 rounded-xl bg-white/10 px-4 py-3 text-sm leading-relaxed text-white/80">{P.polar}</p>
+                  )}
                   {/* ⚠️ VENTE FERMÉE (`lib/billing/vente` : SIREN, médiateur, début d'activité) :
                       pas de bouton qui mènerait à un refus, un message honnête à la place —
                       sur le web comme dans l'appli des stores. */}
