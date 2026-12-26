@@ -1,16 +1,15 @@
 // La semaine de Claude, telle que le coureur la lit : les étapes sont écrites PAR LE CODE, donc jamais différentes de celles de la montre.
-import { basDuCorps } from "@/lib/coach/gardesSemaine";
-import { actives, etatDe, mesurer, type Dossier, type Etape, type JourOpus } from "./semaine";
+import { AVEC_PLAGE, etatDe, mesurer, plageFacile, type Dossier, type Etape, type JourOpus } from "./semaine";
 
 const deux = (n: number) => String(n).padStart(2, "0");
 export const allure = (s: number) => `${Math.floor(Math.round(s) / 60)}'${deux(Math.round(s) % 60)}`;
 const nombre = (x: number) => String(Math.round(x * 10) / 10).replace(".", ",");
 export const duree = (min: number) => { const m = Math.round(min); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${deux(m % 60)}`; };
-const quantite = (e: Etape) => { if (e.metres != null) return e.metres < 1000 ? `${Math.round(e.metres)} m` : `${nombre(e.metres / 1000)} km`; const s = Math.round((e.minutes ?? 0) * 60); return s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${deux(s % 60)}` : `${s / 60} min`; };
+const quantite = (e: Etape) => { if (e.metres != null) return e.metres < 1000 ? `${Math.round(e.metres)} m` : `${String(Math.round(e.metres / 10) / 100).replace(".", ",")} km`; const s = Math.round((e.minutes ?? 0) * 60); return s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${deux(s % 60)}` : `${s / 60} min`; };
 const NOM: Record<Etape["role"], string> = { echauffement: "d'échauffement", facile: "de footing", effort: "", recup: "de récupération", retour: "de retour au calme", marche: "de marche" };
 
-function etape(e: Etape, velo: boolean): string {
-  const r = e.rapide ?? e.lente, l = e.lente ?? e.rapide;
+function etape(e: Etape, velo: boolean, d: Dossier): string {
+  const sans = e.rapide == null && e.lente == null && AVEC_PLAGE.includes(e.role) ? plageFacile(d) : null, r = sans?.[0] ?? e.rapide ?? e.lente, l = sans?.[1] ?? e.lente ?? e.rapide;
   const a = velo || r == null || l == null || e.role === "marche" ? "" : r === l ? ` à ${allure(r)}/km` : e.role === "effort" ? ` à ${allure(r)}-${allure(l)}/km` : ` entre ${allure(r)} et ${allure(l)}/km`;
   return `${quantite(e)}${velo ? (e.role === "effort" ? " d'effort" : e.role === "facile" ? " de vélo souple" : ` ${NOM[e.role]}`) : NOM[e.role] ? ` ${NOM[e.role]}` : a ? "" : " d'effort"}${a}`;
 }
@@ -19,18 +18,14 @@ function etape(e: Etape, velo: boolean): string {
 export function detailDe(j: JourOpus, d: Dossier): string {
   if (!j.blocs.length) return "";
   const velo = j.type === "Vélo", m = mesurer(j, d);
-  const t = j.blocs.map((b) => { const s = b.etapes.map((e) => etape(e, velo)).join(", puis "); return b.fois > 1 ? `${b.fois} × (${s})` : s; }).join(" → ");
+  const t = j.blocs.map((b) => { const s = b.etapes.map((e) => etape(e, velo, d)).join(", puis "); return b.fois > 1 ? `${b.fois} × (${s})` : s; }).join(" → ");
   return `${t}. Total : ${velo || !m.courue ? "" : `environ ${nombre(m.km)} km, `}${duree(m.minutes)}${j.dplus ? `, ${Math.round(j.dplus)} m de montée` : ""}.`;
 }
 
-/** La règle d'arrêt : écrite par Pacevo, jamais laissée à Claude, le jour d'une épreuve compris. */
+/** La règle d'arrêt : écrite par Pacevo sur CHAQUE sortie, épreuve comprise. Claude n'a pas le droit d'en parler. */
 export function regleArret(j: JourOpus, d: Dossier): string {
-  if (!mesurer(j, d).courue && j.type !== "Vélo" && j.type !== "Course") return "";
-  // La gêne qui touche la course passe devant : celle de l'épaule cachait celle du genou.
-  const l = actives(d), x = l.find((y) => basDuCorps(y)) ?? l[0];
-  if (x) return basDuCorps(x) ? "Si la douleur revient ou augmente, arrête-toi et marche. Si elle est encore là le lendemain, ne cours pas et demande l'avis d'un médecin ou d'un kinésithérapeute." : "Si la douleur augmente pendant la séance, arrête-toi. Si elle dure, demande l'avis d'un médecin ou d'un kinésithérapeute.";
-  if (etatDe(d).fatigue) return "Si tu te réveilles encore épuisé ce jour-là, repose-toi : la séance ne se rattrape pas.";
-  return "";
+  if (!mesurer(j, d).minutes && j.type !== "Course") return "";
+  return `Si une douleur apparaît, arrête-toi. Si elle est encore là le lendemain, ne cours pas et demande l'avis d'un médecin ou d'un kinésithérapeute.${etatDe(d).fatigue ? " Si tu te réveilles encore épuisé ce jour-là, repose-toi : la séance ne se rattrape pas." : ""}`;
 }
 
 export type JourLu = { date: string; type: JourOpus["type"]; titre: string; detail: string; pourquoi: string };

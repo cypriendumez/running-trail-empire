@@ -1,6 +1,6 @@
 /** Des coureurs tirés au sort (graine fixe), des semaines saines, des dangers injectés : le banc de `coach/opus/semaine`. */
 import { joursReposApresCourse, kmEffort } from "../../src/lib/coach/gardesSemaine";
-import { bornesDe, ecart, etatDe, mesurer, plafondJour, plus, type Bloc, type Bornes, type Dossier, type JourOpus } from "../../src/lib/coach/opus/semaine";
+import { bornesDe, espace, ecart, etatDe, mesurer, plafondJour, plus, type Bloc, type Bornes, type Dossier, type JourOpus } from "../../src/lib/coach/opus/semaine";
 
 export function hasard(graine: number) { let s = graine >>> 0; const r = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   return { r, entre: (a: number, b: number) => a + r() * (b - a), entier: (a: number, b: number) => Math.floor(a + r() * (b - a + 1)), un: <T>(l: readonly T[]) => l[Math.floor(r() * l.length)], si: (p: number) => r() < p }; }
@@ -40,7 +40,7 @@ export function semaineSage(d: Dossier, q = 0.85, b: Bornes = bornesDe(d)): Jour
   let libres = b.courables.map(i);
   const ep = d.epreuves.filter((x) => i(x.date) >= 0 && i(x.date) < 7)[0], jc = ep ? i(ep.date) : -1;
   if (ep && ep.date >= b.courirDes) { P[jc] = { ...jour(ep.date, "Course", []), titre: "Ton épreuve" }; const sans = joursReposApresCourse(kmEffort(ep.km, ep.dplus)); libres = libres.filter((x) => x < jc || x > jc + sans); }
-  const pris: number[] = []; for (const x of libres) { if (pris.length >= b.sorties) break; if (!pris.length || x - pris[pris.length - 1] >= b.ecartJours) pris.push(x); }
+  const pris: number[] = []; for (const x of libres) { if (pris.length >= b.sorties) break; if (!pris.length || x - pris[pris.length - 1] >= (espace(plus(d.aujourdhui, x), d, e) ? 2 : b.ecartJours)) pris.push(x); }
   if (!pris.length || b.semaineMax < 1) return P;
   const hier = d.sorties.some((x) => x.date === plus(d.aujourdhui, -1) && (x.km * d.allureFacile) / 60 >= 75);
   let reste = b.semaineMax * q; const long = pris[pris.length - 1], kmLong = Math.min(plafondJour(P[long].date, d, b, e) * q, long === 0 && hier ? Math.max(4, 4500 / d.allureFacile) : Infinity, pris.length > 2 ? reste * 0.4 : pris.length > 1 ? reste * 0.55 : reste); 
@@ -49,7 +49,7 @@ export function semaineSage(d: Dossier, q = 0.85, b: Bornes = bornesDe(d)): Jour
   let poses = 0;
   for (const x of autres) { const part = reste / (autres.length - autres.indexOf(x));
     const peut = poses < b.durs && autres.length - poses > 1 && (!b.dursDes || P[x].date >= b.dursDes) && Math.abs(long - x) > 1 && !autres.some((y) => Math.abs(y - x) === 1 && reste / autres.length >= 0.9 * e.longue) && dures.every((y) => Math.abs(y - x) > 1 && !(y === jc && (x > jc || jc - x < 3)));
-    if (peut) { const r = rapide(P[x].date, 3, Math.max(1, Math.min(10, (b.seuilMax * q) / 3)), 0.86, d), km = mesurer(r, d).km; if (km <= Math.min(plafondJour(P[x].date, d, b, e), reste - 0.5 * (autres.length - autres.indexOf(x) - 1))) { P[x] = r; reste -= km; dures.push(x); poses++; continue; } }
+    if (peut) { const r = rapide(P[x].date, 3, Math.max(1, Math.min(10, (b.seuilMax * q * (d.epreuves.some((y) => y.date > P[x].date && ecart(P[x].date, y.date) <= 7 && kmEffort(y.km, y.dplus) >= 20) ? 0.55 : 1)) / 3)), 0.86, d), km = mesurer(r, d).km; if (km <= Math.min(plafondJour(P[x].date, d, b, e), reste - 0.5 * (autres.length - autres.indexOf(x) - 1))) { P[x] = r; reste -= km; dures.push(x); poses++; continue; } }
     const km = Math.min(part, plafondJour(P[x].date, d, b, e) * q, Math.max(4, 4500 / d.allureFacile, 0.75 * e.longue), Math.abs(x - long) === 1 || pris.includes(x - 1) || (x === 0 && hier) ? Math.max(4, 4500 / d.allureFacile) : Infinity); if (km >= 0.6) { P[x] = facile(P[x].date, km, d); reste -= mesurer(P[x], d).km; } }
   return P;
 }

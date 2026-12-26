@@ -38,9 +38,11 @@ export async function semaineParClaude(d: Dossier, p: Profil, demander: (x: Dema
       if (o.jusquA - heure() < TEMPS_MIN) return pacevo("délai dépassé");
       if (!(o.budget.reste - cout >= o.budget.pireAppel)) return pacevo("plafond du mois");
       appels++;
-      let r: Reponse; try { r = await demander({ systeme: MISSION, message, schema: SCHEMA, jusquA: o.jusquA, jetonsMax: JETONS_MAX }); } catch { r = { ok: false, raison: "appel en échec" }; }
+      const echec = (raison: string): Reponse => ({ ok: false, raison }); let r: Reponse, minuterie: ReturnType<typeof setTimeout> | undefined;
+      // L'heure limite se tient ICI : un appel qui ne répond jamais ne bloque pas la semaine, et il compte au pire prix.
+      try { r = (await Promise.race([demander({ systeme: MISSION, message, schema: SCHEMA, jusquA: o.jusquA, jetonsMax: JETONS_MAX }), new Promise<Reponse>((f) => { minuterie = setTimeout(() => f(echec("délai dépassé")), o.jusquA - heure()); })])) ?? echec("réponse vide"); } catch { r = echec("appel en échec"); } finally { clearTimeout(minuterie); }
       // Un coût inconnu compte au pire.
-      cout += r.cout ?? o.budget.pireAppel;
+      cout += typeof r.cout === "number" && Number.isFinite(r.cout) && r.cout >= 0 ? r.cout : o.budget.pireAppel;
       // Une panne ne se redemande pas ici : le client a déjà réessayé, et chaque appel se paie.
       if (!r.ok) return pacevo(r.raison);
       const lu = r.coupee ? { motifs: ["la réponse a été coupée : écris plus court"] } : lire(r.texte, d);
