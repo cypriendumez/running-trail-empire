@@ -81,20 +81,22 @@ test("Polar ne reçoit pas la séance : dit sur la carte Premium et au-dessus du
     assert.match(d.pricing.polar, /Polar/, l);
   }
   assert.equal(new Set(Object.values(LANDING).map((d) => d.pricing.polar)).size, Object.keys(LANDING).length, "une langue recopiée");
-  const page = readFileSync("src/app/pricing/page.tsx", "utf8").replace(/\{?\/\*[\s\S]*?\*\/\}?/g, "");
+  const page = nu("src/app/pricing/page.tsx");
   const avis = page.indexOf("{P.polar}"), bouton = page.indexOf("souscrire(plan.cle");
   assert.ok(avis > 0 && avis < bouton, "l'avis Polar n'est plus avant le bouton d'achat");
   assert.match(page, /\{plan\.cle === "premium" && peutAcheter && polar && \(\s*<p [^>]*>\{P\.polar\}<\/p>/, "l'avis ne dépend plus de la montre ou de l'abonnement");
   assert.match(page, /const peutAcheter = essai\?\.connecte === true && essai\.abonnement === null;/);
+  assert.match(page, /const lire = \(url: string\) => fetch\(url\)\.then\(\(r\) => \(r\.ok \? r\.json\(\) : null\)\)/, "les statuts ne sont plus lus");
   assert.match(page, /if \(!peutAcheter\) return;/, "un visiteur ou un abonné déclenche les lectures");
-  assert.match(page, /\[lire\("\/api\/polar\/status"\), lire\("\/api\/watch\/status"\)\]\)\.then\(\(\[p, m\]\) => setPolar\(polarSansEnvoi\(p, m\)\)\)/, "l'avis n'est plus branché sur les deux statuts");
+  assert.match(page, /\[lire\("\/api\/polar\/status"\), lire\("\/api\/watch\/status"\)\]\)\.then\(\(\[p, m\]\) => setPolar\(polarSansEnvoi\(p, m\)\)\);\s*\}, \[peutAcheter\]\);/, "l'avis n'est plus branché sur les deux statuts");
 });
 test("qui porte une Polar : liaison directe ou intervals.icu, jamais une autre montre ni une lecture ratée", () => {
   const lu = (appareil: string | null, source: string | null, pushReady = false) => ({ pushReady, lecture: { appareil, source } });
   assert.equal(polarSansEnvoi({ reliee: true }, { pushReady: false, lecture: null }), true);
-  assert.equal(polarSansEnvoi({ reliee: true }, null), true, "statut de la montre en panne : la liaison Polar suffit");
+  assert.equal(polarSansEnvoi({ reliee: true }, null), false, "statut de la montre en panne : peut-être une Garmin, on se tait");
   assert.equal(polarSansEnvoi({ reliee: false }, lu("Polar Vantage V3", "POLAR")), true);
   assert.equal(polarSansEnvoi(null, lu(null, "POLAR")), true);
+  assert.equal(polarSansEnvoi(null, lu("Polar Pacer", null)), true);
   assert.equal(polarSansEnvoi({ reliee: true }, { pushReady: true, lecture: null }), false, "une Garmin reçoit déjà la séance");
   assert.equal(polarSansEnvoi({ reliee: false }, lu("Apple Watch Series 9", "HEALTHFIT")), false);
   assert.equal(polarSansEnvoi({ reliee: true, intervals: true }, lu("Garmin Forerunner 165", "GARMIN_CONNECT")), false, "ancienne liaison Polar, Garmin au poignet");

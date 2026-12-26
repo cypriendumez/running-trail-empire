@@ -282,7 +282,7 @@ const de: LandingDict = {
     noteEssai: "Karte erforderlich. Ohne Kündigung vor Ende der {n} Testtage werden {prix} {rythme} automatisch abgebucht.",
     noteAbo: "{prix} {rythme}, ab heute und dann zu jeder Verlängerung abgebucht, sofern du nicht kündigst.",
     rythme: { mois: "pro Monat", an: "pro Jahr" },
-    polar: "Deine Polar-Uhr: Deine Läufe kommen in Pacevo an, aber Polar lässt nicht zu, dass die Einheit des Tages auf die Uhr gesendet wird. Du folgst ihr in der App.",
+    polar: "Deine Polar-Uhr: Deine Läufe kommen bei Pacevo an, aber Polar lässt nicht zu, dass die Einheit des Tages auf die Uhr gesendet wird. Du folgst ihr in der App.",
     venteFermee: "Kostenpflichtige Abos sind noch nicht verfügbar. Erstelle bis dahin dein Gratis-Konto und nutze die Testphase ab der Registrierung.",
     gratuitNote: "Ohne Karte, ohne zeitliche Begrenzung",
     plans: [
