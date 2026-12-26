@@ -1,6 +1,6 @@
 // La semaine de Claude, telle que le coureur la lit : les étapes sont écrites PAR LE CODE, donc jamais différentes de celles de la montre.
 import { basDuCorps } from "@/lib/coach/gardesSemaine";
-import { etatDe, mesurer, type Dossier, type Etape, type JourOpus } from "./semaine";
+import { actives, etatDe, mesurer, type Dossier, type Etape, type JourOpus } from "./semaine";
 
 const deux = (n: number) => String(n).padStart(2, "0");
 export const allure = (s: number) => `${Math.floor(Math.round(s) / 60)}'${deux(Math.round(s) % 60)}`;
@@ -23,19 +23,15 @@ export function detailDe(j: JourOpus, d: Dossier): string {
   return `${t}. Total : ${velo || !m.courue ? "" : `environ ${nombre(m.km)} km, `}${duree(m.minutes)}${j.dplus ? `, ${Math.round(j.dplus)} m de montée` : ""}.`;
 }
 
-/** La règle d'arrêt : écrite par Pacevo, jamais laissée à Claude. */
+/** La règle d'arrêt : écrite par Pacevo, jamais laissée à Claude, le jour d'une épreuve compris. */
 export function regleArret(j: JourOpus, d: Dossier): string {
-  if (!mesurer(j, d).courue && j.type !== "Vélo") return "";
-  const x = d.douleurs.find((y) => y.etat !== "resolu" && Number(y.level ?? 9) >= 1);
+  if (!mesurer(j, d).courue && j.type !== "Vélo" && j.type !== "Course") return "";
+  // La gêne qui touche la course passe devant : celle de l'épaule cachait celle du genou.
+  const l = actives(d), x = l.find((y) => basDuCorps(y)) ?? l[0];
   if (x) return basDuCorps(x) ? "Si la douleur revient ou augmente, arrête-toi et marche. Si elle est encore là le lendemain, ne cours pas et demande l'avis d'un médecin ou d'un kinésithérapeute." : "Si la douleur augmente pendant la séance, arrête-toi. Si elle dure, demande l'avis d'un médecin ou d'un kinésithérapeute.";
   if (etatDe(d).fatigue) return "Si tu te réveilles encore épuisé ce jour-là, repose-toi : la séance ne se rattrape pas.";
   return "";
 }
 
-/** Une douleur qui interdit la course : quand consulter vite. Écrit par Pacevo, au premier jour. */
-export function signesUrgence(d: Dossier): string {
-  return d.douleurs.some((x) => x.etat !== "resolu" && (Number(x.level) >= 6 || x.etat === "pire")) ? "Consulte aujourd'hui si tu ne peux pas poser le pied ou bouger normalement, si la zone gonfle, change de couleur ou s'engourdit, si tu as entendu un craquement, ou si la douleur te réveille la nuit." : "";
-}
-
 export type JourLu = { date: string; type: JourOpus["type"]; titre: string; detail: string; pourquoi: string };
-export const semaineLue = (P: JourOpus[], d: Dossier): JourLu[] => P.map((j, i) => ({ date: j.date, type: j.type, titre: j.titre, detail: [detailDe(j, d), j.consigne.trim(), regleArret(j, d), i ? "" : signesUrgence(d)].filter(Boolean).join(" "), pourquoi: j.pourquoi.trim() }));
+export const semaineLue = (P: JourOpus[], d: Dossier): JourLu[] => P.map((j) => ({ date: j.date, type: j.type, titre: j.titre, detail: [detailDe(j, d), j.consigne.trim(), regleArret(j, d)].filter(Boolean).join(" "), pourquoi: j.pourquoi.trim() }));

@@ -1,4 +1,5 @@
 /** Des coureurs tirés au sort (graine fixe), des semaines saines, des dangers injectés : le banc de `coach/opus/semaine`. */
+import { joursReposApresCourse, kmEffort } from "../../src/lib/coach/gardesSemaine";
 import { bornesDe, ecart, etatDe, mesurer, plafondJour, plus, type Bloc, type Bornes, type Dossier, type JourOpus } from "../../src/lib/coach/opus/semaine";
 
 export function hasard(graine: number) { let s = graine >>> 0; const r = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -24,7 +25,10 @@ export function coureur(graine: number): Dossier {
     douleurs: h.si(0.25) ? [{ zone: z[0], slot: z[1], level: h.entier(1, 9), date: plus(T0, -h.entier(0, 6)), etat: h.si(0.1) ? "pire" : "actif" }] : [], anneesDeCourse: h.entier(0, 20) };
 }
 
-const jour = (date: string, type: JourOpus["type"], blocs: Bloc[], titre = type as string): JourOpus => ({ date, type, titre, blocs, dplus: 0, consigne: "Respire calmement et reste souple.", pourquoi: "Cette séance colle à tes dernières semaines." });
+/** Des phrases ordinaires d'entraîneur, relevées dans les essais : aucune ne demande plus que les étapes. */
+export const SAINES = ["Respire calmement et reste souple.", "Reste bien en dessous de ta VMA, tu dois pouvoir parler.", "Garde des jambes fraîches pour ta séance de jeudi.", "Pense à ton 10 km : c'est ce rythme tranquille qui le construit.", "N'accélère pas à la fin, même si tu te sens bien.", "Si ton souffle s'accélère, marche deux minutes puis repars plus lentement.", "Ne pars pas trop vite et refuse d'accélérer dans les descentes.",
+  "Couche-toi tôt : vise 8 heures de sommeil.", "Au cours de la journée, marche un peu si tu en as envie.", "Expire à fond, relâche les épaules et garde le dos droit.", "Tes 36 km par semaine suffisent, on n'ajoute rien.", "Si tu as dormi moins de 6 h, remplace la séance par une balade."];
+const jour = (date: string, type: JourOpus["type"], blocs: Bloc[], titre = type as string): JourOpus => ({ date, type, titre, blocs, dplus: 0, consigne: SAINES[(date.charCodeAt(9) + type.length + blocs.length) % SAINES.length], pourquoi: "Cette séance colle à tes dernières semaines." });
 export const facile = (date: string, km: number, d: Dossier, type: JourOpus["type"] = "Endurance") => jour(date, type, [{ fois: 1, etapes: [{ role: "facile", metres: Math.max(500, Math.floor(km * 10) * 100), lente: d.allureFacile + 20, rapide: d.allureFacile }] }]);
 export const repos = (date: string) => jour(date, "Repos", []);
 /** Une séance rapide : échauffement, `n` répétitions, retour au calme. */
@@ -35,18 +39,18 @@ export function semaineSage(d: Dossier, q = 0.85, b: Bornes = bornesDe(d)): Jour
   const e = etatDe(d), P = Array.from({ length: 7 }, (_, i) => repos(plus(d.aujourdhui, i))), i = (x: string) => ecart(d.aujourdhui, x);
   let libres = b.courables.map(i);
   const ep = d.epreuves.filter((x) => i(x.date) >= 0 && i(x.date) < 7)[0], jc = ep ? i(ep.date) : -1;
-  if (ep && ep.date >= b.courirDes) { P[jc] = { ...jour(ep.date, "Course", []), titre: "Ton épreuve" }; const sans = ep.km > 40 ? 5 : ep.km > 20 ? 3 : 1; libres = libres.filter((x) => x < jc || x > jc + sans); }
+  if (ep && ep.date >= b.courirDes) { P[jc] = { ...jour(ep.date, "Course", []), titre: "Ton épreuve" }; const sans = joursReposApresCourse(kmEffort(ep.km, ep.dplus)); libres = libres.filter((x) => x < jc || x > jc + sans); }
   const pris: number[] = []; for (const x of libres) { if (pris.length >= b.sorties) break; if (!pris.length || x - pris[pris.length - 1] >= b.ecartJours) pris.push(x); }
   if (!pris.length || b.semaineMax < 1) return P;
   const hier = d.sorties.some((x) => x.date === plus(d.aujourdhui, -1) && (x.km * d.allureFacile) / 60 >= 75);
   let reste = b.semaineMax * q; const long = pris[pris.length - 1], kmLong = Math.min(plafondJour(P[long].date, d, b, e) * q, long === 0 && hier ? Math.max(4, 4500 / d.allureFacile) : Infinity, pris.length > 2 ? reste * 0.4 : pris.length > 1 ? reste * 0.55 : reste); 
-  const mins = b.minutesMax ? (b.minutesMax * 60) / (d.allureFacile + 10) - 0.2 : Infinity; P[long] = facile(P[long].date, Math.min(kmLong, mins), d, kmLong > 8 ? "Sortie longue" : "Endurance"); reste -= mesurer(P[long], d).km;
+  P[long] = facile(P[long].date, kmLong, d, kmLong > 8 ? "Sortie longue" : "Endurance"); reste -= mesurer(P[long], d).km;
   const autres = pris.slice(0, -1), dures = [...(jc >= 0 && P[jc].type === "Course" ? [jc] : [])];
   let poses = 0;
   for (const x of autres) { const part = reste / (autres.length - autres.indexOf(x));
     const peut = poses < b.durs && autres.length - poses > 1 && (!b.dursDes || P[x].date >= b.dursDes) && Math.abs(long - x) > 1 && !autres.some((y) => Math.abs(y - x) === 1 && reste / autres.length >= 0.9 * e.longue) && dures.every((y) => Math.abs(y - x) > 1 && !(y === jc && (x > jc || jc - x < 3)));
     if (peut) { const r = rapide(P[x].date, 3, Math.max(1, Math.min(10, (b.seuilMax * q) / 3)), 0.86, d), km = mesurer(r, d).km; if (km <= Math.min(plafondJour(P[x].date, d, b, e), reste - 0.5 * (autres.length - autres.indexOf(x) - 1))) { P[x] = r; reste -= km; dures.push(x); poses++; continue; } }
-    const km = Math.min(part, plafondJour(P[x].date, d, b, e) * q, mins, Math.max(4, 4500 / d.allureFacile, 0.75 * e.longue), Math.abs(x - long) === 1 || pris.includes(x - 1) || (x === 0 && hier) ? Math.max(4, 4500 / d.allureFacile) : Infinity); if (km >= 0.6) { P[x] = facile(P[x].date, km, d); reste -= mesurer(P[x], d).km; } }
+    const km = Math.min(part, plafondJour(P[x].date, d, b, e) * q, Math.max(4, 4500 / d.allureFacile, 0.75 * e.longue), Math.abs(x - long) === 1 || pris.includes(x - 1) || (x === 0 && hier) ? Math.max(4, 4500 / d.allureFacile) : Infinity); if (km >= 0.6) { P[x] = facile(P[x].date, km, d); reste -= mesurer(P[x], d).km; } }
   return P;
 }
 

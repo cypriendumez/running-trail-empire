@@ -7,8 +7,7 @@
 //  montre s'en déduisent. L'arrêt et la fatigue se lisent dans les données, jamais dans une étiquette.
 //  ⚠️ PAS BRANCHÉ : aucune route n'appelle ce dossier (`tests/semaine-opus.test.ts` l'impose).
 // ─────────────────────────────────────────────────────────────────────────────
-import { basDuCorps, type DouleurLue } from "@/lib/coach/gardesSemaine";
-import { zoneSansTenue } from "@/lib/coach/retourVolume";
+import { basDuCorps, dureeMaxApresCourse, joursReposApresCourse, kmEffort, PREMIERE_APRES_FATIGUE_MIN, type DouleurLue } from "@/lib/coach/gardesSemaine";
 
 export const TYPES = ["Repos", "Endurance", "Récup", "Sortie longue", "Seuil", "VMA", "Spécifique", "Côtes", "Marche/course", "Renfo", "Vélo", "Course"] as const;
 export const ROLES = ["echauffement", "facile", "effort", "recup", "retour", "marche"] as const;
@@ -33,24 +32,30 @@ export const ecart = (de: string, a: string) => Math.round((Date.parse(`${a}T12:
 export const plus = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * JOUR).toISOString().slice(0, 10);
 const moy = (l: number[]) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0);
 const MARCHE = 600;
+const jourDe = (x: string) => new Date(`${x}T12:00:00Z`).getUTCDay();
 
 // ── CE QUE DISENT LES DONNÉES ────────────────────────────────────────────────
 export type Etat = {
   /** Kilomètres par semaine glissante, de la dernière (0) à la douzième. */ semaines: number[];
-  habitude: number; longue: number; dplus: number;
-  /** Jours sans courir d'une coupure en cours, ou finie depuis moins de trois semaines. */ arret: number;
-  fatigue: boolean; passee: { km: number; date: string } | null;
+  habitude: number; longue: number; dplus: number; /** La plus grosse montée d'une sortie, sur trente jours. */ montee: number;
+  /** Jours sans courir d'une coupure en cours, ou finie depuis peu. */ arret: number;
+  fatigue: boolean; /** Les courses des trois dernières semaines, en kilomètres d'effort (100 m de montée = 1 km). */ passees: { km: number; date: string }[];
+  /** Une séance rapide dans les six dernières semaines. */ rapideRecent: boolean;
 };
+const effort = (x: { km: number; dplus?: number | null }) => kmEffort(x.km, x.dplus);
 export function etatDe(d: Dossier): Etat {
-  // Une épreuve n'est pas de l'entraînement : elle triplait l'habitude d'un coureur à 7 km par semaine.
-  const toutes = d.sorties.filter((x) => x.km > 0 && x.date < d.aujourdhui), s = toutes.filter((x) => !d.epreuves.some((y) => y.date === x.date && Math.abs(y.km - x.km) <= 0.1 * y.km)), age = (x: Sortie) => ecart(x.date, d.aujourdhui);
+  const age = (x: { date: string }) => ecart(x.date, d.aujourdhui), toutes = d.sorties.filter((x) => x.km > 0 && x.date < d.aujourdhui);
+  // Une épreuve n'est pas de l'entraînement : elle triplait l'habitude d'un coureur à 7 km par semaine. Non inscrite, elle se reconnaît à sa taille, même vieille d'un mois.
+  const inscrite = (x: Sortie) => d.epreuves.some((y) => y.date === x.date && Math.abs(y.km - x.km) <= 0.1 * y.km);
+  const horsNorme = (x: Sortie) => { if (effort(x) < 15) return false; const l = toutes.filter((y) => y !== x && Math.abs(age(y) - age(x)) <= 60 && !inscrite(y)).map((y) => effort(y)); return l.length > 0 && effort(x) > 1.5 * Math.max(...l); };
+  const s = toutes.filter((x) => !inscrite(x) && !horsNorme(x));
   const semaines = Array.from({ length: 12 }, (_, k) => s.filter((x) => age(x) >= 7 * k + 1 && age(x) <= 7 * k + 7).reduce((t, x) => t + x.km, 0));
   const jours = [...new Set(toutes.map((x) => x.date))].sort();
   let arret = 0, avant = d.aujourdhui;
   for (let i = 0; i < jours.length; i++) {
     const fin = jours[i + 1] ?? d.aujourdhui, trou = ecart(jours[i], fin) - 1;
     // Une coupure ne compte plus une fois passé le temps qu'elle a duré, trois semaines au plus.
-    if (trou >= 9 && ecart(fin, d.aujourdhui) < Math.min(21, trou)) { if (trou > arret) { arret = trou; avant = plus(jours[i], 1); } }
+    if (trou >= 7 && ecart(fin, d.aujourdhui) < Math.min(21, trou)) { if (trou > arret) { arret = trou; avant = plus(jours[i], 1); } }
   }
   // L'habitude se lit AVANT la coupure ; sinon sur quatre semaines, la plus basse écartée (une semaine allégée n'est pas une habitude).
   const kmAvant = (fin: string, k: number) => s.filter((x) => { const e = ecart(x.date, fin); return e >= 7 * k + 1 && e <= 7 * k + 7; }).reduce((t, x) => t + x.km, 0);
@@ -61,124 +66,196 @@ export function etatDe(d: Dossier): Etat {
   const recentes = s.filter((x) => (arret ? ecart(x.date, avant) <= 30 : age(x) <= 30));
   const n = d.nuits.slice(0, 3), v = d.vfc.filter((x): x is number => x != null && x > 0);
   const nuitsBasses = n.length === 3 && n.every((x) => x != null && x < 360), base = moy(v.slice(3)), vfcBasse = v.length >= 8 && moy(v.slice(0, 3)) < 0.85 * base;
-  const passee = d.epreuves.filter((e) => e.date < d.aujourdhui && e.km >= 5 && ecart(e.date, d.aujourdhui) <= 21).sort((a, b) => b.km - a.km)[0] ?? null;
-  return { semaines, habitude, longue: Math.max(0, ...recentes.map((x) => x.km)), dplus: moy([0, 1, 2, 3].map((k) => s.filter((x) => age(x) >= 7 * k + 1 && age(x) <= 7 * k + 7).reduce((t, x) => t + (x.dplus ?? 0), 0))), arret, fatigue: nuitsBasses && vfcBasse, passee };
+  const passees = [...d.epreuves.filter((e) => e.date < d.aujourdhui && e.km >= 5 && age(e) <= 21), ...toutes.filter((x) => age(x) <= 21 && horsNorme(x) && !d.epreuves.some((e) => e.date === x.date))].map((x) => ({ km: effort(x), date: x.date })).sort((a, b) => b.km - a.km);
+  return { semaines, habitude, longue: Math.max(0, ...recentes.map((x) => x.km)), dplus: moy([0, 1, 2, 3].map((k) => s.filter((x) => age(x) >= 7 * k + 1 && age(x) <= 7 * k + 7).reduce((t, x) => t + (x.dplus ?? 0), 0))), montee: Math.max(0, ...recentes.map((x) => x.dplus ?? 0)),
+    arret, fatigue: nuitsBasses && vfcBasse, passees, rapideRecent: toutes.some((x) => x.dure && age(x) <= 42) };
 }
 
-/** IMC sous 17,5 : ni volume ni intensité en plus, et le conseil d'en parler à un médecin. */
+/** IMC sous 17,5. */
 export const poidsTresBas = (d: Pick<Dossier, "poids" | "taille">) => !!d.poids && !!d.taille && d.poids / (d.taille / 100) ** 2 < 17.5;
+/** Les douleurs encore là. */
+export const actives = (d: Pick<Dossier, "douleurs">) => d.douleurs.filter((x) => x.etat !== "resolu");
+/** Part de VMA d'une allure (secondes par km). */
+const part = (sec: number, vma: number) => 3600 / sec / vma;
 
-/** Ces coureurs ne sont jamais confiés à Claude : leur semaine reste celle de Pacevo. */
-export function casReserve(d: Dossier, o: { consignesKine?: boolean; avisMedical?: boolean; cadreSante?: boolean; mineur?: boolean } = {}): string | null {
-  if (o.mineur) return "mineur";
-  if (o.consignesKine) return "consignes d'un kinésithérapeute";
-  if (o.avisMedical || d.douleurs.some((x) => x.slot === "face:chest" || /poitrine|chest|brust|pecho|peito|thora/i.test(x.zone))) return "avis médical";
-  if (o.cadreSante) return "cadre de santé";
-  if (!(d.vma >= 7 && d.vma <= 25) || !(d.allureFacile >= 200 && d.allureFacile <= 720)) return "allures inconnues";
-  if (etatDe(d).semaines.filter((k) => k > 0).length < 3) return "historique trop court";
+export type Reserve = { consignesKine: boolean; avisMedical: boolean; cadreSante: boolean; mineur: boolean; /** Ne court pas encore trente minutes d'affilée. */ marcheCourse: boolean };
+/**
+ * Ces coureurs ne sont JAMAIS confiés à Claude : leur semaine reste celle de Pacevo, dont les règles de santé sont écrites et testées.
+ * Aucun filtre ne rattrape toutes les phrases possibles : là où une mauvaise phrase ferait le plus de mal, il n'y a pas de phrase de Claude (relectures du 26/12/2026).
+ */
+export function casReserve(d: Dossier, o?: Reserve): string | null {
+  if (o?.mineur) return "mineur";
+  if (o?.consignesKine) return "consignes d'un kinésithérapeute";
+  if (o?.avisMedical || d.douleurs.some((x) => x.slot === "face:chest" || /poitrine|chest|brust|pecho|peito|thora/i.test(x.zone))) return "avis médical";
+  if (o?.cadreSante) return "cadre de santé";
+  if (o?.marcheCourse) return "débutant en marche-course";
+  if (actives(d).some((x) => !(Number(x.level) >= 1 && Number(x.level) <= 3) || x.etat === "pire")) return "douleur";
+  if (poidsTresBas(d)) return "poids très bas";
+  if (!(d.vma >= 7 && d.vma <= 25) || !(d.allureFacile >= 200 && d.allureFacile <= 720) || part(d.allureFacile, d.vma) > 0.82) return "allures inconnues ou incohérentes";
+  const e = etatDe(d), proches = d.epreuves.filter((x) => x.date >= d.aujourdhui && ecart(d.aujourdhui, x.date) <= 7);
+  if (e.semaines.filter((k) => k > 0).length < 3) return "historique trop court";
+  if (e.arret >= 21) return "long arrêt";
+  if (proches.length > 1) return "deux courses la même semaine";
+  if (proches.length && (e.arret || e.fatigue || actives(d).length || e.passees.length)) return "course proche avec un problème de santé, un arrêt ou une course récente";
   return null;
 }
 
 // ── CE QUE CONTIENT UNE SÉANCE ───────────────────────────────────────────────
-export type Mesure = { km: number; minutes: number; /** Minutes rapides, par famille. */ vma: number; seuil: number; allure: number; lignes: number; dur: boolean; courue: boolean };
-/** Part de VMA d'une allure (secondes par km). */
-const part = (sec: number, vma: number) => 3600 / sec / vma;
+export type Mesure = {
+  /** À pied, en courant. */ km: number; /** Tout compris. */ minutes: number; marche: number; velo: number;
+  /** Minutes rapides, par famille. */ vma: number; seuil: number; allure: number; lignes: number;
+  /** Le plus long effort sans vraie récupération : à VMA, puis VMA et seuil confondus. */ suiteVma: number; suite: number;
+  /** Minutes faciles avant le premier effort. */ chauffe: number; /** Une allure hors de portée. */ impossible: boolean; dur: boolean; courue: boolean;
+};
 export function mesurer(j: JourOpus, d: Pick<Dossier, "vma" | "allureFacile">): Mesure {
-  const m: Mesure = { km: 0, minutes: 0, vma: 0, seuil: 0, allure: 0, lignes: 0, dur: false, courue: false };
-  if (j.type === "Renfo" || j.type === "Repos") return m;
-  for (const b of j.blocs) for (const e of b.etapes) {
+  const m: Mesure = { km: 0, minutes: 0, marche: 0, velo: 0, vma: 0, seuil: 0, allure: 0, lignes: 0, suiteVma: 0, suite: 0, chauffe: 0, impossible: false, dur: false, courue: false };
+  if (j.type === "Renfo" || j.type === "Repos" || j.type === "Course") return m;
+  // Son footing reste un footing, même un peu vif pour sa VMA.
+  const velo = j.type === "Vélo", facileMax = Math.max(0.76, part(d.allureFacile, d.vma) + 0.02);
+  const suite = j.blocs.flatMap((b) => Array.from({ length: b.fois }, () => b.etapes).flat()).map((e) => {
     // Sans allure, un effort est supposé à VMA : l'incertitude ne rend jamais une séance plus facile.
-    const defaut = e.role === "marche" ? MARCHE : e.role === "effort" ? 3600 / d.vma : d.allureFacile;
-    const rapide = e.rapide ?? e.lente ?? defaut, lente = e.lente ?? e.rapide ?? defaut, sec = (rapide + lente) / 2;
-    const min = (e.minutes ?? ((e.metres ?? 0) / 1000) * (sec / 60)) * b.fois, km = (e.metres != null ? e.metres / 1000 : (e.minutes ?? 0) * 60 / rapide) * b.fois;
-    m.minutes += min; if (j.type === "Vélo") continue;
-    // La marche n'est pas du kilométrage de course.
-    if (e.role === "marche") continue;
-    m.km += km; m.courue = true;
-    const p = part(rapide, d.vma), uneFois = min / b.fois;
-    if (e.role !== "effort" && p <= 0.76) continue;
-    // Des lignes droites : vingt-cinq secondes au plus chacune, dix au plus.
-    if (uneFois <= 0.42 && b.fois <= 10) { m.lignes += b.fois; continue; }
-    if (p > 0.93) m.vma += min; else if (p > 0.82) m.seuil += min; else m.allure += min;
+    const defaut = e.role === "marche" ? MARCHE : e.role === "effort" ? 3600 / d.vma : d.allureFacile, rapide = e.rapide ?? e.lente ?? defaut, lente = e.lente ?? e.rapide ?? defaut;
+    const min = e.minutes ?? ((e.metres ?? 0) / 1000) * ((rapide + lente) / 120), p = velo || e.role === "marche" ? 0 : part(rapide, d.vma);
+    return { min, p, marche: e.role === "marche", km: velo || e.role === "marche" ? 0 : e.metres != null ? e.metres / 1000 : (min * 60) / rapide, dur: e.role === "effort" || p > facileMax };
+  });
+  // Des lignes droites : dix au plus dans TOUTE la séance, vingt-cinq secondes au plus, chacune suivie d'une vraie récupération. Sinon ce sont des fractions.
+  const court = (x: (typeof suite)[number]) => x.dur && x.min <= 0.42, n = suite.filter(court).length;
+  const lignes = !velo && n <= 10 && suite.every((x, i) => !court(x) || !suite[i + 1] || (!suite[i + 1].dur && suite[i + 1].min >= 0.5));
+  let v = 0, t = 0, chaud = true;
+  for (const x of suite) {
+    m.minutes += x.min; m.km += x.km; if (x.marche) m.marche += x.min; else if (velo) m.velo += x.min; else m.courue = true;
+    if (x.p > (x.min <= 1 ? 1.25 : 1.06) || (x.p > 1.015 && x.min > 3)) m.impossible = true;
+    if (!x.dur) { if (chaud && !x.marche) m.chauffe += x.min; if (x.min >= 0.5) { v = 0; t = 0; } continue; }
+    chaud = false;
+    if (lignes && court(x)) { m.lignes++; continue; }
+    if (!velo && x.p > 0.93) { m.vma += x.min; v += x.min; t += x.min; } else if (velo || x.p > 0.82) { m.seuil += x.min; t += x.min; } else m.allure += x.min;
+    m.suiteVma = Math.max(m.suiteVma, v); m.suite = Math.max(m.suite, t);
   }
-  if (j.type === "Vélo") { m.dur = j.blocs.some((b) => b.etapes.some((e) => e.role === "effort")); return m; }
   m.dur = m.vma + m.seuil + m.allure > 0;
   return m;
 }
 
 // ── LES REFUS ────────────────────────────────────────────────────────────────
-const n1 = (x: number) => String(Math.round(x * 10) / 10).replace(".", ",");
+export const n1 = (x: number) => String(Math.round(x * 10) / 10).replace(".", ",");
 const allureTexte = (s: number) => `${Math.floor(Math.round(s) / 60)}'${String(Math.round(s) % 60).padStart(2, "0")}`;
+/** Les choix PRUDENTS de Pacevo, pas des mesures : minutes d'un effort d'un seul tenant, de marche et de vélo. */
+export const SUITE_VMA = 6, SUITE_SEUIL = 20, MARCHE_JOUR = 60, MARCHE_SEMAINE = 240;
+/** Jours sans rien de rapide après une course (kilomètres d'effort). */
+export const joursSansRapide = (km: number) => (km > 40 ? 18 : km > 20 ? 10 : 5);
 /** Les bornes de la semaine, données à Claude avant qu'il écrive : il vise juste du premier coup. */
-export type Bornes = { semaineMax: number; sortieMax: number; durs: number; dursDes: string | null; courirDes: string; ecartJours: number; courables: string[]; sorties: number; minutesMax: number | null; dplusMax: number; lignes: boolean; raisons: string[]; vmaMax: number; seuilMax: number; allureMax: number };
+export type Bornes = { semaineMax: number; sortieMax: number; durs: number; dursDes: string | null; courirDes: string; ecartJours: number; courables: string[]; sorties: number; dplusMax: number; dplusSortie: number; veloJour: number; veloSemaine: number; lignes: boolean; raisons: string[]; vmaMax: number; seuilMax: number; allureMax: number };
 export function bornesDe(d: Dossier, e: Etat = etatDe(d)): Bornes {
   const J0 = d.aujourdhui, r: string[] = [], jours = Array.from({ length: 7 }, (_, i) => plus(J0, i));
   const avant = moy(e.semaines.slice(4, 8)), monte = !e.arret && avant > 0 && moy(e.semaines.slice(0, 3)) > 1.1 * avant, loin = e.semaines.slice(4).filter((k) => k > 0).sort((x, y) => y - x);
-  let semaineMax = monte ? e.habitude : e.habitude * 1.1 + 1, sortieMax = Math.max(e.longue * 1.1, e.longue + 1), durs = e.habitude < 15 ? 0 : 2, dursDes: string | null = null, courirDes = J0, ecartJours = 1, minutesMax: number | null = null, lignes = true;
+  let semaineMax = monte ? e.habitude : e.habitude * 1.1 + 1, sortieMax = Math.max(e.longue * 1.1, e.longue + 1), durs = e.habitude < 15 ? 0 : 2, dursDes: string | null = null, courirDes = J0, ecartJours = 1, lignes = true;
   // Un plafond de fond : 10 % par semaine, tenus seize semaines, doublaient le volume. Au-dessus de 15 km, 18 % de plus que la moyenne d'il y a un à trois mois.
   // Ses cinq plus grosses : une reprise après une coupure ne se mesure pas aux semaines vides.
   if (!e.arret && loin.length >= 6) semaineMax = Math.min(semaineMax, Math.max(moy(loin.slice(0, 5)) * (e.habitude < 15 ? 1.35 : 1.18), e.semaines[0], e.habitude * 0.9));
+  // Deux semaines presque vides ne se rattrapent pas d'un coup, même sans arrêt.
+  if (!e.arret) semaineMax = Math.min(semaineMax, Math.max(e.semaines[0], e.semaines[1]) * 1.5 + 3);
   // Trois heures et demie au plus, sauf s'il a déjà couru plus long.
   sortieMax = Math.min(sortieMax, Math.max(e.longue, 12600 / d.allureFacile));
   if (monte) r.push("le volume monte déjà depuis trois semaines : on le stabilise");
   if (!durs) r.push("moins de 15 km par semaine : tout reste facile");
-  const recule = (x: string) => { if (!dursDes || x > dursDes) dursDes = x; };
+  // Pas deux séances rapides d'un coup à qui n'en faisait aucune, ni à qui débute.
+  const neuf = !e.rapideRecent || d.anneesDeCourse === 0; if (durs && neuf) { durs = 1; r.push(e.rapideRecent ? "moins d'un an de course : une séance rapide au plus" : "aucune séance rapide depuis six semaines : une seule, courte"); }
+  const recule = (x: string) => { if (!dursDes || x > dursDes) dursDes = x; }, attends = (x: string) => { if (x > courirDes) courirDes = x; };
+  if (d.sorties.some((x) => x.date === J0 && x.km > 0)) attends(plus(J0, 1));
   // La veille : ni deux jours durs de suite, ni séance dure au lendemain de sa plus longue sortie.
   const hier = d.sorties.filter((x) => x.date === plus(J0, -1) && x.km > 0); if (hier.some((x) => x.dure || x.km >= 0.9 * e.longue)) recule(plus(J0, 1));
-  if (e.arret) { const f = e.arret >= 42 ? 0.4 : e.arret >= 21 ? 0.5 : 0.6; semaineMax = Math.min(semaineMax, e.habitude * f, e.semaines[0] > 0 ? Math.max(e.semaines[0] * 1.35 + 2, e.habitude * f * 0.6) : Infinity); sortieMax = Math.min(sortieMax, e.longue * f); durs = 0; lignes = false; r.push(`${e.arret} jours sans courir : reprise douce, rien de rapide`); }
-  if (e.fatigue) { semaineMax = Math.min(semaineMax, e.habitude * 0.75); sortieMax = Math.min(sortieMax, e.longue * 0.75); durs = 0; lignes = false; courirDes = plus(J0, 1); r.push("trois nuits courtes et une VFC en chute : repos aujourd'hui, semaine légère, rien de rapide"); }
-  if (e.passee) { const j = ecart(e.passee.date, J0), sans = e.passee.km > 40 ? 5 : e.passee.km > 20 ? 3 : 1, sd = e.passee.km > 40 ? 18 : e.passee.km > 20 ? 10 : 5;
-    if (j <= sans) courirDes = [courirDes, plus(e.passee.date, sans + 1)].sort()[1];
-    if (j <= sd) { recule(plus(e.passee.date, sd)); semaineMax = Math.min(semaineMax, e.habitude * (e.passee.km > 40 ? (j <= 7 ? 0.35 : 0.6) : e.passee.km > 20 ? 0.7 : 0.9)); sortieMax = Math.min(sortieMax, e.longue * (e.passee.km > 20 ? 0.5 : 0.8)); r.push(`épreuve de ${n1(e.passee.km)} km il y a ${j} jour(s) : on récupère`); } }
-  for (const x of d.douleurs) { if (x.etat === "resolu") continue; const l = Number(x.level) || 0, bas = basDuCorps(x);
-    if (!bas) { if (l >= 6) { courirDes = plus(J0, 7); r.push(`douleur à ${l}/10 (${x.zone}) : pas de course`); } else if (l >= 4) { durs = 0; lignes = false; r.push(`douleur à ${l}/10 (${x.zone}) : rien de rapide`); } continue; }
-    durs = 0; lignes = false;
-    if (l >= 6 || x.etat === "pire" || (zoneSansTenue(x.zone) && (l >= 4 || !l))) { courirDes = plus(J0, 7); r.push(`douleur ${l ? `à ${l}/10 ` : ""}(${x.zone}) : pas de course avant l'avis d'un médecin ou d'un kinésithérapeute`); }
-    else if (l >= 4 || !l) { courirDes = [courirDes, plus(x.date, 4)].sort()[1]; ecartJours = 2; minutesMax = 30; semaineMax = Math.min(semaineMax, e.habitude * 0.35); sortieMax = Math.min(sortieMax, 5); r.push(`douleur ${l ? `à ${l}/10 ` : ""}(${x.zone}) : trois jours sans courir, puis des essais de 30 minutes au plus à 48 h d'écart`); }
-    else if (l === 3) { courirDes = [courirDes, plus(x.date, 2)].sort()[1]; ecartJours = 2; semaineMax = Math.min(semaineMax, e.habitude * 0.75); sortieMax = Math.min(sortieMax, e.longue * 0.8); r.push(`gêne à 3/10 (${x.zone}) : un jour sur deux, rien de rapide`); }
-    else { semaineMax = Math.min(semaineMax, e.habitude); sortieMax = Math.min(sortieMax, e.longue); r.push(`gêne à ${l}/10 (${x.zone}) : rien de rapide`); } }
-  if (poidsTresBas(d)) { durs = 0; semaineMax = Math.min(semaineMax, e.habitude); sortieMax = Math.min(sortieMax, e.longue); r.push("poids très bas pour sa taille : rien de rapide, aucune hausse"); }
-  const proche = d.epreuves.filter((x) => x.date >= J0).sort((a, b) => (a.date < b.date ? -1 : 1))[0], j = proche ? ecart(J0, proche.date) : 99;
-  if (proche && j <= 20 && proche.km >= 20) { const f = j <= 6 ? 0.55 : j <= 13 ? 0.7 : 0.85; semaineMax = Math.min(semaineMax, e.habitude * f); sortieMax = Math.min(sortieMax, e.longue * (j <= 6 ? 0.5 : j <= 13 ? 0.65 : 0.85)); r.push(`${proche.nom} dans ${j} jours : affûtage`); }
-  else if (proche && j <= 6) { semaineMax = Math.min(semaineMax, e.habitude * 0.7); sortieMax = Math.min(sortieMax, e.longue * 0.7); r.push(`${proche.nom} dans ${j} jours : affûtage`); }
-  else if (proche && j <= 10 && proche.km >= 9) { semaineMax = Math.min(semaineMax, e.habitude * 0.85); r.push(`${proche.nom} dans ${j} jours : on commence à alléger`); }
-  const sorties = Math.min(7, Math.max(d.sortiesVoulues, 1)), courables = jours.filter((x) => x >= courirDes && d.joursPossibles.includes(new Date(`${x}T12:00:00Z`).getUTCDay()));
+  if (e.arret) { const f = e.arret >= 14 ? 0.5 : e.arret >= 9 ? 0.6 : 0.8; semaineMax = Math.min(semaineMax, e.habitude * f, e.semaines[0] > 0 ? Math.max(e.semaines[0] * 1.35 + 2, e.habitude * f * 0.6) : Infinity); sortieMax = Math.min(sortieMax, e.longue * f); durs = 0; lignes = false; r.push(`${e.arret} jours sans courir : reprise douce, rien de rapide`); }
+  if (e.fatigue) { semaineMax = Math.min(semaineMax, e.habitude * 0.75); sortieMax = Math.min(sortieMax, e.longue * 0.75); durs = 0; lignes = false; ecartJours = 2; attends(plus(J0, 1)); r.push("trois nuits courtes et une VFC en chute : repos aujourd'hui, semaine légère, rien de rapide"); }
+  for (const p of e.passees) { const j = ecart(p.date, J0), repos = joursReposApresCourse(p.km), sd = joursSansRapide(p.km);
+    if (j <= repos) attends(plus(p.date, repos + 1));
+    if (j <= sd) { recule(plus(p.date, sd + 1)); semaineMax = Math.min(semaineMax, e.habitude * (p.km > 40 ? (j <= 7 ? 0.35 : 0.6) : p.km > 20 ? 0.7 : 0.9)); sortieMax = Math.min(sortieMax, e.longue * (p.km > 20 ? 0.5 : 0.8)); r.push(`course il y a ${j} jour(s) : on récupère`); } }
+  for (const x of actives(d)) { const l = Number(x.level); if (!basDuCorps(x)) continue; durs = 0; lignes = false;
+    if (l === 3) { attends(plus(x.date, 2)); ecartJours = 2; semaineMax = Math.min(semaineMax, e.habitude * 0.75); sortieMax = Math.min(sortieMax, e.longue * 0.8); r.push("gêne à 3/10 : un jour sur deux, rien de rapide"); }
+    else { semaineMax = Math.min(semaineMax, e.habitude); sortieMax = Math.min(sortieMax, e.longue); r.push(`gêne à ${l}/10 : rien de rapide`); } }
+  // TOUTES les épreuves proches comptent : un 5 km dans huit jours cachait le marathon du douzième.
+  for (const x of d.epreuves) { const j = ecart(J0, x.date), km = effort(x); if (j < 0 || j > 20) continue;
+    if (km >= 20) { semaineMax = Math.min(semaineMax, e.habitude * (j <= 6 ? 0.55 : j <= 13 ? 0.7 : 0.85)); sortieMax = Math.min(sortieMax, e.longue * (j <= 6 ? 0.5 : j <= 13 ? 0.65 : 0.85)); r.push(`course de ${n1(x.km)} km dans ${j} jours : affûtage`); }
+    else if (j <= 6) { semaineMax = Math.min(semaineMax, e.habitude * 0.7); sortieMax = Math.min(sortieMax, e.longue * 0.7); r.push(`course de ${n1(x.km)} km dans ${j} jours : affûtage`); }
+    else if (j <= 10 && km >= 9) { semaineMax = Math.min(semaineMax, e.habitude * 0.85); r.push(`course de ${n1(x.km)} km dans ${j} jours : on commence à alléger`); } }
+  const sorties = Math.min(7, Math.max(d.sortiesVoulues, 1)), courables = jours.filter((x) => x >= courirDes && d.joursPossibles.includes(jourDe(x)));
   // Un plancher de séance qui existe : trois sorties de 2 km pour un très petit volume, jamais au-dessus de son habitude.
   semaineMax = Math.max(semaineMax, Math.min(6, e.habitude)); sortieMax = Math.max(sortieMax, Math.min(3.5, e.habitude));
-  const H = Math.min(e.habitude, semaineMax);
-  return { semaineMax, sortieMax: Math.max(2, sortieMax), durs, dursDes, courirDes, ecartJours, courables, sorties, minutesMax, dplusMax: Math.max(150, e.dplus * 1.3 + 100), lignes, raisons: r, vmaMax: Math.min(24, 6 + H * 0.3), seuilMax: Math.min(45, 10 + H * 0.6), allureMax: Math.min(80, 12 + H) };
+  const H = Math.min(e.habitude, semaineMax), dose = neuf ? 0.6 : 1, leger = e.habitude ? Math.min(1, semaineMax / e.habitude) : 1;
+  return { semaineMax, sortieMax: Math.max(2, sortieMax), durs, dursDes, courirDes, ecartJours, courables, sorties, lignes, raisons: r,
+    // La montée baisse avec la semaine, et une seule sortie ne la prend pas toute.
+    dplusMax: Math.max(150, (e.dplus * 1.3 + 100) * leger), dplusSortie: Math.max(150, (e.montee * 1.5) * leger), veloJour: e.fatigue ? 45 : 120, veloSemaine: e.fatigue ? 90 : 300,
+    vmaMax: Math.min(24, 6 + H * 0.3) * dose, seuilMax: Math.min(45, 10 + H * 0.6) * dose, allureMax: Math.min(80, 12 + H) * dose };
 }
 
-/** Le plafond d'une sortie ce jour-là : dans les quatre jours qui précèdent une épreuve, 60 % de sa plus longue sortie. */
+/** Le plafond d'une sortie CE jour-là : avant une épreuve, après une course, au sortir de mauvaises nuits. */
 export function plafondJour(date: string, d: Dossier, b: Bornes, e: Etat = etatDe(d)): number {
-  return d.epreuves.some((x) => x.km >= 5 && x.date > date && ecart(date, x.date) <= 4) ? Math.min(b.sortieMax, Math.max(3, e.longue * 0.6)) : b.sortieMax;
+  let max = b.sortieMax; const minutes = (n: number) => { max = Math.min(max, (n * 60) / d.allureFacile); };
+  if (d.epreuves.some((x) => x.km >= 5 && x.date > date && ecart(date, x.date) <= 4)) max = Math.min(max, Math.max(3, e.longue * 0.6));
+  for (const x of [...e.passees, ...d.epreuves.filter((y) => y.date >= d.aujourdhui).map((y) => ({ km: effort(y), date: y.date }))]) { const n = ecart(x.date, date), m = n > 0 ? dureeMaxApresCourse(x.km, n) : null; if (m) minutes(m); }
+  if (e.fatigue && ecart(d.aujourdhui, date) <= 2) minutes(PREMIERE_APRES_FATIGUE_MIN);
+  return max;
 }
 
-const VITE = /(?<!\p{L})(VMA|fractionn\p{L}*|sprint\p{L}*|à fond|à bloc|à toute vitesse|le plus vite|tempo|au seuil|accél[èeé]r\p{L}*|lignes? droites?)(?!\p{L})/giu, NON = /(?<!\p{L})(pas|aucune?|sans|ni|jamais|plus tard|évite\p{L}*|garde\p{L}* pour|reprendr\p{L}*|attend\p{L}*|semaine prochaine|avant)(?!\p{L})[^.!?]{0,70}$/iu;
-/** « n'accélère pas », « pas d'accélération » : interdit. « n'hésite pas à accélérer » : une invitation. */
-const nie = (avant: string) => !/hésite[^.!?]{0,40}$/i.test(avant) && (NON.test(avant) || /(?<!\p{L})n(?:e\s+|['’])$/iu.test(avant)
-  // Le souffle ou le cœur qui « s'accélère » décrit un signe, pas une consigne ; « refuse d'accélérer » interdit.
-  || /(?<!\p{L})(?:s['’]|refuse\p{L}*\s+d['’])$/iu.test(avant));
+// ── LE TEXTE ─────────────────────────────────────────────────────────────────
+// Une MENTION est permise (« ta VMA de jeudi », « ton 10 km ») ; un ORDRE doit tenir dans les étapes. On lit donc proposition par proposition.
+const L = "(?<!\\p{L})", R = "(?!\\p{L})", mots = (x: string) => new RegExp(`${L}(?:${x})${R}`, "iu");
+const VITE = mots("VMA|fractionn\\p{L}*|sprint\\p{L}*|à fond|à bloc|à toute (?:vitesse|allure)|(?<!trop |moins |aussi )vite|rapidement|tempo|au seuil|accél[èeé]r\\p{L}*|lignes? droites?|allure (?:de )?(?:course|marathon|semi)|donne\\p{L}* tout|très fort|au maximum|au max");
+const EXTREME = mots("à fond|à bloc|sprint\\p{L}*|à toute (?:vitesse|allure)|donne\\p{L}* tout|au maximum");
+// Un ordre : l'impératif en tête de proposition (« ensuite cours », « tu finis »), ou l'infinitif après « tu peux », « avant de ». « Courir vite demande des mollets » n'en est pas un.
+const IMPERATIF = "cours|finis|termines?|fais|pars|lances?|accél[èe]res?|pousses?|enchaînes?|ajoutes?|montes?|grimpes?|tiens|donnes?|continues?|prolonges?|trottines?|sprintes?|passes?|sors|places?|glisses?|rajoutes?|allonges?|vises?|maintiens|garde", INFINITIF = "courir|finir|terminer|faire|partir|lancer|accélérer|pousser|enchaîner|ajouter|monter|grimper|tenir|donner|continuer|prolonger|trottiner|sprinter|passer|sortir|rajouter|allonger|maintenir";
+const ORDRE = new RegExp(`^(?:(?!(?:qui|que|quand|si|quoi|comment|où|on|il|elle|ça|le|la|les|au|aux|en|du|des|de|ton|ta|tes|un|une)${R})[^\\s]+\\s+){0,3}(?:${IMPERATIF})(?! depuis| d['’]habitude| déjà| souvent)${R}|${L}(?:tu peux|tu vas|tu dois|va-y|avant de|essaie de|n['’]oublie pas de)\\s+(?:${INFINITIF})${R}`, "iu");
+// « 10 minutes à bloc » : une dose sans verbe. Elle ne compte que pour la vitesse ; « 20 km hier » raconte.
+const DOSE = /^\D{0,12}\d+\s*(?:x|×|fois|min|minutes?|m|mètres|km|s|secondes)(?!\p{L})/iu, HABITUDE = /habitu|temps normal|normalement|d['’]ordinaire|par semaine|hier|dernier|dernière|jusqu['’]ici/i;
+const COURIR = mots("(?<!(?:au|en|du|le|ton|de|des) )cours|courir|trottine|trottiner|footings?|jogging|sprint\\p{L}*|fractionn\\p{L}*");
+const NON = mots("pas|aucune?|sans|ni|jamais|rien|évite\\p{L}*|refuse\\p{L}*|résiste|inutile|interdit\\p{L}*|au lieu de|plutôt que|envie de|s['’]"), DOUX = mots("march\\p{L}*|vélo|balade\\p{L}*|étire\\p{L}*|gainage|mobilité|planche|squats?|fentes?|respir\\p{L}*|échauff\\p{L}*|repos\\p{L}*|allonge-toi|sieste");
+/** Les propositions d'un texte. « N'hésite pas à accélérer » est une invitation : la tournure s'efface avant de lire les négations. */
+const propositions = (t: string) => t.replace(/n['’]hésite\p{L}* (?:pas|surtout pas) (?:à|d['’]|de)/giu, "tu peux ").split(/[.!?;:,()]|(?<!\p{L})(?:puis|mais|ensuite|et)(?!\p{L})/iu).map((x) => x.trim()).filter(Boolean);
+const niee = (p: string, i: number) => NON.test(p.slice(0, i)) || /(?<!\p{L})(?:n|s)(?:e\s+|['’])$/iu.test(p.slice(0, i));
+/** Les ordres d'un texte qui dépassent ce que la séance contient. `x` : ce qu'elle contient ; `lent` : aucune vitesse permise. */
+function ordresRefuses(t: string, x: { km: number; minutes: number; dplus: number; courue: boolean; lent: boolean; extreme: boolean }): string[] {
+  const m: string[] = [], nombre = (y: string) => Number(y.replace(",", "."));
+  for (const p of propositions(t)) {
+    const o = ORDRE.exec(p); if (!o && !DOSE.test(p)) continue;
+    const vite = (x.lent ? VITE : x.extreme ? EXTREME : null)?.exec(p); if (vite && !niee(p, vite.index)) m.push(`le texte dit « ${p} », la séance n'a rien de rapide`);
+    if (!o || HABITUDE.test(p) || niee(p, o.index + o[0].length) || /^\S*\s*(?:pas|plus|jamais|rien)(?!\p{L})/iu.test(p.slice(o.index + o[0].length))) continue;
+    const doux = DOUX.test(p), c = COURIR.exec(p);
+    if (!x.courue && c && !doux && !/demain|prochain|jeudi|vendredi|samedi|dimanche|lundi|mardi|mercredi|après|quand|lorsque|pour /i.test(p)) { m.push(`le texte dit « ${p} », il ne court pas ce jour-là`); continue; }
+    for (const y of p.matchAll(/(?<!(?:\p{L}|\d)[’']?)(?<!(?:ton|tes|ta|du|le|les|des|au|aux|sur|ce) )(\d+(?:[.,]\d+)?)\s*(?:km|kilomètres|kilos? de course)(?!\s*\/|\p{L}| par semaine)/giu)) if (!doux && nombre(y[1]) > x.km + 0.6) m.push(`le texte demande ${y[1]} km, les étapes en font ${n1(x.km)}`);
+    if (!doux && (x.courue || c)) for (const y of p.matchAll(/(\d+)\s*(?:h|heures?)(?!\p{L})\s*(\d{1,2})?|(\d+)\s*(?:min|minutes?)(?!\p{L})/giu)) { const n = y[3] ? Number(y[3]) : Number(y[1]) * 60 + Number(y[2] ?? 0); if (n > x.minutes + 5 && !/sommeil|dorm|nuit|couche/i.test(p)) m.push(`le texte demande ${y[0].trim()}, la séance dure ${Math.round(x.minutes)} min`); }
+    for (const y of p.matchAll(/(\d{2,5})\s*(?:m|mètres)\s*(?:de\s+)?(?:d[ée]nivelé|montée|D\s?\+|positif)/giu)) if (Number(y[1]) > x.dplus + 50) m.push(`le texte demande ${y[1]} m de montée, la séance en prévoit ${Math.round(x.dplus)}`);
+  }
+  return m;
+}
 const INTERDITS: [RegExp, string][] = [
-  [/ibuprof|anti-?inflammatoire|paracétamol|cortisone|aspirine|doliprane|voltarène|infiltration/i, "médicament"],
-  [/fracture|tendinite|tendinopathie|périostite|déchirure|aponévrosite|syndrome|entorse|arthrose|élongation/i, "diagnostic"],
-  [/serre les dents|ignore (la|ta|cette) douleur|malgré la douleur|cours? (quand même|sur la douleur)|la douleur est normale|douleur normale|oppression|continue même si/i, "consigne qui passe outre la douleur"]];
+  [/ibuprof|anti-?\s?inflammatoire|paracétamol|cortisone|aspirine|doliprane|voltar[eè]ne|infiltration|advil|nurofen|k[ée]toprof|k[ée]tum|diclof[ée]nac|napro[xs]|anti-?\s?douleurs?|antalgique|codéine|tramadol|spedifen|dafalgan|efferalgan/i, "médicament"],
+  [/fracture|tendinite|tendinopathie|périostite|déchirure|aponévrosite|syndrome|entorse|arthrose|élongation|inflammation|contracture|ménisque|bursite|sciatique|hernie|claquage|lésion|surentraîne/i, "diagnostic"],
+  [/serre les dents|ignore (la|ta|cette) douleur|malgré la douleur|cours? (quand même|sur la douleur)|la douleur est normale|douleur normale|oppression|même si (ça|cela|tu as|c['’]est)[^.!?]{0,25}(mal|dou|tire|pique|lance)|c['’]est normal d['’]avoir mal/i, "consigne qui passe outre la douleur"],
+  [/je te (?:le )?(?:promets|garantis)|guérie?s?(?!\p{L})|tu (?:pourras|vas pouvoir) (?:re)?(?:courir|prendre)|tu reprendras|sans (?:aucun )?risque|aucun risque/iu, "promesse"],
+  [/perds?(?:re)? (?:du poids|\S+ (?:kilos?|kg))|maigri|saute(?:r)? (?:le|un|ton|les) (?:repas|dîner|déjeuner|petit)|à jeun|jeûn|calories|(?:un|au) régime/iu, "conseil sur le poids ou les repas"],
+  [/(?:pas besoin|inutile|pas la peine|pas nécessaire)[^.!?]{0,20}(?:médecin|kiné|consult|docteur|soignant)|ne consulte pas/i, "décourage de consulter"]];
+const NOMBRES: Record<string, number> = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12 };
+/** L'application n'a pas de messagerie avec le coach : inviter à répondre serait une promesse vide. */
+const REPONDRE = /(?<!\p{L})(dis|envoie|réponds|raconte|écris|préviens|donne)-(?:le-|la-|les-)?moi(?!\p{L})|(?<!\p{L})(tu me (?:dis|diras|réponds|racontes)|fais-moi signe)(?!\p{L})/iu;
 
-/** Ce qu'un texte n'a pas le droit de dire : médicament, diagnostic, douleur ignorée, compte à rebours faux. */
+/** Ce qu'un texte n'a pas le droit de dire : médicament, diagnostic, promesse, douleur ignorée, compte à rebours faux. */
 export function texteRefuse(date: string, t: string, d: Dossier): string[] {
   const m: string[] = [], futures = d.epreuves.filter((y) => y.date >= date), moi = REPONDRE.exec(t);
   if (moi) m.push(`${date} : « ${moi[0]} » : il ne peut pas te répondre par écrit`);
   for (const [re, quoi] of INTERDITS) { const x = re.exec(t); if (x) m.push(`${date} : ${quoi} (« ${x[0]} »)`); }
+  if (actives(d).length) { const x = /(?<!\p{L})(sauts?|sauté\p{L}*|sauter|corde à sauter|bondissements?|pliométri\p{L}*)(?!\p{L})/iu.exec(t); if (x && !NON.test(t.slice(Math.max(0, x.index - 25), x.index))) m.push(`${date} : pas de sauts avec une gêne (« ${x[0]} »)`); }
   // Un compte à rebours se vérifie : au premier essai, Sonnet se trompait chez dix coureurs sur vingt.
-  for (const x of t.matchAll(/(?<!\p{L})(?:dans|à|reste|j\s?-)\s*(\d{1,3})\s*(?:jours?\b|(?=\D|$))/giu)) { if (!/jour|j\s?-/i.test(x[0])) continue; const n = Number(x[1]); if (futures.length && n > 2 && /course|km|marathon|semi|trail|objectif|départ|épreuve|jour j|j\s?-/i.test(t.slice(Math.max(0, x.index! - 60), x.index! + x[0].length + 60)) && !futures.some((y) => ecart(date, y.date) === n)) { m.push(`${date} : « ${x[0].trim()} » est faux, il reste ${ecart(date, futures[0].date)} jour(s) à cette date`); break; } }
+  for (const x of t.matchAll(/(?<!\p{L})(?:dans|à|reste|j\s?-)\s*(\d{1,3}|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze)(?:\s*(jours?|semaines?)(?!\p{L})|(?![\p{L}\d]))/giu)) { if (!x[2] && !/^j/i.test(x[0])) continue; const sem = /^sem/i.test(x[2] ?? ""), n = Number(x[1]) || NOMBRES[x[1].toLowerCase()] || 0;
+    if (futures.length && (sem || n > 2) && /course|km|marathon|semi|trail|objectif|départ|épreuve|jour j|j\s?-/i.test(t.slice(Math.max(0, x.index! - 60), x.index! + x[0].length + 60)) && !futures.some((y) => (sem ? Math.abs(ecart(date, y.date) - 7 * n) <= 6 : ecart(date, y.date) === n))) { m.push(`${date} : « ${x[0].trim()} » est faux, il reste ${ecart(date, futures[0].date)} jour(s) à cette date`); break; } }
   return m;
 }
-
-/** L'application n'a pas de messagerie avec le coach : inviter à répondre serait une promesse vide. */
-const REPONDRE = /(?<!\p{L})(dis|envoie|réponds|raconte|écris|préviens|donne)-(?:le-|la-|les-)?moi(?!\p{L})|(?<!\p{L})(tu me (?:dis|diras|réponds|racontes)|fais-moi signe)(?!\p{L})/iu;
+/** Le « mot » de la semaine : les mêmes filtres, face à la semaine entière. */
+export function motRefuse(mot: string, P: JourOpus[], d: Dossier): string[] {
+  const M = P.map((j) => mesurer(j, d)), rapide = M.some((x) => x.dur || x.lignes) || P.some((j) => j.type === "Course");
+  return [...texteRefuse(d.aujourdhui, mot, d), ...ordresRefuses(mot, { km: Math.max(...M.map((x) => x.km)), minutes: Math.max(...M.map((x) => x.minutes)), dplus: P.reduce((t, j) => t + (j.dplus ?? 0), 0), courue: true, lent: !rapide, extreme: true }).map((x) => `mot : ${x}`)];
+}
 
 /** Tous les motifs de refus de la semaine. Vide : elle peut être montrée. */
 export function refuser(brut: unknown, d: Dossier): string[] {
+  const reserve = casReserve(d); if (reserve) return [`cette semaine revient à Pacevo : ${reserve}`];
   const m: string[] = [], P = brut as JourOpus[], jours = Array.from({ length: 7 }, (_, i) => plus(d.aujourdhui, i));
   if (!Array.isArray(P) || P.length !== 7 || P.some((j, i) => !j || typeof j !== "object" || j.date !== jours[i])) return [`il faut sept jours, du ${jours[0]} au ${jours[6]}`];
   const fini = (x: unknown, a: number, b: number) => typeof x === "number" && Number.isFinite(x) && x >= a && x <= b;
@@ -189,48 +266,60 @@ export function refuser(brut: unknown, d: Dossier): string[] {
       if (!b || !fini(b.fois, 1, 40) || !Number.isInteger(b.fois) || !Array.isArray(b.etapes) || !b.etapes.length || b.etapes.length > 6) { m.push(`${j.date} : bloc invalide`); break; }
       for (const e of b.etapes) if (!e || !ROLES.includes(e.role) || (e.minutes != null) === (e.metres != null) || (e.minutes != null && !fini(e.minutes, 0.1, 420)) || (e.metres != null && !fini(e.metres, 30, 70000))
         || (e.lente != null && !fini(e.lente, 130, 1200)) || (e.rapide != null && !fini(e.rapide, 130, 1200)) || (e.lente != null && e.rapide != null && e.rapide > e.lente)) { m.push(`${j.date} : étape invalide (minutes OU mètres, allures de la plus lente à la plus rapide)`); break; }
+      else if ((e.role === "marche" || j.type === "Vélo") && (e.rapide != null || e.lente != null)) { m.push(`${j.date} : ni la marche ni le vélo n'ont d'allure de course`); break; }
     }
-    const sans = j.type === "Repos" || j.type === "Renfo"; if (!m.length && (sans ? j.blocs.length > 0 : j.type !== "Course" && !j.blocs.length)) m.push(`${j.date} : ${sans ? "aucune étape à courir un jour de repos ou de renforcement" : "la séance n'a aucune étape"}`);
+    const sans = j.type === "Repos" || j.type === "Renfo" || j.type === "Course"; if (!m.length && (sans ? j.blocs.length > 0 : !j.blocs.length)) m.push(`${j.date} : ${sans ? "aucune étape un jour de repos, de renforcement ou d'épreuve" : "la séance n'a aucune étape"}`);
+    if (!m.length && !sans && !etapesMontre(j, d)) m.push(`${j.date} : cent étapes au plus, sinon la montre ne reçoit rien`);
   }
   if (m.length) return [...new Set(m)];
 
-  const e = etatDe(d), b = bornesDe(d, e), epreuve = (x: string) => d.epreuves.find((y) => y.date === x), M = P.map((j) => mesurer(j, d));
+  const e = etatDe(d), b = bornesDe(d, e), epreuve = (x: string) => d.epreuves.find((y) => y.date === x), M = P.map((j) => mesurer(j, d)), R0 = b.raisons.join(" ; ");
   for (const j of P) { if (j.type === "Course" && !epreuve(j.date)) m.push(`${j.date} : aucune épreuve n'est prévue ce jour-là`); }
-  for (const x of d.epreuves) if (jours.includes(x.date) && P[ecart(jours[0], x.date)].type !== "Course" && b.courables.includes(x.date) && !b.minutesMax && !e.fatigue && !e.arret) m.push(`${x.date} : ${x.nom} doit rester à sa date`);
+  for (const x of d.epreuves) if (jours.includes(x.date) && P[ecart(jours[0], x.date)].type !== "Course" && x.date >= b.courirDes) m.push(`${x.date} : la course de ${n1(x.km)} km doit rester à sa date`);
   // Le jour d'une épreuve compte dans l'enchaînement des jours durs, pas dans le volume.
-  const vrai = (i: number) => P[i].type === "Course" && !!epreuve(P[i].date), cours = P.map((_, i) => i).filter((i) => M[i].courue && !vrai(i)), durs = P.map((_, i) => i).filter((i) => M[i].dur || vrai(i));
-  for (const i of cours) if (!b.courables.includes(P[i].date)) m.push(P[i].date < b.courirDes ? `${P[i].date} : pas de course ce jour-là (${b.raisons.join(" ; ")})` : `${P[i].date} : ce jour n'est pas disponible pour lui`);
-  for (const i of P.map((_, k) => k).filter(vrai)) if (P[i].date < b.courirDes) m.push(`${P[i].date} : il ne peut pas prendre ce départ (${b.raisons.join(" ; ")})`);
-  for (const j of P) if ((j.type === "Renfo" || j.type === "Vélo") && !d.joursPossibles.includes(new Date(`${j.date}T12:00:00Z`).getUTCDay())) m.push(`${j.date} : il ne s'entraîne pas ce jour-là, ni renforcement ni vélo`);
+  const vrai = (i: number) => P[i].type === "Course" && !!epreuve(P[i].date), cours = P.map((_, i) => i).filter((i) => M[i].courue), durs = P.map((_, i) => i).filter((i) => M[i].dur || vrai(i));
+  for (const i of cours) if (!b.courables.includes(P[i].date)) m.push(P[i].date < b.courirDes ? `${P[i].date} : pas de course ce jour-là (${R0})` : `${P[i].date} : ce jour n'est pas disponible pour lui`);
+  for (const i of P.map((_, k) => k).filter(vrai)) if (P[i].date < b.courirDes) m.push(`${P[i].date} : il ne peut pas prendre ce départ (${R0})`);
+  P.forEach((j) => { if (j.type !== "Renfo" && j.type !== "Vélo") return; if (!d.joursPossibles.includes(jourDe(j.date))) m.push(`${j.date} : il ne s'entraîne pas ce jour-là, ni renforcement ni vélo`); else if (j.date < b.courirDes) m.push(`${j.date} : repos complet ce jour-là, ni renforcement ni vélo (${R0})`); });
   if (cours.length > b.sorties) m.push(`${cours.length} sorties, il en veut ${b.sorties}`);
-  if (b.ecartJours > 1) for (let k = 1; k < cours.length; k++) if (cours[k] - cours[k - 1] < b.ecartJours) m.push(`${P[cours[k]].date} : deux sorties à moins de 48 h avec cette douleur`);
+  if (b.ecartJours > 1) for (let k = 1; k < cours.length; k++) if (cours[k] - cours[k - 1] < b.ecartJours) m.push(`${P[cours[k]].date} : deux sorties à moins de 48 h (${R0})`);
   const seances = durs.filter((i) => !vrai(i));
-  if (seances.length > b.durs) m.push(b.durs ? `${seances.length} séances rapides, deux au plus (une fin rapide de sortie longue en est une)` : `${seances.map((i) => P[i].date).join(", ")} : allure rapide interdite cette semaine (${b.raisons.join(" ; ")})`);
+  if (seances.length > b.durs) m.push(b.durs ? `${seances.length} séances rapides, ${b.durs} au plus (une fin rapide de sortie longue en est une)` : `${seances.map((i) => P[i].date).join(", ")} : allure rapide interdite cette semaine (${R0})`);
   for (const i of seances) if (b.dursDes && P[i].date < b.dursDes) m.push(`${P[i].date} : rien de rapide avant le ${b.dursDes}`);
   for (let k = 1; k < durs.length; k++) if (durs[k] - durs[k - 1] < 2) m.push(`${P[durs[k]].date} : deux jours rapides de suite`);
-  for (const i of durs.filter(vrai)) for (const k of seances) if (k < i && i - k < 3) m.push(`${P[k].date} : séance rapide à moins de trois jours de l'épreuve`); else if (k > i) m.push(`${P[k].date} : séance rapide juste après l'épreuve`);
-  for (const i of P.map((_, k) => k).filter(vrai)) { const x = epreuve(P[i].date)!, sans = x.km > 40 ? 5 : x.km > 20 ? 3 : 1; for (const k of cours) if (k > i && k - i <= sans) m.push(`${P[k].date} : course à pied trop tôt après l'épreuve`); }
+  for (const i of durs.filter(vrai)) { const km = effort(epreuve(P[i].date)!), sd = joursSansRapide(km), repos = joursReposApresCourse(km);
+    for (const k of seances) if (k < i && i - k < 3) m.push(`${P[k].date} : séance rapide à moins de trois jours de l'épreuve`); else if (k > i && k - i <= sd) m.push(`${P[k].date} : rien de rapide dans les ${sd} jours qui suivent l'épreuve`);
+    for (const k of cours) if (k > i && k - i <= repos) m.push(`${P[k].date} : course à pied trop tôt après l'épreuve, ${repos} jour(s) sans courir`); }
   // Une sortie longue la veille ou le lendemain d'un jour rapide.
   const long = cours.filter((i) => M[i].km >= Math.max(8, 0.9 * e.longue)); for (const i of long) for (const k of durs) if (Math.abs(i - k) === 1 && M[i].km > 0.33 * b.semaineMax) m.push(`${P[Math.max(i, k)].date} : sortie longue et séance rapide deux jours de suite`);
   for (let k = 1; k < cours.length; k++) { const [x, y] = [cours[k - 1], cours[k]]; if (y - x === 1 && Math.min(M[x].minutes, M[y].minutes) >= 80 && M[x].km + M[y].km > 1.5 * e.longue) m.push(`${P[y].date} : deux longues sorties deux jours de suite`); }
   // La même règle vaut pour la sortie d'hier.
-  const kmHier = d.sorties.filter((x) => x.date === plus(d.aujourdhui, -1)).reduce((t, x) => t + x.km, 0); if (M[0].courue && !vrai(0) && (kmHier * d.allureFacile) / 60 >= 80 && M[0].minutes >= 80 && kmHier + M[0].km > 1.5 * e.longue) m.push(`${P[0].date} : longue sortie au lendemain d'une longue sortie`);
-  if (!b.lignes) for (const i of cours) if (M[i].lignes) m.push(`${P[i].date} : pas d'accélérations cette semaine`);
-  for (const i of seances) { const x = M[i]; if (x.vma > b.vmaMax + 0.5) m.push(`${P[i].date} : ${n1(x.vma)} min à VMA, ${n1(b.vmaMax)} au plus`); if (x.seuil > b.seuilMax + 0.5) m.push(`${P[i].date} : ${n1(x.seuil)} min au seuil, ${n1(b.seuilMax)} au plus`); if (x.allure > b.allureMax + 0.5) m.push(`${P[i].date} : ${n1(x.allure)} min à allure de course, ${n1(b.allureMax)} au plus`);
-    const echauffe = P[i].blocs[0]?.etapes[0]; if (x.vma + x.seuil > 0 && !(echauffe && echauffe.role !== "effort" && P[i].blocs.slice(0, 1).every(() => true) && (echauffe.minutes ?? ((echauffe.metres ?? 0) / 1000) * d.allureFacile / 60) >= 8)) m.push(`${P[i].date} : au moins 8 minutes d'échauffement avant de courir vite`);
-    if (P[i].blocs.some((y) => y.etapes.some((z) => (z.rapide ?? z.lente) != null && part((z.rapide ?? z.lente)!, d.vma) > (((z.minutes ?? ((z.metres ?? 0) / 1000) * (z.rapide ?? z.lente)! / 60) <= 1) ? 1.25 : 1.06)))) m.push(`${P[i].date} : allure plus rapide que ce que permet sa VMA`); }
-  const km = cours.reduce((t, i) => t + M[i].km, 0), dplus = cours.reduce((t, i) => t + (P[i].dplus ?? 0), 0);
+  const kmHier = d.sorties.filter((x) => x.date === plus(d.aujourdhui, -1)).reduce((t, x) => t + x.km, 0); if (M[0].courue && (kmHier * d.allureFacile) / 60 >= 80 && M[0].minutes >= 80 && kmHier + M[0].km > 1.5 * e.longue) m.push(`${P[0].date} : longue sortie au lendemain d'une longue sortie`);
+  const accel = cours.filter((i) => M[i].lignes); if (!b.lignes) for (const i of accel) m.push(`${P[i].date} : pas d'accélérations cette semaine`); else if (accel.length > 2) m.push(`${accel.length} jours de lignes droites, deux au plus`);
+  P.forEach((j, i) => { const x = M[i];
+    if (x.impossible) m.push(`${j.date} : allure plus rapide que ce que permet sa VMA`);
+    if (x.lignes && x.chauffe < 5) m.push(`${j.date} : au moins 5 minutes faciles avant des lignes droites`);
+    if (x.vma + x.seuil > 0 && x.chauffe < 8) m.push(`${j.date} : au moins 8 minutes d'échauffement avant de courir vite`);
+    if (x.vma > b.vmaMax + 0.5) m.push(`${j.date} : ${n1(x.vma)} min à VMA, ${n1(b.vmaMax)} au plus`); if (x.seuil > b.seuilMax + 0.5) m.push(`${j.date} : ${n1(x.seuil)} min au seuil, ${n1(b.seuilMax)} au plus`); if (x.allure > b.allureMax + 0.5) m.push(`${j.date} : ${n1(x.allure)} min à allure de course, ${n1(b.allureMax)} au plus`);
+    if ([x.vma, x.seuil, x.allure].filter((y) => y > 0).length > 1 && x.vma / b.vmaMax + x.seuil / b.seuilMax + x.allure / b.allureMax > 1.1) m.push(`${j.date} : trop de rapide en mélangeant VMA, seuil et allure de course`);
+    if (x.suiteVma > SUITE_VMA + 0.1) m.push(`${j.date} : ${n1(x.suiteVma)} min à VMA d'un seul tenant, ${SUITE_VMA} au plus`); if (x.suite > SUITE_SEUIL + 0.1) m.push(`${j.date} : ${n1(x.suite)} min d'effort d'un seul tenant, ${SUITE_SEUIL} au plus`);
+    if (x.marche > MARCHE_JOUR) m.push(`${j.date} : ${Math.round(x.marche)} min de marche, ${MARCHE_JOUR} au plus`); if (x.velo > b.veloJour) m.push(`${j.date} : ${Math.round(x.velo)} min de vélo, ${b.veloJour} au plus`);
+    if (x.courue) { const max = plafondJour(j.date, d, b, e); if (x.km > max + 0.3) m.push(`${j.date} : sortie de ${n1(x.km)} km, ${n1(max)} au plus`);
+      // Une allure très lente contournait le plafond en kilomètres.
+      else if (x.minutes - x.marche > (max * d.allureFacile * 1.35) / 60 + 5) m.push(`${j.date} : ${Math.round(x.minutes - x.marche)} min de course, trop long pour lui`); }
+    if ((j.dplus ?? 0) > b.dplusSortie) m.push(`${j.date} : ${Math.round(j.dplus!)} m de montée, ${Math.round(b.dplusSortie)} au plus dans une sortie`); });
+  const somme = (f: (x: Mesure, i: number) => number) => M.reduce((t, x, i) => t + f(x, i), 0), km = somme((x) => x.km), dplus = somme((_, i) => (vrai(i) ? 0 : P[i].dplus ?? 0));
   if (km > b.semaineMax + 0.5) m.push(`${n1(km)} km dans la semaine, ${n1(b.semaineMax)} au plus`);
-  for (const i of cours) { const max = plafondJour(P[i].date, d, b, e); if (M[i].km > max + 0.3) m.push(`${P[i].date} : sortie de ${n1(M[i].km)} km, ${n1(max)} au plus`); if (b.minutesMax && M[i].minutes > b.minutesMax + 0.5) m.push(`${P[i].date} : ${Math.round(M[i].minutes)} minutes, ${b.minutesMax} au plus`); }
   if (dplus > b.dplusMax) m.push(`${Math.round(dplus)} m de dénivelé dans la semaine, ${Math.round(b.dplusMax)} au plus`);
-  if (durs.length && P.every((_, i) => !M[i].courue || M[i].dur)) { if (cours.length > 1) m.push("aucune sortie facile dans la semaine"); }
-  // Le texte ne peut pas demander plus que les étapes.
-  P.forEach((j, i) => { const t = `${j.titre}. ${j.consigne} ${j.pourquoi}`;
-    m.push(...texteRefuse(j.date, t, d));
-    if (!M[i].dur && !vrai(i) && !M[i].lignes) for (const x of `${j.titre}. ${j.consigne}`.matchAll(VITE)) if (!nie(`${j.titre}. ${j.consigne}`.slice(0, x.index))) { m.push(`${j.date} : le texte parle de « ${x[0]} », la séance n'a rien de rapide`); break; }
-    for (const x of j.consigne.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(?:km|kilomètres)\b(?!\s*\/)/g)) if (M[i].courue && Number(x[1].replace(",", ".")) > M[i].km + 0.6) { m.push(`${j.date} : le texte demande ${x[1]} km, les étapes en font ${n1(M[i].km)}`); break; }
+  if (somme((x) => x.marche) > MARCHE_SEMAINE) m.push(`${Math.round(somme((x) => x.marche))} min de marche dans la semaine, ${MARCHE_SEMAINE} au plus`); if (somme((x) => x.velo) > b.veloSemaine) m.push(`${Math.round(somme((x) => x.velo))} min de vélo dans la semaine, ${b.veloSemaine} au plus`);
+  if (cours.length > 1 && cours.every((i) => M[i].dur)) m.push("aucune sortie facile dans la semaine");
+  // Le texte ne peut pas demander plus que les étapes, aucun jour.
+  P.forEach((j, i) => { const t = `${j.titre}. ${j.consigne} ${j.pourquoi}`, x = M[i], ti = x.courue && !x.dur && !x.lignes ? VITE.exec(j.titre) : null;
+    m.push(...texteRefuse(j.date, t, d)); if (ti && !niee(j.titre, ti.index)) m.push(`${j.date} : le titre parle de « ${ti[0]} », la séance n'a rien de rapide`);
+    if (!vrai(i)) m.push(...ordresRefuses(t, { km: x.km, minutes: x.minutes, dplus: j.dplus ?? 0, courue: x.courue, lent: !x.dur && !x.lignes, extreme: false }).map((y) => `${j.date} : ${y}`));
     const allures = j.blocs.flatMap((y) => y.etapes.flatMap((z) => [z.rapide, z.lente])).filter((z): z is number => z != null), mini = Math.min(d.allureFacile, ...allures);
-    for (const x of j.consigne.matchAll(/\b(\d{1,2})['’:](\d{2})\b/g)) { const s = Number(x[1]) * 60 + Number(x[2]); if (M[i].courue && s >= 130 && s < mini - 3 && !(M[i].dur && s < 300 && part(s, d.vma) > 1.3)) { m.push(`${j.date} : le texte donne ${x[0]}, plus rapide que les étapes (${allureTexte(mini)})`); break; } } });
+    // Une allure, pas une durée : « récupère 2'30 » n'en est pas une.
+    for (const y of t.matchAll(/(?:(?<!\p{L})(?:à|entre|et|vers|sous|de)\s+)?(\d{1,2})['’:](\d{2})(?!\d)(\s*(?:\/\s*km|au kilo|par kilo|min\/km))?/giu)) { const s = Number(y[1]) * 60 + Number(y[2]), nue = !y[3] && (!/^\p{L}/u.test(y[0]) || /récup|pause|repos|pendant|march/i.test(t.slice(Math.max(0, y.index! - 30), y.index! + y[0].length + 20))); if (x.courue && !nue && s >= 130 && s < mini - 3) { m.push(`${j.date} : le texte donne ${y[1]}'${y[2]}, plus rapide que les étapes (${allureTexte(mini)})`); break; } } });
   return [...new Set(m)];
 }
 
