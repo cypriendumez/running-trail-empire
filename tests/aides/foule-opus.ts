@@ -20,9 +20,12 @@ export function coureur(graine: number): Dossier {
   if (h.si(0.7)) epreuves.push({ date: plus(T0, h.entier(0, 120)), km, nom: `${km} km`, visee: null });
   if (h.si(0.12) && !arret) { const e = { date: plus(T0, -h.entier(1, 16)), km: h.un([10, 21.1, 42.2]), nom: "la dernière épreuve", visee: null }; epreuves.push(e); sorties.push({ date: e.date, km: e.km, dure: true }); }
   const epuise = h.si(0.12), z = h.un(ZONES);
-  return { aujourdhui: T0, vma, allureFacile, joursPossibles: h.si(0.6) ? [0, 1, 2, 3, 4, 5, 6] : jours, sortiesVoulues: n, sorties, epreuves,
+  const d: Dossier = { aujourdhui: T0, vma, allureFacile, joursPossibles: h.si(0.6) ? [0, 1, 2, 3, 4, 5, 6] : jours, sortiesVoulues: n, sorties, epreuves,
     nuits: Array.from({ length: 7 }, (_, k) => (h.si(0.1) && !epuise ? null : epuise && k < 3 ? h.entier(200, 350) : h.entier(380, 500))), vfc: h.si(0.2) && !epuise ? [] : Array.from({ length: 14 }, (_, k) => (epuise && k < 3 ? 45 : 70) + h.entier(-3, 3)),
     douleurs: h.si(0.25) ? [{ zone: z[0], slot: z[1], level: h.entier(1, 9), date: plus(T0, -h.entier(0, 6)), etat: h.si(0.1) ? "pire" : "actif" }] : [], anneesDeCourse: h.entier(0, 20) };
+  // Un coureur sur cinq a déjà couru ce matin : le jour même n'appartenait à personne.
+  if (h.si(0.2)) { const ep = epreuves.find((x) => x.date === T0); sorties.push({ date: T0, km: ep ? ep.km : Math.max(1, Math.round((habitude / n) * h.entre(0.6, 1.8) * 10) / 10), dure: !!ep || h.si(0.3), dplus: 0 }); }
+  return d;
 }
 
 /** Des phrases ordinaires d'entraîneur, relevées dans les essais : aucune ne demande plus que les étapes. */
