@@ -8,6 +8,7 @@ import { peut } from "../src/lib/billing/access";
 import { LANDING } from "../src/components/landing/landingI18n";
 import { META_PUBLIQUES } from "../src/lib/i18n/metaPubliques";
 import { VERSION_CONSENTEMENT_EXIGEE } from "../src/lib/auth/consentement";
+import { polarSansEnvoi } from "../src/lib/watch/polarSansEnvoi";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, f: () => void) {
@@ -71,6 +72,28 @@ test("le haut de l'accueil et son résumé Google ne prêtent pas le sommeil ni 
 });
 test("l'aide ne promet plus le kiné IA, retiré (410)", () => {
   assert.doesNotMatch(aide, /kiné IA avec photo/i);
+});
+test("Polar ne reçoit pas la séance : dit sur la carte Premium et au-dessus du bouton, dans les 5 langues", () => {
+  for (const [l, d] of Object.entries(LANDING)) {
+    const envoi = d.pricing.plans.find((p) => p.cle === "premium")!.features.filter((f) => /Garmin, COROS/.test(f));
+    assert.equal(envoi.length, 1, l);
+    assert.match(envoi[0], /Huawei ?; (a )?Polar /, `${l} : la carte vend l'envoi sur la montre sans l'exception Polar`);
+    assert.match(d.pricing.polar, /Polar/, l);
+  }
+  assert.equal(new Set(Object.values(LANDING).map((d) => d.pricing.polar)).size, Object.keys(LANDING).length, "une langue recopiée");
+  const page = readFileSync("src/app/pricing/page.tsx", "utf8").replace(/\{?\/\*[\s\S]*?\*\/\}?/g, "");
+  const avis = page.indexOf("{P.polar}"), bouton = page.indexOf("souscrire(plan.cle");
+  assert.ok(avis > 0 && avis < bouton, "l'avis Polar n'est plus avant le bouton d'achat");
+});
+test("qui porte une Polar : liaison directe ou intervals.icu, jamais une autre montre ni une lecture ratée", () => {
+  const lu = (appareil: string | null, source: string | null, pushReady = false) => ({ pushReady, lecture: { appareil, source } });
+  assert.equal(polarSansEnvoi({ reliee: true }, { pushReady: false, lecture: null }), true);
+  assert.equal(polarSansEnvoi({ reliee: true }, null), true, "statut de la montre en panne : la liaison Polar suffit");
+  assert.equal(polarSansEnvoi({ reliee: false }, lu("Polar Vantage V3", "POLAR")), true);
+  assert.equal(polarSansEnvoi(null, lu(null, "POLAR")), true);
+  assert.equal(polarSansEnvoi({ reliee: true }, { pushReady: true, lecture: null }), false, "une Garmin reçoit déjà la séance");
+  assert.equal(polarSansEnvoi({ reliee: false }, lu("Apple Watch Series 9", "HEALTHFIT")), false);
+  assert.equal(polarSansEnvoi(null, null), false);
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
