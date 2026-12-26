@@ -6,7 +6,7 @@ type Textes = {
   douleur: (zone: string, niveau: number | null) => string;
   sansCourseTitre: string; sansCourseDetail: string; sansCourseDetailStrict: string;
   calmeWhy: string; arretWhy: string; siDure: string; avis: string;
-  essaiTitre: (n: number, total: number) => string; essaiCondition: string; essaiWhy: string; apresEssaisWhy: string;
+  essaiTitre: (n: number, total: number) => string; essaiCondition: string; mcCondition: string; essaiWhy: string; apresEssaisWhy: string;
   renfoHaut: string; renfoHautWhy: string; courseDouleur: string;
   apresCourseTitre: string; apresCourseDetail: string; apresCourseWhy: (course: string, jours: number) => string;
   espaceWhy: (course: string) => string; courtTitre: string; premierWhy: (course: string) => string;
@@ -29,6 +29,7 @@ export const GARDES_T: Record<Lang, Textes> = {
     avis: "Consulte un médecin ou un kinésithérapeute avant de recourir, sans attendre si marcher fait mal. Mets-la à jour dans Santé : le plan suivra.",
     essaiTitre: (n, t) => `Essai de reprise ${n}/${t}`,
     essaiCondition: "À faire seulement si marcher 30 min et prendre un escalier ne font pas mal. Arrête-toi dès que la douleur dépasse 2 sur 10. Si elle est plus forte le lendemain matin, ne fais pas l'essai suivant.",
+    mcCondition: "À faire seulement si marcher 30 min et prendre un escalier ne font pas mal. Arrête-toi dès que la douleur dépasse 2 sur 10. Si elle est plus forte le lendemain matin, ne fais pas la séance suivante.",
     essaiWhy: "On teste la zone en douceur, avec un jour sans course entre deux essais. Un essai qui se passe bien ouvre le suivant.",
     apresEssaisWhy: "Tes essais sont faits, mais la douleur est encore active dans Santé : on reste sur des sorties courtes et faciles, un jour sur deux.",
     renfoHaut: "20 min, SANS LES JAMBES : gainage 3×30 s (planche, latéral), dos 2×12, pompes 2×8 (sur les genoux si besoin), tirage avec un élastique 2×12. Aucun exercice qui réveille la douleur.",
@@ -56,6 +57,7 @@ export const GARDES_T: Record<Lang, Textes> = {
     avis: "See a doctor or a physiotherapist before running again, without waiting if walking hurts. Update it in Health: the plan will follow.",
     essaiTitre: (n, t) => `Return test ${n}/${t}`,
     essaiCondition: "Only if walking 30 min and taking stairs do not hurt. Stop as soon as the pain goes above 2 out of 10. If it is worse the next morning, skip the next test.",
+    mcCondition: "Only if walking 30 min and taking stairs do not hurt. Stop as soon as the pain goes above 2 out of 10. If it is worse the next morning, skip the next session.",
     essaiWhy: "We test the area gently, with a day without running between two tests. A test that goes well opens the next one.",
     apresEssaisWhy: "Your tests are done, but the pain is still active in Health: we stay on short, easy runs, every other day.",
     renfoHaut: "20 min, NO LEGS: core 3×30 s (plank, side plank), back 2×12, push-ups 2×8 (on your knees if needed), band rows 2×12. No exercise that brings the pain back.",
@@ -83,6 +85,7 @@ export const GARDES_T: Record<Lang, Textes> = {
     avis: "Geh zum Arzt oder zur Physiotherapie, bevor du wieder läufst, und sofort, wenn Gehen weh tut. Aktualisiere den Schmerz unter Gesundheit: Der Plan folgt.",
     essaiTitre: (n, t) => `Wiedereinstiegstest ${n}/${t}`,
     essaiCondition: "Nur wenn 30 min Gehen und Treppensteigen nicht weh tun. Hör auf, sobald der Schmerz über 2 von 10 steigt. Ist er am nächsten Morgen stärker, lass den nächsten Test aus.",
+    mcCondition: "Nur wenn 30 min Gehen und Treppensteigen nicht weh tun. Hör auf, sobald der Schmerz über 2 von 10 steigt. Ist er am nächsten Morgen stärker, lass die nächste Einheit aus.",
     essaiWhy: "Wir testen die Stelle behutsam, mit einem lauffreien Tag zwischen zwei Tests. Ein guter Test öffnet den nächsten.",
     apresEssaisWhy: "Deine Tests sind gemacht, aber der Schmerz ist unter Gesundheit noch aktiv: Wir bleiben bei kurzen, lockeren Läufen, jeden zweiten Tag.",
     renfoHaut: "20 min, OHNE BEINE: Rumpf 3×30 s (Unterarmstütz, seitlich), Rücken 2×12, Liegestütze 2×8 (bei Bedarf auf den Knien), Rudern mit Band 2×12. Keine Übung, die den Schmerz weckt.",
@@ -110,6 +113,7 @@ export const GARDES_T: Record<Lang, Textes> = {
     avis: "Consulta a un médico o a un fisioterapeuta antes de volver a correr, sin esperar si caminar duele. Actualízalo en Salud: el plan lo seguirá.",
     essaiTitre: (n, t) => `Prueba de vuelta ${n}/${t}`,
     essaiCondition: "Solo si caminar 30 min y subir escaleras no duele. Para en cuanto el dolor pase de 2 sobre 10. Si a la mañana siguiente es mayor, no hagas la prueba siguiente.",
+    mcCondition: "Solo si caminar 30 min y subir escaleras no duele. Para en cuanto el dolor pase de 2 sobre 10. Si a la mañana siguiente es mayor, no hagas la sesión siguiente.",
     essaiWhy: "Probamos la zona con suavidad, con un día sin correr entre dos pruebas. Una prueba que va bien abre la siguiente.",
     apresEssaisWhy: "Tus pruebas están hechas, pero el dolor sigue activo en Salud: seguimos con salidas cortas y fáciles, un día sí y otro no.",
     renfoHaut: "20 min, SIN PIERNAS: core 3×30 s (plancha, lateral), espalda 2×12, flexiones 2×8 (de rodillas si hace falta), remo con goma 2×12. Ningún ejercicio que despierte el dolor.",
@@ -137,6 +141,7 @@ export const GARDES_T: Record<Lang, Textes> = {
     avis: "Consulta um médico ou um fisioterapeuta antes de voltares a correr, sem esperar se caminhar dói. Atualiza-a em Saúde: o plano acompanha.",
     essaiTitre: (n, t) => `Teste de regresso ${n}/${t}`,
     essaiCondition: "Só se caminhar 30 min e subir escadas não doer. Para assim que a dor passar de 2 em 10. Se na manhã seguinte estiver pior, não faças o teste seguinte.",
+    mcCondition: "Só se caminhar 30 min e subir escadas não doer. Para assim que a dor passar de 2 em 10. Se na manhã seguinte estiver pior, não faças o treino seguinte.",
     essaiWhy: "Testamos a zona com suavidade, com um dia sem correr entre dois testes. Um teste que corre bem abre o seguinte.",
     apresEssaisWhy: "Os teus testes estão feitos, mas a dor continua ativa em Saúde: ficamos por corridas curtas e fáceis, dia sim, dia não.",
     renfoHaut: "20 min, SEM PERNAS: core 3×30 s (prancha, lateral), costas 2×12, flexões 2×8 (de joelhos se preciso), remada com elástico 2×12. Nenhum exercício que acorde a dor.",

@@ -78,7 +78,7 @@ import { TYPE_APTITUDE, APTITUDE_T, lireAptitude, avisAttenduAvecProfil } from "
 import { douleursHorsConsignes, douleurSansQualite, gardeDouleur, joursReposApresCourse, kmEffort, type DouleurLue, type GardesSemaine } from "@/lib/coach/gardesSemaine";
 import { dplusSortieLongue, ecartObjectif, type EcartObjectif } from "@/lib/coach/conseilsSeance";
 import { ALLEGEMENT_MIN_KM } from "@/lib/coach/phase";
-import { petitVolume, plancherPetitVolume, footingHabituel, plancherFootingPetitVolume, VOLUME_SANS_DURE_KM } from "@/lib/coach/petitVolume";
+import { petitVolume, plancherPetitVolume, volumeTenuKm, footingHabituel, plancherFootingPetitVolume, VOLUME_SANS_DURE_KM } from "@/lib/coach/petitVolume";
 import { effortMaximalInterdit, intensiteInterdite, pilotageSensation, EFFORT_MAX_T, MALAISE_T, renfoSansSaut } from "@/lib/health/effortMaximal";
 import { cadreDeSante, lignesCadre, CADRE_FR, type CadreSante } from "@/lib/coach/cadreSante";
 import { recupAllongee, verdictExecution } from "@/lib/coach/arretsQualite";
@@ -2593,7 +2593,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // ⚠️ LE PLANCHER NE DOUBLE PLUS UN PETIT VOLUME (26/12/2026) : 15 km visés à une débutante qui en court 7.
     // (Guéri d'une douleur ou revenu d'un arrêt, un coureur qui courait plus que ce plancher n'est pas un petit volume : il restait
     // à 8 km par semaine, sept semaines après, lui qui en courait 56.)
-    const floorKm = repriseArret || recup || retourVersKm >= plancherKm ? plancherKm : plancherPetitVolume(plancherKm, robustWeekly ? Math.max(robustWeekly.km, retourKm) : null);
+    const floorKm = repriseArret || recup || retourVersKm >= plancherKm ? plancherKm : plancherPetitVolume(plancherKm, robustWeekly ? Math.max(robustWeekly.km, retourKm) : null, pains.length ? null : volumeTenuKm(demonstratedKm, robustWeekly?.km ?? null, courses, todayStr));
     // Référence chronique : médiane des semaines RÉELLEMENT courues plutôt que moyenne
     // sur 28 jours. Une coupure de trois semaines faisait tomber la référence à 23 km
     // chez quelqu'un qui venait d'en courir 62 — un chiffre qui ne décrivait aucune de

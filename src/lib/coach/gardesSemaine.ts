@@ -412,13 +412,17 @@ function gardeDeLaDouleur(s: PlanDay[], g: GardeDouleur, c: ContexteGardes, auRe
     if (!estCourse(j)) return calme(j);
     if (g.regime === "arret") return calme(j);
     if (j.date <= g.sansCourirJusquAu) return calme(j);
-    if (c.marcheCourse && j.type === "Marche/course") return devant(j, (l) => `${qui(l)} ${suite(l)}`);
+    if (c.marcheCourse && j.type === "Marche/course") {
+      // La règle d'arrêt va dans le DÉTAIL, que la montre affiche : à 5/10 elle manquait, alors qu'à 2/10 elle y était (relecture du 26/12/2026).
+      const m = devant(j, (l) => `${qui(l)} ${suite(l)}`);
+      return reecrire(m, m.type, (l) => { const t = texteDe(m, l); return t.detail.includes(GARDES_T[l].mcCondition) ? t : { ...t, detail: `${t.detail} ${GARDES_T[l].mcCondition}` }; });
+    }
     if (g.essaisFaits < ESSAIS.length) return calme(j);
     // Les trois essais sont passés, la douleur est encore active : des footings courts, jamais deux jours de suite.
     if (courus.has(plus(j.date, -1))) return calme(j);
     courus.add(j.date);
     const d = dureeSeance(j, c.allureFacile);
-    return d != null && d <= 30 && j.type === "Récup" ? j : court(j, 30, (l) => `${qui(l)} ${GARDES_T[l].apresEssaisWhy} ${suite(l)}`);
+    return d != null && d <= 30 && j.type === "Récup" ? j : court(j, auPlus(j, 30, c), (l) => `${qui(l)} ${GARDES_T[l].apresEssaisWhy} ${suite(l)}`);
   });
   // Un essai a pu prendre la place du renforcement : il revient sur un jour sans course.
   if (g.jambe && s.some((j) => j.type === "Renfo") && !out.some((j) => j.type === "Renfo")) {

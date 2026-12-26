@@ -10,7 +10,7 @@ import { test, rejoue, horloge, Vraie, DEPART, fin, conclure, contexte, sortie, 
 import { buildWeekPlan, consignesSurPlan, type PlanDay } from "../src/lib/ai/autoPlan";
 import { buildWorkoutDescription } from "../src/lib/watch/intervals";
 import { appliquerGardes, basDuCorps, douleursHorsConsignes, douleurSansQualite, dureeMaxApresCourse, gardeDouleur, joursReposApresCourse } from "../src/lib/coach/gardesSemaine";
-import { footingHabituel, footingPlafond, petitVolume, plancherPetitVolume } from "../src/lib/coach/petitVolume";
+import { footingHabituel, footingPlafond, petitVolume, plancherPetitVolume, volumeTenuKm } from "../src/lib/coach/petitVolume";
 import { GARDES_T } from "../src/lib/coach/gardesSemaineI18n";
 import { PLAN_T } from "../src/lib/ai/planI18n";
 import { appliquerConseils } from "../src/lib/ai/relectureSemaine";
@@ -251,7 +251,7 @@ conclure(async () => {
     for (const allureFacile of ["7'00", null]) for (const [type, km] of [["Endurance", 3], ["Sortie longue", 4]] as const) {
       const j = (k: number) => ({ jour: "x", date: J(k), type, title: type, detail: `Corps : ~${km} km`, why: "W.", tags: [`${km} km`], i18n: {} } as unknown as PlanDay);
       const c = { aujourdhui: J(0), allureFacile, sortiesRecentes: [], sorties: 5, marcheCourse: false, kmCourseLe: () => null }, avant = km * (allureFacile ? 7 : 6);
-      for (const d of [...appliquerGardes([j(0)], { doubleSignal: true }, c), ...appliquerGardes([j(0)], { course: { date: J(-6), km: 42.2, nom: "M" } }, c)])
+      for (const d of [...appliquerGardes([j(0)], { doubleSignal: true }, c), ...appliquerGardes([j(0)], { douleur: gardeDouleur([{ zone: "Genou gauche", level: 5, date: J(-9) }], [J(-5), J(-3), J(-1 - 1)]) }, c), ...appliquerGardes([j(0)], { course: { date: J(-6), km: 42.2, nom: "M" } }, c)])
         if (d.type === "Récup") assert.ok(min(d) <= Math.max(15, avant), `${allureFacile} ${type} ${km} km : ${min(d)} min`);
     }
   });
@@ -260,7 +260,8 @@ conclure(async () => {
     const j = (k: number) => ({ jour: "x", date: J(k), type: "Marche/course", title: "MC", detail: "D", why: "W.", tags: ["30 min"], i18n: {} } as unknown as PlanDay);
     const c = { aujourdhui: J(0), allureFacile: null, sortiesRecentes: [], sorties: 3, marcheCourse: true, kmCourseLe: () => null }, g = { douleur: gardeDouleur([{ zone: "Genou gauche", level: 5, date: J(-4) }], []) };
     const a = appliquerGardes([j(0), j(2)], g, c); assert.equal(courus(a).length, 2);
-    for (const d of a) assert.ok(d.why.includes(GARDES_T.fr.siDure) && d.i18n!.de!.why.includes(GARDES_T.de.siDure)); assert.deepEqual(appliquerGardes(a, g, c), a);
+    for (const d of a) assert.ok(d.why.includes(GARDES_T.fr.siDure) && d.i18n!.de!.why.includes(GARDES_T.de.siDure) && d.detail.includes(GARDES_T.fr.mcCondition) && d.i18n!.pt!.detail.includes(GARDES_T.pt.mcCondition));
+    assert.match(buildWorkoutDescription(a[0].title, `${PLAN_T.fr.mcAlternance(5, 4, 2)} ${GARDES_T.fr.mcCondition}`, "Marche/course", null, 17, 15, 10)!.description, /^À faire seulement si .*Arrête-toi dès/); assert.deepEqual(appliquerGardes(a, g, c), a);
   });
 
   // Rejoués chaque matin pendant des mois : les défauts de volume ne se voient sur aucune semaine seule (relecture du 26/12/2026).
@@ -268,6 +269,25 @@ conclure(async () => {
     for (const [n, semaine, vma] of [[2, [6, 0, 0, 6, 0, 0, 0], 11], [3, [3, 0, 3, 0, 3, 0, 0], 10]] as const) {
       const r = await mois(n, n === 2 ? 4 : 3, 112, 0, () => true, { semaine: [...semaine], vma }), avant = semaine.reduce((a: number, b) => a + b, 0);
       assert.ok(fin(r) >= avant * 1.4, `le volume reste bloqué : ${r.km}`); r.km.forEach((k, i) => assert.ok(k <= (i ? Math.max(...r.km.slice(0, i)) : avant) + 2, `bond : ${r.km}`));
+    }
+  });
+
+  await test("un petit volume ne fond pas quand il saute des séances, et 15 km par semaine ne sont pas une marche", async () => {
+    const jeudi = await mois(3, 3, 168, 6, (j) => !(wd(j) === 4 && Math.floor(j / 7) % 2 === 0), { semaine: [5, 0, 3.5, 0, 3.5, 0, 0], vma: 12 });
+    const deux = (k: number[]) => Math.max(...k); // une semaine sur deux est amputée : on lit la semaine entière
+    assert.ok(deux(jeudi.km.slice(-4)) >= 12, `le volume fond : ${jeudi.km}`);
+    const rapide = await mois(3, 3, 168, 6, () => true, { semaine: [6, 0, 4, 0, 4, 0, 0], vma: 18 });
+    assert.ok(Math.min(...rapide.km) >= 14, `chute au passage des 15 km : ${rapide.km}`);
+    // Celui qui choisit de courir moins n'est pas ramené d'un coup à son ancien volume.
+    const huit = (km: number) => [...Array(8).keys()].map((k) => sortie(-1 - 7 * k, k < 5 ? 6 : km)) as never;
+    assert.equal(volumeTenuKm(14, 6, huit(14), J(0)), 9); assert.equal(volumeTenuKm(14, 6, huit(6), J(0)), 6); assert.equal(volumeTenuKm(null, 6, huit(14), J(0)), 0);
+  });
+
+  await test("au hasard, 15 % des sorties sautées ne font pas fondre un petit volume", async () => {
+    for (const graine of [1, 2, 3]) {
+      let g = 1000 + graine * 7919; const tire = new Map<number, boolean>();
+      const suivi = (j: number) => { if (!tire.has(j)) { g = (g * 48271) % 2147483647; tire.set(j, g / 2147483647 >= 0.15); } return tire.get(j)!; };
+      const r = await mois(3, 3, 168, 6, suivi, { semaine: [5, 0, 3.5, 0, 3.5, 0, 0], vma: 12 }); assert.ok(Math.max(...r.km.slice(-6)) >= 12, `graine ${graine} : ${r.km}`);
     }
   });
 

@@ -40,17 +40,28 @@ export function petitVolume(o: { habitudeKm: number | null; anneesCourse: number
   return o.anneesCourse != null && o.anneesCourse < 1 && semainesRegulieres(o.courses, o.aujourdhui) < SEMAINES_REGULIERES;
 }
 
-/** Le plancher de volume de la semaine, ramené à ce que ce coureur peut ajouter à la sienne. */
-export function plancherPetitVolume(plancherKm: number, habitudeKm: number | null): number {
+/** Ce qu'il tient quand rien ne le gêne : sa meilleure semaine des huit dernières, sans dépasser ce qu'il a déjà tenu quatre fois (`demontreKm`)
+ *  ni une fois et demie son habitude : celui qui a choisi de courir moitié moins n'est pas ramené d'un coup à son ancien volume. */
+export function volumeTenuKm(demontreKm: number | null, habitudeKm: number | null, courses: readonly Sortie[], aujourdhui: string): number {
+  const semaines = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => courses.reduce((t, w) => { const e = ecart(w.date, aujourdhui); return e >= 1 + 7 * k && e <= 7 + 7 * k ? t + (w.distance_km ?? 0) : t; }, 0));
+  return Math.floor(Math.min(demontreKm ?? 0, Math.max(...semaines), (habitudeKm ?? 0) * 1.5));
+}
+
+/**
+ * Le plancher de volume de la semaine, ramené à ce que ce coureur peut ajouter à la sienne.
+ * ⚠️ `tenuKm` (`volumeTenuKm`) ARRÊTE LA CHUTE (relecture du 26/12/2026) : la cible suivait l'habitude, l'habitude
+ * suivait les séances manquées, et 12 km par semaine en devenaient 7 en sautant un jeudi sur deux.
+ */
+export function plancherPetitVolume(plancherKm: number, habitudeKm: number | null, tenuKm: number | null = null): number {
   if (habitudeKm == null || !(habitudeKm > 0) || habitudeKm >= plancherKm) return plancherKm;
   const hausse = Math.min(Math.max(1.5, habitudeKm * 0.1), habitudeKm * 0.25);
   // En kilomètres entiers, comme la cible ; un kilomètre de plus au moins, sinon 3 km n'en deviendraient jamais 4.
-  return Math.min(plancherKm, Math.max(Math.floor(habitudeKm) + 1, Math.floor(habitudeKm + hausse)));
+  return Math.min(plancherKm, Math.max(Math.floor(habitudeKm) + 1, Math.floor(habitudeKm + hausse), tenuKm ?? 0));
 }
 
 /** Le plus petit footing (km) d'un coureur à petit volume, ou `null` : le plancher ordinaire de 25 minutes vaut. */
 export function plancherFootingPetitVolume(o: { habitudeKm: number | null; courses: readonly Sortie[]; aujourdhui: string; ordinaireKm: number; sortiesVoulues?: number | null }): number | null {
-  if (o.habitudeKm == null || !(o.habitudeKm > 0) || o.habitudeKm >= VOLUME_SANS_DURE_KM) return null;
+  if (o.habitudeKm == null || !(o.habitudeKm > 0) || o.habitudeKm >= VOLUME_ETABLI_KM) return null;
   const s = o.courses.filter((w) => { const e = ecart(w.date, o.aujourdhui); return e >= 0 && e <= 42 && (w.distance_km ?? 0) > 0; });
   const habituelle = mediane(s.map((w) => w.distance_km!));
   if (habituelle == null) return null;
