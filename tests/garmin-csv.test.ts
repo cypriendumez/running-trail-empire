@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { dureeCsv, estCourse, ligneCsv, lireCsvGarmin, nombreCsv, resumeCsv, type LectureCsv } from "../src/lib/garmin/csv";
+import { JOURS_REPRIS, dureeCsv, estCourse, ligneCsv, lireCsvGarmin, nombreCsv, resumeCsv, type LectureCsv } from "../src/lib/garmin/csv";
 import { importerCsv } from "../src/lib/garmin/importCsv";
 import { jumelleDuFichier, memeCourse } from "../src/lib/garmin/csvEnBase";
 import { ACTIVITES_GARMIN } from "../src/components/garmin/AnciennesGarmin";
@@ -208,6 +208,10 @@ async function main() {
     const src = readFileSync(join(ROOT, "src/app/api/garmin/anciennes/route.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
     const ordre = ["if (!user) return", "if (!aConsenti(user.app_metadata)) return", "req.json()", "importerCsv(admin, user.id"].map((x) => src.indexOf(x));
     assert.ok(ordre.every((x, i) => x > 0 && (i === 0 || x > ordre[i - 1])), ordre.join());
+    // L'étape 2 disait « Affiche un mois » : un coureur n'exportait que cela, alors qu'un an est repris.
+    const unAn: Record<string, string> = { fr: "un an", en: "one year", de: "ein Jahr", es: "un año", pt: "um ano" };
+    assert.equal(JOURS_REPRIS, 365);
+    for (const [l, d] of Object.entries(ANCIENNES_I18N)) assert.ok(d.e2Sous.includes(unAn[l]), l);
     for (const [l, d] of Object.entries(ANCIENNES_I18N)) { assert.ok(d.e2.includes(d.exporter), l); assert.deepEqual(Object.keys(d).sort(), Object.keys(ANCIENNES_I18N.fr).sort(), l); }
   });
 
