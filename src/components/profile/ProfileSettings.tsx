@@ -1036,6 +1036,11 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
     const { error } = await supabase.from("shoes").update({ current_km: valeur }).eq("id", id);
     if (error) { toast.error(tr("t.saveErr")); return; }
     setShoeList(l => l.map(s => (s.id === id ? { ...s, current_km: valeur } : s)));
+    // E-mail d'usure (80 % puis 100 %). Le kilométrage est déjà enregistré : si cet appel échoue,
+    // la prochaine séance courue avec la paire refera le contrôle.
+    void fetch("/api/chaussures/usure", {
+      method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }),
+    }).catch(() => {});
   }
 
   async function addShoe() {
