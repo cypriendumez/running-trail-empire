@@ -399,7 +399,7 @@ async function main() {
     const jour = (type: string, plus: object) => ({ date: "2027-03-01", type, tags: [], detail: "", ...plus }) as never;
     assert.equal(kmPoses([jour("Endurance", { tags: ["6 km"] }), jour("Récup", { detail: "Corps : 30 min" }), jour("Repos", {})], "6'00"), 11);
     assert.equal(kmPoses([jour("Endurance", { tags: ["6 km"] }), jour("Seuil", {})], "6'00"), null, "une séance sans mesure vaut zéro");
-    assert.match(readFileSync("src/lib/ai/autoCoach.ts", "utf8"), /targetKm: cibleAffichee\(week, \{ targetKm: ctx\.volume\.targetKm, douleur: !!ctx\.effetsDouleur, retireParSautKm: ctx\.volume\.retireParSautKm, sortieMaxKm: ctx\.volume\.sortieMaxKm/);
+    assert.match(readFileSync("src/lib/ai/autoCoach.ts", "utf8"), /targetKm: cibleAffichee\(week, \{ targetKm: ctx\.volume\.targetKm, douleur: !!ctx\.effetsDouleur \|\| !!ctx\.recuperation\?\.nonPrevue \|\| ctx\.gardes\?\.course\?\.date === jourCoureur, retireParSautKm: ctx\.volume\.retireParSautKm, sortieMaxKm: ctx\.volume\.sortieMaxKm/);
     // Sous la borne, une séance dure compte ce que le plan lui compte : la cible restait à 70 km au-dessus de 57 km posés.
     const o = { targetKm: 40, douleur: false, allureFacile: "6'00", kmDure: 11 }, semaine = [jour("Endurance", { tags: ["9 km"] }), jour("Seuil", {})];
     assert.equal(cibleAffichee(semaine, { ...o, retireParSautKm: 5 }), 20); assert.equal(cibleAffichee(semaine, { ...o, sortieMaxKm: 9 }), 20);

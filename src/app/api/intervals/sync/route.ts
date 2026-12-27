@@ -207,7 +207,7 @@ export async function GET(req: Request) {
       // Construction PARTAGÉE et testée : voir lib/intervals/workoutRow.
       const payload = buildWorkoutRow(act, { userId: user.id, type: workoutType, hasAppareil, hasDebut: telephone.connu, tempAir: tempsAir.get(String(act.id)) ?? null });
 
-      const existingId = byExt.get(String(act.id)) ?? existingMap.get(`${date}__${title}`) ?? polarDirect(date, { durees: [act.moving_time, act.elapsed_time], sport: sportOf(act.type), km: act.distance ? act.distance / 1000 : null });
+      const existingId = byExt.get(String(act.id)) ?? existingMap.get(`${date}__${title}`) ?? polarDirect(date, { durees: [act.moving_time, act.elapsed_time], sport: sportOf(act.type), km: act.distance ? act.distance / 1000 : null, depart: act.start_date_local });
       const reprise = existingId ? undefined : duTelephone(payload);
       if (existingId) toUpdate.push({ id: existingId, payload });
       else if (reprise) reprises.push({ id: reprise, payload });

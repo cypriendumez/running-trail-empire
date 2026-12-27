@@ -394,6 +394,12 @@ export async function autoCoachForUser(
     await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Contexte du coach impossible, plan laissé en place : ${causeCtx || "contexte vide"}` });
     return { processed: false, reason: "ctx_failed" };
   }
+  // LA PRUDENCE DU DÉPART DÉCLARÉ S'ÉCRIT (26/12/2026) : relue dans des lignes que le coureur peut retirer (consignes du kiné) ou
+  // corriger (questionnaire), elle tombait avec elles et le plan passait de 15 à 48 km le jour même.
+  if (ctx.volume.departPrudentAMemoriser) {
+    const { error: ePrudence } = await admin.from("profiles").update({ km_semaine_prudent_le: ctx.volume.departPrudentAMemoriser }).eq("id", userId);
+    if (ePrudence) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Prudence du départ non enregistrée : ${ePrudence.code ?? "?"} ${causeStable(ePrudence.message)}` });
+  }
   // ⚠️ PAS DE TEST « 6 MIN À FOND » PENDANT UNE REPRISE APRÈS UN ARRÊT (avis du directeur scientifique, 23/11/2026).
   // Le test se prescrivait AVANT que le contexte soit bâti : un coureur sans VMA mesurée qui revenait de trois mois
   // d'arrêt recevait un effort maximal le jour même, là où son plan lui interdit toute séance dure. Tant que la
@@ -435,7 +441,7 @@ export async function autoCoachForUser(
   const courseAuTest = !courseProche && testVmaAttendLaCourseAutour(ctx, jourCoureur, place?.jourTest);
   const absenceAuTest = place != null && place.jourTest > decaleJour(jourCoureur, 6);
   const sortiesKineAtteintes = testVmaAttendUneSortieLibre(ctx, jourCoureur);
-  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !testVmaAttendLeKine(ctx) && !ctx.testVmaDesLe && !sortiesKineAtteintes && !ctx.testVmaApresAbsence && place && !absenceAuTest && !courseAuTest && !courseProche) {
+  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !testVmaAttendLeKine(ctx) && !ctx.testVmaDesLe && !sortiesKineAtteintes && !ctx.testVmaApresAbsence && !ctx.testVmaApresPremieresSeances && place && !absenceAuTest && !courseAuTest && !courseProche) {
     return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet, jour: jourCoureur, joursBloques: ctx.joursBloques, place });
   }
 
@@ -957,7 +963,8 @@ export async function autoCoachForUser(
     // Et tant que le nombre de sorties fixé par le kiné est atteint (`testVmaAttendUneSortieLibre`).
     ...(sortiesKineAtteintes && !testASaisir ? { sortiesKineAtteintes: true } : {}),
     // Et pendant une absence, tant que le retour demande une reprise (`testVmaAttendLAbsence`).
-    ...(ctx.testVmaApresAbsence || (absenceAuTest && !testASaisir) ? { testApresAbsence: true } : {}),
+    // Et chez qui a déclaré ne pas courir, avant ses premières séances : le coach ne posait pas le test, l'accueil y invitait (26/12/2026).
+    ...(ctx.testVmaApresAbsence || ctx.testVmaApresPremieresSeances || (absenceAuTest && !testASaisir) ? { testApresAbsence: true } : {}),
     advice: ctx.readiness.advice.slice(0, 400),
     qBudget: ctx.weekPlan.qBudget,
     // La dernière qualité n'a survécu que grâce au plancher « préparation en cours » :
@@ -1016,8 +1023,9 @@ export async function autoCoachForUser(
     nextWeekQuality: ctx.macroPlan[1]?.quality ?? [],
     // Un départ coupe la semaine : une cible à 0 veut dire « rien à courir », pas « cible inconnue » (l'accueil se repliait sur 50 km).
     semaineCoupee,
-    // Avec une douleur ou sous la borne de `sautSortie`, la cible affichée est ce que le plan pose, jamais plus.
-    targetKm: cibleAffichee(week, { targetKm: ctx.volume.targetKm, douleur: !!ctx.effetsDouleur, retireParSautKm: ctx.volume.retireParSautKm, sortieMaxKm: ctx.volume.sortieMaxKm,
+    // Avec une douleur, après une longue course non prévue (48 km annoncés au-dessus de six jours de repos) ou sous la borne de `sautSortie`, la cible
+    // affichée est ce que le plan pose, jamais plus.
+    targetKm: cibleAffichee(week, { targetKm: ctx.volume.targetKm, douleur: !!ctx.effetsDouleur || !!ctx.recuperation?.nonPrevue || ctx.gardes?.course?.date === jourCoureur, retireParSautKm: ctx.volume.retireParSautKm, sortieMaxKm: ctx.volume.sortieMaxKm,
       avantDepart: semaineCoupee,
       allureFacile: ctx.allureCalcul ?? ctx.easyPace ?? ctx.allureVecue ?? null, kmDure: coutQualiteKm(ctx.allureCalcul ?? ctx.easyPace, ctx.warmCool.warm, ctx.warmCool.cool) }),
     // Celle que le plan a posée : loin d'aujourd'hui, le sommeil et la VFC ne la raccourcissent pas.

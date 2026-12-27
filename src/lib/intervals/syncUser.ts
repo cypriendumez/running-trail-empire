@@ -143,7 +143,7 @@ export async function syncIntervalsForUser(
     // champs inexistants.
     const payload = buildWorkoutRow(act, { userId, type: workoutType, hasNewCols, hasAppareil, hasDebut: telephone.connu, tempAir: tempsAir.get(String(act.id)) ?? null });
 
-    const id = match({ id: act.id, date, title, reperes: { durees: [act.moving_time, act.elapsed_time], sport: sportOf(act.type), km: act.distance ? act.distance / 1000 : null } });
+    const id = match({ id: act.id, date, title, reperes: { durees: [act.moving_time, act.elapsed_time], sport: sportOf(act.type), km: act.distance ? act.distance / 1000 : null, depart: act.start_date_local } });
     const reprise = id ? undefined : duTelephone(payload);
     if (reprise) {
       // Elle arrive de la montre MAINTENANT : avec la date d'envoi du téléphone, l'analyse d'office la croyait trop ancienne.

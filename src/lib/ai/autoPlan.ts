@@ -1366,7 +1366,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       // curls » arrivaient à J+12 d'un marathon (05/11/2026). Pendant la
       // reprise, les fondations ; le renforcement spécifique attend la fin de la récupération.
       const recup = ctx.recuperation;
-      if (recup && recup.phase !== "reprise") return PLAN_T[l].renfoRecup + garde;
+      // Le soir même d'une course non prévue, la récupération n'est pas encore comptée : seule la garde la porte.
+      if (recup ? recup.phase !== "reprise" : ctx.gardes?.course) return PLAN_T[l].renfoRecup + garde;
       // SANS SAUT (23/12/2026) : antécédent sans effort maximal, fracture de fatigue, tibia ou tendon d'Achille déclarés.
       // Ni fentes sautées ni bondissements, et aucun axe « corde à sauter » ajouté, quelle que soit la phase. Après
       // la course de la semaine, le texte de récupération (plus léger encore, sans saut) — décidé ICI, avant la
@@ -1729,7 +1730,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     const apresLaCourse = raceIdx >= 0 && hote.date > iso(dates[raceIdx]);
     // Et pendant toute la récupération d'une course courue, phase « reprise » comprise : la séance légère
     // contient des bondissements, absents alors du renforcement principal (`@HeadCoach`, 22/12/2026).
-    const recuperation = apresLaCourse || ctx.recuperation != null;
+    const recuperation = apresLaCourse || ctx.recuperation != null || !!ctx.gardes?.course;
     // « À l'approche de la course » ne se dit que si une course approche (22/12/2026 : le texte
     // d'affûtage sortait à J−75, le reste de l'année aussi).
     const courseProche = raceIdx >= 0 || ctx.cycle.taper;

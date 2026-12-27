@@ -48,6 +48,8 @@ export type QualityBudgetInput = {
   noHistory: boolean;
   /** Séances de course observées sur les 28 derniers jours. `null` si on ne sait pas. */
   seancesRecentes?: number | null;
+  /** Le coureur a déclaré ses kilomètres par semaine à l'inscription. */
+  departDeclare?: boolean;
   /** Douleurs déclarées en cours. */
   pains: string[];
   /** VFC sous sa ligne de base. */
@@ -309,6 +311,10 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   const alarm = i.pains.length > 0 || (i.hrvDown && (i.badNight || !!i.sommeilSemaine)) || i.noMaxEffort;
   const inPrep = i.hasObjective && i.daysToRace != null && i.daysToRace >= 0 && i.daysToRace <= OBJECTIVE_FLOOR_DAYS;
   if (inPrep && !i.noHistory && !alarm && i.level !== "debutant") floor(1);
+  // MOINS DE QUATRE SÉANCES VUES : AUCUNE, planchers compris (26/12/2026). Une course à soixante jours rendait une séance dure
+  // dès la première séance reçue d'une montre qu'on vient de relier.
+  // Seulement qui a déclaré ses kilomètres : les autres gardent leur plan.
+  if (i.departDeclare && !i.noHistory && vues != null && vues < SEANCES_AVANT_QUALITE) qBudget = 0;
 
   // Pathologies interdisant l'effort maximal (cardiaque, covid long, grossesse) : une séance de qualité
   // au plus — APRÈS les planchers (19/11/2026). Placé avant eux, il était écrasé par le plancher

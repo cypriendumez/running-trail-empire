@@ -159,7 +159,7 @@ test("l'écran Enregistrer : suivi branché, aucune distance simulée, allure mo
   assert.ok(r.indexOf("if (meme)") > 0 && r.indexOf("if (meme)") < r.indexOf("const tentative"));
   assert.match(r, /from\("activity_tracks"\)\.upsert\(\s*\{ \.\.\.trace, [^\n]*\},\s*\{ onConflict: "workout_id", ignoreDuplicates: montre != null \}\);\s*if \(!colonneAbsente\(eMarque\)\) \{ if \(eMarque\) await refus\(eMarque\); return; \}/);
   assert.match(r, /const \{ error \} = await sb\.from\("activity_tracks"\)\.upsert\(trace, \{ onConflict: "workout_id", ignoreDuplicates: montre != null \}\);\s*if \(error\) await refus\(error\)/);
-  assert.equal([...r.matchAll(/await garderTrace\(sb, /g)].length, 3);
+  assert.equal([...r.matchAll(/await garderTrace\(sb, /g)].length, 4);
   // Le dénivelé est MESURÉ, jamais celui prévu au réglage de la séance.
   assert.match(r, /elevation_gain_m: null,\s*elevation_loss_m: null/);
   assert.match(r, /update\(\{ elevation_gain_m: relief\.gain, elevation_loss_m: relief\.perte \}\)\.eq\("id", workoutId\)\.eq\("user_id", userId\);\s*if \(e\) await journaliserEchec\(/);
