@@ -2561,24 +2561,35 @@ async function main() {
     const douleur = [{ id: "d1", user_id: "u", type: "pain_report", created_at: `${ilYa(2)}T10:00:00Z`, data: { zone: "Mollet gauche", level: 5, date: ilYa(2), etat: "mieux", majA: ilYa(1) } }];
     const kine = [{ user_id: "u", type: "consignes_kine", created_at: `${ilYa(1)}T10:00:00Z`, data: { dureeMaxMin: null, sansIntensite: false, seancesMaxSemaine: 4, jusquAu: ilYa(-14), majA: ilYa(1) } }];
     const course6 = [objectif({ race: "10 km test", raceDate: ilYa(-6), distanceKm: 10, targetTime: "45'00", targetSeconds: 2700, targetPace: "4'30/km" })];
-    let gardesVues = 0;
-    for (const [nom, profil, notifications] of [["douleur", PROFIL, douleur], ["effort maximal interdit", { ...PROFIL, health_conditions: ["cardiaque"] }, []], ["consignes du kiné", PROFIL, kine], ["affûtage", PROFIL, course6]] as const) {
+    // Une gêne à 2/10 garde ses footings : seule la garde « douleur » du plan en retire les lignes droites.
+    const gene = [{ id: "d2", user_id: "u", type: "pain_report", created_at: `${ilYa(2)}T10:00:00Z`, data: { zone: "Mollet gauche", level: 2, date: ilYa(2) } }];
+    for (const [nom, profil, notifications] of [["douleur", PROFIL, douleur], ["gêne 2/10", PROFIL, gene], ["effort maximal interdit", { ...PROFIL, health_conditions: ["cardiaque"] }, []], ["consignes du kiné", PROFIL, kine], ["affûtage", PROFIL, course6]] as const) {
       const ctx = await contexte({ profil, seances: coureur(24, 90, 72), notifications: [...notifications] });
       const varies = footingsDu(ctx).filter((d) => LIGNES.test(d.title) || PROGRESSIF.test(d.title));
       assert.deepEqual(varies.map((d) => d.title), [], `${nom} : des lignes droites ou un progressif sont posés (${footingsDu(ctx).map((d) => d.title).join(" | ")})`);
-      if (footingsDu(ctx).length >= 2) gardesVues++;
+      // Une garde ne prouve rien sur une semaine sans footing à qui retirer les lignes droites.
+      if (["gêne 2/10", "effort maximal interdit", "affûtage"].includes(nom)) assert.ok(footingsDu(ctx).length >= 2, `précondition, ${nom} : ${footingsDu(ctx).length} footing(s)`);
+      // Depuis le 26/12/2026 (gardesSemaine), une douleur à 5/10 ne laisse que des essais de marche-course : plus aucun footing.
+      if (nom === "douleur") {
+        const courues = planDe(ctx).filter((d) => !["Repos", "Renfo"].includes(d.type));
+        assert.ok(courues.length > 0 && courues.every((d) => d.type === "Marche/course"), `douleur : autre chose que des essais de marche-course (${planDe(ctx).map((d) => d.type).join(" | ")})`);
+      }
+      if (nom === "gêne 2/10") assert.equal(ctx.weekPlan.lignesPermises, true, "précondition, gêne 2/10 : les lignes droites ne sont pas permises, la garde n'est pas jouée");
+      if (nom === "consignes du kiné") assert.ok(ctx.consignes, "précondition : les consignes du kiné ne sont pas lues");
       if (nom === "consignes du kiné") assert.equal(ctx.weekPlan.lignesPermises, undefined, "sous consignes du kiné, les lignes droites sont permises");
     }
-    assert.ok(gardesVues >= 3, `précondition : seulement ${gardesVues} garde(s) jouée(s) sur une semaine à deux footings ou plus`);
     // (d) UN SEUL FOOTING (deux jours disponibles : la sortie longue et lui) : il porte les lignes droites, SAUF le
     // lendemain de la sortie longue. Sur deux jours libres qui se suivent, il y tombe (jours de course fixés, 23/12/2026) :
     // les deux sorties réglées tiennent, et ce footing reste simple.
+    // Joué depuis les sept jours de la semaine : lancé un lundi, aucun footing ne suivait la sortie longue (27/12/2026).
     let lendemain = 0, autre = 0;
-    for (let d = 0; d < 7; d++) {
-      const ctx = await contexte({ profil: profilJours([d, (d + 1) % 7]), seances: coureur(24, 90, 72) });
-      const plan = planDe(ctx), f = footingsDu(ctx), longue = plan.find((x) => /longue/i.test(x.type));
+    for (let h = 0; h < 7; h++) for (let d = 0; d < 7; d++) {
+      const seances = coureur(24, 90, 72).map((w) => ({ ...w, date: plusJours(String(w.date), h) }));
+      const { ctx, plan } = await aLaDate(ilYa(-h), async () => { const ctx = await contexte({ profil: profilJours([d, (d + 1) % 7]), seances }); return { ctx, plan: buildWeekPlan(ctx, new Date(`${ilYa(-h)}T08:00:00Z`)) }; });
+      const f = plan.filter((x) => x.type === "Endurance");
+      const longue = plan.find((x) => /longue/i.test(x.type));
       if (f.length !== 1 || !longue || !ctx.weekPlan.lignesPermises) continue;
-      const estLendemain = f[0].date === jourPlus(Math.round((Date.parse(`${longue.date}T12:00:00Z`) - Date.parse(`${AUJOURDHUI}T12:00:00Z`)) / 86400000) + 1);
+      const estLendemain = f[0].date === plusJours(longue.date, 1);
       if (estLendemain) { lendemain++; assert.doesNotMatch(f[0].title, LIGNES, `jours ${d} et ${(d + 1) % 7} : des lignes droites le lendemain de la sortie longue`); }
       else { autre++; assert.match(f[0].title, LIGNES, `jours ${d} et ${(d + 1) % 7} : le footing unique ne porte pas les lignes droites`); }
     }
