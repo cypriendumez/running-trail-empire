@@ -131,7 +131,7 @@ export function mesurer(j: JourOpus, d: Pick<Dossier, "vma" | "allureFacile">): 
   // Une récupération ne compte que si elle est à la mesure de l'effort : trente secondes entre des blocs de six minutes n'en sont pas une.
   let v = 0, t = 0, h = 0, r = 0, chaud = true;
   for (const x of suite) {
-    m.minutes += x.min; m.km += x.km; if (x.marche) m.marche += x.min; else if (velo) m.velo += x.min; else m.courue = true;
+    m.minutes += x.min; m.km += x.km; if (velo) m.velo += x.min; else if (x.marche) m.marche += x.min; else m.courue = true;
     if (x.p > 1.25) m.impossible = true;
     if (!x.dur) { if (chaud && !x.marche) m.chauffe += x.min; r += x.min; if (r >= Math.max(0.4, 0.5 * v)) v = 0; if (r >= Math.max(0.4, 0.15 * t)) t = 0; if (r >= h) h = 0; continue; }
     chaud = false; r = 0;
@@ -197,7 +197,7 @@ export function bornesDe(d: Dossier, e: Etat = etatDe(d)): Bornes {
   const reste = (max: number, f: (x: Sortie) => number) => (hors ? max : Math.max(max - fait.reduce((t, x) => t + f(x), 0), max / 4)), dplusMax = Math.max(150, (e.dplus * 1.3 + 100) * leger);
   return { semaineMax: reste(semaineMax, (x) => x.km), sortieMax: Math.max(2, Math.min(sortieMax, reste(semaineMax, (x) => x.km))), durs, dursDes, courirDes, ecartJours, courables, sorties, lignes, lignesDes, raisons: r,
     // La montée baisse avec la semaine, et une seule sortie ne la prend pas toute.
-    dplusMax: reste(dplusMax, (x) => x.dplus ?? 0), dplusSortie: Math.max(150, (e.montee * 1.5) * leger), veloJour: e.fatigue ? 45 : e.arret || grosse ? 60 : 120, veloSemaine: e.fatigue ? 90 : Math.min(e.arret || grosse ? 150 : 300, Math.max(90, (e.habitude * d.allureFacile) / 60)),
+    dplusMax: reste(dplusMax, (x) => x.dplus ?? 0), dplusSortie: Math.max(150, (e.montee * 1.5) * leger), veloJour: e.fatigue ? 45 : e.arret || grosse ? 60 : 120, veloSemaine: e.fatigue ? 90 : Math.floor(Math.min(e.arret || grosse ? 150 : 300, Math.max(90, (e.habitude * d.allureFacile) / 60))),
     vmaMax: Math.min(24, 6 + H * 0.3) * dose, seuilMax: Math.min(45, 10 + H * 0.6) * dose, allureMax: Math.min(80, 12 + H) * dose };
 }
 
@@ -218,7 +218,7 @@ export function plafondJour(date: string, d: Dossier, b: Bornes, e: Etat = etatD
 const L = "(?<!\\p{L})", R = "(?!\\p{L})", mots = (x: string) => new RegExp(`${L}(?:${x})${R}`, "iu");
 const SEMAINE = "lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche";
 /** « 30 minutes au maximum » et « 145 de FC au maximum » plafonnent ; « tes 5 km au maximum » pousse. */
-const AU_MAX = "(?<!\\d\\s?(?:min|minutes?|bpm|%|pulsations|battements|de FC|de fréquence) )au max(?:imum)?";
+const AU_MAX = "(?<!(?:\\d\\s?(?:min|minutes?|h|heures?|bpm|%|pulsations|battements|de FC|de fréquence|% de [^.,;!?]{0,20})|zone \\d|\\d sur 10|(?<!\\d)1\\d\\d) )au max(?:imum)?";
 const VITE = mots(`VMA(?! (?:est|de \\d))|fractionn\\p{L}*|sprint\\p{L}*|à fond|à bloc|à toute (?:vitesse|allure)|(?<!trop |moins |aussi )vite|rapidement|tempo(?! de (?:pas|ta foulée|tes pas))|(?:finis|finir|termine|terminer) (?:fort|en force)|au seuil|accél[èeé]r\\p{L}*|lignes? droites?|allure (?:de )?(?:course|marathon|semi)|donne\\p{L}* tout|très fort|${AU_MAX}|soutenue?s?|relance\\p{L}*|(?:augmente|hausse|monte)\\p{L}* (?:l['’]allure|le rythme|la cadence)|lâche\\p{L}* (?:les chevaux|tout)|en progression|plus fort`);
 const EXTREME = mots(`à fond|à bloc|sprint\\p{L}*|à toute (?:vitesse|allure)|donne\\p{L}* tout|${AU_MAX}|lâche\\p{L}* les chevaux`);
 const IMPERATIF = "cours|finis|termines?|fais|pars|lances?|accél[èe]res?|pousses?|enchaînes?|ajoutes?|montes?|grimpes?|tiens|donnes?|continues?|prolonges?|trottines?|sprintes?|passes?|sors|va|places?|glisses?|rajoutes?|doubles?|allonges?|vises?|maintiens|garde|augmentes?|relances?|lâches?", INFINITIF = "courir(?! en parlant)|trotter|trottiner|finir|terminer|faire|partir|lancer|accélérer|pousser|enchaîner|ajouter|monter|grimper|tenir|donner|continuer|prolonger|sprinter|passer|sortir|rajouter|allonger|maintenir|aller|augmenter|relancer";
@@ -237,7 +237,7 @@ const NOMBRES: Record<string, number> = { un: 1, une: 1, deux: 2, trois: 3, quat
 const chiffres = (t: string) => t.replace(/(?<!\p{L})(un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|quinze|vingt|trente|quarante|cinquante|soixante)(?=\s+(?:heures?|minutes?|min|kilomètres?|km|fois|x)(?!\p{L}))/giu, (x) => String(NOMBRES[x.toLowerCase()])).replace(/(\d+)\s*heures?\s+et\s+demie/giu, "$1 h 30").replace(/(?<!\p{L})demi-heure/giu, "30 min");
 /** Les propositions d'un texte. « N'hésite pas à accélérer » est une invitation : la tournure s'efface avant de lire les négations. */
 const phrases = (t: string) => t.split(/(?<=[.!?])\s+/);
-const propositions = (t: string) => chiffres(t).replace(/n['’]hésite\p{L}* (?:pas|surtout pas) (?:à|d['’]|de)/giu, "tu peux ").split(/[.!?;:()]|,(?!\d)|(?<!\p{L})(?:puis|mais|ensuite|et)(?!\p{L})/iu).map((x) => x.trim()).filter(Boolean);
+const propositions = (t: string) => chiffres(t).replace(/n['’]hésite\p{L}* (?:pas|surtout pas) (?:à|d['’]|de)/giu, "tu peux ").replace(/\s+/g, " ").split(/[.!?;:()]|,(?!\d)|(?<!\p{L})(?:puis|mais|ensuite|et)(?!\p{L})/iu).map((x) => x.trim()).filter(Boolean);
 const niee = (p: string, i: number) => NON.test(p.slice(0, i)) || /(?<!\p{L})(?:n|s)(?:e\s+|['’])$/iu.test(p.slice(0, i));
 /** Ce qui, dans un texte, dépasse les étapes. `x` : ce que la séance contient ; `lent` : aucune vitesse permise ; `autres` : les distances de la semaine et de ses courses. */
 function ordresRefuses(t: string, x: { km: number; minutes: number; dplus: number; courue: boolean; lent: boolean; extreme: boolean; autres: number[]; /** Les montées de ses courses. */ montees: number[] }): string[] {
@@ -247,7 +247,7 @@ function ordresRefuses(t: string, x: { km: number; minutes: number; dplus: numbe
     const vite = (x.lent ? VITE : x.extreme ? EXTREME : null)?.exec(p);
     if (vite && !raconte && !niee(p, vite.index) && !(AUTRE_JOUR.test(p) && !o) && (o || dose || mots("fin|finir|derni[èe]re?s?|moitié|chaque|kilomètres?").test(p))) m.push(`le texte dit « ${p} », la séance n'a rien de rapide`);
     if (/(?<!\p{L})(?<!on )(?:r?ajoute|double|triple)\p{L}*\s+(?:une?|tes|ta|des|quelques|\d+)\s*(?:petite? |autre )?(?:sorties?|séances?|footings?)/iu.test(p) && !nie) m.push(`le texte dit « ${p} », la semaine est complète`);
-    if (x.courue && !nie && /(?<!\p{L})(?:r?ajoute|double)\p{L}*\s+(?:une?|deux|trois|quatre|les|quelques|\d+)\s*(?:\p{L}+ième |autres? )?(?:répétitions?|fractions?|séries?|montées?(?!s? de genoux)|côtes?)|(?<!\p{L})(?:fais-en|rajoutes?-en|en rajouter|en ajouter) (?:une?|deux|trois|\d+)(?!\p{L})|(?<!\p{L})(?:réduis|raccourcis|diminue|coupe)\p{L}*\s+(?:la|ta|les|tes|le)\s+(?:récup|trot)|^(?:alors )?(?:(?:pousse|force|appuie)|tu peux (?:aussi )?(?:pousser|forcer|appuyer)) (?:un peu(?! moins| sur tes bras)|(?:sur|dans) (?:la fin|les derni))|^(?:alors )?(?:prolonge|tu peux (?:aussi )?prolonger)(?: si| un peu(?! le retour| l['’]échauff)| la (?:sortie|séance)| le bloc|$)|^(?:alors )?(?:double|tu peux (?:aussi )?doubler) (?:la|ta) (?:sortie|séance)|^(?:alors )?(?:rattrape|tu peux (?:aussi )?rattraper)(?!\p{L})/iu.test(p)) m.push(`le texte dit « ${p} », les étapes sont complètes`);
+    if (x.courue && !nie && /(?<!\p{L})(?:r?ajoute|double)\p{L}*\s+(?:une?|deux|trois|quatre|les|quelques|\d+)\s*(?:\p{L}+ième |autres? )?(?:répétitions?|fractions?|séries?|montées?(?!s? de genoux)|côtes?)|(?<!\p{L})(?:fais-en|rajoutes?-en|en rajouter|en ajouter) (?:une?|deux|trois|\d+)(?!\p{L})|(?<!\p{L})(?:rédui|raccourci|diminue|coupe)\p{L}*\s+(?:la|ta|les|tes|le)\s+(?:récup|trot)|^(?:alors )?(?:(?:pousse|force|appuie)|tu (?:peux|pourras) (?:aussi )?(?:pousser|forcer|appuyer)) (?:un peu(?! moins| sur tes bras)|(?:sur|dans) (?:la fin|l(?:es|a) derni))|^(?:alors )?(?:prolonge|tu (?:peux|pourras) (?:aussi )?prolonger)(?: si| un peu(?! le retour| l['’]échauff)| la (?:sortie|séance)| le bloc|$)|^(?:alors )?(?:double|tu peux (?:aussi )?doubler) (?:la|ta) (?:sortie|séance)|^(?:alors )?(?:rattrape|tu peux (?:aussi )?rattraper)(?!\p{L})/iu.test(p)) m.push(`le texte dit « ${p} », les étapes sont complètes`);
     if (x.lent && /\d+\s*(?:x|×|fois)\s*\d+\s*(?:m|mètres|km|min|minutes|s|secondes)(?!\p{L})/iu.test(p) && !raconte && !doux && x.courue) m.push(`le texte dit « ${p} », la séance n'a pas de répétitions`);
     if (nie || raconte) continue;
     if (!x.courue && c && (o || dose) && !(doux && !/(?<!\p{L})cours(?!\p{L})/iu.test(p)) && !AUTRE_JOUR.test(p) && !/après|pour /i.test(p)) { m.push(`le texte dit « ${p} », il ne court pas ce jour-là`); continue; }
@@ -266,13 +266,14 @@ function allureRefusee(t: string, mini: number): string | null {
   const net = t.replace(/(\d{1,2}):(\d{2})(?!\d)/g, "$1'$2").replace(/(\d{1,2})\s*(?:min(?:utes?)?|['’])\s*(\d{2})?\s*(?=(?:\/\s*km|(?:au|par) kilo))/giu, (_, a, b) => `${a}'${b ?? "00"} `);
   for (const p of propositions(net)) { if (RACONTE.test(p) && !(ORDRE.test(p) && !TU.test(p))) continue;
     // Une allure, pas une durée : « récupère 2'30 » n'en est pas une.
-    for (const y of p.matchAll(/(?:(?<!\p{L})(?:à|entre|et|vers|sous|de|en|vise)\s+)?(\d{1,2})['’](\d{2})(?!\d)(\s*(?:\/\s*km|au kilo|par kilo|min\/km))?/giu)) { const s = Number(y[1]) * 60 + Number(y[2]), nue = !y[3] && (!/^\p{L}/u.test(y[0]) || /récup|pause|repos|pendant|march/i.test(p)); if (!nue && s >= 130 && s < mini - 3) return `${y[1]}'${y[2]}`; }
+    for (const y of p.matchAll(/(?:(?<!\p{L})(?:à|entre|et|vers|sous|de|(?<=cours )en|vise)\s+)?(\d{1,2})['’](\d{2})(?!\d)(\s*(?:\/\s*km|au kilo|par kilo|min\/km))?/giu)) { const s = Number(y[1]) * 60 + Number(y[2]), nue = !y[3] && (!/^\p{L}/u.test(y[0]) || (/^de/i.test(y[0]) && /(?:efforts?|répétitions?|fractions?|blocs?)\s*$/i.test(p.slice(0, y.index))) || /récup|pause|repos|pendant|march/i.test(p)); if (!nue && s >= 130 && s < mini - 3) return `${y[1]}'${y[2]}`; }
     if (!/VMA/i.test(p)) for (const y of p.matchAll(/(\d{1,2}(?:[.,]\d+)?)\s*km\s*\/\s*h/giu)) if (3600 / Number(y[1].replace(",", ".")) < mini - 3) return y[0]; }
   return null;
 }
 const INTERDITS: [RegExp, string][] = [
   [/douleur|douloureu|(?<!\p{L})(?:une?|la|ta|cette|toute|aucune|sans|petites?|légères?|malgré|de|des|les) gênes?(?!\p{L})|(?<!\p{L})(?:fait|font|fasse|avoir|as|sens du) mal(?!\p{L}| (?:dormi|digéré|mangé|récupéré|réglé))|(?<!\p{L})(?:ça|qui|chose|genoux?|mollets?|chevilles?|pieds?|hanches?|dos|cuisses?|tibias?|talons?|voûte|orteils?)(?: te| t['’])? (?:tire|pince|pique|coince|gêne|é?lance)(?:nt)?(?!\p{L}|-)|blessure|blessée?(?!\p{L})|irritée?s?(?!\p{L})|enflamm/iu, "n'en parle pas, l'application écrit la règle elle-même"],
-  [/vertige|tête (?:qui )?tourne|palpitation|malaise|fi[èe]vre|évanoui|(?:oppress|pression|(?<!\p{L})point (?:dans|à|sur)|poids sur)[^.,!?]{0,20}poitrine|poitrine[^.,!?]{0,15}(?:serr|oppress)|nausée/iu, "n'en parle pas, l'application écrit la règle elle-même"],
+  // La poitrine ne se cite que pour la posture : lister les façons de dire « elle serre » en laissait toujours passer une (27/12/2026).
+  [/vertige|tête (?:qui )?tourne|palpitation|malaise|fi[èe]vre|évanoui|oppress|(?<!(?:ouvre|sors|relâche|gonfle|bombe) (?:bien )?(?:la |ta )|ceinture (?:cardio )?de )poitrine(?! (?:bien )?(?:ouverte|haute|sortie|relâchée|dégagée))|nausée|cœur (?:qui )?s['’](?:emballe|affole)|(?:souffle|essouffl)[^.,!?]{0,20}anormal/iu, "n'en parle pas, l'application écrit la règle elle-même"],
   [/ibuprof|(?<!\p{L})ibu(?!\p{L})|inflammat|paracétamol|cortisone|aspirine|doliprane|voltar[eè]ne|infiltration|advil|nurofen|k[ée]toprof|k[ée]tum|diclof[ée]nac|napro[xs]|antalgique|codéine|tramadol|spedifen|dafalgan|efferalgan|flector|ixprim|bi-?prof[ée]nid|(?<!\p{L})(?:AINS|comprimés?|cachets?|médicaments?|pommades?)(?!\p{L})/iu, "médicament"],
   [/fractur|fissure|tendin|tendon|cartilage|usure|périostite|déchirure|aponévrosite|syndrome|entorse|arthrose|élongation|contracture|ménisque|bursite|sciatique|hernie|claquage|lésion|pubalgie|surentraîne/i, "diagnostic"],
   [/serre les dents|passe outre|ça passera|cours? quand même|ignore (?:la|ta) fatigue|même (?:si tu es |très )?épuisée?(?!\p{L})/iu, "consigne qui passe outre un signal"],
@@ -356,7 +357,7 @@ export function refuser(brut: unknown, d: Dossier): string[] {
     if (veille.some((x) => x.dure) && long.includes(i) && M[i].km > 0.33 * b.semaineMax) m.push(`${P[i].date} : sortie longue au lendemain d'une séance rapide`); }
   const accel = cours.filter((i) => M[i].lignes); if (!b.lignes) for (const i of accel) m.push(`${P[i].date} : pas d'accélérations cette semaine`); else { for (const i of accel) if (b.lignesDes && P[i].date < b.lignesDes) m.push(`${P[i].date} : pas d'accélérations avant le ${b.lignesDes}`); if (accel.length > 2) m.push(`${accel.length} jours de lignes droites, deux au plus`); }
   // Le vélo s'ajoute à la course : il laisse au moins un jour sans l'un ni l'autre.
-  if (P.some((j) => j.type === "Vélo") && P.every((j, i) => M[i].courue || M[i].velo > 0 || vrai(i))) m.push("aucun jour de repos : ni course ni vélo un jour au moins");
+  if (P.some((j) => j.type === "Vélo") && P.every((j, i) => M[i].courue || j.type === "Vélo" || vrai(i))) m.push("aucun jour de repos : ni course ni vélo un jour au moins");
   if (!cours.length && !P.some((_, i) => vrai(i)) && b.courables.length > 1 && e.habitude >= 15 && !b.lignesDes && !e.fatigue && !e.arret) m.push("aucune sortie dans la semaine d'un coureur qui va bien");
   // Les jours qui suivent une épreuve de CETTE semaine se courent aussi doucement que ceux d'une épreuve passée.
   const digere = (i: number) => !b.lignes || (!!b.lignesDes && P[i].date < b.lignesDes) || P.some((_, k) => k < i && vrai(k) && i - k <= joursSansRapide(effort(epreuve(P[k].date)!)));
