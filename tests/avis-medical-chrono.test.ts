@@ -215,7 +215,7 @@ const base = (rep: Prevu) => ({ from: (table: string) => {
   return p;
 } });
 const PANNE = { data: null, error: { message: "panne", code: "XX000" } };
-const profil = (conditions: string[]): Prevu => (t, _, c) => (t === "profiles" && c === "health_conditions" ? { data: { health_conditions: conditions }, error: null } : undefined);
+const profil = (conditions: string[]): Prevu => (t, _, c) => (t === "profiles" && String(c).startsWith("health_conditions") ? { data: { health_conditions: conditions }, error: null } : undefined);
 const questionnaire = (x: Record<string, unknown>): Prevu => (_, type) => (type === "aptitude" ? { data: [{ data: { date: "2026-12-20", ...x } }], error: null } : undefined);
 
 void (async () => {
@@ -231,7 +231,7 @@ void (async () => {
   lignes.length = 0;
   const pannes = {
     questionnaire: await lire((_, type) => (type === "aptitude" ? PANNE : undefined)),
-    profil: await lire((t, _, c) => (t === "profiles" && c === "health_conditions" ? PANNE : undefined)),
+    profil: await lire((t, _, c) => (t === "profiles" && String(c).startsWith("health_conditions") ? PANNE : undefined)),
   };
   test("le CHARGEUR, exécuté : profil, questionnaire, médecin d'accord, lectures en panne", () => {
     assert.deepEqual(lu, { ordinaire: null, cardiaque: "attente", poitrine: "attente", autorise: null, rien: null });

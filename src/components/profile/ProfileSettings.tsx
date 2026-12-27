@@ -46,6 +46,7 @@ import {
   CheckCircle, Check, X, Save, AlertCircle, Camera, Loader2, Download,
 } from "lucide-react";
 import { formatDateCivile } from "@/lib/time/fuseau";
+import { kmSaisis, longueSaisie, nombreSaisi } from "@/lib/onboarding/reprise";
 import { ageEntier, estMajeur } from "@/lib/legal/age";
 import { ZONES_FC, bornesZone } from "@/lib/coach/zonesFc";
 import { NoteReperesSensation } from "@/components/sante/NoteReperesSensation";
@@ -67,6 +68,7 @@ const P: Record<string, Record<string, string>> = {
     "split.note": "Les compteurs ci-dessus ne comptent que la course à pied — c'est aussi ce que le coach utilise pour dimensionner tes séances. Le vélo et la randonnée comptent dans ta fatigue, pas dans ton volume de course.",
     "pi.title": "Informations personnelles",
     "photo.title": "Photo de profil", "photo.hint": "JPG, PNG, WebP · max 5 Mo", "photo.uploading": "Upload…", "photo.change": "Changer la photo",
+    "f.kmDep": "Km par semaine à ton inscription", "f.longDep": "Plus longue sortie du mois avant ton inscription (km)", "f.kmDepHint": "Il sert à lancer tes premières semaines. Tes vraies séances le remplacent peu à peu.",
     "f.vol": "Volume visé par semaine (km)", "f.volHint": "Le plan augmente peu à peu jusqu'à ce volume. Il part de ce que tu cours aujourd'hui, avec des semaines plus légères.", "f.fcMax": "FC Max (bpm)", "f.fcRepos": "FC Repos (bpm)", "f.fcHint": "Si tu les connais. Sinon, le coach prend la plus haute FC enregistrée par ta montre et sa FC de repos.", "t.bornes": "« {champ} » : entre {min} et {max}, ou laisse vide.",
     "f.name": "Nom complet", "f.age": "Âge", "t.ageMin": "Pacevo est réservé aux personnes majeures : l'âge doit être de 18 ans ou plus.", "f.height": "Taille (cm)", "f.weight": "Poids (kg)", "f.lang": "Langue", "f.bio": "Bio courte", "f.bioPh": "Coureur trail passionné, objectif UTMB 2027…", "f.warmup": "⏱️ Échauffement habituel", "f.cooldown": "Retour au calme habituel", "f.wcHint": "Cale l'échauffement et le retour au calme (fréquence cardiaque douce, Z1) des séances envoyées à ta montre. Le corps de séance garde ses allures précises.", "f.longMode": "Sorties longues", "f.longRun": "En course", "f.longBike": "En vélo", "f.longHint": "À vélo, la sortie longue se fait sans l'impact de la course. Elle compte dans tes séances de la semaine.",
     "f.exp": "Ancienneté en course à pied", "f.exp0": "< 1 an", "f.exp1": "1 an", "f.exp2": "2 ans", "f.exp4": "3-5 ans", "f.exp8": "6-10 ans", "f.exp12": "10 ans +", "f.expHint": "Ton cœur progresse en semaines, tes tendons en années. Ton plan s'en sert pour plafonner la charge et limiter le risque de blessure du coureur qui va trop vite.", "f.terr": "Terrain habituel", "f.terrHint": "Sur sable ou en montagne, l'allure au km ne veut plus rien dire : le coach bascule sur la fréquence cardiaque et la durée.", "f.elev": "Rapport au dénivelé", "f.elevEvite": "Je l'évite", "f.elevModere": "Modéré", "f.elevAime": "J'aime ça", "f.elevSpec": "Mon terrain", "f.elevHint": "Détermine la place des côtes et du D+ dans tes semaines.",
@@ -119,6 +121,7 @@ const P: Record<string, Record<string, string>> = {
     "split.note": "The counters above only include running — the same figure your coach uses to size your sessions. Cycling and hiking count towards fatigue, not towards running volume.",
     "pi.title": "Personal information",
     "photo.title": "Profile photo", "photo.hint": "JPG, PNG, WebP · max 5 MB", "photo.uploading": "Uploading…", "photo.change": "Change photo",
+    "f.kmDep": "Km per week when you signed up", "f.longDep": "Longest run in the month before you signed up (km)", "f.kmDepHint": "Used to start your first weeks. Your real sessions gradually replace it.",
     "f.vol": "Target weekly volume (km)", "f.volHint": "The plan builds up gradually to this volume. It starts from what you run today, with some lighter weeks.", "f.fcMax": "Max HR (bpm)", "f.fcRepos": "Resting HR (bpm)", "f.fcHint": "If you know them. Otherwise the coach uses the highest heart rate your watch has recorded and its resting value.", "t.bornes": "“{champ}”: between {min} and {max}, or leave it empty.",
     "f.name": "Full name", "f.age": "Age", "t.ageMin": "Pacevo is for adults only: age must be 18 or over.", "f.height": "Height (cm)", "f.weight": "Weight (kg)", "f.lang": "Language", "f.bio": "Short bio", "f.bioPh": "Passionate trail runner, UTMB 2027 goal…", "f.warmup": "⏱️ Usual warm-up", "f.cooldown": "Usual cool-down", "f.wcHint": "Sets the warm-up and cool-down (easy heart rate, Z1) of the sessions sent to your watch. The main set keeps its exact paces.", "f.longMode": "Long sessions", "f.longRun": "Running", "f.longBike": "Cycling", "f.longHint": "On the bike, the long session comes without the impact of running. It counts as one of your weekly sessions.",
     "f.exp": "Running experience", "f.exp0": "< 1 year", "f.exp1": "1 year", "f.exp2": "2 years", "f.exp4": "3-5 years", "f.exp8": "6-10 years", "f.exp12": "10+ years", "f.expHint": "Your heart adapts in weeks, your tendons in years. Your plan uses this to cap training load and limit the risk of overuse injuries.", "f.terr": "Usual terrain", "f.terrHint": "On sand or in the mountains, pace per km means nothing: your coach switches to heart rate and duration.", "f.elev": "Relationship with elevation", "f.elevEvite": "I avoid it", "f.elevModere": "Moderate", "f.elevAime": "I enjoy it", "f.elevSpec": "My terrain", "f.elevHint": "Sets how much hill work and vertical gain your weeks contain.",
@@ -171,6 +174,7 @@ const P: Record<string, Record<string, string>> = {
     "split.note": "Die Zähler oben berücksichtigen nur das Laufen — genau der Wert, mit dem dein Coach deine Einheiten bemisst. Rad und Wandern zählen zur Ermüdung, nicht zum Laufumfang.",
     "pi.title": "Persönliche Daten",
     "photo.title": "Profilbild", "photo.hint": "JPG, PNG, WebP · max. 5 MB", "photo.uploading": "Hochladen…", "photo.change": "Bild ändern",
+    "f.kmDep": "Km pro Woche bei der Anmeldung", "f.longDep": "Längster Lauf im Monat vor der Anmeldung (km)", "f.kmDepHint": "Dient als Start für deine ersten Wochen. Deine echten Einheiten ersetzen ihn nach und nach.",
     "f.vol": "Wochenumfang als Ziel (km)", "f.volHint": "Der Plan steigert sich nach und nach bis zu diesem Umfang. Er geht von dem aus, was du heute läufst, mit einigen leichteren Wochen.", "f.fcMax": "Max. Puls (bpm)", "f.fcRepos": "Ruhepuls (bpm)", "f.fcHint": "Falls du sie kennst. Sonst nimmt der Coach die höchste von deiner Uhr gemessene HF und ihren Ruhewert.", "t.bornes": "„{champ}“: zwischen {min} und {max}, oder leer lassen.",
     "f.name": "Vollständiger Name", "f.age": "Alter", "t.ageMin": "Pacevo ist nur für Volljährige: Das Alter muss mindestens 18 Jahre betragen.", "f.height": "Größe (cm)", "f.weight": "Gewicht (kg)", "f.lang": "Sprache", "f.bio": "Kurz-Bio", "f.bioPh": "Begeisterter Trailrunner, Ziel UTMB 2027…", "f.warmup": "⏱️ Übliches Aufwärmen", "f.cooldown": "Übliches Auslaufen", "f.wcHint": "Legt Aufwärmen und Auslaufen (lockere Herzfrequenz, Z1) der an deine Uhr gesendeten Einheiten fest. Der Hauptteil behält seine genauen Tempi.", "f.longMode": "Lange Einheiten", "f.longRun": "Laufen", "f.longBike": "Radfahren", "f.longHint": "Auf dem Rad kommt die lange Einheit ohne die Stoßbelastung des Laufens aus. Sie zählt zu deinen Einheiten der Woche.",
     "f.exp": "Lauferfahrung", "f.exp0": "< 1 Jahr", "f.exp1": "1 Jahr", "f.exp2": "2 Jahre", "f.exp4": "3-5 Jahre", "f.exp8": "6-10 Jahre", "f.exp12": "10+ Jahre", "f.expHint": "Dein Herz passt sich in Wochen an, deine Sehnen in Jahren. Dein Plan begrenzt damit die Belastung und senkt das Risiko von Überlastungsverletzungen.", "f.terr": "Übliches Terrain", "f.terrHint": "Auf Sand oder im Gebirge sagt das Tempo pro km nichts aus: Dein Coach steuert über Herzfrequenz und Dauer.", "f.elev": "Verhältnis zu Höhenmetern", "f.elevEvite": "Ich meide sie", "f.elevModere": "Moderat", "f.elevAime": "Mag ich", "f.elevSpec": "Mein Terrain", "f.elevHint": "Bestimmt den Anteil an Bergläufen und Höhenmetern in deinen Wochen.",
@@ -223,6 +227,7 @@ const P: Record<string, Record<string, string>> = {
     "split.note": "Los contadores de arriba solo incluyen la carrera a pie — la misma cifra que usa tu entrenador para dimensionar tus sesiones. El ciclismo y el senderismo cuentan para la fatiga, no para el volumen de carrera.",
     "pi.title": "Información personal",
     "photo.title": "Foto de perfil", "photo.hint": "JPG, PNG, WebP · máx. 5 MB", "photo.uploading": "Subiendo…", "photo.change": "Cambiar foto",
+    "f.kmDep": "Km por semana al inscribirte", "f.longDep": "Salida más larga del mes antes de inscribirte (km)", "f.kmDepHint": "Sirve para empezar tus primeras semanas. Tus sesiones reales lo sustituyen poco a poco.",
     "f.vol": "Volumen semanal objetivo (km)", "f.volHint": "El plan aumenta poco a poco hasta este volumen. Parte de lo que corres hoy, con algunas semanas más ligeras.", "f.fcMax": "FC máx (ppm)", "f.fcRepos": "FC reposo (ppm)", "f.fcHint": "Si las conoces. Si no, el coach usa la FC más alta que registró tu reloj y su FC en reposo.", "t.bornes": "«{champ}»: entre {min} y {max}, o déjalo vacío.",
     "f.name": "Nombre completo", "f.age": "Edad", "t.ageMin": "Pacevo es solo para mayores de edad: la edad debe ser de 18 años o más.", "f.height": "Altura (cm)", "f.weight": "Peso (kg)", "f.lang": "Idioma", "f.bio": "Bio corta", "f.bioPh": "Corredor de trail apasionado, objetivo UTMB 2027…", "f.warmup": "⏱️ Calentamiento habitual", "f.cooldown": "Vuelta a la calma habitual", "f.wcHint": "Fija el calentamiento y la vuelta a la calma (frecuencia cardíaca suave, Z1) de las sesiones enviadas a tu reloj. La parte principal mantiene sus ritmos exactos.", "f.longMode": "Sesiones largas", "f.longRun": "Corriendo", "f.longBike": "En bici", "f.longHint": "En bici, la tirada larga se hace sin el impacto de la carrera. Cuenta entre tus sesiones de la semana.",
     "f.exp": "Antigüedad corriendo", "f.exp0": "< 1 año", "f.exp1": "1 año", "f.exp2": "2 años", "f.exp4": "3-5 años", "f.exp8": "6-10 años", "f.exp12": "10+ años", "f.expHint": "Tu corazón se adapta en semanas, tus tendones en años. Tu plan lo usa para limitar la carga y el riesgo de lesiones por exceso.", "f.terr": "Terreno habitual", "f.terrHint": "En arena o en montaña, el ritmo por km no significa nada: tu entrenador pasa a frecuencia cardíaca y duración.", "f.elev": "Relación con el desnivel", "f.elevEvite": "Lo evito", "f.elevModere": "Moderado", "f.elevAime": "Me gusta", "f.elevSpec": "Mi terreno", "f.elevHint": "Define cuántas cuestas y desnivel tendrán tus semanas.",
@@ -275,6 +280,7 @@ const P: Record<string, Record<string, string>> = {
     "split.note": "Os contadores acima incluem apenas a corrida — o mesmo valor que o teu treinador usa para dimensionar as sessões. Ciclismo e caminhada contam para a fadiga, não para o volume de corrida.",
     "pi.title": "Informações pessoais",
     "photo.title": "Foto de perfil", "photo.hint": "JPG, PNG, WebP · máx. 5 MB", "photo.uploading": "A enviar…", "photo.change": "Mudar foto",
+    "f.kmDep": "Km por semana na inscrição", "f.longDep": "Treino mais longo do mês antes da inscrição (km)", "f.kmDepHint": "Serve para começar as tuas primeiras semanas. Os teus treinos reais substituem-no pouco a pouco.",
     "f.vol": "Volume semanal pretendido (km)", "f.volHint": "O plano aumenta pouco a pouco até este volume. Parte do que corres hoje, com algumas semanas mais leves.", "f.fcMax": "FC máx (bpm)", "f.fcRepos": "FC repouso (bpm)", "f.fcHint": "Se as conheceres. Caso contrário, o coach usa a FC mais alta registada pelo relógio e a FC de repouso.", "t.bornes": "«{champ}»: entre {min} e {max}, ou deixa vazio.",
     "f.name": "Nome completo", "f.age": "Idade", "t.ageMin": "O Pacevo é só para maiores de idade: a idade deve ser de 18 anos ou mais.", "f.height": "Altura (cm)", "f.weight": "Peso (kg)", "f.lang": "Idioma", "f.bio": "Bio curta", "f.bioPh": "Corredor de trail apaixonado, objetivo UTMB 2027…", "f.warmup": "⏱️ Aquecimento habitual", "f.cooldown": "Retorno à calma habitual", "f.wcHint": "Define o aquecimento e o retorno à calma (frequência cardíaca fácil, Z1) das sessões enviadas para o teu relógio. A parte principal mantém os ritmos exatos.", "f.longMode": "Sessões longas", "f.longRun": "A correr", "f.longBike": "De bicicleta", "f.longHint": "De bicicleta, o treino longo faz-se sem o impacto da corrida. Conta como um dos teus treinos da semana.",
     "f.exp": "Experiência a correr", "f.exp0": "< 1 ano", "f.exp1": "1 ano", "f.exp2": "2 anos", "f.exp4": "3-5 anos", "f.exp8": "6-10 anos", "f.exp12": "10+ anos", "f.expHint": "O teu coração adapta-se em semanas, os teus tendões em anos. O teu plano usa isto para limitar a carga e o risco de lesões por excesso.", "f.terr": "Terreno habitual", "f.terrHint": "Na areia ou na montanha, o ritmo por km não diz nada: o treinador passa para frequência cardíaca e duração.", "f.elev": "Relação com o desnível", "f.elevEvite": "Evito-o", "f.elevModere": "Moderado", "f.elevAime": "Gosto", "f.elevSpec": "O meu terreno", "f.elevHint": "Define o peso das subidas e do desnível nas tuas semanas.",
@@ -453,10 +459,20 @@ export function clePredictions(source: VmaSource, testVmaExclu: boolean): string
 
 /** Les réglages facultatifs du plan, bornés comme les contraintes de la base (migrations 029 et 035). */
 const FACULTATIFS = [
+  { k: "km_semaine_declare", l: "f.kmDep", min: 0, max: 200 },
+  { k: "longue_declaree_km", l: "f.longDep", min: 1, max: 100 },
   { k: "target_weekly_km", l: "f.vol", min: 5, max: 300 },
   { k: "max_hr", l: "f.fcMax", min: 101, max: 249 },
   { k: "resting_hr", l: "f.fcRepos", min: 26, max: 119 },
 ] as const;
+
+/**
+ * Le nombre tapé, ou `null` s'il ne se lit pas. ⚠️ JAMAIS UN CHAMP « NOMBRE » (relecture, 26/12/2026) : le navigateur y rend « » pour
+ * « 40-45 », et la réponse s'effaçait sous un « Enregistré ».
+ */
+const facultatifLu = (k: string, texte: string): number | null => k === "km_semaine_declare" ? kmSaisis(texte) : k === "longue_declaree_km" ? longueSaisie(texte) : nombreSaisi(texte);
+/** Ce qu'il a déclaré à l'inscription : montré à qui l'a donné ou vient de s'inscrire. */
+const DU_DEPART: ReadonlySet<string> = new Set(["km_semaine_declare", "longue_declaree_km"]);
 
 export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals, stats, fitness, userId, etatAbo, sansObjectif = null, catalogue = [] }: {
   /** Ce qu'il veut sans objectif (`user_settings.sansObjectif`), « illisible » en panne : la question est masquée. */
@@ -769,12 +785,16 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
     // Colonne `double_seuil` (SQL lancé à la main) : absente → non cochée.
     double_seuil: profile?.double_seuil === true,
     // Facultatifs, demandés à l'inscription jusqu'au 22/12/2026. Vide = pas de réponse, jamais une valeur par défaut.
+    km_semaine_declare: profile?.km_semaine_declare == null ? "" : String(profile.km_semaine_declare),
+    longue_declaree_km: profile?.longue_declaree_km == null ? "" : String(profile.longue_declaree_km),
     target_weekly_km: profile?.target_weekly_km == null ? "" : String(profile.target_weekly_km),
     max_hr: profile?.max_hr == null ? "" : String(profile.max_hr),
     resting_hr: profile?.resting_hr == null ? "" : String(profile.resting_hr),
   });
-  // Ce qui est EN BASE pour ces trois champs : on n'écrit que ce qui a changé.
-  const facultatifsEnBase = useRef({ target_weekly_km: form.target_weekly_km, max_hr: form.max_hr, resting_hr: form.resting_hr });
+  // Ce qui est EN BASE pour ces champs : on n'écrit que ce qui a changé.
+  // Le chiffre du départ ne concerne que qui l'a donné ou vient de s'inscrire.
+  const [montrerDepart] = useState(() => profile?.km_semaine_declare != null || Date.now() - Date.parse(String(profile?.created_at ?? "")) < 14 * 86400000);
+  const facultatifsEnBase = useRef({ km_semaine_declare: form.km_semaine_declare, longue_declaree_km: form.longue_declaree_km, target_weekly_km: form.target_weekly_km, max_hr: form.max_hr, resting_hr: form.resting_hr });
   // Les antécédents tels qu'enregistrés : le plan n'est recalculé que si ceux d'`antecedentsQuiRelancent` changent.
   const pathologiesEnBase = useRef<string[]>(form.health_conditions);
 
@@ -802,8 +822,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
     setSaving(true);
     const supabase = createClient();
     for (const c of FACULTATIFS) {
-      const n = Number(form[c.k]);
-      if (form[c.k].trim() && !(Number.isInteger(n) && n >= c.min && n <= c.max)) {
+      const n = facultatifLu(c.k, form[c.k]);
+      if (form[c.k].trim() && !(n != null && Number.isInteger(n) && n >= c.min && n <= c.max)) {
         toast.error(tr("t.bornes").replace("{champ}", tr(c.l)).replace("{min}", String(c.min)).replace("{max}", String(c.max)));
         setSaving(false);
         return;
@@ -901,10 +921,11 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
 
     // Volume visé et FC déclarées — écritures ISOLÉES, et seulement si la valeur a CHANGÉ.
     for (const c of FACULTATIFS) {
-      const valeur = form[c.k].trim();
+      const lu = form[c.k].trim() ? facultatifLu(c.k, form[c.k]) : null, valeur = lu == null ? "" : String(lu);
       if (valeur === facultatifsEnBase.current[c.k]) continue;
       const { error: eFac } = await supabase.from("profiles")
-        .update({ [c.k]: valeur ? Number(valeur) : null } as never).eq("id", userId);
+        // Le chiffre du départ garde sa première date, sinon celle de l'inscription : rempli un an après, il ne rouvre pas un départ (lib/coach/volumeDeclare). Champ vidé : la date reste, la prudence de santé s'y rattache.
+        .update({ [c.k]: lu, ...(c.k === "km_semaine_declare" ? { km_semaine_declare_le: profile?.km_semaine_declare_le ?? (String(profile?.created_at ?? "").slice(0, 10) || null) } : {}) } as never).eq("id", userId);
       if (eFac) echecs.push(`${c.k}: ${causeSansValeur(eFac)}`);
       if (!eFac) facultatifsEnBase.current[c.k] = valeur;
     }
@@ -1036,6 +1057,11 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
     const { error } = await supabase.from("shoes").update({ current_km: valeur }).eq("id", id);
     if (error) { toast.error(tr("t.saveErr")); return; }
     setShoeList(l => l.map(s => (s.id === id ? { ...s, current_km: valeur } : s)));
+    // E-mail d'usure (80 % puis 100 %). Le kilométrage est déjà enregistré : si cet appel échoue,
+    // la prochaine séance courue avec la paire refera le contrôle.
+    void fetch("/api/chaussures/usure", {
+      method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }),
+    }).catch(() => {});
   }
 
   async function addShoe() {
@@ -1400,17 +1426,19 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                   <p className="text-[11px] text-zinc-500 mt-1.5">{tr("f.longHint")}</p>
                 </div>
                 {/* Volume visé (plafond de progression, lib/coach/volumeCible) et FC déclarées : facultatifs. */}
-                <div className="col-span-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {FACULTATIFS.map((c) => (
-                    <div key={c.k} className={c.k === "target_weekly_km" ? "col-span-2 sm:col-span-1" : ""}>
+                <div className={`col-span-2 grid grid-cols-2 gap-3 ${montrerDepart ? "" : "sm:grid-cols-3"}`}>
+                  {FACULTATIFS.filter((c) => montrerDepart || !DU_DEPART.has(c.k)).map((c) => (
+                    <div key={c.k} className={DU_DEPART.has(c.k) ? "col-span-2 sm:col-span-1" : c.k === "target_weekly_km" ? `col-span-2 ${montrerDepart ? "" : "sm:col-span-1"}` : ""}>
                       <label htmlFor={`${cid}-${c.k}`} className="text-xs font-medium text-zinc-500 block mb-1">{tr(c.l)}</label>
-                      <input id={`${cid}-${c.k}`} type="number" inputMode="numeric" min={c.min} max={c.max} value={form[c.k]}
-                        aria-describedby={`${cid}-${c.k === "target_weekly_km" ? "vol" : "fc"}-aide`}
+                      <input id={`${cid}-${c.k}`} type="text" inputMode="decimal" autoComplete="off" value={form[c.k]}
+                        aria-describedby={`${cid}-${DU_DEPART.has(c.k) ? "dep" : c.k === "target_weekly_km" ? "vol" : "fc"}-aide`}
                         onChange={e => setForm(f => ({ ...f, [c.k]: e.target.value }))}
                         className="w-full px-4 py-3 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                      {(c.k === "km_semaine_declare" || c.k === "target_weekly_km") && (
+                        <p id={`${cid}-${c.k === "km_semaine_declare" ? "dep" : "vol"}-aide`} className="mt-1.5 text-[11px] text-zinc-500">{tr(c.k === "km_semaine_declare" ? "f.kmDepHint" : "f.volHint")}</p>
+                      )}
                     </div>
                   ))}
-                  <p id={`${cid}-vol-aide`} className="col-span-full text-[11px] text-zinc-500">{tr("f.volHint")}</p>
                   <p id={`${cid}-fc-aide`} className="col-span-full text-[11px] text-zinc-500">{tr("f.fcHint")}</p>
                 </div>
 

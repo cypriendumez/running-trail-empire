@@ -884,8 +884,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
           // Les kilomètres que la sortie de référence ajoute restent faciles : le bloc d'allure et le finish
           // progressif se calculent sur la sortie longue d'avant (lib/coach/sortieLongueCourte, @HeadCoach 21/12/2026).
           const kmEpice = Math.min(longRunKm, ctx.volume.longRunAvantAllongementKm ?? Infinity);
+          // ⚠️ NI TANT QUE LE PLAN DIT « PAS DE SÉANCE DURE » (relecture du 26/12/2026) : à zéro km déclaré, « les 4 DERNIERS kilomètres accélérés ».
           const canSpice = kmEpice >= 12 && ctx.readiness.level !== "rouge" && !ctx.cycle.taper && !ctx.weekPlan.eased && !doubleSeuil
-            && !ctx.weekPlan.repriseArret && !ctx.effortMaximalInterdit && !ctx.weekPlan.footingsChoisis
+            && !ctx.weekPlan.repriseArret && !ctx.effortMaximalInterdit && !ctx.weekPlan.footingsChoisis && !ctx.weekPlan.sansDure
             // Ni pour un trail (26/12/2026) : « les 5 derniers km à 6'40/km » n'a pas de sens sur un sentier. Ni sous un vrai signal.
             // Ni à quatre sorties ou moins quand la semaine porte déjà deux séances dures : il ne resterait qu'un footing.
             && !(wp.quality.length >= 2 && wp.qBudget >= 2 && ctx.availability.daysPerWeek <= 4)
@@ -1293,7 +1294,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // promettait toujours 37 (26/12/2026). Un écart de moins de 15 % reste la cible : les séances dures n'ont pas de distance exacte.
   const posesKm = Math.round(distances.reduce((t, x) => t + x, 0) + (longIdx >= 0 ? longRunKm : 0) + qualityKept.length * QUALITY_KM + 5 * slot.filter((x) => x?.type === "Récup").length);
   const annonceKm = raceIdx < 0 && posesKm < 0.85 * (targetKm - retireSaut) ? posesKm : targetKm - retireSaut;
-  const gardes = { taper: ctx.cycle.taper, semaineCourse: raceIdx >= 0, sansHistorique: ctx.noHistory, douleur, effortMax: !!ctx.effortMaximalInterdit || !!ctx.weekPlan.footingsChoisis
+  // `sansDure` : ni lignes droites ni fin plus rapide tant que le plan dit « pas de séance dure » (@HeadCoach, 26/12/2026).
+  const gardes = { taper: ctx.cycle.taper, semaineCourse: raceIdx >= 0, sansHistorique: ctx.noHistory, douleur, effortMax: !!ctx.effortMaximalInterdit || !!ctx.weekPlan.footingsChoisis || !!ctx.weekPlan.sansDure
     // Ni chez un débutant ou à petit volume, la régularité d'abord ; la fin d'une reprise garde les siennes (`lignesPermises`).
     || (!!ctx.renfoDebutant && !ctx.weekPlan.lignesPermises) };
   // ⚠️ PAR JOUR, pas par semaine (troisième double relecture, 17/11/2026) : pendant une reprise après
@@ -1307,9 +1309,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   const sansIntensiteJusque = ctx.recuperation && ctx.recuperation.phase !== "reprise" ? indiceDe(ctx.recuperation.reprise) : 0;
   const gardesDu = (i: number) => ({ ...gardes, effortMax: gardes.effortMax || !!ctx.gardes?.doubleSignal || i < sansIntensiteJusque || (!!ctx.consignes && !ctx.weekPlan.qBudget),
     reprise: !!ctx.weekPlan.repriseArret && i < debutQualite,
-    // (Le lendemain de la sortie longue porte en principe le repos complet de l'étape 3 : la garde ne joue que si cette
-    // règle change. Elle reste écrite ici, au même endroit que la règle qu'elle protège.)
-    lignesPermises: !!ctx.weekPlan.lignesPermises, lendemainLongue: longIdx >= 0 && i === longIdx + 1 });
+    // Le lendemain de la sortie longue du plan, ou de celle COURUE hier, que le plan ne porte plus (27/12/2026).
+    lignesPermises: !!ctx.weekPlan.lignesPermises, lendemainLongue: (longIdx >= 0 && i === longIdx + 1) || apresLongue(i) });
   easySlots.forEach((i, rang) => put(i, {
     type: "Endurance",
     title: (l) => { const v = varianteFooting(rang, easySlots.length, gardesDu(i));
@@ -1366,7 +1367,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       // curls » arrivaient à J+12 d'un marathon (05/11/2026). Pendant la
       // reprise, les fondations ; le renforcement spécifique attend la fin de la récupération.
       const recup = ctx.recuperation;
-      if (recup && recup.phase !== "reprise") return PLAN_T[l].renfoRecup + garde;
+      // Le soir même d'une course non prévue, la récupération n'est pas encore comptée : seule la garde la porte.
+      if (recup ? recup.phase !== "reprise" : ctx.gardes?.course) return PLAN_T[l].renfoRecup + garde;
       // SANS SAUT (23/12/2026) : antécédent sans effort maximal, fracture de fatigue, tibia ou tendon d'Achille déclarés.
       // Ni fentes sautées ni bondissements, et aucun axe « corde à sauter » ajouté, quelle que soit la phase. Après
       // la course de la semaine, le texte de récupération (plus léger encore, sans saut) — décidé ICI, avant la
@@ -1729,7 +1731,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     const apresLaCourse = raceIdx >= 0 && hote.date > iso(dates[raceIdx]);
     // Et pendant toute la récupération d'une course courue, phase « reprise » comprise : la séance légère
     // contient des bondissements, absents alors du renforcement principal (`@HeadCoach`, 22/12/2026).
-    const recuperation = apresLaCourse || ctx.recuperation != null;
+    const recuperation = apresLaCourse || ctx.recuperation != null || !!ctx.gardes?.course;
     // « À l'approche de la course » ne se dit que si une course approche (22/12/2026 : le texte
     // d'affûtage sortait à J−75, le reste de l'année aussi).
     const courseProche = raceIdx >= 0 || ctx.cycle.taper;

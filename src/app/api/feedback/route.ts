@@ -1,10 +1,11 @@
 export const dynamic = "force-dynamic";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { emailEditeur } from "@/lib/admin/acces";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { coquilleEmail, ech } from "@/lib/newsletter/gabarit";
 import { envoyerEmail } from "@/lib/email/envoyer";
+import { prevenirUsure } from "@/lib/notify/usureChaussures";
 import { kmApres } from "@/lib/dashboard/ressenti";
 import { douleursDeclarees } from "@/lib/coach/painZonesI18n";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
@@ -90,6 +91,12 @@ export async function POST(req: Request) {
     if (chaussureErreur) {
       console.error("[feedback] kilométrage de la paire non mis à jour", chaussure_id);
       await journaliserEchec(admin, { source: "chaussures", userId: user.id, url: "/api/feedback", message: `Kilométrage de la paire non mis à jour : ${ec ? `lecture ${ec.code ?? "?"} ${ec.message}` : !c ? "paire introuvable ou inactive" : "écriture refusée"}` });
+    }
+    // 80 % puis 100 % de sa durée de vie : un e-mail à chaque seuil, une seule fois. Après la
+    // réponse : ni le coureur, ni la replanification sur douleur n'attendent Resend.
+    if (chaussure) {
+      const usure = { userId: user.id, chaussureId: chaussure.id, url: "/api/feedback" };
+      after(() => prevenirUsure(admin, usure));
     }
   }
 

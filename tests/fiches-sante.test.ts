@@ -389,11 +389,11 @@ const silence = async <R,>(fn: () => Promise<R>) => { const e = console.error; c
 void (async () => {
 const ordinaire = await charge(() => undefined);
 const kine = await charge((_, type) => (type === "consignes_kine" ? { data: [{ data: { sansIntensite: true, jusquAu: jour(-5) } }], error: null } : undefined));
-const cardiaque = await charge((table, _, c) => (table === "profiles" && c === "health_conditions" ? { data: { health_conditions: ["cardiaque"] }, error: null } : undefined));
+const cardiaque = await charge((table, _, c) => (table === "profiles" && String(c).startsWith("health_conditions") ? { data: { health_conditions: ["cardiaque"] }, error: null } : undefined));
 // Son avis médical est donné, et couvre la pathologie : l'antécédent ne joue plus que par ses propres règles.
-const cardiaqueSuivi = await charge((table, type, c) => (table === "profiles" && c === "health_conditions" ? { data: { health_conditions: ["cardiaque"] }, error: null }
+const cardiaqueSuivi = await charge((table, type, c) => (table === "profiles" && String(c).startsWith("health_conditions") ? { data: { health_conditions: ["cardiaque"] }, error: null }
   : type === "aptitude" ? { data: [{ data: { oui: [], date: jour(5), avisMedecin: jour(5), couvre: ["cardiaque"] } }], error: null } : undefined));
-const illisible = await silence(() => charge((table, _, c) => (table === "profiles" && c === "health_conditions" ? { data: null, error: { message: "panne", code: "XX000" } } : undefined)));
+const illisible = await silence(() => charge((table, _, c) => (table === "profiles" && String(c).startsWith("health_conditions") ? { data: null, error: { message: "panne", code: "XX000" } } : undefined)));
 test("le CHARGEUR, exécuté : inscrit sans état du coach, consigne du kiné, antécédent, antécédents illisibles (et le bandeau de panne)", () => {
   const drapeaux = (d: Awaited<ReturnType<typeof charge>>) => [d.effortMaxInterdit, d.sansIntensite, d.sensation, d.effortDurExclu, d.profilIllisible];
   assert.deepEqual(drapeaux(ordinaire), [false, false, false, false, false]); assert.deepEqual(ordinaire.pannes, []);

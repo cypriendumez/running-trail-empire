@@ -3,7 +3,9 @@ export const maxDuration = 30; // la mesure du dénivelé attend l'IGN jusqu'à 
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fuseauDuCoureur } from "@/lib/time/fuseauCoureur";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { jumelleDuFichier } from "@/lib/garmin/csvEnBase";
 import { echantillonnerTrace } from "@/lib/enregistrer/gps";
 import { PROFILS_SPORT, sportEnregistre } from "@/lib/enregistrer/sports";
 import { debutTelephone, joursVoisins, memeSortie, type Creneau } from "@/lib/enregistrer/dejaMontre";
@@ -93,6 +95,13 @@ export async function POST(req: Request) {
     }
     await garderTrace(sb, montre.id, user.id, b, montre);
     return NextResponse.json({ ok: true, id: montre.id });
+  }
+  // La même course, reprise du fichier Garmin avant que le téléphone n'envoie la sienne : on y ajoute le tracé.
+  const fichier = await jumelleDuFichier(sb, user.id, { ...row, debut }, await fuseauDuCoureur(sb, user.id));
+  if (fichier.error) await journaliserEchec(createAdminClient(), { source: "workouts/log", userId: user.id, url: "/api/workouts/log", message: `Courses du fichier Garmin illisibles, doublon non vérifié : ${causeStable(fichier.error)}` });
+  if (fichier.jumelle) {
+    await garderTrace(sb, fichier.jumelle.id, user.id, b);
+    return NextResponse.json({ ok: true, id: fichier.jumelle.id });
   }
   if (aDebut && debut) Object.assign(row, { debut });
 

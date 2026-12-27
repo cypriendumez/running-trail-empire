@@ -102,6 +102,8 @@ export function testVmaAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?:
   const etat = (etatCoach.data as { data?: { marcheCourse?: { etape?: unknown } | null; repriseArret?: unknown; douleurActive?: unknown } } | null)?.data;
   // ⚠️ NI DANS LES JOURS QUI PRÉCÈDENT UNE COURSE, NI PENDANT LA RÉCUPÉRATION QUI LA SUIT (17/12/2026) :
   // écrit par le coach dans son état (`testVmaAttendLaCourse`), relu ici pour tous les écrans.
+  // Zéro kilomètre déclaré, et le coach pas encore passé (plan de l'inscription en échec) : rien ne dit qu'il court, pas d'effort maximal.
+  if (etat == null && (profil?.data as { km_semaine_declare?: unknown } | null)?.km_semaine_declare === 0) return true;
   return typeof etat?.marcheCourse?.etape === "number" || typeof etat?.repriseArret === "string" || etat?.douleurActive === true
     || (etat as { testApresAbsence?: unknown } | undefined)?.testApresAbsence === true
     || (course && (etat as { courseProche?: unknown } | undefined)?.courseProche === true)
@@ -288,7 +290,7 @@ export async function lireConsignesKine(sb: Lecteur, userId: string): Promise<Le
  * consignes du kiné « sans intensité » ou à durée bornée (comme `cadreDeSante`), ou une lecture en panne.
  * L'antécédent seul (avis médical déjà donné) n'y est PAS : il a ses propres règles (l'effort maximal interdit seul garde la sortie longue).
  * ⚠️ État du coach ABSENT sans erreur : ce n'est pas un cadre de santé. Un inscrit en bonne santé sans test VMA n'en a pas
- * encore (`prescrireTestVma` ne crée pas l'état) : le compter lui retirait tous ses conseils (double relecture, 23/12/2026).
+ * encore (`prescrireTestVma` ne crée pas l'état (sauf à zéro km déclaré)) : le compter lui retirait tous ses conseils (double relecture, 23/12/2026).
  */
 export function effortDurExcluPour(aptitude: Lecture, etatCoach: Lecture, douleur: LectureDouleur, consignes: Lecture, aujourdhui: string, profil: Lecture): boolean {
   // L'avis attendu se lit AUSSI au profil (hypertension, antécédent cardiaque ; `avisAttenduAvecProfil`) : sans lui, un coureur
@@ -302,12 +304,24 @@ export function effortDurExcluPour(aptitude: Lecture, etatCoach: Lecture, douleu
   return effortDurExcluDe(modeRemesureDe(aptitude, { data: { data: etat } }, undefined, douleur));
 }
 
+/** Les kilomètres déclarés se lisent À PART : sur une base sans cette colonne récente, la lecture commune échouait et tous passaient pour « illisibles ». */
+async function lireProfilSante(sb: Lecteur, userId: string): Promise<Lecture> {
+  const [sante, km] = await Promise.all([
+    sb.from("profiles").select("health_conditions").eq("id", userId).maybeSingle(),
+    sb.from("profiles").select("km_semaine_declare").eq("id", userId).maybeSingle(),
+  ]) as [Lecture, Lecture];
+  if (sante.error || !sante.data) return sante;
+  // Colonne absente : rien n'est déclaré. Toute autre panne reste une lecture illisible, donc la prudence.
+  if (km.error) return (km.error as { code?: string }).code === "42703" ? sante : km;
+  return { ...sante, data: { ...(sante.data as object), ...(km.data as object | null) } };
+}
+
 /** Les cinq lectures des deux règles : aptitude (dernière ligne), état du coach, antécédents, douleurs actives, consignes du kiné. */
 export async function lecturesSante(sb: Lecteur, userId: string): Promise<[Lecture, Lecture, Lecture, LectureDouleur, Lecture]> {
   return Promise.all([
     sb.from("notifications").select("data").eq("user_id", userId).eq("type", TYPE_APTITUDE).order("created_at", { ascending: false }).limit(1),
     sb.from("notifications").select("data").eq("user_id", userId).eq("type", "auto_coach_state").maybeSingle(),
-    sb.from("profiles").select("health_conditions").eq("id", userId).maybeSingle(),
+    lireProfilSante(sb, userId),
     lireDouleurActive(sb as never, userId).catch((e: unknown) => ({ active: true, error: e })),
     lireConsignesKine(sb, userId),
   ]) as Promise<[Lecture, Lecture, Lecture, LectureDouleur, Lecture]>;

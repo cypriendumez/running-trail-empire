@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { COLONNES_REPRISE, BORNES_MESURE, brouillon, defautJours, joursSuffisants, mesureValide, nombreSaisi, refusEncoreVrais, reprendre, SEANCES_MIN, type Reponses } from "../src/lib/onboarding/reprise";
+import { kmAEnregistrer, COLONNES_REPRISE, BORNES_MESURE, brouillon, defautJours, joursSuffisants, mesureValide, nombreSaisi, refusEncoreVrais, reprendre, SEANCES_MIN, type Reponses } from "../src/lib/onboarding/reprise";
 import { OB } from "../src/app/onboarding/onboardingI18n";
 import { TUILE, TUILE_PHRASE } from "../src/app/onboarding/habillage";
 import { AUTH } from "../src/components/auth/authI18n";
@@ -43,7 +43,7 @@ const NEUF = { onboarding_completed: false, age: null, height_cm: null, weight_k
   health_notes: null, health_declared: false, days_per_week: null, available_days: [] };
 const R: Reponses = { age: "34", height_cm: "175", weight_kg: "68.5", gender: "female",
   running_years: 0, peut_courir_30min: "non", main_terrains: ["trail", "route"], elevation_pref: "aime",
-  health_conditions: ["asthme"], injury_zones: [], health_notes: "  genou  ", days_per_week: 3, available_days: [1, 3, 0] };
+  health_conditions: ["asthme"], injury_zones: [], health_notes: "  genou  ", days_per_week: 3, available_days: [1, 3, 0], km_semaine: "", km_inconnu: false, longue_sortie: "", longue_inconnue: false };
 
 console.log("\nREPRENDRE");
 
@@ -98,6 +98,46 @@ test("un brouillon n'ouvre jamais l'application, et ne touche que des colonnes r
     }
   }
   assert.ok(!/\*|intervals|api_key/.test(COLONNES_REPRISE), "la clé de la montre partirait dans le navigateur");
+});
+
+test("les kilomètres par semaine : repris, demandés avant de continuer, écrits à part (26/12/2026)", () => {
+  const r = reprendre({ ...NEUF, ...brouillon("profile", R), ...brouillon("training", R), km_semaine_declare: 0, longue_declaree_km: 18 })!;
+  assert.equal(r.reponses.km_semaine, "0", "zéro est une réponse"); assert.equal(r.reponses.km_inconnu, false); assert.equal(r.reponses.longue_sortie, "18");
+  const src = code("src/app/onboarding/page.tsx");
+  assert.equal(src.match(/garderKm\(\) \? \{ error: null \} : await supabase\.from\("profiles"\)\.update\(kmAEnregistrer\(profile, jourLocal\(\)\) as never\)/g)?.length, 2, "brouillon et « Terminer », chacun dans une écriture à part");
+  assert.ok(/lire\("km_semaine_declare,km_semaine_declare_le,longue_declaree_km"\)/.test(src) && !COLONNES_REPRISE.includes("longue") && !COLONNES_REPRISE.includes("km_semaine"), "une colonne ajoutée à la main emporterait toute la reprise");
+  assert.ok(/\[kmDemandes\(profile\) && !profile\.km_inconnu && !profile\.km_semaine, `\$\{cid\}-km`/.test(src), "la question peut être sautée sans réponse");
+  assert.ok(/\[longueDemandee\(profile\) && !profile\.longue_inconnue && !profile\.longue_sortie, `\$\{cid\}-longue`/.test(src), "la plus longue sortie peut être sautée sans réponse");
+});
+
+test("inscription commencée avant la question des kilomètres, ou coupée juste avant : elle se pose à la reprise (26/12/2026)", () => {
+  const court = { ...R, running_years: 4, peut_courir_30min: "" as const }, base = { ...NEUF, ...brouillon("profile", court), ...brouillon("training", court) };
+  assert.equal(reprendre(base)!.etape, "training", "la question est sautée, « Terminer » écrit null");
+  assert.equal(reprendre({ ...base, km_semaine_declare: 0 })!.etape, "health");
+  // « Je ne sais pas » est une réponse : elle revient cochée, et la question ne se repose pas à chaque ouverture.
+  const sais = reprendre({ ...base, ...kmAEnregistrer({ ...court, km_inconnu: true }, "2026-12-26") })!; assert.deepEqual([sais.etape, sais.reponses.km_inconnu, sais.reponses.km_semaine], ["health", true, ""]);
+  const l = reprendre({ ...base, ...kmAEnregistrer({ ...court, km_semaine: "40", longue_inconnue: true }, "2026-12-26") })!; assert.deepEqual([l.etape, l.reponses.km_inconnu, l.reponses.longue_inconnue], ["health", false, true]);
+  assert.match(code("src/app/onboarding/page.tsx"), /lire\("km_semaine_declare,km_semaine_declare_le,longue_declaree_km"\)/);
+  assert.equal(reprendre(base, true)!.etape, "health", "lecture en échec : on ne sait pas, on ne renvoie pas en arrière");
+  assert.match(code("src/app/onboarding/page.tsx"), /const r = reprendre\(data, !!eKm\);/);
+});
+
+test("les kilomètres : aucune réponse perdue, aucune question exigée sans être affichée (26/12/2026)", () => {
+  const src = code("src/app/onboarding/page.tsx");
+  assert.match(src, /const data = principal && \{[^\n]*\.\.\.\(dKm as unknown/, "le chiffre enregistré n'est plus repris, « Terminer » écrirait null");
+  assert.match(src, /if \(eKm\) \{ kmIllisibles\.current = true; journaliser\(/, "une lecture ratée passerait pour une absence de réponse");
+  assert.match(src, /const garderKm = \(\) => kmIllisibles\.current && !profile\.km_semaine && !profile\.km_inconnu;/, "une lecture ratée effacerait la réponse en base");
+  assert.equal(src.match(/if \(eKm\) journaliser\(/g)?.length, 2, "une erreur d'écriture est avalée");
+  for (const l of ['[kmDemandes(profile) && !profile.km_inconnu && !!profile.km_semaine && kmSaisis(profile.km_semaine) == null, `${cid}-km`, tr("kmBornes")],',
+    '[longueDemandee(profile) && !profile.longue_inconnue && !!profile.longue_sortie && longueSaisie(profile.longue_sortie) == null, `${cid}-longue`, tr("longueBornes")],'])
+    assert.ok(src.includes(l), "« 10-15 » passe « Continuer » et s'enregistre null");
+  assert.match(src, /if \(e30\) journaliser\("brouillon marche-course", causeSansValeur\(e30\)\);\s*const \{ error: eKm \} = garderKm\(\)/, "le brouillon s'arrête avant d'écrire les kilomètres");
+  for (const [garde, id, champ, inconnu] of [["kmDemandes", "km", "km_semaine", "km_inconnu"], ["longueDemandee", "longue", "longue_sortie", "longue_inconnue"]]) {
+    assert.match(src, new RegExp(`\\{${garde}\\(profile\\) && \\(\\s*<Question id=\\{\`\\$\\{cid\\}-${id}\``), `${id} : exigée mais jamais affichée, l'inscription est bloquée`);
+    assert.ok(src.includes(`${champ}: v, ${inconnu}: false }`), `${id} : taper un nombre ne décoche pas « Je ne sais pas »`);
+    assert.ok(src.includes(`${inconnu}: v, ${champ}: v ? "" : p.${champ} }`), `${id} : « Je ne sais pas » garde le nombre à l'écran`);
+    assert.ok(src.includes(`erreur={texteDe(\`\${cid}-${id}\`)}`), `${id} : le refus ne se lit pas sous le champ`);
+  }
 });
 
 test("aucune réponse de santé dans le stockage du navigateur", () => {
@@ -586,7 +626,7 @@ test("chaque refus a sa phrase, sous les champs, figée au clic ; le curseur va 
   assert.deepEqual([...places].sort((a, b) => a - b), places, "les contrôles ne sont plus dans l'ordre de l'écran : le curseur saute un champ refusé");
   assert.match(ob, /\[!!profile\.height_cm && !mesureValide\(profile\.height_cm, BORNES_MESURE\.taille\), `\$\{cid\}-taille`, tr\("tailleBornes"\)\]/, "une taille hors bornes passe « Continuer »");
   assert.match(ob, /\[!!profile\.weight_kg && !mesureValide\(profile\.weight_kg, BORNES_MESURE\.poids\), `\$\{cid\}-poids`, tr\("poidsBornes"\)\]/, "un poids hors bornes passe « Continuer »");
-  assert.match(ob, /const phrases = new Set\(\[tr\("ageIllisible"\), tr\("ageMin"\), tr\("tailleBornes"\), tr\("poidsBornes"\), phraseJours\]\);/, "une des phrases retourne dans la liste « Il reste à renseigner »");
+  assert.match(ob, /const phrases = new Set\(\[tr\("ageIllisible"\), tr\("ageMin"\), tr\("tailleBornes"\), tr\("poidsBornes"\), tr\("kmBornes"\), tr\("longueBornes"\), phraseJours\]\);/, "une des phrases retourne dans la liste « Il reste à renseigner »");
   assert.match(ob, /phrase: phrases\.has\(label\) \}\)\);/);
   // Figés au clic : un refus s'efface à la correction, aucun n'apparaît pendant la frappe.
   assert.match(ob, /if \(m\.length\) \{\s*setRefus\(m\);\s*setTente\(step\);/, "le refus n'est plus mémorisé au clic");
@@ -680,7 +720,7 @@ test("un refus reste affiché tant qu'il est vrai, avec le libellé du moment ; 
 test("étape 2 : des questions, une barre du bas qui se lit, des choix qui ne se chevauchent pas, des tuiles de même hauteur", () => {
   const ob = code("src/app/onboarding/page.tsx");
   // « Il reste à renseigner : Depuis combien de temps cours-tu ?, Séances de course par semaine, … » : des noms courts, dans l'ordre de l'écran.
-  const ordre = ['tr("cAnciennete")]', 'tr("c30")]', 'tr("cSeances")]', "phraseJours]", 'tr("cTerrains")]', 'tr("cCotes")]'];
+  const ordre = ['tr("cAnciennete")]', 'tr("c30")]', 'tr("cKm")]', 'tr("cSeances")]', "phraseJours]", 'tr("cTerrains")]', 'tr("cCotes")]'];
   const places = ordre.map((x) => ob.indexOf(x));
   assert.ok(places.every((x) => x > 0), "un des six contrôles de l'étape 2 manque, ou reprend l'intitulé entier de la question");
   assert.deepEqual([...places].sort((a, b) => a - b), places, "les contrôles de l'étape 2 ne sont plus dans l'ordre de l'écran");

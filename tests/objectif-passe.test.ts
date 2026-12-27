@@ -634,6 +634,10 @@ async function main() {
   });
 
   const marathonCouru = [...SEANCES, { ...SEANCES[0], date: ilYa(5), type: "race", distance_km: 42.5, duration_seconds: 9720, tss: 260 }];
+  // Le témoin SANS récupération : les mêmes kilomètres et la même charge le même jour, en deux sorties. Depuis le 26/12/2026, un marathon se récupère même sans objectif.
+  const enDeux = <S extends { distance_km: number; duration_seconds: number; tss: number }>(l: S[]) => l.flatMap((s) => (s.distance_km > 40
+    ? [1, 2].map(() => ({ ...s, type: "long", distance_km: s.distance_km / 2, duration_seconds: s.duration_seconds / 2, tss: s.tss / 2 })) : [s]));
+  const sansMarathon = enDeux(marathonCouru).map((s) => (s.distance_km === 30 ? { ...s, distance_km: 29.5 } : s));
   const lilleCouru = { race: "Marathon International de Lille", raceDate: ilYa(5), distanceKm: 42.2, officielle: true };
   const apresLille = (data: Record<string, unknown>, precedente: boolean) => ({
     user_id: "u", type: "race_objective", data: precedente ? { ...data, precedente: lilleCouru } : data,
@@ -643,7 +647,7 @@ async function main() {
   await test("à J+5 du marathon, le coach vise 56 % du volume, et la feuille de route remonte par paliers", async () => {
     // Mêmes séances, même objectif : seule la course précédente (donc la récupération) diffère.
     const enRecup = await contexte(apresLille(SUB16, true), { seances: marathonCouru });
-    const sansRecup = await contexte(apresLille(SUB16, false), { seances: marathonCouru });
+    const sansRecup = await contexte(apresLille(SUB16, false), { seances: sansMarathon });
     assert.ok(enRecup.recuperation && !sansRecup.recuperation, "précondition : seule la première est en récupération");
     const proche = (a: number, b: number) => Math.abs(a - b) <= 1;
     // ⚠️ LA SEMAINE ALLÉGÉE (une sur quatre, horloge ISO) réduit la référence SANS récupération
@@ -670,7 +674,7 @@ async function main() {
 
   await test("sans nouvel objectif (donc sans feuille de route), le volume est réduit aussi", async () => {
     const enRecup = await contexte(MARATHON(ilYa(5)), { seances: marathonCouru });
-    const sansCourse = await contexte(null, { seances: marathonCouru });
+    const sansCourse = await contexte(null, { seances: sansMarathon });
     assert.ok(enRecup.recuperation && !enRecup.macroPlan.length && !sansCourse.recuperation, "précondition : récupération sans macro-plan");
     // ⚠️ SEMAINE ALLÉGÉE : sans objectif, la référence prend ×0,8 AU LIEU de la progression
     // (×1,10 pour ce profil : ni passif court, ni fracture, ni perte de poids), tandis que la
@@ -687,7 +691,7 @@ async function main() {
     // Objectif suivant : un marathon, dont le macro-plan réclame une longue sortie.
     const MARATHON_SUIVANT = { race: "Marathon de Paris", raceDate: ilYa(-70), distanceKm: 42.2, targetTime: "3h00", targetSeconds: 10800, targetPace: "4'16/km" };
     const enRecup = await contexte(apresLille(MARATHON_SUIVANT, true), { seances: marathonCouru });
-    const sansRecup = await contexte(apresLille(MARATHON_SUIVANT, false), { seances: marathonCouru });
+    const sansRecup = await contexte(apresLille(MARATHON_SUIVANT, false), { seances: sansMarathon });
     const plafond = Math.round(enRecup.volume.targetKm * 0.3);
     assert.ok(sansRecup.volume.longRunPlanned > plafond, `précondition : la sortie longue prévue (${sansRecup.volume.longRunPlanned} km) dépasse le plafond (${plafond} km)`);
     assert.ok(enRecup.volume.longRunPlanned <= plafond, `${enRecup.volume.longRunPlanned} km de sortie longue pour ${enRecup.volume.targetKm} km dans la semaine`);
@@ -697,7 +701,7 @@ async function main() {
     // Récupération jusqu'à J+26 : les quatre premières semaines du plan commencent dedans.
     const MARATHON_SUIVANT = { race: "Marathon de Paris", raceDate: ilYa(-70), distanceKm: 42.2, targetTime: "3h00", targetSeconds: 10800, targetPace: "4'16/km" };
     const enRecup = await contexte(apresLille(MARATHON_SUIVANT, true), { seances: marathonCouru });
-    const sansRecup = await contexte(apresLille(MARATHON_SUIVANT, false), { seances: marathonCouru });
+    const sansRecup = await contexte(apresLille(MARATHON_SUIVANT, false), { seances: sansMarathon });
     const habitude = sansRecup.macroPlan[0].volumeKm;
     assert.ok(sansRecup.macroPlan[4].volumeKm > habitude + 5, "précondition : hors récupération, la cinquième semaine a déjà progressé");
     // Première semaine après la récupération : l'habitude, pas quatre semaines de progression d'un coup.
@@ -720,7 +724,7 @@ async function main() {
     const objectif = (precedente: boolean) => ({ user_id: "u", type: "race_objective",
       data: precedente ? { ...SEMI, precedente: { ...lilleCouru, raceDate: ilYa(16) } } : SEMI });
     const enReprise = await contexte(objectif(true), { seances });
-    const normal = await contexte(objectif(false), { seances });
+    const normal = await contexte(objectif(false), { seances: enDeux(seances) });
     assert.equal(enReprise.recuperation?.phase, "reprise", "précondition : l'athlète n'est pas en reprise");
     const seuilReprise = enReprise.weekPlan.quality[0];
     const seuilNormal = normal.weekPlan.quality.find((q) => q.type === "Seuil");

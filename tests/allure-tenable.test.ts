@@ -411,8 +411,9 @@ async function main() {
 
   await test("dans le contexte : la série qui fait à elle seule dépasser le seuil ne coûte qu'une fois", async () => {
     const serie = (n: number) => ({ last_quality_exec: { date: ilYa(n), repsSec: [240, 242, 250, 252], avgHr: 180, fadeSec: 11 } });
+    // Moins de 30 km : à partir de là, elle se récupère comme une course (26/12/2026) et plus aucune séance dure ne se pose.
     // Une seule très grosse séance le jour de la série, contre la même répartie sur deux jours.
-    const grosse = { avg_hr: 175, tss: 160, duration_seconds: 14000, distance_km: 30, hr_zone_seconds: [1000, 1000, 6000, 6000, 0] };
+    const grosse = { avg_hr: 175, tss: 160, duration_seconds: 14000, distance_km: 29, hr_zone_seconds: [1000, 1000, 6000, 6000, 0] };
     const seule = await contexte(TROP, seances({ 5: grosse }), serie(5));
     assert.ok((seule.tooMuchIntensity ?? 0) > 25, "montage");
     const autre = await contexte(TROP, seances({ 5: grosse, 9: grosse }), serie(5));

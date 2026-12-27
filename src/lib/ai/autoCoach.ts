@@ -102,7 +102,7 @@ async function marcheCourseDe(admin: Admin, userId: string): Promise<ProgrammeMa
 }
 
 /** Ce que l'état du coach dit d'UN plan (affiché au calendrier, au tableau de bord et dans Santé) : faux dès que le test l'a remplacé. */
-const DU_PLAN_EFFACE = ["readiness", "reasons", "advice", "qBudget", "qualityFloored", "plannedQuality", "nextWeekQuality", "prochaineQualite", "qualiteManquee",
+const DU_PLAN_EFFACE = ["readiness", "reasons", "advice", "qBudget", "sansDure", "qualityFloored", "plannedQuality", "nextWeekQuality", "prochaineQualite", "qualiteManquee",
   "targetKm", "semaineCoupee", "longRunKm", "recuperation", "marcheCourse", "douleurEffets", "consignes", "cross", "lastSession", "nuitRecalee"] as const;
 
 /** Une séance prévue dure. Un « Test » ne compte pas : il s'affiche chaque jour, et un footing couru à sa place n'est pas une séance dure. */
@@ -227,6 +227,14 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
     const gardees = Object.fromEntries(Object.entries(donnees).filter(([c]) => !(DU_PLAN_EFFACE as readonly string[]).includes(c)));
     const { error: eEfface } = await admin.from("notifications").update({ data: { ...gardees, testApresAbsence: false, repriseArret: null, douleurActive: false, courseProche: false, sortiesKineAtteintes: false } }).eq("id", (etat as { id: string }).id).eq("user_id", userId);
     if (eEfface) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA posé, mais l'état du coach le cache encore : ${eEfface.code ?? "?"} ${causeStable(eEfface.message)}` });
+  }
+  // ⚠️ PREMIER PASSAGE, ZÉRO KILOMÈTRE DÉCLARÉ (27/12/2026) : sans état, `testVmaAEviterDe` croit que le coach n'est pas passé et cache la
+  // saisie du test qu'on vient de poser. Un état vide suffit ; sans `at`, qui retiendrait la replanification après la saisie.
+  if (!eEtat && !etat) {
+    const { data: profil, error: eProfil } = await admin.from("profiles").select("km_semaine_declare").eq("id", userId).maybeSingle();
+    const { error: eNote } = !eProfil && (profil as { km_semaine_declare?: unknown } | null)?.km_semaine_declare === 0
+      ? await admin.from("notifications").insert({ user_id: userId, type: "auto_coach_state", title: "auto-coach", body: "", data: {} }) : { error: eProfil };
+    if (eNote) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA posé, passage du coach non noté (saisie peut-être cachée) : ${eNote.code ?? "?"} ${causeStable(eNote.message)}` });
   }
   if (eEtat) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA posé, état du coach illisible : ${eEtat.code ?? "?"} ${causeStable(eEtat.message)}` });
 
@@ -394,6 +402,12 @@ export async function autoCoachForUser(
     await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Contexte du coach impossible, plan laissé en place : ${causeCtx || "contexte vide"}` });
     return { processed: false, reason: "ctx_failed" };
   }
+  // LA PRUDENCE DU DÉPART DÉCLARÉ S'ÉCRIT (26/12/2026) : relue dans des lignes que le coureur peut retirer (consignes du kiné) ou
+  // corriger (questionnaire), elle tombait avec elles et le plan passait de 15 à 48 km le jour même.
+  if (ctx.volume.departPrudentAMemoriser) {
+    const { error: ePrudence } = await admin.from("profiles").update({ km_semaine_prudent_le: ctx.volume.departPrudentAMemoriser }).eq("id", userId);
+    if (ePrudence) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Prudence du départ non enregistrée : ${ePrudence.code ?? "?"} ${causeStable(ePrudence.message)}` });
+  }
   // ⚠️ PAS DE TEST « 6 MIN À FOND » PENDANT UNE REPRISE APRÈS UN ARRÊT (avis du directeur scientifique, 23/11/2026).
   // Le test se prescrivait AVANT que le contexte soit bâti : un coureur sans VMA mesurée qui revenait de trois mois
   // d'arrêt recevait un effort maximal le jour même, là où son plan lui interdit toute séance dure. Tant que la
@@ -435,7 +449,7 @@ export async function autoCoachForUser(
   const courseAuTest = !courseProche && testVmaAttendLaCourseAutour(ctx, jourCoureur, place?.jourTest);
   const absenceAuTest = place != null && place.jourTest > decaleJour(jourCoureur, 6);
   const sortiesKineAtteintes = testVmaAttendUneSortieLibre(ctx, jourCoureur);
-  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !testVmaAttendLeKine(ctx) && !ctx.testVmaDesLe && !sortiesKineAtteintes && !ctx.testVmaApresAbsence && place && !absenceAuTest && !courseAuTest && !courseProche) {
+  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !testVmaAttendLeKine(ctx) && !ctx.testVmaDesLe && !sortiesKineAtteintes && !ctx.testVmaApresAbsence && !ctx.testVmaApresPremieresSeances && place && !absenceAuTest && !courseAuTest && !courseProche) {
     return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet, jour: jourCoureur, joursBloques: ctx.joursBloques, place });
   }
 
@@ -555,6 +569,8 @@ export async function autoCoachForUser(
       if (eRetrait) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Demande de test VMA servie non retirée : ${eRetrait.code ?? "?"} ${causeStable(eRetrait.message)}` });
     } else if (!avisMedicalAttendu && !effortMaxInterdit && !ctx.pilotageSensation && !ctx.marcheCourse
       && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx)
+      // Demandé avant la douleur, il se posait pendant que le Profil disait « pas de test pour l'instant » (relecture, 27/12/2026).
+      && !ctx.testVmaApresPremieresSeances
       // ⚠️ NI UNE SEMAINE SANS INTENSITÉ VOULUE (relecture du 20/12/2026) : consignes du kiné, ou budget de qualité à
       // zéro (sans historique, fatigue, VFC, ressenti…). La règle de `qualiteAEviterDe` : on ne pousse pas l'intensité.
       // Un nombre de sorties SEUL ne l'interdit pas (23/12/2026) : le Profil acceptait la demande et rien ne venait jamais. Le
@@ -957,9 +973,12 @@ export async function autoCoachForUser(
     // Et tant que le nombre de sorties fixé par le kiné est atteint (`testVmaAttendUneSortieLibre`).
     ...(sortiesKineAtteintes && !testASaisir ? { sortiesKineAtteintes: true } : {}),
     // Et pendant une absence, tant que le retour demande une reprise (`testVmaAttendLAbsence`).
-    ...(ctx.testVmaApresAbsence || (absenceAuTest && !testASaisir) ? { testApresAbsence: true } : {}),
+    // Et chez qui a déclaré ne pas courir, avant ses premières séances : le coach ne posait pas le test, l'accueil y invitait (26/12/2026).
+    ...(ctx.testVmaApresAbsence || ctx.testVmaApresPremieresSeances || (absenceAuTest && !testASaisir) ? { testApresAbsence: true } : {}),
     advice: ctx.readiness.advice.slice(0, 400),
     qBudget: ctx.weekPlan.qBudget,
+    // Le calendrier ne dit pas « il reprend dès que la fatigue redescend » : ce n'est pas la fatigue.
+    ...(ctx.weekPlan.sansDure ? { sansDure: true } : {}),
     // La dernière qualité n'a survécu que grâce au plancher « préparation en cours » :
     // le bandeau doit le dire, sinon l'athlète voit une séance allégée sans savoir
     // qu'elle a failli disparaître, ni pourquoi elle est raccourcie.
@@ -987,9 +1006,9 @@ export async function autoCoachForUser(
         const deuxieme = footings[1]?.date;
         return lignesRetireesParDouleur(footings.length,
           { taper: ctx.cycle.taper, semaineCourse: week.some((d: PlanDay) => d.type === "Course"), sansHistorique: ctx.noHistory,
-            effortMax: !!ctx.effortMaximalInterdit || !!ctx.weekPlan.footingsChoisis,
+            effortMax: !!ctx.effortMaximalInterdit || !!ctx.weekPlan.footingsChoisis || !!ctx.weekPlan.sansDure,
             lignesPermises: !!ctx.weekPlan.lignesPermises,
-            lendemainLongue: footings.length === 1 && week.some((d: PlanDay) => d.type === "Sortie longue" && ecartJours(footings[0].date, d.date) === 1),
+            lendemainLongue: footings.length === 1 && ((!!ctx.weekPlan.longueHier && footings[0].date === today) || week.some((d: PlanDay) => d.type === "Sortie longue" && ecartJours(footings[0].date, d.date) === 1)),
             reprise: lignesRetireesParReprise({ reprise: !!ctx.weekPlan.repriseArret, qualiteDes: ctx.weekPlan.qualiteDes ?? 0,
               deuxiemeFootingJour: deuxieme == null ? null : ecartJours(deuxieme, today) }) });
       })(),
@@ -1016,8 +1035,9 @@ export async function autoCoachForUser(
     nextWeekQuality: ctx.macroPlan[1]?.quality ?? [],
     // Un départ coupe la semaine : une cible à 0 veut dire « rien à courir », pas « cible inconnue » (l'accueil se repliait sur 50 km).
     semaineCoupee,
-    // Avec une douleur ou sous la borne de `sautSortie`, la cible affichée est ce que le plan pose, jamais plus.
-    targetKm: cibleAffichee(week, { targetKm: ctx.volume.targetKm, douleur: !!ctx.effetsDouleur, retireParSautKm: ctx.volume.retireParSautKm, sortieMaxKm: ctx.volume.sortieMaxKm,
+    // Avec une douleur, après une longue course non prévue (48 km annoncés au-dessus de six jours de repos) ou sous la borne de `sautSortie`, la cible
+    // affichée est ce que le plan pose, jamais plus.
+    targetKm: cibleAffichee(week, { targetKm: ctx.volume.targetKm, douleur: !!ctx.effetsDouleur || !!ctx.recuperation?.nonPrevue || ctx.gardes?.course?.date === jourCoureur, retireParSautKm: ctx.volume.retireParSautKm, sortieMaxKm: ctx.volume.sortieMaxKm,
       avantDepart: semaineCoupee,
       allureFacile: ctx.allureCalcul ?? ctx.easyPace ?? ctx.allureVecue ?? null, kmDure: coutQualiteKm(ctx.allureCalcul ?? ctx.easyPace, ctx.warmCool.warm, ctx.warmCool.cool) }),
     // Celle que le plan a posée : loin d'aujourd'hui, le sommeil et la VFC ne la raccourcissent pas.

@@ -45,6 +45,7 @@ import { MOTIF_T } from "@/lib/coach/reasonsI18n";
 import { detteSommeil, chuteVfc, ecartJours, FRAICHEUR_JOURS, jourDesNuits, nuitDegradee, nuitsRepetees, tendanceVfc, VFC_RECENTES_MIN, VFC_REFERENCE_MIN } from "@/lib/coach/recuperation";
 import { COLONNES_VFC, etatRelatif, precisionMetrique, serieVfc } from "@/lib/health/vfc";
 import { plusLongueLacune } from "@/lib/coach/lacune";
+import { courseARecuperer, longueDeclaree, HABITUDE_PART, TOUJOURS_COURSE_KM, declarationParle, LONGUE_DEMANDEE_MARGE, coursePasReprise, recuperationsDe, longueDiteARecuperer, sortieHabituelle, courseAPart, oublierAvant, DEPART_PROUVE_T, DEPART_DECLARE_T, DEPART_BAS_KM, COURSE_LONGUE_T, HABITUDE_ARRET_MIN_KM, kmDeclares, petitDepart, plancherDeclare, remonteApresSante, remonteeDeclaree, REMONTEE_T, RIEN_RECU_T, rienRecu, attendLesPremieresSeances, PREMIERES_SEANCES_T, semainesSansDure, volumeDeclare } from "@/lib/coach/volumeDeclare";
 import { plafondSautKm, plusLongueSortieKm, SAUT_JOURS } from "@/lib/coach/sautSortie";
 import { traduireDouleur } from "@/lib/coach/painZonesI18n";
 
@@ -58,7 +59,8 @@ const dureeLoc = (min: number, l: Lang) => {
 import { QUALITE_T } from "@/lib/ai/qualityI18n";
 import { aujourdhui, formatDateCivile, finDuJourCoureur } from "@/lib/time/fuseau";
 import { fuseauDuCoureur } from "@/lib/time/fuseauCoureur";
-import { apresCourse, facteurVolumeApresCourse, type PhaseApresCourse } from "@/lib/coach/apresCourse";
+import { kmPrevu } from "@/lib/coach/prevuRealise";
+import { apresCourse, TRES_LONGUE_COURSE_KM, facteurVolumeApresCourse, type PhaseApresCourse, longueCourseARecuperer, tresLongueCourseRecente } from "@/lib/coach/apresCourse";
 import { repriseApresArret, arretsEnRetour, ARRET_LONG_JOURS, ARRET_TRES_LONG_JOURS, type ArretVu, partApresArret, qualitePendantReprise, sortieHabituelleKm, sortieLongueTient, distancesAvantArret, arretLong, arretHorsEchelle, joursCourusPourArret, sortiesPourArret, repriseVolumeLongArret, partPlafondLongArret, plafondPetitVolumeKm, partApresLongArret, joursDepuisLAvantArret, PLAFOND_MIN_REPRISE_LONGUE_KM, finRegleIntensite, sortieDeRegle, MARCHE_SORTIE_JOURS, ARRET_MIN_JOURS, ARRET_MAX_JOURS, REPRISE_HORS_ECHELLE_JOURS } from "@/lib/coach/repriseArret";
 import { programmeMarcheCourse, dureesMarcheCourse, type SeanceMarcheCourse } from "@/lib/coach/marcheCourse";
 import { testEnVigueur, allureFacileMaxSec, fmtAllure, TYPE_TEST_LACTATE, type TestLactate } from "@/lib/coach/lactate";
@@ -296,6 +298,8 @@ export type AthleteContext = {
     lignesPermises?: true;
     /** Sans objectif, le coureur a choisi « footings seulement » : sortie longue facile, footings simples. */
     footingsChoisis?: true;
+    /** Volume déclaré, remontée après un souci de santé ou premières séances : ni séance dure, ni fin accélérée dans la sortie longue. */
+    sansDure?: true;
     /** Règle d'intensité d'un arrêt de plus de 28 jours : jamais deux jours de course de suite. `hier` : couru hier ;
      *  `aujourdhui` : la sortie du jour est déjà faite (absent dans un contexte d'avant le 27/11/2026). */
     espacer?: { hier: boolean; aujourdhui?: boolean };
@@ -365,6 +369,8 @@ export type AthleteContext = {
     longRunReserveKm?: number;
     /** La sortie longue si elle tombe après J+2 : la même coupe, sans le sommeil ni la VFC du jour. */
     longueLoin?: { km: number; motifs: I18nText[] };
+    /** Un départ déclaré borné par la santé, pas encore écrit au profil. */
+    departPrudentAMemoriser?: string;
     /** Ce qui a VRAIMENT raccourci la sortie longue proche, dans les 5 langues (absent sans coupe). */
     motifsCoupe?: I18nText[];
     /** Objectif court : la sortie longue de la semaine sans la sortie de référence (`lib/coach/sortieLongueCourte`),
@@ -447,6 +453,8 @@ export type AthleteContext = {
   absences?: Absence[];
   /** Le test VMA attend le retour d'une absence (`testVmaAttendLAbsence`) : lu sur TOUTES les dates bloquées. */
   testVmaApresAbsence?: boolean;
+  /** Zéro kilomètre déclaré à l'inscription : pas de test à fond avant quelques séances vues (`lib/coach/volumeDeclare`). */
+  testVmaApresPremieresSeances?: boolean;
   /** Des consignes du kiné viennent de finir : pas de test VMA avant ce jour (`testPermisApresKine`). `null` : rien ne le retient. */
   testVmaDesLe?: string | null;
   /** Prévisions RÉELLES à 7 jours (MET Norway) — vide si la position est inconnue. */
@@ -487,7 +495,7 @@ export type AthleteContext = {
    *  qu'ils ne quittaient pas le prompt. */
   objectiveWarnings: string[];
   /** Récupération d'après-course en cours (`lib/coach/apresCourse`), pour les écrans qui la rappellent. */
-  recuperation: { course: string; reprise: string; fin?: string; phase?: PhaseApresCourse; /** La course était hier. */ lendemain?: true } | null;
+  recuperation: { course: string; reprise: string; fin?: string; phase?: PhaseApresCourse; /** La course était hier. */ lendemain?: true; /** Elle n'était pas un objectif : ses kilomètres ne baissent pas, seuls le repos et les footings comptent. */ nonPrevue?: true } | null;
   /** Programme marche-course en cours (`lib/coach/marcheCourse`). Optionnel : un contexte
    *  sérialisé avant cette version ne l'a pas. */
   marcheCourse?: { etape: number; total: number; seance: SeanceMarcheCourse } | null;
@@ -615,6 +623,8 @@ export const PROFIL_DECLARE = [
   "elevation_pref", "main_terrain", "main_terrains", "running_years",
   "days_per_week", "available_days", "warmup_min", "cooldown_min",
   "target_weekly_km", "double_sessions", "long_run_mode",
+  // Ce qu'il dit courir en ce moment : le départ du plan, gratuit compris (lib/coach/volumeDeclare).
+  "km_semaine_declare", "km_semaine_declare_le", "km_semaine_prudent_le", "longue_declaree_km",
   // « Peux-tu courir 30 min sans t'arrêter ? » : un débutant complet sur le plan gratuit
   // a autant besoin de la marche-course qu'un abonné.
   "peut_courir_30min",
@@ -848,7 +858,39 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // (relevé : 101,8 km comptés pour 35,8 km réellement courus pendant un séjour en
   // montagne, d'où une sortie longue de 33 km proposée pour un objectif 10 km).
   // La CHARGE, elle, continue de tout prendre en compte : une randonnée fatigue.
-  const runs = workouts.filter(w => isRun(w.sport));
+  // Un départ déclaré à l'inscription : une ou deux vieilles courses isolées ne bâtissent pas son plan (`oublierAvant`, lib/coach/volumeDeclare).
+  const historiqueLu = histRes.error ? workouts : ((histRes.data ?? []) as unknown as Wk[]);
+  // Un marathon couru autour de l'inscription garde son jour, pas ses kilomètres (`courseAPart`) : il ne sert qu'à réduire, plus bas (`courseFraiche`).
+  const toutesLesCourses = [...workouts, ...historiqueLu].filter((w) => isRun(w.sport)), reponse = { km: p?.km_semaine_declare, declareLe: p?.km_semaine_declare_le };
+  // ⚠️ LA SORTIE LONGUE QUE LE PLAN A DEMANDÉE N'EST PAS UNE COURSE (relecture, 26/12/2026) : 40 km posés à qui prépare un 100 km, 40,5 courus, et le
+  // plan tombait de 104 à 47 km. Lue seulement s'il a couru 30 km d'un coup ; illisible, la sortie se récupère comme une course.
+  const joursTresLongs = [...new Set(toutesLesCourses.filter((w) => (w.distance_km ?? 0) >= TRES_LONGUE_COURSE_KM).map((w) => String(w.date).slice(0, 10)))];
+  const longuesDemandees = new Map<string, number>();
+  if (joursTresLongs.length) {
+    const { data, error } = await sb.from("notifications").select("date:data->>date, sessionType:data->>sessionType, tags:data->tags")
+      .eq("user_id", userId).eq("type", "coach_session").in("data->>date", joursTresLongs).limit(200);
+    if (error) await journaliserEchecUneFois(null, { source: "coach-longues-demandees", userId, message: `Sorties longues demandées illisibles : ${error.code ?? "?"} ${error.message}` });
+    for (const s of (data ?? []) as { date?: string; sessionType?: string; tags?: string[] }[]) if (/^sortie longue$/i.test(String(s.sessionType ?? ""))) longuesDemandees.set(String(s.date).slice(0, 10), Math.max(longuesDemandees.get(String(s.date).slice(0, 10)) ?? 0, kmPrevu(s as never) ?? 0));
+  }
+  const demandee = (w: Wk) => (w.distance_km ?? 0) <= LONGUE_DEMANDEE_MARGE * (longuesDemandees.get(String(w.date).slice(0, 10)) ?? 0);
+  // Il préparait un marathon : sa sortie de 30 km d'alors reste un entraînement, même la course passée ou manquée depuis moins d'un mois.
+  const marathonVise = [objective, objectifDeclare].reduce((m, c) => (c?.raceDate && String(c.raceDate).slice(0, 10) >= decaleJour(todayStr, -28) ? Math.max(m, Number(c.distanceKm) || 0) : m), 0);
+  // ⚠️ SAUF S'IL N'A RIEN QUI LE MONTRE PRÊT (visa refusé, 26/12/2026) : 25 km par semaine et 12 au plus long dits, un marathon en vue, 32 km courus
+  // d'un coup, et le plan reposait quatre sorties de 32 km en cinq semaines. Sans trois semaines courues, sa réponse doit en être proche.
+  const sansPasse = declarationParle(toutesLesCourses, reponse), longueDiteKm = longueDeclaree(p?.longue_declaree_km) ?? 0;
+  const entrainement = (w: Wk) => demandee(w) || (marathonVise >= TOUJOURS_COURSE_KM && (w.distance_km ?? 0) < TOUJOURS_COURSE_KM && (!sansPasse || longueDiteKm >= HABITUDE_PART * (w.distance_km ?? 0)));
+  const horsPlan = toutesLesCourses.filter((w) => !entrainement(w)), mise = courseAPart(horsPlan, reponse);
+  const aPart = (w: Wk) => !entrainement(w) && mise(w), reprise = coursePasReprise(horsPlan, reponse), habituelle = sortieHabituelle(toutesLesCourses);
+  // ⚠️ SES KILOMÈTRES NE S'EFFACENT QUE SI SA RÉPONSE PARLE : avec trois semaines courues avant elle, un marathon mis à zéro bornait ses sorties longues,
+  // donc ses footings, et 80 km par semaine restaient à 29 pendant six mois (relecture, 26/12/2026). Il se récupère alors comme chez tout le monde.
+  const reponseParle = declarationParle(toutesLesCourses.filter((w) => !aPart(w)), reponse);
+  const pourLePlan = (w: Wk): Wk => (reponseParle && isRun(w.sport) && aPart(w) ? { ...w, distance_km: 0 } : w);
+  // Son JOUR compte parmi les séances qui s'enchaînent : sans lui, les vraies séances d'avant s'oubliaient et le déclaré revenait en entier.
+  const oubli = oublierAvant(toutesLesCourses.map(pourLePlan), { ...reponse, reprise });
+  const compte = (w: Wk) => oubli == null || !isRun(w.sport) || String(w.date).slice(0, 10) >= oubli;
+  // ⚠️ SEULS LE VOLUME ET LES ARRÊTS OUBLIENT (`runsDuPlan`, `courses`, `volumeLu`). Les faits, la charge, le repos et les verrous lisent TOUT
+  // (`runs`, `coursesLues`, `historiqueLu`) : 18 km hier et avant-hier, oubliés partout, donnaient « 0 km cette semaine » et un feu vert (relecture, 26/12/2026).
+  const runs = workouts.filter(w => isRun(w.sport)), runsDuPlan = runs.filter(compte).map(pourLePlan);
   // Capacité déjà tenue, sur 26 semaines. Relève le PLAFOND de la montée en charge —
   // jamais la cible immédiate, qui reste pilotée par le ratio aigu:chronique et la VFC.
   // En panne : les 60 séances déjà lues, comme avant le 22/12/2026, et la panne se voit au journal.
@@ -857,13 +899,14 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     console.error("[coach] historique long illisible, repli sur les 60 dernières séances :", e.message);
     await journaliserEchecUneFois(null, { source: "coach-historique", userId, message: `Historique long illisible, charge et volume calculés sur les 60 dernières séances : ${e.code ?? "?"} ${e.message}` });
   }
-  const historique = histRes.error ? workouts : ((histRes.data ?? []) as unknown as Wk[]);
+  const historique = historiqueLu.filter(compte).map(pourLePlan);
   // La reprise et la capacité démontrée, elles, gardent leurs 190 jours.
   const histRuns = historique.filter(w => isRun(w.sport) && String(w.date).slice(0, 10) >= iso190());
   // ⚠️ TOUT LE VOLUME SE LIT SUR L'HISTORIQUE LONG (22/12/2026). À deux activités par jour, 60 séances ne couvrent que
   // 30 jours : la « médiane de 8 semaines » n'en voyait que quatre (42 km au lieu de 56 après une baisse, 70 au lieu
   // de 56 après une montée), et la plus longue sortie des 42 jours pouvait manquer.
-  const courses = histRuns.length ? histRuns : runs;
+  const courses = histRuns.length ? histRuns : runsDuPlan;
+  const coursesLues = historiqueLu.some((w) => isRun(w.sport)) ? historiqueLu.filter((w) => isRun(w.sport) && String(w.date).slice(0, 10) >= iso190()) : runs;
   // ⚠️ LA SORTIE LONGUE À VÉLO COMPTE POUR DIMENSIONNER (23/12/2026, `lib/coach/longueVelo`) : retirée du volume à courir
   // sans être comptée nulle part, elle faisait fondre 60 km par semaine à 22 en seize semaines. `volumeLu` ne sert qu'au
   // calcul des semaines : les kilomètres affichés, les prédictions et le double seuil ne lisent que la course.
@@ -882,11 +925,13 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const volumeLu: { date: string; distance_km?: number | null }[] = longuesVelo.length ? [...courses, ...longuesVelo] : courses;
   const kmLusIn = (days: number) => volumeLu.filter(w => now - new Date(w.date).getTime() <= days * 86400000).reduce((s, w) => s + (w.distance_km ?? 0), 0);
   const semaineLueKm = kmLusIn(7), moyenneLueKm = kmLusIn(28) / 4;
-  const kmIn = (days: number) => courses.filter(w => now - new Date(w.date).getTime() <= days * 86400000).reduce((s, w) => s + (w.distance_km ?? 0), 0);
+  const kmIn = (days: number) => coursesLues.filter(w => now - new Date(w.date).getTime() <= days * 86400000).reduce((s, w) => s + (w.distance_km ?? 0), 0);
   const weekKm = kmIn(7), avg4wkKm = kmIn(28) / 4;
   // Volume représentatif (médiane des semaines courues) + plus longue sortie récente :
   // les deux points de départ honnêtes du dimensionnement. Voir lib/running/volume.ts.
-  const robustWeekly = robustWeeklyKm(volumeLu, now, 8);
+  // Ses semaines de récupération, course prévue ou non, ne jugent pas son habitude (`robustWeeklyKm`).
+  const recuperationsCourues = recuperationsDe(horsPlan, null, marathonVise >= TOUJOURS_COURSE_KM ? TOUJOURS_COURSE_KM : TRES_LONGUE_COURSE_KM);
+  const robustWeekly = robustWeeklyKm(volumeLu, now, 8, recuperationsCourues);
   const demonstratedKm = demonstratedWeeklyKm(courses, now, 26);
   const longestRecentKm = Math.max(0, ...courses
     .filter(w => now - new Date(w.date).getTime() <= 42 * 86400000)
@@ -895,10 +940,18 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // de bassin ne s'additionnent pas, et une heure de home-trainer ou de renfo (aucune
   // distance) valait zéro donc restait invisible. Voir lib/coach/crossTraining.
   const cross = summarizeCross(workouts, now, 7);
-  const load = computeLoad(historique, now);
+  // La charge lit les séances du plan et les sept jours d'avant la réponse : la fatigue du moment, jamais une vieille course isolée.
+  const chargeDes = oubli == null ? null : decaleJour(String(p?.km_semaine_declare_le).slice(0, 10), -7);
+  const seancesDeCharge = historiqueLu.filter((w) => compte(w) || (chargeDes != null && String(w.date).slice(0, 10) >= chargeDes));
+  const chargeLue = computeLoad(seancesDeCharge, now);
+  // Un marathon mis à part gonfle la charge de fond : deux semaines après, il relâchait le frein du volume et la coupe de la sortie longue
+  // (15 km au lieu de 13). Partout, la lecture la plus prudente des deux, avec et sans lui.
+  const sansAPart = seancesDeCharge.filter((w) => !(isRun(w.sport) && aPart(w)));
+  const chargeSans = sansAPart.length < seancesDeCharge.length ? computeLoad(sansAPart, now) : chargeLue;
+  const load = { ...chargeLue, acr: Math.max(chargeLue.acr, chargeSans.acr), tsb: Math.min(chargeLue.tsb, chargeSans.tsb) };
   // Jours sans COURIR : randonner tous les jours ne maintient pas la spécificité.
   // Compter la rando ici masquait une coupure de course sous une fausse régularité.
-  const daysSinceLast = (() => { const r = workouts.find(w => isRun(w.sport)); return r?.date ? Math.floor((now - new Date(r.date).getTime()) / 86400000) : null; })();
+  const daysSinceLast = (() => { const r = runs[0]; return r?.date ? Math.floor((now - new Date(r.date).getTime()) / 86400000) : null; })();
   const restDays7 = Math.max(0, 7 - new Set(workouts.filter(w => now - new Date(w.date).getTime() <= 7 * 86400000).map(w => String(w.date).slice(0, 10))).size);
   // Répartition 80/20 : une randonnée soutenue passe du temps en Z3 sans être une
   // séance intense. La compter retirerait à tort une qualité au budget de la semaine.
@@ -1832,7 +1885,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ⚠️ L'ARRÊT SE LIT SUR L'HISTORIQUE LONG ET SUR LES SÉANCES RÉCENTES RÉUNIS (réserve du directeur
   // scientifique, 17/11/2026) : `runs` vient des 60 dernières séances tous sports confondus, où
   // soixante sorties à vélo effacent l'arrêt. Voir `joursCourusPourArret`.
-  const joursArret = joursCourusPourArret(histRuns, runs);
+  const joursArret = joursCourusPourArret(histRuns, runsDuPlan);
   /** Le jour où l'arrêt se lit : la règle est partagée avec l'aperçu du calendrier (`jourDeRecourse`). `null` sans absence. */
   const absenceSansSortie = absences.some((a) => a.au < todayStr && a.au >= decaleJour(todayStr, -7) && !joursArret.some((d) => d >= a.au));
   const tousBloques = [...absences.flatMap(joursDeLAbsence), ...datesBloquees(lignesBloquees as { data?: unknown }[] | null)];
@@ -1870,9 +1923,43 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // d'intensité d'un arrêt de plus de 28 jours. Le plan normal ne revient pas d'un coup : deux séances de qualité
   // au plus, sans VMA ni côtes (seuil ou allure de course), pas de double seuil, pas de test VMA.
   const marcheSortie = repriseIntensite ? null : sortieDeRegle(joursArret, jourArret);
-  const habitudeKm = robustWeekly?.km ?? (moyenneLueKm > 0 ? moyenneLueKm : semaineLueKm);
+  // LE DÉPART DÉCLARÉ (26/12/2026, `lib/coach/volumeDeclare`) : il comble les jours d'avant la première séance vue, puis
+  // s'efface. Une situation de santé ou une douleur le borne à 15 km, sans jamais relever quoi que ce soit.
+  const joursLibresDuProfil = Array.isArray(p?.available_days) && (p.available_days as unknown[]).length ? (p.available_days as unknown[]).length : 7;
+  const sortiesDeclarees = Math.min(num(p?.days_per_week) || 3, joursLibresDuProfil);
+  // ⚠️ LA PRUDENCE NE SE LÈVE PAS EN COURS DE ROUTE (26/12/2026) : lue au jour d'aujourd'hui, elle tombait avec la douleur, et le
+  // départ passait de 15 à 48 km le lendemain chez un coureur qui venait d'avoir mal. Une douleur, une consigne du kiné ou un avis
+  // médical encore en cours le jour de la déclaration, ou venu pendant les quatre premières semaines vues, la borne tant que la
+  // déclaration sert. ⚠️ PAS APRÈS : un mollet à 2/10 pendant deux jours, six semaines plus tard, retirait toute séance dure pour des mois.
+  const declareLe = String(p?.km_semaine_declare_le ?? "").slice(0, 10);
+  const premiereVue = volumeLu.reduce<string | null>((m, w) => { const d = String(w.date).slice(0, 10); return d >= declareLe && (m == null || d < m) ? d : m; }, null);
+  const auDepart = declareLe !== "" && (premiereVue == null || premiereVue > decaleJour(todayStr, -28));
+  const santeDepuisLaDeclaration = auDepart && (() => {
+    const episode = dernierEpisodeDouleur(((painRes.data ?? []) as { data: Douleur | null }[]).map((n) => n.data ?? {}),
+      ((ressentisLongsRes.data ?? []) as { data: RessentiDouleur | null }[]).map((n) => n.data ?? {}), todayStr);
+    const apt = lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data);
+    const finKine = ((lignesConsignes ?? []) as { data?: { jusquAu?: unknown } }[])[0]?.data?.jusquAu;
+    return (episode != null && episode.fin >= declareLe) || (apt != null && apt.oui.length > 0 && (apt.avisMedecin ?? declareLe) >= declareLe)
+      || (typeof finKine === "string" && finKine >= declareLe);
+  })();
+  const santeDuJour = cadre != null || pains.length > 0 || sensation || noMaxEffort;
+  // ⚠️ ET ELLE SURVIT À UN EFFACEMENT : « Retirer » les consignes du kiné supprime la ligne, corriger le questionnaire la réécrit. Le
+  // passage qui bâtit un plan prudent l'écrit donc au profil (`km_semaine_prudent_le`, autoCoach), avec la date de la déclaration bornée.
+  const prudenceEcrite = declareLe !== "" && String(p?.km_semaine_prudent_le ?? "").slice(0, 10) === declareLe;
+  const departPrudent = (auDepart && santeDuJour) || santeDepuisLaDeclaration || prudenceEcrite;
+  // Les « trois semaines courues avant la réponse » se comptent partout sans la course à part (`courseAPart`) : comptée ici seulement, elle éteignait
+  // le départ déclaré et, avec lui, sa propre récupération (visa refusé, 26/12/2026).
+  const joursAPart = new Set(coursesLues.filter(aPart).map((w) => String(w.date).slice(0, 10))), sansCourseAPart = [...histRuns, ...volumeLu].filter((w) => !(w.distance_km === 0 && joursAPart.has(String(w.date).slice(0, 10))));
+  const longueDite = longueDiteARecuperer(toutesLesCourses, { longue: p?.longue_declaree_km, declareLe: p?.km_semaine_declare_le });
+  const declare = volumeDeclare({ recuperations: recuperationsDe(horsPlan, longueDite), km: p?.km_semaine_declare, longue: p?.longue_declaree_km, declareLe: p?.km_semaine_declare_le, aujourdhui: todayStr, courses: volumeLu,
+    sorties: sortiesDeclarees, annees: num(p?.running_years), passe: sansCourseAPart, reprise,
+    prudent: departPrudent });
+  // Un marathon ou un ultra tout frais se récupère, même quand sa réponse comble les jours d'avant : lu dans TOUT l'historique.
+  const petit = petitDepart({ km: p?.km_semaine_declare, declareLe: p?.km_semaine_declare_le, sorties: sortiesDeclarees, annees: num(p?.running_years), prudent: departPrudent, courses: sansCourseAPart });
+  const habitudeReelleKm = robustWeekly?.km ?? (moyenneLueKm > 0 ? moyenneLueKm : semaineLueKm);
+  const habitudeKm = declare?.habitudeKm ?? habitudeReelleKm;
   /** La même, sans le vélo : ce que ses jambes encaissent. Seule à ouvrir le double seuil. */
-  const habitudeCourueKm = longuesVelo.length ? robustWeeklyKm(courses, now, 8)?.km ?? (avg4wkKm > 0 ? avg4wkKm : weekKm) : habitudeKm;
+  const habitudeCourueKm = longuesVelo.length ? robustWeeklyKm(courses, now, 8)?.km ?? (avg4wkKm > 0 ? avg4wkKm : weekKm) : habitudeReelleKm;
   // ⚠️ L'HABITUDE DE LA REPRISE SE LIT LÀ OÙ L'ARRÊT S'EST LU (19/11/2026). L'arrêt se lit désormais
   // aussi sur l'historique long ; `habitudeKm`, elle, venait des 60 dernières séances (jusqu'au 22/12/2026). Quand le vélo
   // en a chassé les courses d'avant l'arrêt, elle vaut 0 ou quelques kilomètres : « 50 % de
@@ -1896,7 +1983,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   /** L'arrêt de plus de 28 jours dont la reprise de VOLUME court encore, ou `null` (voir `plafondLongArretKm`). */
   const repriseVolumeLongue = repriseVolumeLongArret(joursArret, jourArret);
   const km28Hist = [...histRuns, ...longuesVelo].filter((w) => now - new Date(w.date).getTime() <= 28 * 86400000).reduce((t, w) => t + (w.distance_km ?? 0), 0);
-  const habitudeHistKm = robustWeeklyKm([...histRuns, ...longuesVelo], now, 8)?.km ?? km28Hist / 4;
+  const habitudeHistKm = declare ? Math.max(declare.habitudeKm, Math.min(HABITUDE_ARRET_MIN_KM, declare.depart)) : robustWeeklyKm([...histRuns, ...longuesVelo], now, 8)?.km ?? km28Hist / 4;
   const kmEntre = (du: string, avant: string) => volumeLu.filter((w) => { const j = String(w.date).slice(0, 10); return j >= du && j < avant; }).reduce((t, w) => t + (w.distance_km ?? 0), 0);
   /** La plus grosse des deux semaines courues avant `jour` : le volume où l'on revient n'est pas plus haut (baisse volontaire). */
   const deuxSemainesAvant = (jour: string) => Math.max(kmEntre(decaleJour(jour, -7), jour), kmEntre(decaleJour(jour, -14), decaleJour(jour, -7)));
@@ -1904,7 +1991,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const volumeAvantArret = (arret: Pick<ArretVu, "arretJours" | "joursRepris"> | null) => {
     if (!arret) return 0;
     const dernierJour = decaleJour(jourArret, -joursDepuisLAvantArret(arret));
-    const avant = sortiesPourArret(histRuns, runs).filter((w) => String(w.date ?? "").slice(0, 10) <= dernierJour);
+    const avant = sortiesPourArret(histRuns, runsDuPlan).filter((w) => String(w.date ?? "").slice(0, 10) <= dernierJour);
     return robustWeeklyKm([...avant, ...longuesVelo.filter((w) => w.date <= dernierJour)], finDuJourCoureur(dernierJour, fuseau), 8)?.km ?? 0;
   };
   // ⚠️ APRÈS 15 À 28 JOURS D'ARRÊT, L'HABITUDE EST CELLE D'AVANT L'ARRÊT (22/12/2026). La médiane des huit dernières semaines
@@ -2004,10 +2091,51 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     ].filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.date) && c.date < todayStr).sort((a, b) => b.date.localeCompare(a.date));
     return passees[0] ?? null;
   })();
-  const recup = candidatsRecup
+  const recupPrevue = candidatsRecup
     .map((course) => apresCourse({ course, sorties: sortiesCourues, aujourdhui: todayStr }))
     .filter((r): r is NonNullable<ReturnType<typeof apresCourse>> => r != null)
     .sort((a, b) => b.date.localeCompare(a.date))[0] ?? null;
+  // ── UNE TRÈS LONGUE COURSE QUI N'ÉTAIT PAS UN OBJECTIF ──────────────────────
+  // UNE MÊME COURSE, UNE MÊME RÉCUPÉRATION, prévue ou non, réponse ou non (accord de Cyprien, 26/12/2026) : elle passe par `apresCourse`. Une règle
+  // à part ne connaissait ni les jours de repos, ni le renfo, ni la feuille de route : nordic curls au quatrième jour, « la semaine prochaine :
+  // VMA », et un coureur à 30 km par semaine bloqué à 15 pendant des mois (relecture).
+  const autourDeLaReponse = declare && !declare.observe ? (w: Wk) => !entrainement(w) && !habituelle(w) : aPart;
+  const aRecuperer = courseARecuperer(toutesLesCourses, { suivie: recupPrevue?.date ?? null, prepareKm: Math.max(recupPrevue?.distanceCourueKm ?? 0, marathonVise) });
+  const horsObjectif = coursesLues.filter((w) => (aRecuperer(w) && !demandee(w)) || ((w.distance_km ?? 0) >= TRES_LONGUE_COURSE_KM && String(w.date).slice(0, 10) !== recupPrevue?.date && autourDeLaReponse(w)));
+  const sortiesLues = coursesLues.map((w) => ({ date: String(w.date), distanceKm: num(w.distance_km) }));
+  // Sans nom : sa distance (« récupération après 42 km »), la même dans les cinq langues.
+  const recupHorsObjectif = horsObjectif.map((w) => apresCourse({ course: { nom: `${Math.round(w.distance_km ?? 0)} km`, date: String(w.date).slice(0, 10), distanceKm: w.distance_km ?? 0 }, sorties: sortiesLues, aujourdhui: todayStr }))
+    .filter((r): r is NonNullable<ReturnType<typeof apresCourse>> => r != null).sort((a, b) => b.fin.localeCompare(a.fin))[0] ?? null;
+  const recup = recupHorsObjectif && (!recupPrevue || recupHorsObjectif.fin > recupPrevue.fin) ? recupHorsObjectif : recupPrevue;
+  // Ce qu'`apresCourse` ne voit pas : la course du matin même (elle compte à partir du lendemain), et celle dite à l'inscription, sans séance.
+  const courseFraiche = tresLongueCourseRecente([...horsObjectif.filter((w) => String(w.date).slice(0, 10) === todayStr), ...(longueDite ? [longueDite] : [])], todayStr);
+  // L'habitude à réduire se lit sans la course elle-même : 42 km de plus dans la semaine la gonflaient.
+  const joursElle = new Set([...horsObjectif.map((w) => String(w.date).slice(0, 10)), ...(recupPrevue && recupPrevue.distanceCourueKm >= TRES_LONGUE_COURSE_KM ? [recupPrevue.date] : [])]);
+  const sansElle = volumeLu.filter((w) => !((w.distance_km ?? 0) >= TRES_LONGUE_COURSE_KM && joursElle.has(String(w.date).slice(0, 10)))), moisSansElleKm = sansElle.filter((w) => String(w.date).slice(0, 10) > decaleJour(todayStr, -28)).reduce((t, w) => t + (w.distance_km ?? 0), 0);
+  const robusteSansElle = robustWeeklyKm(sansElle, now, 8, recuperationsCourues)?.km, habitudeSansCourseKm = Math.min(habitudeReelleKm, robusteSansElle ?? moisSansElleKm / 4);
+  // ⚠️ UNE SEULE RÉDUCTION chez qui a déclaré ses kilomètres : ses premières semaines, déjà réduites, bornent les suivantes, et la part s'appliquait
+  // encore par-dessus. 60 km dits, 27 visés à l'inscription, 13 au neuvième jour. Ici, seul le plafond ci-dessous réduit.
+  const plafonnee = recup != null && recup === recupPrevue && petit != null && recup.distanceCourueKm >= TRES_LONGUE_COURSE_KM;
+  // ⚠️ UNE COURSE NON PRÉVUE NE BAISSE PAS LES KILOMÈTRES (accord de Cyprien, 27/12/2026) : repos, rien de dur, puis un seuil par semaine, c'est tout. Avec
+  // une à trois semaines de séances, le plan prenait les semaines qu'il avait réduites pour l'habitude, et y restait des mois (25 km par semaine au lieu de 42).
+  const recupVolume = recup === recupHorsObjectif || plafonnee ? null : recup;
+  // ⚠️ SA RÉPONSE NE SERT DE BASE QUE TANT QU'ELLE COMPTE (relecture, 26/12/2026) : ensuite, ce qu'il court vraiment.
+  const reponseFinie = (declare == null || declare.observe) && robusteSansElle != null;
+  // ⚠️ ELLE NE LES MONTE PAS NON PLUS : comptés dans l'habitude, les 32 km d'une course en faisaient viser 43 à qui en court 30. Tant qu'il récupère, au
+  // plus ce qu'il courait sans elle ; avec trop peu de semaines pour une habitude, sa plus grosse semaine sans elle, ou sa moyenne du mois.
+  const semaineSansElleKm = Math.max(0, ...sansElle.map((v) => sansElle.filter((w) => { const e = ecartJours(String(w.date).slice(0, 10), String(v.date).slice(0, 10)); return e != null && e >= 0 && e < 7; }).reduce((t, w) => t + (w.distance_km ?? 0), 0)));
+  const plafondCourseFraicheKm = (dansJours = 0) => {
+    const enCours = recup != null && recup.joursDepuis + dansJours <= recup.joursTotal, nonPrevue = enCours && recup === recupHorsObjectif;
+    // Deux semaines vues : pendant la récupération, un cinquième de plus que ce qu'il court, par semaine. Au-delà, il montait plus vite que sans marathon.
+    const pas = enCours && declare?.prouve ? Math.max(DEPART_BAS_KM, Math.round(semainePleineKm * 1.2 ** (1 + Math.floor(dansJours / 7)))) : Infinity;
+    if (nonPrevue || (courseFraiche?.part(dansJours) ?? 1) < 1) {
+      const base = declare && !declare.observe ? declare.depart : reponseFinie ? robusteSansElle! : Math.max(petit?.depart ?? 0, robusteSansElle ?? Math.max(semaineSansElleKm, moyenneLueKm));
+      return Math.min(pas, base > 0 ? Math.round(base) : DEPART_BAS_KM);
+    }
+    if (!enCours || !plafonnee) return Infinity;
+    const base = declare && !declare.observe ? declare.depart : reponseFinie ? habitudeSansCourseKm : Math.max(petit?.depart ?? 0, Math.min(robustWeekly?.km ?? 0, habitudeSansCourseKm));
+    return Math.min(pas, Math.round(base * facteurVolumeApresCourse({ joursDepuis: recup!.joursDepuis + dansJours, joursTotal: recup!.joursTotal })));
+  };
   // ── COURSE B OU C DANS LA SEMAINE (lib/coach/saison) ─────────────────────────
   // Le coach ignorait les courses du calendrier : une VMA pouvait tomber le jour même.
   const dateObjectifVise = objective?.raceDate ? String(objective.raceDate).slice(0, 10) : null;
@@ -2039,7 +2167,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     return e != null && e >= 7 * i && e <= 7 * i + 6;
   }) ?? null;
   // Le volume aussi : 50, 70 puis 85 % de l'habitude, moyenne des 7 jours du plan.
-  const partVolumeRecup = recup ? facteurVolumeApresCourse(recup) : 1;
+  const partVolumeRecup = recup && recup !== recupHorsObjectif ? facteurVolumeApresCourse(recup) : 1, partVolumeAppliquee = recupVolume ? partVolumeRecup : 1;
   // Ce que le bandeau annonce est ce que le plan vise : la plus basse des deux réductions,
   // jamais leur produit (un arrêt pendant la récupération ne divise pas deux fois).
   const partVolumeAnnoncee = Math.min(partVolumeRecup, partArret());
@@ -2051,9 +2179,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const recupMotif = recup
     ? tr((l) => recup.phase === "sans-intensite"
         ? MOTIF_T[l].apresCourse(recup.nom, nRaw(recup.joursDepuis, l), formatDateCivile(recup.reprise, l, { day: "numeric", month: "long" }),
-            nRaw(Math.round(partVolumeAnnoncee * 100), l))
+            partVolumeAnnoncee < 1 ? nRaw(Math.round(partVolumeAnnoncee * 100), l) : null)
         : MOTIF_T[l].repriseApresCourse(recup.nom, nRaw(recup.joursDepuis, l), formatDateCivile(recup.fin, l, { day: "numeric", month: "long" }),
-            nRaw(Math.round(partVolumeAnnoncee * 100), l)))
+            partVolumeAnnoncee < 1 ? nRaw(Math.round(partVolumeAnnoncee * 100), l) : null))
     : null;
   // L'arrêt se DIT, et sa cause possible aussi : une montre qui ne synchronise plus produit
   // le même silence qu'un vrai repos.
@@ -2101,7 +2229,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     return muets < ARRET_MIN_JOURS;
   };
   const objectifDeclareOuCourse = objective?.raceDate ? String(objective.raceDate).slice(0, 10) : undefined;
-  /** Des jours bloqués un par un viennent de finir : ils expliquent l'arrêt comme une absence (sinon « ta montre ne synchronise plus »). */
+  /** Des jours bloqués un par un viennent de finir : ils expliquent l'arrêt comme une absence (sinon « Pacevo n'a pas reçu tes sorties »). */
   const blocageFini = !retourBloque && tousBloques.some((d) => d < todayStr && d >= decaleJour(todayStr, -3));
   const motifAbsence = (() => {
     // Six jours bloqués un par un se disent comme une absence : « aucune course depuis 2 jours : 50 % » n'expliquait rien.
@@ -2116,7 +2244,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     if (absenceEnCours || ((retourBloque || blocageFini) && reprise) || (absenceFinie && (reprise || retourSansSortie))) {
       const retour = retourBloque;
       const court = reprise != null && reprise.arretJours <= ARRET_MAX_JOURS;
-      const pct = court && repriseArret?.enCours && !habitudeArretInconnue && !pauseAuPlancher() && !(repriseVolumeLongue && plafondLongArretKm() < plafondArretKm()) ? Math.round(repriseArret.part * 100) : null;
+      const pct = court && repriseArret?.enCours && !declare && !habitudeArretInconnue && !pauseAuPlancher() && !(repriseVolumeLongue && plafondLongArretKm() < plafondArretKm()) ? Math.round(repriseArret.part * 100) : null;
       return tr((l) => MOTIF_T[l].absenceRetour(retour ? jourDit(decaleJour(retour, -1), l) : null, retour ? jourDit(retour, l) : null,
         reprise ? nRaw(joursAuRetour(reprise), l) : null, pct == null ? null : nRaw(pct, l), !reprise ? (retourSansSortie ? "facile" : null) : !court ? "quinzaine" : arretLong(reprise) ? "moitie" : "facile"));
     }
@@ -2127,11 +2255,11 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   /** Le chiffre DIT au coureur se compte jusqu'à aujourd'hui : l'arrêt lu au jour du retour contient des jours à venir. */
   const joursSansCourir = (r: { depuisJours?: number | null; arretJours: number }) => (r.depuisJours ?? r.arretJours) - (ecartJours(jourArret, todayStr) ?? 0);
   const arretMotif = arretExplique ? null : longArretPlusBas
-    // Pause encore EN COURS : le motif garde « si tu as couru, ta montre ne synchronise plus » (une panne de
+    // Pause encore EN COURS : le motif garde « si tu as couru, Pacevo n'a pas reçu tes sorties » (une panne de
     // synchronisation est l'autre explication du silence), compté depuis la dernière sortie.
     ? tr((l) => MOTIF_T[l].repriseLongArret(nRaw(repriseArret.enCours ? joursSansCourir(repriseArret) : repriseVolumeLongue.arretJours, l), repriseArret.enCours, null, partLongArretDite(l), false, palierRemonte, null, plancherLongArretDit(l)))
     : repriseArret
-    ? tr((l) => MOTIF_T[l].repriseArret(nRaw(joursSansCourir(repriseArret), l), habitudeArretInconnue || pauseAuPlancher() ? null : nRaw(Math.round(repriseArret.part * 100), l), repriseArret.enCours, qualiteReprise?.max ?? 1, arretLong(repriseArret), pauseAuPlancher()))
+    ? tr((l) => MOTIF_T[l].repriseArret(nRaw(joursSansCourir(repriseArret), l), declare || habitudeArretInconnue || pauseAuPlancher() ? null : nRaw(Math.round(repriseArret.part * 100), l), repriseArret.enCours, qualiteReprise?.max ?? 1, arretLong(repriseArret), pauseAuPlancher()))
     // Au-delà de 28 jours : l'intensité se dit, et le plafond de volume aussi quand le volume d'avant
     // l'arrêt est connu (« X % au plus » : c'est un maximum, le plan peut viser moins).
     : repriseIntensite
@@ -2149,6 +2277,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     level: libLevel, goal: libGoal, phase, noHistory, pains,
     // Ce qu'on a VU, pas ce qui a été déclaré : le budget de qualité ne peut pas
     // dépasser ce que l'historique observé justifie.
+    departDeclare: p?.km_semaine_declare != null,
     seancesRecentes: courses.filter(w => now - new Date(String(w.date) + "T12:00:00Z").getTime() <= 28 * 86400000).length,
     hrvDown: tendance.sens === "baisse",
     // Une VFC qui chute ce matin interdit d'effacer l'alerte de charge, même si la semaine monte.
@@ -2186,12 +2315,23 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const qb = computeQualityBudget(entreeQualite);
   // Une course B ou C dans la semaine EST une séance dure : elle prend la place d'une qualité.
   // Marche de sortie d'un long arrêt : deux séances de qualité au plus, course B ou C comprise.
-  const qBudget = Math.max(0, Math.min(qb.qBudget, marcheSortie ? 2 : Infinity) - (secondaireActive ? 1 : 0));
+  // ⚠️ AUCUNE SÉANCE DURE TANT QUE LE VOLUME EST DÉCLARÉ, PAS OBSERVÉ (26/12/2026) : posée dans la première semaine allégée, elle
+  // prenait la place de deux footings (18 km courus au lieu de 25 à quatre sorties), et tout le plan repartait de ce creux.
+  const departNonObserve = declare != null && !declare.observe;
+  // Après un souci de santé au départ, tant que quatre semaines n'ont pas été vues : à 8 km déclarés sans une sortie, la déclaration expirait et
+  // libérait le test à J15 (@HeadCoach). Test ET séances dures : retenir le test seul faisait dire aux écrans le contraire du plan (relecture, 27/12/2026).
+  const remonte = remonteApresSante(petit, habitudeKm) || (petit?.prudent === true && auDepart);
+  // Zéro km déclaré : une seule valeur pour le budget, le test et l'état que lisent les écrans (`attendLesPremieresSeances`).
+  const premieresSeances = attendLesPremieresSeances({ km: p?.km_semaine_declare, declareLe: p?.km_semaine_declare_le, testLe: b?.tested_at, courses, aujourdhui: todayStr });
+  // Celle du DÉPART, lue par la sortie longue, les footings, la feuille de route et le calendrier. Après une longue course, la récupération a ses propres règles.
+  const departSansDure = departNonObserve || remonte || premieresSeances;
+  const sansDure = departSansDure || courseFraiche != null;
+  const qBudget = sansDure ? 0 : Math.max(0, Math.min(qb.qBudget, marcheSortie ? 2 : Infinity) - (secondaireActive ? 1 : 0));
   const { structuralQBudget, easeReasons, expCapped, expCap } = qb;
   // Ce que la VFC et les nuits retirent à la semaine, compté en SIGNAUX : un plafond (expérience, volume,
   // fréquence) absorbait la déduction, et 11 h de dette de sommeil ne changeaient rien au plan.
   const retraitRecup = (entreeQualite.hrvDown ? 1 : 0) + (sommeilSemaine ? 1 : 0);
-  const budgetSansRecup = Math.max(0, Math.min(computeQualityBudget({ ...entreeQualite, hrvDown: false, sommeilSemaine: false }).qBudget, marcheSortie ? 2 : Infinity) - (secondaireActive ? 1 : 0));
+  const budgetSansRecup = sansDure ? 0 : Math.max(0, Math.min(computeQualityBudget({ ...entreeQualite, hrvDown: false, sommeilSemaine: false }).qBudget, marcheSortie ? 2 : Infinity) - (secondaireActive ? 1 : 0));
 
   // ── VERDICT DE FRAÎCHEUR DU JOUR — calculé, pas laissé à l'appréciation de l'IA ──
   // Un modèle de langage a tendance à « sentir » l'état de forme au fil du texte ; ici on
@@ -2239,6 +2379,13 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   if (bilan && effetDuBilan.allege) infoFlags.push(tr((l) => BILAN_T[l].motif(bilan.fatigue, bilan.jambes)));
   if (aptitudeAttente) infoFlags.push(tr((l) => APTITUDE_T[l].motif));
   // L'antécédent qui écarte l'effort maximal se DIT (catalogue santé : « Dis-le-lui clairement »), sans le nommer.
+  // Le point de départ se DIT déclaré, jamais « ton volume habituel ».
+  // Un vrai passé (`petit` nul) : la baisse vient de l'arrêt, sa réponse n'y est pour rien. Et un seul des deux motifs, jamais « tes premières séances » avec « aucune sortie reçue ».
+  const rien = petit != null && rienRecu(p?.km_semaine_declare, declareLe, todayStr, courses.filter((c) => String(c.date).slice(0, 10) >= declareLe).length);
+  if (!marcheCourse && !aptitudeAttente && rien) infoFlags.push(tr((l) => RIEN_RECU_T[l]));
+  if (remonte && (petit?.semainesCourues ?? 0) > 0 && !departNonObserve && !santeDuJour && !marcheCourse) infoFlags.push(tr((l) => REMONTEE_T[l]));
+  if (premieresSeances && !(remonte && (petit?.semainesCourues ?? 0) > 0) && !departNonObserve && !rien && !marcheCourse && !aptitudeAttente) infoFlags.push(tr((l) => PREMIERES_SEANCES_T[l]));
+  if (departNonObserve && !rien && !marcheCourse && !aptitudeAttente) infoFlags.push(tr((l) => declare?.prouve ? DEPART_PROUVE_T[l] : DEPART_DECLARE_T[l](nLoc(kmDeclares(p?.km_semaine_declare) ?? 0, l))));
   if (noMaxEffort) infoFlags.push(tr((l) => EFFORT_MAX_T[l].motif(sansIntensite)));
   if (malaiseApresEffort) infoFlags.push(tr((l) => MALAISE_T[l].motif));
   // LA VMA QUI NE TIENT PLUS (règle du 16/12/2026) : test périmé (le coach propose d'en refaire un, après la
@@ -2256,12 +2403,17 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const longuesCourues = sortiesLonguesCourues(runs, decaleJour(todayStr, -1));
   const bloquesDuPlan = joursBloques.filter((d) => d <= decaleJour(todayStr, 6));
   const kineSansEffort = testVmaAttendLeKine({ consignes }) || testVmaAttendUneSortieLibre({ consignes, sortiesRecentes, joursBloques: bloquesDuPlan }, todayStr);
+  // Des JOURS de course, pas des activités : une sortie coupée en quatre n'en fait pas quatre.
+  // ⚠️ NI APRÈS UN SOUCI DE SANTÉ AU DÉPART (relecture, 26/12/2026) : la douleur finie, « 6 min à fond » se posait dès le lendemain, sous un plan sans séance dure.
+  const testVmaApresPremieresSeances = premieresSeances || remonte || (departNonObserve && departPrudent)
+    // Et une longue course à récupérer, lue dans TOUT l'historique (`coursesLues`), courses oubliées comprises.
+    || courseFraiche != null || (recup != null && recup === recupHorsObjectif) || (kmDeclares(p?.km_semaine_declare) != null && longueCourseARecuperer(coursesLues, String(p?.km_semaine_declare_le ?? "").slice(0, 10), todayStr));
   const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente || kineSansEffort || testVmaDesLe != null, douleurActive: pains.length > 0,
-    enReprise: !!(repriseIntensite || marcheSortie || retourSansSortie || testVmaApresAbsence), courseProche: courseProcheTest });
+    enReprise: !!(repriseIntensite || marcheSortie || retourSansSortie || testVmaApresAbsence || testVmaApresPremieresSeances), courseProche: courseProcheTest });
   // Ce qui remesurera la VMA suit la même décision (lib/coach/remesureVma) : aucun effort intense décrit à qui le
   // test est déconseillé (antécédent, avis médical, douleur, marche-course, reprise après un arrêt ou marche de sortie).
   const remesure = modeRemesure({ medecin: noMaxEffort || aptitudeAttente, kine: kineSansEffort, douleurActive: pains.length > 0, marcheCourse: !!marcheCourse,
-    reprise: !!(repriseIntensite || marcheSortie || retourSansSortie || testVmaApresAbsence), course: courseProcheTest, testPropose: testVma === "propose" });
+    reprise: !!(repriseIntensite || marcheSortie || retourSansSortie || testVmaApresAbsence || testVmaApresPremieresSeances), course: courseProcheTest, testPropose: testVma === "propose" });
   const vmaMotif = motifVma({ testPerime, aRemesurer: vmaARemesurer, test: testVma, remesure });
   if (vmaMotif) infoFlags.push(vmaMotif);
   // Le catalogue de séances de l'IA : sans la catégorie « test » (demi-Cooper, 3 km à fond…) quand le test VMA
@@ -2297,7 +2449,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // baisse et double signal gardent, eux, le feu rouge.
   // NI SUR UN HISTORIQUE DE MOINS DE QUATRE SEMAINES (22/12/2026) : le ratio y compare la semaine à des semaines vides, et un
   // coureur régulier qui vient de relier sa montre était « rouge » pour une charge que l'appli ne connaît pas encore.
-  const premiereSeance = historique.reduce<string | null>((min, w) => { const d = String(w.date).slice(0, 10); return min == null || d < min ? d : min; }, null);
+  // Les mêmes séances que la charge : lue sans elles, 8 km la veille de l'inscription donnaient un feu rouge et 10 km la première semaine au lieu de 44.
+  const premiereSeance = seancesDeCharge.reduce<string | null>((min, w) => { const d = String(w.date).slice(0, 10); return min == null || d < min ? d : min; }, null);
   const historiqueCourt = !histRes.error && premiereSeance != null && premiereSeance > decaleJour(todayStr, -28);
   const loadRedOnly = qb.bodySaysFresh || historiqueCourt;
   const loadFlag = (msg: I18nText) => { if (loadRedOnly) orangeFlags.push(msg); else redFlags.push(msg); };
@@ -2439,7 +2592,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
       action: "trop d'énergie part vers le haut : renforcement excentrique, éducatifs de projection, lignes droites en fin de footing." });
   }
   // 7. VOLUME — un volume faible plafonne tout le reste.
-  if (avg4wkKm > 0 && vma && avg4wkKm < vma * 2.2) {
+  // Pas tant que quatre semaines ne sont pas observées chez qui a déclaré son volume : « 2 km/sem » au deuxième jour était faux.
+  if (!departNonObserve && avg4wkKm > 0 && vma && avg4wkKm < vma * 2.2) {
     limiters.push({ key: "volume", severity: 45,
       label: `le VOLUME (${Math.round(avg4wkKm)} km/sem pour une VMA de ${vma})`,
       action: "sa cylindrée dépasse son kilométrage : c'est le volume facile qui débloquera ses chronos, pas plus d'intensité." });
@@ -2497,20 +2651,20 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // longue, un coureur à 56 km restait bloqué vers 30 km après deux semaines de douleur. Tant qu'aucune course n'est
   // enregistrée aujourd'hui, ce seul plafond compte donc les sept jours précédents.
   const jourDe = (w: { date: string }) => String(w.date).slice(0, 10);
-  const semainePleineKm = volumeLu.some((w) => jourDe(w) === todayStr && (w.distance_km ?? 0) > 0) ? semaineLueKm
+  const semainePleineKm = declare ? declare.semaineKm : volumeLu.some((w) => jourDe(w) === todayStr && (w.distance_km ?? 0) > 0) ? semaineLueKm
     : Math.max(semaineLueKm, volumeLu.filter((w) => jourDe(w) < todayStr && jourDe(w) >= decaleJour(todayStr, -7)).reduce((t, w) => t + (w.distance_km ?? 0), 0));
   // ⚠️ LA LIMITE PERSONNELLE (5 à 7 %) SE COMPTE DEPUIS LA PLUS GROSSE SEMAINE DES HUIT DERNIÈRES, pas depuis la médiane :
   // les semaines allégées et un léger manque tirent celle-ci vers le bas, et 5 % ne les rattrapaient pas. Un coureur à
   // 40 km qui court 90 % du plan fondait à 28 en six mois (rejoué). La progression ordinaire reste au-dessus d'elle.
   const plafondPersonnelKm = progressionMax >= 1.1 ? Infinity : progressionMax * Math.max(semainePleineKm, ...Array.from({ length: 50 }, (_, a) => {
     const fin = decaleJour(todayStr, -a), debut = decaleJour(todayStr, -a - 6);
-    return volumeLu.filter((w) => jourDe(w) >= debut && jourDe(w) <= fin).reduce((t, w) => t + (w.distance_km ?? 0), 0);
+    return (declare?.jours ?? volumeLu).filter((w) => jourDe(w) >= debut && jourDe(w) <= fin).reduce((t, w) => t + (w.distance_km ?? 0), 0);
   }));
   // ⚠️ ET, POUR CES SEULS COUREURS, PAS PLUS DE 1,25 FOIS LA PLUS GROSSE DES DEUX DERNIÈRES SEMAINES (visa du directeur
   // scientifique, 22/12/2026) : au retour d'un arrêt, la plus grosse semaine des huit dernières date d'avant lui et ne
   // retient rien. Après une fracture de fatigue et dix jours d'arrêt, le plan passait de 43 à 63 km en une semaine. DEUX
   // semaines, sinon la semaine allégée abaisserait la suivante. 1,25 est un choix de prudence, pas une valeur publiée.
-  const semaineAvantKm = volumeLu.filter((w) => jourDe(w) < decaleJour(todayStr, -7) && jourDe(w) >= decaleJour(todayStr, -14)).reduce((t, w) => t + (w.distance_km ?? 0), 0);
+  const semaineAvantKm = declare ? declare.semaineAvantKm : volumeLu.filter((w) => jourDe(w) < decaleJour(todayStr, -7) && jourDe(w) >= decaleJour(todayStr, -14)).reduce((t, w) => t + (w.distance_km ?? 0), 0);
   // ⚠️ DOULEUR EN COURS QUI PEUT TOUCHER L'OS (tibia, pied, hanche…), LA MÊME PRUDENCE (23/12/2026) : le volume n'y baissait que
   // parce que le plan perdait des sorties en route. Les jours de course fixés, 44 km y tenaient quatre semaines de suite.
   const toitSemaineKm = pains.some(zoneSansTenue) ? semainePleineKm * 1.25 : progressionMax >= 1.1 ? semainePleineKm * 1.4 : Math.min(semainePleineKm * 1.4, Math.max(semainePleineKm, semaineAvantKm) * 1.25);
@@ -2589,11 +2743,21 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // fatigue, première année), 29 puis 43 km. Même toit que hors arrêt, sans descendre sous la moitié de l'habitude.
   const toitReprise = repriseArret && progressionMax < 1.1 && !habitudeArretInconnue
     ? Math.max(habitudeArretKm * 0.5, Math.max(semainePleineKm, semaineAvantKm) * 1.25) : Infinity;
+  // Jusqu'à hier, comme `semainePleineKm` : la séance du jour n'est pas faite le matin.
+  const quatreSemainesKm = [0, 7, 14, 21].map((n) => volumeLu.filter((w) => jourDe(w) < decaleJour(todayStr, -n) && jourDe(w) >= decaleJour(todayStr, -n - 7)).reduce((t, w) => t + (w.distance_km ?? 0), 0));
   const targetFrom = (plancherKm: number) => {
     // ⚠️ LE PLANCHER NE DOUBLE PLUS UN PETIT VOLUME (26/12/2026) : 15 km visés à une débutante qui en court 7.
     // (Guéri d'une douleur ou revenu d'un arrêt, un coureur qui courait plus que ce plancher n'est pas un petit volume : il restait
     // à 8 km par semaine, sept semaines après, lui qui en courait 56.)
-    const floorKm = repriseArret || recup || retourVersKm >= plancherKm ? plancherKm : plancherPetitVolume(plancherKm, robustWeekly ? Math.max(robustWeekly.km, retourKm) : null, pains.length ? null : volumeTenuKm(demonstratedKm, robustWeekly?.km ?? null, courses, todayStr));
+    const plancherCouru = repriseArret || recup || retourVersKm >= plancherKm ? plancherKm : plancherPetitVolume(plancherKm, robustWeekly ? Math.max(robustWeekly.km, retourKm) : null, pains.length ? null : volumeTenuKm(demonstratedKm, robustWeekly?.km ?? null, courses, todayStr));
+    // LES KILOMÈTRES DÉCLARÉS À L'INSCRIPTION (`lib/coach/volumeDeclare`). La remontée vers eux ne joue jamais pendant un souci de santé ni
+    // la reprise d'un arrêt : là, ce sont leurs règles qui décident.
+    // ⚠️ NI EN SURCHARGE (visa refusé, 26/12/2026) : plancher, elle passait devant le frein du ratio. 39 km et deux séances dures au lieu de 17 et aucune.
+    // Six semaines vues d'abord : avant, la charge de fond (42 jours) se construit encore et le ratio dépasse 1,5 chez qui suit simplement son plan.
+    const surcharge = load.acr > 1.5 && premiereVue != null && premiereVue <= decaleJour(todayStr, -42);
+    const remontee = santeDuJour || recup || repriseIntensite || surcharge ? 0 : remonteeDeclaree(plancherKm, petit, quatreSemainesKm, Math.min(1.1, progressionMax), { km: semainePleineKm, toit: toitSemaineKm });
+    // Qui a déclaré moins que le plancher garde son propre plancher ; les autres, celui de ce qu'ils courent vraiment.
+    const floorKm = Math.max(remontee, petit != null && petit.depart < plancherKm ? plancherDeclare(plancherKm, petit, declare ? 0 : habitudeKm, { semainesKm: quatreSemainesKm, ordinaire: plancherCouru }) : plancherCouru);
     // Référence chronique : médiane des semaines RÉELLEMENT courues plutôt que moyenne
     // sur 28 jours. Une coupure de trois semaines faisait tomber la référence à 23 km
     // chez quelqu'un qui venait d'en courir 62 — un chiffre qui ne décrivait aucune de
@@ -2603,14 +2767,16 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // Pendant une reprise après arrêt, la référence est l'habitude lue là où l'arrêt s'est lu
     // (`habitudeArretKm`) : sinon le bandeau annonce « 50 % de ton volume habituel » au-dessus
     // d'un plan dimensionné sur des séances récentes qui ne voient plus les courses.
-    const chronic = repriseArret ? habitudeArretKm : robustWeekly?.km ?? (moyenneLueKm > 0 ? moyenneLueKm : semaineLueKm);
+    const chronic = repriseArret ? habitudeArretKm : habitudeKm;
+    const semaineVueKm = declare?.semaineKm ?? semaineLueKm;
     // Part de la semaine écoulée que l'on considère acquise. Plus le ratio est haut,
     // moins on entérine le pic — sans pour autant retomber sur la seule moyenne, qu'une
     // période creuse (voyage, coupure) tire artificiellement vers le bas : prescrire
     // 23 km à quelqu'un qui vient d'en courir 62 ne serait pas prudent, juste inutile.
     const keep = load.acr > 1.5 ? 0.3 : load.acr > 1.3 ? 0.6 : 1;
-    const blended = chronic + Math.max(0, semaineLueKm - chronic) * keep;
-    const growth = load.acr > 1.5 ? 1.0 : load.acr > 1.3 ? 1.05 : 1.1;
+    const blended = chronic + Math.max(0, semaineVueKm - chronic) * keep;
+    // Aucune hausse sur un volume déclaré : la première attend de vraies semaines.
+    const growth = departNonObserve || load.acr > 1.5 ? 1.0 : load.acr > 1.3 ? 1.05 : 1.1;
     // Et jamais un bond brutal par rapport à ce qui vient d'être réellement couru
     // (reprise après coupure : la moyenne des 4 semaines est alors trop optimiste).
     // Pendant une reprise après arrêt, la semaine vide ne plafonne plus rien : c'est la
@@ -2632,11 +2798,14 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // sortie longue habituelle des six dernières semaines, une sortie à part exclue (`longueHabituelleKm`), sauf si 25 % de la semaine la dépassent déjà (la règle d'avant).
   // ⚠️ PENDANT UN RETOUR (`retourKm`), 1,5 KM DE PLUS AU MOINS (22/12/2026, choix de Pacevo, jamais hors retour) : à 7 km, +10 % s'arrondit à rien, et un coureur qui
   // fait 90 % du plan restait à 19 km sur 30, les footings étant bornés par la sortie longue. Au-delà de 15 km, 10 % l'emportent.
-  const longueHabituelle = longueHabituelleKm(volumeLu, todayStr);
+  const longueHabituelle = Math.max(longueHabituelleKm(volumeLu, todayStr), declare?.longueKm ?? 0);
   // PAS DE SORTIE BEAUCOUP PLUS LONGUE QUE LES PRÉCÉDENTES (lib/coach/sautSortie, 22/12/2026). Pendant
   // la reprise d'un arrêt AUSSI : après 20 jours sans courir, 18 km suivaient une plus longue sortie de 6,5 km (relecture).
   // Pas quand la sortie longue se fait à vélo : l'étude compare des sorties COURUES, et ce coureur n'en court jamais de longue.
-  const longueRecenteKm = bikeLong ? 0 : plusLongueSortieKm(courses, decaleJour(todayStr, -SAUT_JOURS), todayStr);
+  // Après une très longue course, la plus longue sortie DITE à l'inscription ne vaut plus : on repart de ce qu'il a couru depuis.
+  const derniereAPart = declare ? coursesLues.filter(aPart).reduce((m, w) => (jourDe(w) > m ? jourDe(w) : m), "") : "";
+  const longueDepuisKm = derniereAPart ? plusLongueSortieKm(courses, decaleJour(derniereAPart, 1), todayStr) : 0;
+  const longueRecenteKm = bikeLong ? 0 : longueDepuisKm > 0 ? longueDepuisKm : Math.max(plusLongueSortieKm(courses, decaleJour(todayStr, -SAUT_JOURS), todayStr), declare?.longueKm ?? 0);
   /** L'allure moyenne qu'il court vraiment (28 derniers jours) : sert à compter, jamais affichée. Elle existe même sans VMA. */
   const allureVecue = (() => {
     const s = courses.filter((w) => jourDe(w) > decaleJour(todayStr, -28) && (w.distance_km ?? 0) > 0 && (w.duration_seconds ?? 0) > 0);
@@ -2708,12 +2877,15 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // qu'elle monte, et 22 km en devenaient 32 en seize semaines sans une seule semaine plus légère. Lu au LUNDI de la semaine :
   // recalculée chaque matin, la décision s'annulait en route et la semaine finissait entière.
   const lundiSemaine = decaleJour(todayStr, -((new Date(`${todayStr}T12:00:00Z`).getUTCDay() + 6) % 7));
-  const kmAvantLundi = (de: number, a: number) => courses.reduce((t, w) => { const d = String(w.date).slice(0, 10);
+  // Départ déclaré : les jours comblés comptent, sinon ses premières semaines passaient pour une hausse à digérer, et le plan s'allégeait.
+  const habitudeLueKm = declare?.habitudeKm ?? robustWeekly?.km ?? null;
+  const kmAvantLundi = (de: number, a: number) => (declare?.jours ?? courses).reduce((t, w) => { const d = String(w.date).slice(0, 10);
     return d >= decaleJour(lundiSemaine, -de) && d < decaleJour(lundiSemaine, -a) ? t + (w.distance_km ?? 0) : t; }, 0);
   // ET contre ce qu'il courait il y a onze ou douze semaines : à 80 km, une hausse de 3 à 4 % par bloc passait chaque fois sous les 5 %,
   // et le plan montait à 99 km avec une seule semaine allégée en 23 (relecture du 26/12/2026).
-  const repereKm = Math.min(robustWeekly?.km ?? Infinity, ...[kmAvantLundi(56, 42) / 2, kmAvantLundi(84, 70) / 2].filter((k) => k > 0));
-  const allegementMerite = robustWeekly == null || (robustWeekly.km >= ALLEGEMENT_MIN_KM
+  const repereKm = Math.min(habitudeLueKm ?? Infinity, ...[kmAvantLundi(56, 42) / 2, kmAvantLundi(84, 70) / 2].filter((k) => k > 0));
+  // Un marathon tout frais EST une charge à digérer, même si ses kilomètres ne comptent pas dans le volume (`courseAPart`).
+  const allegementMerite = habitudeLueKm == null || derniereAPart >= decaleJour(todayStr, -28) || (habitudeLueKm >= ALLEGEMENT_MIN_KM
     && (kmAvantLundi(21, 0) / 3 > repereKm * 1.05 || sommeilSemaine || vfcAigue != null || douleurSansQualite(douleursNonVues)));
   const semaineAllegeeDuBloc = allegementMerite && allegementDuBloc(blockWeek, weeksToRace, objective?.distanceKm);
   /** Semaines d'affûtage : la dose des séances y est écrite DÉJÀ réduite (la montre lit la séance, pas la consigne). */
@@ -2735,7 +2907,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
    * C'est la règle la plus simple qui existe pour ne pas blesser un coureur : elle
    * empêche mécaniquement de prescrire un volume dur que son kilométrage ne supporte pas.
    */
-  const weeklyRef = Math.min(targetFrom(15), plafondArretKm(0), plafondLongArretKm(0));
+  const weeklyRef = Math.min(targetFrom(15), plafondArretKm(0), plafondLongArretKm(0), plafondCourseFraicheKm());
   const capIntervalKm = Math.min(10, weeklyRef * 0.08);
   const capThresholdKm = weeklyRef * 0.10;
   const thrSecPerKm = (() => {
@@ -2931,7 +3103,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // `robustWeeklyKm` renvoie un objet ({ km, weeksRun, weeksOff }) : le confondre
     // avec un nombre donnait un volume `[object Object]` — donc jamais supérieur au
     // seuil, donc des doubles refusés en silence chez un athlète qui y avait droit.
-    weeklyKm: habitudeCourueKm,
+    weeklyKm: habitudeCourueKm || avg4wkKm,
     runYears, readiness: readyLevel, pains, taper: enAffutage, lang: langAthlete,
     recuperation: recup?.nom ?? null,
   });
@@ -2954,7 +3126,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // affûtage, feu rouge, douleur ou budget de qualité épuisé : on le dit, sinon l'option
   // paraît morte. L'éligibilité DE FOND se lit sans ces empêchements passagers.
   const seuilAPortee = etatDouble({
-    optIn: true, optInSeuil: true, weeklyKm: habitudeCourueKm, runYears,
+    optIn: true, optInSeuil: true, weeklyKm: habitudeCourueKm || avg4wkKm, runYears,
     readiness: "vert", pains: [], taper: false, recuperation: null, lang: langAthlete,
   }).seuilActif;
   const doubleSeuilSuspendu = (p as Record<string, unknown> | null)?.double_seuil === true
@@ -2989,6 +3161,8 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   const FOCUS_REPRISE_ARRET = "Reprise après un arrêt : une séance courte au seuil";
   const FOCUS_MARCHE_SORTIE = "Fin de reprise après un arrêt : deux séances au plus, sans VMA";
   const FOCUS_FOOTINGS_SEULS = "Reprise après un arrêt : footings seulement";
+  /** Le volume de cette semaine sans le plafond de la course toute fraîche : le motif ne se dit que si elle l'abaisse vraiment. */
+  let sansCourseFraicheKm = 0;
   const macroPlan: { week: number; phase: string; volumeKm: number; quality: string[]; longRunKm: number; focus: string }[] = (() => {
     // ⚠️ LA SEMAINE DE COURSE N'EXISTAIT PAS. `weeksToRace` arrondit vers le bas : à 27 jours
     // d'un marathon (cas réel, 28/09/2026), il vaut 3, et la feuille de route
@@ -3040,7 +3214,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
     // progression, et la feuille de route sautait de 65 à 87 km à la sortie de récupération.
     // Les semaines de reprise après un arrêt non plus : elles sont bornées par Daniels.
     const semainesRecup = Array.from({ length: W }, (_, i) => i)
-      .filter((i) => (recup != null && decaleJour(todayStr, 7 * i) < recup.fin) || plafondArretKm(7 * i) < Infinity).length;
+      .filter((i) => (recup != null && decaleJour(todayStr, 7 * i) < recup.fin) || plafondArretKm(7 * i) < Infinity || plafondCourseFraicheKm(7 * i) < Infinity).length;
     for (let i = 0; i < W; i++) {
       // Semaines PLEINES avant la semaine de course : même sens que `weeksToRace`, donc
       // mêmes seuils de phase qu'avant (0 = semaine de course, 1 = J−13 → J−7…).
@@ -3049,6 +3223,9 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
       // Semaine de récupération d'après-course ou de reprise après un arrêt : volume déjà
       // réduit, ni progression ni semaine allégée par-dessus.
       const semaineBornee = (recup != null && decaleJour(todayStr, 7 * i) < recup.fin) || plafondArretKm(7 * i) < Infinity;
+      // ⚠️ LA COURSE TOUTE FRAÎCHE NE RETIRE PAS L'ALLÈGEMENT (relecture, 26/12/2026) : son plafond peut dépasser la semaine
+      // allégée, et le plan montait à 34 km au lieu de 27 après un marathon. Elle ne borne que la sortie longue.
+      const longueBornee = semaineBornee || plafondCourseFraicheKm(7 * i) < Infinity;
       let factor: number;
       // L'affûtage DESCEND jusqu'au bout. La semaine de course est la plus légère — et son
       // volume s'entend HORS course : `autoPlan` ne compte pas la course dans la cible
@@ -3077,9 +3254,10 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
       // Après une course courue, chaque semaine de la récupération porte sa part du volume
       // (lib/coach/apresCourse) : la feuille de route dit ce que le plan fera.
       const volumeKm = Math.round(Math.min(baseKm * factor
-        * (recup ? facteurVolumeApresCourse({ joursDepuis: recup.joursDepuis + 7 * i, joursTotal: recup.joursTotal }) : 1)
+        * (recupVolume ? facteurVolumeApresCourse({ joursDepuis: recupVolume.joursDepuis + 7 * i, joursTotal: recupVolume.joursTotal }) : 1)
         * partCourseB(i),
-        plafondArretKm(7 * i), plafondLongArretKm(7 * i)));
+        plafondArretKm(7 * i), plafondLongArretKm(7 * i), plafondCourseFraicheKm(7 * i)));
+      if (i === 0) sansCourseFraicheKm = Math.min(baseKm * factor * partVolumeAppliquee * partCourseB(0), plafondArretKm(0), plafondLongArretKm(0));
       // La sortie longue se déduit de la DISTANCE VISÉE, plus seulement d'un pourcentage
       // du volume. Le plafond de Daniels (25 %) empêche la sortie longue d'écraser la
       // semaine ; il ne dit pas ce qu'il faut courir pour préparer un marathon. Employé
@@ -3087,7 +3265,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
       // Semaine de course : AUCUNE sortie longue — la course est l'effort long (autoPlan n'en
       // pose pas). La feuille de route annonçait « ~6 km », que le coach IA répétait.
       // Ni en affûtage, ni dans une semaine bornée par une reprise ou par le plafond d'un long arrêt.
-      const picSemaine = refFacile != null && ph !== "Affûtage" && wkUntil > 0 && !semaineBornee && volumeKm < plafondLongArretKm(7 * i)
+      const picSemaine = refFacile != null && ph !== "Affûtage" && wkUntil > 0 && !longueBornee && volumeKm < plafondLongArretKm(7 * i)
         ? picSortieLongueCourte(lrPeak!, refFacile, volumeKm) : lrPeak;
       if (i === 0 && picSemaine !== lrPeak) longueAvantAllongement = longRunForWeek({
         weekIndex: 0, weeksToPeak: Math.max(1, W - 3), current: lrCurrent, peak: lrPeak,
@@ -3111,8 +3289,8 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
       // n'est pas élargie — le plafond du long arrêt ne doit que BAISSER un volume.
       // Seulement dans une semaine que ce plafond abaisse : sous le plafond, la feuille de route reste
       // celle d'avant (voir `plafondLongArretMord`).
-      const borneeParLeLongArretSeul = !semaineBornee && volumeKm >= plafondLongArretKm(7 * i);
-      const longueSansSaut = semaineBornee || borneeParLeLongArretSeul ? Math.min(longRunPrevuSemaine, Math.round(volumeKm * 0.3)) : longRunPrevuSemaine;
+      const borneeParLeLongArretSeul = !longueBornee && volumeKm >= plafondLongArretKm(7 * i);
+      const longueSansSaut = longueBornee || borneeParLeLongArretSeul ? Math.min(longRunPrevuSemaine, Math.round(volumeKm * 0.3)) : longRunPrevuSemaine;
       const longRunKm = Math.min(longueSansSaut, plafondSautKm(longueAtteinte));
       if (longueAtteinte > 0) longueAtteinte = Math.max(longueAtteinte, longRunKm);
       if (i === 0) longueAvantSaut = longueSansSaut;
@@ -3125,15 +3303,15 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
       // courte elle aussi, et une semaine d'affûtage NON plafonnée gagnait ainsi une séance de qualité (un ultra à
       // 37 km d'affûtage : 2 qualités au lieu de 1). La place ne dépasse jamais celle de cette feuille de route-là.
       const volumeSansPlafond = Math.round(Math.min(baseKm * factor
-        * (recup ? facteurVolumeApresCourse({ joursDepuis: recup.joursDepuis + 7 * i, joursTotal: recup.joursTotal }) : 1)
+        * (recupVolume ? facteurVolumeApresCourse({ joursDepuis: recupVolume.joursDepuis + 7 * i, joursTotal: recupVolume.joursTotal }) : 1)
         * partCourseB(i),
-        plafondArretKm(7 * i)));
+        plafondArretKm(7 * i), plafondCourseFraicheKm(7 * i)));
       const longuePrevueSansPlafond = wkUntil <= 0 ? 0 : longRunForWeek({
         weekIndex: i, weeksToPeak: Math.max(1, W - 3), current: lrCurrent, peak: picSemaine,
         weeklyKm: volumeSansPlafond, share: lrShare, taper: ph === "Affûtage",
         semainesAvantCourse: wkUntil, reference: Math.max(lrCurrent, longueDuBlocSansPlafond),
       });
-      const longueSansPlafond = semaineBornee ? Math.min(longuePrevueSansPlafond, Math.round(volumeSansPlafond * 0.3)) : longuePrevueSansPlafond;
+      const longueSansPlafond = longueBornee ? Math.min(longuePrevueSansPlafond, Math.round(volumeSansPlafond * 0.3)) : longuePrevueSansPlafond;
       if (ph !== "Affûtage") longueDuBlocSansPlafond = Math.max(longueDuBlocSansPlafond, longueSansPlafond);
       const placeSansPlafond = Math.floor((volumeSansPlafond - longueSansPlafond) / 11);
       // Semaine en cours : l'état de forme du jour compte. Semaines suivantes : on planifie
@@ -3166,7 +3344,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
       // prochaine : VMA » sous un bandeau qui interdit l'intensité —, puis un seul seuil court
       // jusqu'à la fin de la récupération (lib/coach/apresCourse).
       const debutSemaine = decaleJour(todayStr, 7 * i);
-      const sansQualite = recup != null && decaleJour(debutSemaine, 6) < recup.reprise;
+      const sansQualite = (recup != null && decaleJour(debutSemaine, 6) < recup.reprise) || (courseFraiche?.part(7 * i) ?? 1) < 1;
       const enReprise = recup != null && !sansQualite && debutSemaine < recup.fin;
       // L'effort maximal interdit : un seuil, chaque semaine, comme le plan (le menu ne garde que le seuil bas).
       // Aucune intensité (covid long) : aucune qualité annoncée, comme le plan.
@@ -3180,14 +3358,16 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
       const finRegleArret = !arretRegle ? 0 : arretRegle.arretJours > ARRET_MAX_JOURS ? finRegleIntensite(arretRegle.arretJours) : arretRegle.arretJours;
       const sousRegleArret = arretRegle != null && jourDeReprise < finRegleArret;
       const marcheArret = arretRegle != null && arretRegle.arretJours > ARRET_MAX_JOURS && !sousRegleArret && jourDeReprise < finRegleArret + MARCHE_SORTIE_JOURS;
-      const quality = sansQualite || sansIntensite ? [] : enReprise || noMaxEffort || sousRegleArret ? ["Seuil"]
+      const dureInterdite = departSansDure && i < semainesSansDure(courses, todayStr);
+      const quality = sansQualite || sansIntensite || dureInterdite ? [] : enReprise || noMaxEffort || sousRegleArret ? ["Seuil"]
         : marcheArret ? priority.filter((t) => !/VMA|Côte/i.test(t)).slice(0, Math.max(1, qn))
         : priority.slice(0, Math.max(1, qn));
-      const focus = sansQualite ? `Récupération après ${recup.nom} : footings seulement`
+      const focus = sansQualite ? `Récupération après ${recup?.nom ?? `${Math.round(courseFraiche?.km ?? 0)} km`} : footings seulement`
         : enReprise ? `Reprise après ${recup.nom} : une séance courte au seuil`
         // Le focus vu par l'admin dit le cadre de santé, pas « VMA & seuil » (20/11/2026).
         : sansIntensite ? "Endurance facile — cadre de santé"
         : noMaxEffort ? "Endurance + un seuil bas au plus — cadre de santé"
+        : dureInterdite ? "Endurance facile : pas de séance dure pour l'instant"
         : sousRegleArret ? FOCUS_REPRISE_ARRET
         : marcheArret ? FOCUS_MARCHE_SORTIE
         : ph === "Base" ? "Volume aérobie + pose de vitesse"
@@ -3395,8 +3575,8 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // de doubler les footings pour loger 70 km à J+5 d'un marathon. Le macro-plan porte déjà
   // la réduction semaine par semaine ; sans macro-plan, on l'applique ici.
   /** Le volume de la semaine AVANT le volume cible déclaré par le coureur : c'est lui que les plafonds bornent. */
-  const volumeAvantCibleDeclaree = macroPlan.length ? macroPlan[0].volumeKm
-    : Math.round(Math.min(baseKm * (taper ? 0.65 : deload ? 0.8 : 1) * partVolumeRecup * partCourseB(0), plafondArretKm(0), plafondLongArretKm(0)));
+  if (!macroPlan.length) sansCourseFraicheKm = Math.min(baseKm * (taper ? 0.65 : deload ? 0.8 : 1) * partVolumeAppliquee * partCourseB(0), plafondArretKm(0), plafondLongArretKm(0));
+  const volumeAvantCibleDeclaree = macroPlan.length ? macroPlan[0].volumeKm : Math.round(Math.min(sansCourseFraicheKm, plafondCourseFraicheKm()));
   const targetKm = volumeAvecCible(volumeAvantCibleDeclaree,
     volumeCible((p as Record<string, unknown> | null)?.target_weekly_km),
     habitudeKm);
@@ -3461,7 +3641,11 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // ⚠️ SEULS LES MOTIFS DE FATIGUE RACCOURCISSENT LA SORTIE LONGUE (avis du directeur scientifique, 21/12/2026) : la part
   // d'intensité et le décrochage d'une série retirent déjà une séance de qualité. Raccourcir la sortie FACILE pour un
   // excès de vitesse faisait encore monter la part d'intensité, et le plan l'expliquait par des « signaux de fatigue ».
-  const coupes = coupeSortieLongue(qb.naturesAllegement);
+  // ⚠️ PAS DEUX FOIS LA MÊME PRUDENCE (26/12/2026) : un départ déclaré est déjà réduit à 80 %. Raccourcir en plus la sortie longue
+  // parce que l'historique est court (le ratio de charge s'y lit mal pour la même raison) rétrécissait aussi les footings, bornés
+  // par elle : 32 km visés, 25 posés, et la semaine suivante repartait de 25. Santé, première année de course, ou cinq sorties et plus (la longue n'y porte pas la semaine) : la coupe reste.
+  const departSuffisant = departNonObserve && !departPrudent && runYears != null && runYears >= 1 && partLongueSelonSorties(availDaysPerWeek) > 0.25;
+  const coupes = coupeSortieLongue(qb.naturesAllegement).filter((n) => !(departSuffisant && (n === "historique" || n === "regularite" || n === "charge")));
   const motifsAllegement = coupes.filter((n) => n !== "course").length;
   const longRunEase = readyLevel === "rouge" ? 0.6 : readyLevel === "orange" ? 0.8 : motifsAllegement ? 0.85 : 1;
   // ⚠️ LE SOMMEIL ET LA VFC D'AUJOURD'HUI NE RACCOURCISSENT PAS UNE SORTIE LONGUE DANS SIX JOURS
@@ -3498,7 +3682,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // séance dure (`maxByVolume`, autoPlan). Tant que l'intensité est bornée, rien n'en sort ; une
   // fois cette borne passée, retirer la sortie longue ajoutait une séance dure (95 plans sur 2 800
   // tirés au hasard).
-  const habituelleKm = repriseIntensite ? sortieHabituelleKm(distancesAvantArret(sortiesPourArret(histRuns, runs), repriseIntensite, jourArret)) : null;
+  const habituelleKm = repriseIntensite ? sortieHabituelleKm(distancesAvantArret(sortiesPourArret(histRuns, runsDuPlan), repriseIntensite, jourArret)) : null;
   // ⚠️ AU PLANCHER DE DEUX FOOTINGS, LA SEMAINE NE PORTE QUE DES FOOTINGS (avis du directeur scientifique,
   // 23/11/2026). Le motif promet « deux footings courts » ou « un volume déjà petit, non réduit », et le plan
   // posait quand même la séance au seuil que la seconde moitié de la reprise permet (`maxByVolume` vaut
@@ -3574,7 +3758,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // INFÉRIEUR : le plan arrondit ses footings au demi-kilomètre, et 3,3 km y devenaient 3,5 km, au-dessus de la borne.
   const arretEnCours = repriseIntensite ?? marcheSortie ?? repriseVolumeLongue;
   const habituelleRepriseKm = enRepriseArret && !consignes && arretEnCours
-    ? sortieHabituelleKm(distancesAvantArret(sortiesPourArret(histRuns, runs), arretEnCours, jourArret)) : null;
+    ? sortieHabituelleKm(distancesAvantArret(sortiesPourArret(histRuns, runsDuPlan), arretEnCours, jourArret)) : null;
   // UN JOUR SANS COURSE ENTRE DEUX SORTIES (avis du directeur scientifique, 26/11/2026) : pendant la règle d'intensité
   // d'un arrêt de PLUS de 28 jours. Le plan gardait les premiers créneaux de la semaine : quatre jours de course d'affilée
   // au 9ᵉ jour d'une reprise après 150 jours d'arrêt. Le souffle revient plus vite que la tolérance des os et des tendons à
@@ -3586,12 +3770,12 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // LA SORTIE LONGUE D'HIER (23/12/2026) : le plan rebâti ce matin ne la voyait plus, et posait une séance dure au lendemain
   // chaque semaine chez un coureur qui court le lundi. Un kilomètre de plus que les autres sorties de ces sept jours, ou la sortie
   // longue que le plan avait posée hier et qui a été courue (23/12/2026) : à petit volume, elle est plus courte que la séance dure.
-  const kmLe = (d: string) => Math.max(0, ...courses.filter((w) => jourDe(w) === d).map((w) => w.distance_km ?? 0));
+  const kmLe = (d: string) => Math.max(0, ...coursesLues.filter((w) => jourDe(w) === d).map((w) => w.distance_km ?? 0));
   const longuePoseeHier = coachSessions.some((c) => String(c.date).slice(0, 10) === veille && /^sortie longue$/i.test(String(c.sessionType ?? "")));
   const longueHier = kmLe(veille) >= 1 + Math.max(1, ...[2, 3, 4, 5, 6, 7].map((n) => kmLe(decaleJour(todayStr, -n)))) || (longuePoseeHier && kmLe(veille) > 0);
   // LES KILOMÈTRES DÉJÀ COURUS DEPUIS LUNDI, aujourd'hui exclu (23/12/2026) : le plan rebâti en milieu de semaine les oubliait.
   const lundiCivil = decaleJour(todayStr, -((new Date(`${todayStr}T12:00:00Z`).getUTCDay() + 6) % 7));
-  const cetteSemaine = courses.filter((w) => jourDe(w) >= lundiCivil && jourDe(w) < todayStr);
+  const cetteSemaine = coursesLues.filter((w) => jourDe(w) >= lundiCivil && jourDe(w) < todayStr);
   const depuisLundi = { sorties: new Set(cetteSemaine.map(jourDe)).size, km: Math.round(cetteSemaine.reduce((t, w) => t + (w.distance_km ?? 0), 0) * 10) / 10 };
   const couruAujourdhui = joursArret.some((j) => String(j).slice(0, 10) === todayStr);
   const espacer = repriseIntensite != null && repriseIntensite.arretJours > ARRET_MAX_JOURS
@@ -3642,6 +3826,8 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
     ...infoFlags.map((f) => (f === arretMotif && arretMotifDuPlan ? arretMotifDuPlan : f === marcheMotif && marcheMotifDuPlan ? marcheMotifDuPlan : f)),
     ...(motifFootingsAjoute ? [motifFootingsAjoute] : []),
     ...(motifPetitRetour ? [motifPetitRetour] : []),
+    // ⚠️ SEULEMENT SI LE VOLUME BAISSE (relecture, 26/12/2026) : vingt-cinq jours après un marathon, « ton volume est réduit » s'affichait sur le même plan que sans lui.
+    ...(courseFraiche && !marcheCourse && !aptitudeAttente && courseFraiche.part(0) < 1 ? [tr((l) => COURSE_LONGUE_T[l](nRaw(Math.round(courseFraiche.km), l)))] : []),
   ];
   const readinessBlockArret = arretMotif && arretMotifDuPlan && arretMotifDuPlan !== arretMotif
     ? readinessBlock.split(arretMotif.fr).join(arretMotifDuPlan.fr) : readinessBlock;
@@ -3744,11 +3930,11 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
     // ⚠️ TOUTES LES COURSES DEPUIS L'ACHAT (22/12/2026) : lues sur 60 activités, 800 km en affichaient 480, et une paire
     // finie passait pour « usure normale ». Si la lecture s'arrête avant l'achat, le chiffre est un minimum, et on le dit.
     const achat = String(sh.purchase_date).slice(0, 10);
-    const sincePurchase = historique
+    const sincePurchase = historiqueLu
       .filter(w => isRun(w.sport) && String(w.date).slice(0, 10) >= achat)
       .reduce((a, w) => a + (w.distance_km ?? 0), 0);
-    const lectureCoupee = soleOfTerrain && historique.length >= (histRes.error ? 60 : 1000)
-      && String(historique[historique.length - 1].date).slice(0, 10) >= achat;
+    const lectureCoupee = soleOfTerrain && historiqueLu.length >= (histRes.error ? 60 : 1000)
+      && String(historiqueLu[historiqueLu.length - 1].date).slice(0, 10) >= achat;
     const km = soleOfTerrain
       ? Math.round(Number(sh.km_at_purchase ?? 0) + sincePurchase)
       : Math.round(Number(sh.current_km ?? 0));
@@ -3794,6 +3980,8 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // par ligne, le dossier ordinaire laissait toujours passer une ligne qui poussait vers l'intensité (cinq
   // tours de relecture). Une ligne ajoutée au dossier ordinaire n'arrive donc JAMAIS ici sans être écrite
   // pour le cadre. Le dossier d'un coureur ordinaire, lui, ne change pas d'un octet.
+  /** Dit à l'IA, dans les deux textes : ce volume est déclaré, pas mesuré. */
+  const declareDit = departNonObserve ? ` · ⚠️ moins de 4 semaines observées : il DÉCLARE ${kmDeclares(p?.km_semaine_declare)} km/sem avant ça, ce n'est PAS une mesure` : "";
   const textCadre = !cadre ? null : (() => {
     const sansSeance = cadre.niveau === "sansSeance";
     const mc = cadre.marcheCourse;
@@ -3826,7 +4014,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
     const reprise = repriseArret ?? repriseIntensite;
     const infoCadre = [
       ...(!sansSeance && reprise ? [`reprise après ${joursSansCourir(reprise)} jours sans courir : son plan réduit le volume pour l'instant`] : []),
-      ...(!sansSeance && recup ? [`récupération après ${recup.nom} (J+${recup.joursDepuis}) : son plan réduit le volume pour l'instant`] : []),
+      ...(!sansSeance && recup ? [`récupération après ${recup.nom} (J+${recup.joursDepuis}) : ${recup === recupHorsObjectif ? "son plan retire les séances dures" : "son plan réduit le volume"} pour l'instant`] : []),
       ...(bilan && effetDuBilan.allege ? [BILAN_T.fr.motif(bilan.fatigue, bilan.jambes)] : []),
       ...(bilan && effetDuBilan.stressHaut ? [BILAN_T.fr.stress(bilan.stress)] : []),
     ];
@@ -3912,7 +4100,7 @@ FORME & RÉCUPÉRATION (aujourd'hui)
 - Sommeil : ${freshSleep ? `${freshSleep.sleep_score ?? "?"}/100 cette nuit${lastSleepMin ? ` (${Math.floor(lastSleepMin / 60)}h${String(lastSleepMin % 60).padStart(2, "0")})` : ""}` : "nuit dernière pas reçue de la montre (n'en conclus rien)"} · moyenne 7j ${sleepAvg ?? "?"}/100
 
 CHARGE (des faits, pas des objectifs)
-- Volume : ${Math.round(weekKm)} km COURUS cette semaine · ~${Math.round(avg4wkKm)} km/sem (moy. 4 sem.)${sansSeance || !sorties ? "" : `
+- Volume : ${Math.round(weekKm)} km COURUS cette semaine · ~${Math.round(avg4wkKm)} km/sem (moy. 4 sem.)${declareDit}${sansSeance || !sorties ? "" : `
 - 📆 DISPONIBILITÉS : au plus ${sorties} sortie(s) d'entraînement à pied sur 7 jours${mc ? "" : ", une course au calendrier à part"}${availDays.length < 7 ? `, uniquement les ${availDays.map(d => ["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"][d]).join(", ")}` : ""} — NE DÉPASSE PAS ce nombre.${bloquesPourIA}`}
 - Repos : dernière séance il y a ${daysSinceLast ?? "?"} j · ${restDays7} j sans courir sur les 7 derniers
 - CTL ${Math.round(load.ctl)} (forme) · ATL ${Math.round(load.atl)} (fatigue) · TSB ${Math.round(load.tsb)} (fraîcheur) · ratio aigu:chronique ${r1(load.acr)}${load.acr > 1.5 ? " ⚠️ élevé (au-dessus de son habitude)" : ""}
@@ -3998,7 +4186,7 @@ CAPACITÉS (tests)
 - Zones FC : Z2 facile ${hrZone(0.6, 0.7) ?? "?"} · Z4 seuil ${hrZone(0.8, 0.9) ?? "?"}
 - Zones allure : ${paceZones ?? (computedPaces ? `(calculées depuis la VMA) ${computedPaces}` : "non renseignées")}
 - Chronos théoriques au potentiel actuel (depuis la VMA) : ${predictions ?? "?"}
-${bestLine ? `- 🏅 MEILLEURS EFFORTS RÉELS (42 j) : ${bestLine}\n` : ""}${limiter ? `- 🎯 SON FACTEUR LIMITANT, à ce stade, c'est ${limiter.label}. ${limiter.action} C'est LA priorité : une séance qui ne s'adresse pas à ce point précis est une séance de perdue. ${limiters.length > 1 ? `Viennent ensuite : ${limiters.slice(1, 3).map(l => l.label).join(" ; ")}.` : ""}\n` : ""}${noHistory ? `- 🆕 ATHLÈTE SANS HISTORIQUE : aucune séance enregistrée, aucune allure de référence. Cette semaine sert à OBSERVER, pas à performer : footings faciles pilotés à la sensation et à la conversation, aucune intensité, aucun chrono. Demande-lui son passé de coureur, ses éventuelles douleurs, et ${testVma === "propose" ? "propose-lui un test simple (par exemple 6 min à effort maximal régulier) une fois qu'il aura couru trois ou quatre fois sans gêne" : `ne lui propose AUCUN test à fond pour l'instant (${consigneTest})`}. Prescrire du fractionné à quelqu'un dont on ignore tout, c'est le blesser.\n` : ""}${(() => { const d = driftW; if (!d) return ""; const v = Number(d.cardiac_decoupling); const verdict = v < 3 ? "ENDURANCE AÉROBIE SOLIDE — il tiendra son allure jusqu'au bout, tu peux durcir le spécifique" : v < 5 ? "correcte" : v < 8 ? "PERFECTIBLE — il commence à décrocher sur la durée : plus de volume facile et des sorties longues progressives" : "ENDURANCE LIMITANTE — à ce niveau de dérive il explosera en fin de course. C'est SA priorité n°1 : volume facile et sorties longues AVANT toute recherche de vitesse"; return `- 💓 DÉRIVE CARDIAQUE (${String(d.date).slice(5, 10)}) : ${v > 0 ? "+" : ""}${v} % — ${verdict}. C'est le marqueur qui distingue un coureur qui TIENT son allure d'un qui la subit.\n`; })()}${(() => {
+${bestLine ? `- 🏅 MEILLEURS EFFORTS RÉELS (42 j) : ${bestLine}\n` : ""}${limiter ? `- 🎯 SON FACTEUR LIMITANT, à ce stade, c'est ${limiter.label}. ${limiter.action} C'est LA priorité : une séance qui ne s'adresse pas à ce point précis est une séance de perdue. ${limiters.length > 1 ? `Viennent ensuite : ${limiters.slice(1, 3).map(l => l.label).join(" ; ")}.` : ""}\n` : ""}${noHistory && !coursesLues.length ? `- 🆕 ATHLÈTE SANS HISTORIQUE : aucune séance enregistrée, aucune allure de référence. Cette semaine sert à OBSERVER, pas à performer : footings faciles pilotés à la sensation et à la conversation, aucune intensité, aucun chrono. Demande-lui son passé de coureur, ses éventuelles douleurs, et ${testVma === "propose" ? "propose-lui un test simple (par exemple 6 min à effort maximal régulier) une fois qu'il aura couru trois ou quatre fois sans gêne" : `ne lui propose AUCUN test à fond pour l'instant (${consigneTest})`}. Prescrire du fractionné à quelqu'un dont on ignore tout, c'est le blesser.\n` : ""}${(() => { const d = driftW; if (!d) return ""; const v = Number(d.cardiac_decoupling); const verdict = v < 3 ? "ENDURANCE AÉROBIE SOLIDE — il tiendra son allure jusqu'au bout, tu peux durcir le spécifique" : v < 5 ? "correcte" : v < 8 ? "PERFECTIBLE — il commence à décrocher sur la durée : plus de volume facile et des sorties longues progressives" : "ENDURANCE LIMITANTE — à ce niveau de dérive il explosera en fin de course. C'est SA priorité n°1 : volume facile et sorties longues AVANT toute recherche de vitesse"; return `- 💓 DÉRIVE CARDIAQUE (${String(d.date).slice(5, 10)}) : ${v > 0 ? "+" : ""}${v} % — ${verdict}. C'est le marqueur qui distingue un coureur qui TIENT son allure d'un qui la subit.\n`; })()}${(() => {
   const lines: string[] = [];
   // Cadence : sous 170 pas/min, l'appui est long et la foulée « aérienne » — surcoût
   // d'impact et de temps de contact. On ne juge pas dans l'absolu (elle dépend de la
@@ -4036,7 +4224,7 @@ FORME & RÉCUPÉRATION (aujourd'hui)
 - Sommeil : ${freshSleep ? `${freshSleep.sleep_score ?? "?"}/100 cette nuit${lastSleepMin ? ` (${Math.floor(lastSleepMin / 60)}h${String(lastSleepMin % 60).padStart(2, "0")})` : ""}` : "nuit dernière pas reçue de la montre (n'en conclus rien)"} · moyenne 7j ${sleepAvg ?? "?"}/100
 
 CHARGE D'ENTRAÎNEMENT
-${demonstratedKm ? `- 📈 CAPACITÉ DÉJÀ DÉMONTRÉE : ${demonstratedKm} km/semaine tenus sur ses meilleures semaines des 6 derniers mois. Son système musculo-tendineux CONNAÎT ce volume — il y reviendra bien plus vite qu'il n'y est monté la première fois. Ne le traite pas comme un débutant sous prétexte que ses dernières semaines sont basses ; mais ne t'en sers pas non plus pour justifier une charge élevée AUJOURD'HUI : c'est la fraîcheur du moment qui en décide.\n` : ""}- Volume : ${Math.round(weekKm)} km COURUS cette semaine${cross.label ? ` (+ ${fmtMinutes(cross.minutes)} d'AUTRES SPORTS, ${cross.tss} TSS = ${cross.sharePct} % de sa charge : ${cross.label}${cross.impactMinutes > 0 ? ` — dont ${fmtMinutes(cross.impactMinutes)} avec impact sur les jambes, qui s'ajoutent à l'usure de la course` : " — sans impact sur les jambes : ça fatigue le cardio, pas les tendons"}. Ça compte dans la charge, mais ce N'EST PAS du volume de course : ne dimensionne AUCUNE séance dessus)` : ""} · ~${Math.round(avg4wkKm)} km/sem (moy. 4 sem.)
+${demonstratedKm ? `- 📈 CAPACITÉ DÉJÀ DÉMONTRÉE : ${demonstratedKm} km/semaine tenus sur ses meilleures semaines des 6 derniers mois. Son système musculo-tendineux CONNAÎT ce volume — il y reviendra bien plus vite qu'il n'y est monté la première fois. Ne le traite pas comme un débutant sous prétexte que ses dernières semaines sont basses ; mais ne t'en sers pas non plus pour justifier une charge élevée AUJOURD'HUI : c'est la fraîcheur du moment qui en décide.\n` : ""}- Volume : ${Math.round(weekKm)} km COURUS cette semaine${cross.label ? ` (+ ${fmtMinutes(cross.minutes)} d'AUTRES SPORTS, ${cross.tss} TSS = ${cross.sharePct} % de sa charge : ${cross.label}${cross.impactMinutes > 0 ? ` — dont ${fmtMinutes(cross.impactMinutes)} avec impact sur les jambes, qui s'ajoutent à l'usure de la course` : " — sans impact sur les jambes : ça fatigue le cardio, pas les tendons"}. Ça compte dans la charge, mais ce N'EST PAS du volume de course : ne dimensionne AUCUNE séance dessus)` : ""} · ~${Math.round(avg4wkKm)} km/sem (moy. 4 sem.)${declareDit}
 ${lacune && !absences.some((a) => a.du <= lacune.fin && a.au >= lacune.debut) ? `- ⚠️ TROU DE DONNÉES : ${lacune.jours} jours SANS AUCUNE trace (ni séance, ni nuit, ni VFC) du ${lacune.debut} au ${lacune.fin}. Une coupure, une blessure et une montre non portée produisent exactement ce silence — et appellent des plans OPPOSÉS. Les moyennes qui traversent cette période sont donc peu fiables : DIS-LUI que tu l'as remarqué et DEMANDE-LUI ce qui s'est passé, ne suppose pas.\n` : ""}${cEcartee && secondaire ? `- 🏁 COURSE C ÉCARTÉE : ${secondaire.course.nom} le ${secondaire.course.date} — ${cEcartee.motif === "apres" ? `pendant la récupération de ${cEcartee.courseA ? `« ${cEcartee.courseA} »` : "la course A"}` : "trop près de la course A"}. Elle n'est pas au plan : ne la propose pas.\n` : ""}${secondaireActive ? `- 🏁 COURSE ${secondaireActive.course.priorite} CETTE SEMAINE : ${secondaireActive.course.nom} le ${secondaireActive.course.date}${secondaireActive.course.distanceKm ? ` (${secondaireActive.course.distanceKm} km)` : ""} — ${secondaireActive.course.priorite === "B" ? "course de préparation : deux jours calmes avant, semaine allégée, récupération après" : "course d'entraînement : elle remplace une séance de qualité, sans affûtage"}.\n` : ""}${marcheCourse ? `- 🚶 PROGRAMME MARCHE-COURSE, étape ${marcheCourse.etape}/${marcheCourse.total} : ${"continuMin" in marcheCourse.seance ? `${marcheCourse.seance.continuMin} min de course continue` : `${marcheCourse.seance.reps} × (${marcheCourse.seance.courseMin} min de course / ${marcheCourse.seance.marcheMin} min de marche)`}, trois fois par semaine, ${dureesMarcheCourse(marcheCourse.seance).totalMin} min marche comprise. Il ne court pas encore 30 minutes d'affilée : AUCUNE allure, AUCUN volume en kilomètres, AUCUNE séance de qualité ni test VMA. Encourage la régularité ; la marche fait partie de la séance.` : `- 🎯 VOLUME CIBLE de la semaine à venir : ~${targetKmDuPlan - retireParSautKm} km, ${longRunKm > 0 ? `dont une sortie longue de ~${longRunKm} km` : "SANS sortie longue cette semaine (reprise après un arrêt : des footings seulement)"}. Dimensionne les séances sur CES chiffres, pas sur des durées passe-partout.`}
 - 🔄 PHASE DU CYCLE : ${cycleLabel}.
 - 📆 DISPONIBILITÉS : ${availDaysPerWeek} séance(s) de course par semaine${availDays.length < 7 ? `, uniquement les ${availDays.map(d => ["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"][d]).join(", ")}` : ""}${declaredDpw ? " (déclaré par l'athlète)" : " (déduit de son niveau et de sa pratique actuelle — demande-lui de le préciser)"}. NE DÉPASSE PAS ce nombre : un plan qu'il ne peut pas suivre ne vaut rien.${bloquesPourIA}
@@ -4154,7 +4342,7 @@ ${catalog}`;
       // Le socle de la CARTE des prédictions (`socleDesSeances`, relecture du 21/12/2026) : avec les chronos
       // déjà courus (`realises`), plancher de la prédiction ; sans eux, la courbe s'écartait de la carte.
       ? Math.round(predictRaceSec(vma, objective.distanceKm, socleDesSeances(workouts as Parameters<typeof socleDesSeances>[0], todayStr, null,
-        { seances: historique as Parameters<typeof socleDesSeances>[0], demontreKm: volumeDemontre(historique, todayStr) }))) || null
+        { seances: historiqueLu as Parameters<typeof socleDesSeances>[0], demontreKm: volumeDemontre(historiqueLu, todayStr) }))) || null
       : null,
     // ⚠️ Allure CORRIGÉE par la relecture : c'est elle qui doit partir dans le plan,
     // sinon la boucle mesure sans jamais rien changer.
@@ -4181,6 +4369,7 @@ ${catalog}`;
       ...(enRepriseArret || petitRetour ? { enRetour: true as const } : {}),
       ...(lignesPermises ? { lignesPermises: true as const } : {}),
       ...(sansObjectif === "footings" ? { footingsChoisis: true as const } : {}),
+      ...(departSansDure ? { sansDure: true as const } : {}),
       ...(espacer ? { espacer } : {}),
       ...(etaler ? { etaler } : {}),
       ...(footingMaxKm != null ? { footingMaxKm } : {}),
@@ -4210,6 +4399,7 @@ ${catalog}`;
     volume: { weekKm: Math.round(weekKm), avg4wkKm: Math.round(avg4wkKm), targetKm: targetKmDuPlan, longRunKm, longRunPlanned, longRunEased,
       ...(longueLoinKm > longRunKm ? { longueLoin: { km: longueLoinKm, motifs: motifsCoupeLoin } } : {}),
       ...(longRunEased ? { motifsCoupe } : {}),
+      ...(petit?.prudent && petit.vise > petit.depart && !prudenceEcrite ? { departPrudentAMemoriser: declareLe } : {}),
       // Seulement quand c'est CETTE borne qui décide (ni la durée du kiné, ni les jours libres).
       ...(retireParSautKm > 0 ? { retireParSautKm, longueAvantSautKm } : {}),
       ...(plafondSaut < Infinity ? { sortieMaxKm: plafondSaut } : {}),
@@ -4239,10 +4429,14 @@ ${catalog}`;
     douleursActives: pains,
     gardes: (() => {
       const douleur = gardeDouleur(douleursNonVues, joursArret.map((j) => String(j).slice(0, 10)));
-      const effort = recup ? kmEffort(recup.distanceCourueKm, courses.filter((w) => jourDe(w) === recup.date).reduce((t, w) => t + (num(w.elevation_gain_m) ?? 0), 0)) : 0;
+      // ⚠️ LE SOIR MÊME AUSSI (visa @HeadCoach, 27/12/2026) : `apresCourse` ne compte qu'à partir du lendemain, et le plan rebâti à l'arrivée d'un
+      // marathon non prévu montrait 15 km pour le lendemain matin, jusqu'au passage de la nuit.
+      const duJour = Math.max(0, ...horsObjectif.filter((w) => jourDe(w) === todayStr).map((w) => w.distance_km ?? 0));
+      const courue = duJour > 0 ? { nom: `${Math.round(duJour)} km`, date: todayStr, km: duJour } : recup ? { nom: recup.nom, date: recup.date, km: recup.distanceCourueKm } : null;
+      const effort = courue ? kmEffort(courue.km, coursesLues.filter((w) => jourDe(w) === courue.date).reduce((t, w) => t + (num(w.elevation_gain_m) ?? 0), 0)) : 0;
       return {
         ...(douleur ? { douleur } : {}),
-        ...(recup && recup.joursDepuis <= Math.max(14, joursReposApresCourse(effort)) ? { course: { nom: recup.nom, date: recup.date, km: effort } } : {}),
+        ...(courue && (duJour > 0 || recup!.joursDepuis <= Math.max(14, joursReposApresCourse(effort))) ? { course: { nom: courue.nom, date: courue.date, km: effort } } : {}),
         ...(doubleSignal ? { doubleSignal: true } : {}),
         ...(dplusCourse != null ? { dplusObjectif: dplusCourse } : {}),
         ...(douleur && objective?.race && daysToRace != null && daysToRace > 6 && daysToRace <= 60 ? { objectif: objective.race } : {}),
@@ -4264,6 +4458,7 @@ ${catalog}`;
     joursBloques: bloquesDuPlan,
     ...(ignore && ignore.du <= decaleJour(todayStr, 6) ? { coupeeParDepart: true as const } : {}),
     testVmaApresAbsence,
+    testVmaApresPremieresSeances,
     testVmaDesLe,
     absences: absences.filter((a) => a.au >= todayStr && a.du <= decaleJour(todayStr, 6)),
     forecast,
@@ -4284,7 +4479,7 @@ ${catalog}`;
     thresholdPace,
     macroPlan: macroPlanDuPlan,
     objectiveWarnings,
-    recuperation: recup ? { course: recup.nom, reprise: recup.reprise, fin: recup.fin, phase: recup.phase, ...(recup.joursDepuis === 1 ? { lendemain: true as const } : {}) } : null,
+    recuperation: recup ? { course: recup.nom, reprise: recup.reprise, fin: recup.fin, phase: recup.phase, ...(recup.joursDepuis === 1 ? { lendemain: true as const } : {}), ...(recup === recupHorsObjectif ? { nonPrevue: true as const } : {}) } : null,
     marcheCourse: marcheCourse ? { etape: marcheCourse.etape, total: marcheCourse.total, seance: marcheCourse.seance } : null,
     courseCEcartee: cEcartee,
     derniereCoursePassee: derniereCoursePasseeVue,
