@@ -14,7 +14,7 @@ type Usage = { input_tokens: number; output_tokens: number; cache_read_input_tok
 /** Ce que l'appel a coûté, en euros. La réflexion est déjà dans `output_tokens`. */
 export const coutDe = (u: Usage) => ((u.input_tokens * PRIX.entree + (u.cache_creation_input_tokens ?? 0) * PRIX.ecritureCache + (u.cache_read_input_tokens ?? 0) * PRIX.lectureCache + u.output_tokens * PRIX.sortie) / 1e6) * EUROS_PAR_DOLLAR;
 /** Le prix, dans le budget de `semaineParClaude`, d'un appel au pire : tout le plafond de sortie, et une invite sans cache (deux caractères par jeton, compté large). */
-export const pireAppel = (caracteres: number, jetonsMax: number) => coutDe({ input_tokens: 0, cache_creation_input_tokens: Math.ceil(caracteres / 2), output_tokens: jetonsMax });
+export const pireAppel = (caracteres: number, jetonsMax: number) => coutDe({ input_tokens: 0, cache_creation_input_tokens: Math.ceil(caracteres / 1.5), output_tokens: jetonsMax });
 
 export type Mesure = { usage: Usage; ms: number; arret: string | null };
 
