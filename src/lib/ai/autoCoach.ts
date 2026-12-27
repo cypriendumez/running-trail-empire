@@ -228,6 +228,14 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
     const { error: eEfface } = await admin.from("notifications").update({ data: { ...gardees, testApresAbsence: false, repriseArret: null, douleurActive: false, courseProche: false, sortiesKineAtteintes: false } }).eq("id", (etat as { id: string }).id).eq("user_id", userId);
     if (eEfface) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA posé, mais l'état du coach le cache encore : ${eEfface.code ?? "?"} ${causeStable(eEfface.message)}` });
   }
+  // ⚠️ PREMIER PASSAGE, ZÉRO KILOMÈTRE DÉCLARÉ (27/12/2026) : sans état, `testVmaAEviterDe` croit que le coach n'est pas passé et cache la
+  // saisie du test qu'on vient de poser. Un état vide suffit ; sans `at`, qui retiendrait la replanification après la saisie.
+  if (!eEtat && !etat) {
+    const { data: profil, error: eProfil } = await admin.from("profiles").select("km_semaine_declare").eq("id", userId).maybeSingle();
+    const { error: eNote } = !eProfil && (profil as { km_semaine_declare?: unknown } | null)?.km_semaine_declare === 0
+      ? await admin.from("notifications").insert({ user_id: userId, type: "auto_coach_state", title: "auto-coach", body: "", data: {} }) : { error: eProfil };
+    if (eNote) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA posé, passage du coach non noté (saisie peut-être cachée) : ${eNote.code ?? "?"} ${causeStable(eNote.message)}` });
+  }
   if (eEtat) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA posé, état du coach illisible : ${eEtat.code ?? "?"} ${causeStable(eEtat.message)}` });
 
   let pushed = 0;

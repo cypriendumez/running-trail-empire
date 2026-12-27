@@ -290,7 +290,7 @@ export async function lireConsignesKine(sb: Lecteur, userId: string): Promise<Le
  * consignes du kiné « sans intensité » ou à durée bornée (comme `cadreDeSante`), ou une lecture en panne.
  * L'antécédent seul (avis médical déjà donné) n'y est PAS : il a ses propres règles (l'effort maximal interdit seul garde la sortie longue).
  * ⚠️ État du coach ABSENT sans erreur : ce n'est pas un cadre de santé. Un inscrit en bonne santé sans test VMA n'en a pas
- * encore (`prescrireTestVma` ne crée pas l'état) : le compter lui retirait tous ses conseils (double relecture, 23/12/2026).
+ * encore (`prescrireTestVma` ne crée pas l'état (sauf à zéro km déclaré)) : le compter lui retirait tous ses conseils (double relecture, 23/12/2026).
  */
 export function effortDurExcluPour(aptitude: Lecture, etatCoach: Lecture, douleur: LectureDouleur, consignes: Lecture, aujourdhui: string, profil: Lecture): boolean {
   // L'avis attendu se lit AUSSI au profil (hypertension, antécédent cardiaque ; `avisAttenduAvecProfil`) : sans lui, un coureur
