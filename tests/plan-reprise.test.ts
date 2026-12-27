@@ -681,7 +681,7 @@ async function main() {
     const plan = codeNu("src/lib/ai/autoPlan.ts"), ctxSrc = codeNu("src/lib/ai/coachContext.ts"), coach = codeNu("src/lib/ai/autoCoach.ts");
     assert.match(plan, /const canSpice = [^;]*&& !ctx\.weekPlan\.repriseArret(?: && !ctx\.effortMaximalInterdit)?(?: && !ctx\.weekPlan\.footingsChoisis)?\s*&& [^;]*;/, "la sortie longue peut de nouveau porter un bloc d'allure pendant une reprise");
     // La garde est PAR JOUR : tout footing placé avant le premier jour où une séance dure est permise.
-    assert.match(plan, /const gardesDu = \(i: number\) => \(\{ \.\.\.gardes, effortMax: gardes\.effortMax \|\| !!ctx\.gardes\?\.doubleSignal \|\| i < sansIntensiteJusque \|\| \(!!ctx\.consignes && !ctx\.weekPlan\.qBudget\),\s*reprise: !!ctx\.weekPlan\.repriseArret && i < debutQualite,\s*lignesPermises: !!ctx\.weekPlan\.lignesPermises, lendemainLongue: longIdx >= 0 && i === longIdx \+ 1 \}\);/);
+    assert.match(plan, /const gardesDu = \(i: number\) => \(\{ \.\.\.gardes, effortMax: gardes\.effortMax \|\| !!ctx\.gardes\?\.doubleSignal \|\| i < sansIntensiteJusque \|\| \(!!ctx\.consignes && !ctx\.weekPlan\.qBudget\),\s*reprise: !!ctx\.weekPlan\.repriseArret && i < debutQualite,\s*lignesPermises: !!ctx\.weekPlan\.lignesPermises, lendemainLongue: \(longIdx >= 0 && i === longIdx \+ 1\) \|\| apresLongue\(i\) \}\);/);
     assert.equal((plan.match(/varianteFooting\(rang, easySlots\.length, gardesDu\(i\)\)/g) ?? []).length, 2, "le titre ou le détail d'un footing ne lit plus la garde du jour");
     // L'écran Santé : la reprise a déjà retiré les lignes droites si le DEUXIÈME footing tombe avant le jour permis.
     assert.equal(lignesRetireesParReprise({ reprise: false, deuxiemeFootingJour: 2, qualiteDes: 7 }), false, "hors reprise, la reprise retire quelque chose");
@@ -2618,6 +2618,22 @@ async function main() {
     }
     assert.ok(lendemain >= 1, "précondition : aucun footing unique au lendemain de la sortie longue, la garde n'est pas jouée");
     assert.ok(autre >= 1, `précondition : aucun footing unique avec la sortie longue sur les sept paires de jours`);
+    // LA SORTIE LONGUE COURUE HIER compte autant que celle du plan : le plan ne la porte plus, elle est derrière lui
+    // (27/12/2026 : le footing du jour recevait des lignes droites au lendemain de 12 km). Contre-poids : hier, un footing ordinaire.
+    let coureHier = 0, footingHier = 0;
+    for (let h = 0; h < 7; h++) for (const kmHier of [12, 3]) {
+      const jour = ilYa(-h), hier = ilYa(1 - h), rang = new Date(`${jour}T12:00:00Z`).getUTCDay();
+      const base = coureur(24, 90, 72).map((w) => ({ ...w, date: plusJours(String(w.date), h) })).filter((w) => w.date < hier);
+      const seances = [{ ...base[0], id: "hier", date: hier, distance_km: kmHier, duration_minutes: kmHier * 6 }, ...base];
+      const { ctx, plan } = await aLaDate(jour, async () => { const ctx = await contexte({ profil: profilJours([(rang + 6) % 7, rang]), seances }); return { ctx, plan: buildWeekPlan(ctx, new Date(`${jour}T08:00:00Z`)) }; });
+      const f = plan.filter((x) => x.type === "Endurance");
+      assert.equal(!!ctx.weekPlan.longueHier, kmHier === 12, `précondition, jour ${h} : ${kmHier} km courus hier, sortie longue d'hier lue ${!!ctx.weekPlan.longueHier}`);
+      if (f.length !== 1 || f[0].date !== jour || !ctx.weekPlan.lignesPermises) continue;
+      if (ctx.weekPlan.longueHier) { coureHier++; assert.doesNotMatch(f[0].title, LIGNES, `jour ${h} : des lignes droites au lendemain d'une sortie longue courue`); }
+      else { footingHier++; assert.match(f[0].title, LIGNES, `jour ${h} : hier un footing ordinaire, le footing unique perd ses lignes droites`); }
+    }
+    assert.ok(coureHier >= 1, "précondition : aucun footing unique au lendemain d'une sortie longue courue, la garde n'est pas jouée");
+    assert.ok(footingHier >= 1, "précondition : aucun footing unique au lendemain d'un footing ordinaire, le contre-poids n'est pas joué");
     assert.equal(varianteFooting(0, 1, { lignesPermises: true, lendemainLongue: true }), "base", "footing unique le lendemain de la sortie longue : des lignes droites");
     assert.equal(varianteFooting(0, 1, { lignesPermises: true }), "lignes");
     assert.equal(varianteFooting(1, 1, { lignesPermises: true }), "base", "un rang hors de la semaine reçoit des lignes droites");
@@ -2632,7 +2648,7 @@ async function main() {
     for (const n of [2, 3, 5]) for (let r = 0; r < n; r++) assert.notEqual(varianteFooting(r, n, { lignesPermises: true, reprise: true }), "progressif", `${n} footings, rang ${r} : un progressif sous le drapeau`);
     assert.equal(varianteFooting(1, 3, { lignesPermises: true, taper: true }), "base");
     const ac = codeNu("src/lib/ai/autoCoach.ts");
-    assert.match(ac, /lignesPermises: !!ctx\.weekPlan\.lignesPermises,\s*lendemainLongue: footings\.length === 1 && week\.some\(\(d: PlanDay\) => d\.type === "Sortie longue" && ecartJours\(footings\[0\]\.date, d\.date\) === 1\),/, "le coach ne transmet plus la règle des lignes droites à l'effet de la douleur");
+    assert.match(ac, /lignesPermises: !!ctx\.weekPlan\.lignesPermises,\s*lendemainLongue: footings\.length === 1 && \(\(!!ctx\.weekPlan\.longueHier && footings\[0\]\.date === today\)\s*\|\| week\.some\(\(d: PlanDay\) => d\.type === "Sortie longue" && ecartJours\(footings\[0\]\.date, d\.date\) === 1\)\),/, "le coach ne transmet plus la règle des lignes droites à l'effet de la douleur");
   });
 
   await test("pendant une reprise, aucun footing plus long que la sortie habituelle d'avant l'arrêt, jamais sous 3 km", async () => {

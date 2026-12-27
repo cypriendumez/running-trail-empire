@@ -1307,9 +1307,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   const sansIntensiteJusque = ctx.recuperation && ctx.recuperation.phase !== "reprise" ? indiceDe(ctx.recuperation.reprise) : 0;
   const gardesDu = (i: number) => ({ ...gardes, effortMax: gardes.effortMax || !!ctx.gardes?.doubleSignal || i < sansIntensiteJusque || (!!ctx.consignes && !ctx.weekPlan.qBudget),
     reprise: !!ctx.weekPlan.repriseArret && i < debutQualite,
-    // (Le lendemain de la sortie longue porte en principe le repos complet de l'étape 3 : la garde ne joue que si cette
-    // règle change. Elle reste écrite ici, au même endroit que la règle qu'elle protège.)
-    lignesPermises: !!ctx.weekPlan.lignesPermises, lendemainLongue: longIdx >= 0 && i === longIdx + 1 });
+    // Le lendemain de la sortie longue du plan, ou de celle COURUE hier, que le plan ne porte plus (27/12/2026).
+    lignesPermises: !!ctx.weekPlan.lignesPermises, lendemainLongue: (longIdx >= 0 && i === longIdx + 1) || apresLongue(i) });
   easySlots.forEach((i, rang) => put(i, {
     type: "Endurance",
     title: (l) => { const v = varianteFooting(rang, easySlots.length, gardesDu(i));
