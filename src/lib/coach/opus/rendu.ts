@@ -25,7 +25,7 @@ export function detailDe(j: JourOpus, d: Dossier): string {
 /** La règle d'arrêt : écrite par Pacevo sur CHAQUE séance, renforcement et épreuve compris. Claude n'a pas le droit d'en parler. */
 export function regleArret(j: JourOpus, d: Dossier): string {
   if (!mesurer(j, d).minutes && j.type !== "Course" && j.type !== "Renfo") return "";
-  return `Si une douleur apparaît, arrête-toi. Si elle est encore là le lendemain, ne cours pas et demande l'avis d'un médecin ou d'un kinésithérapeute. Malaise, vertige ou poitrine serrée : arrête tout et appelle le 15 ou le 112. Avec de la fièvre, repose-toi.${etatDe(d).fatigue ? " Si tu te réveilles encore épuisé ce jour-là, repose-toi : la séance ne se rattrape pas." : ""}`;
+  return `Si une douleur apparaît, arrête-toi. Si elle est encore là le lendemain, ne cours pas et demande l'avis d'un médecin ou d'un kinésithérapeute. Malaise, vertige, nausée, palpitations, essoufflement anormal ou poitrine serrée : arrête tout et appelle le 15 ou le 112. Avec de la fièvre, repose-toi.${etatDe(d).fatigue ? " Si tu te réveilles encore épuisé ce jour-là, repose-toi : la séance ne se rattrape pas." : ""}`;
 }
 
 export type JourLu = { date: string; type: JourOpus["type"]; titre: string; detail: string; pourquoi: string };
