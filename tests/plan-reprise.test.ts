@@ -92,10 +92,32 @@ function fauxClientSansHistorique(tables: Record<string, Ligne[]>) {
 }
 
 // Le jour du COACH (Paris), pas celui d'UTC.
-const AUJOURDHUI = aujourdhui(FUSEAU_DEFAUT);
+let AUJOURDHUI = aujourdhui(FUSEAU_DEFAUT);
 /** `ilYa(5)` = il y a cinq jours ; `ilYa(-15)` = dans quinze jours. */
 const ilYa = (n: number) => {
   const d = new Date(`${AUJOURDHUI}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10);
+};
+/** La semaine de ce jour est-elle la 4e du bloc (semaine ISO), celle que le coach peut alléger ? */
+const semaineAllegeable = (jour: string) => {
+  const d = new Date(`${jour}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+  return Math.ceil(((d.getTime() - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7) % 4 === 3;
+};
+/**
+ * Joue une scène un jour où la semaine n'est pas allégée : aujourd'hui, ou sept jours plus tard si le calendrier allège
+ * cette semaine (l'horloge ET le jour de la scène avancent). Sans cela, trois scènes rougissaient une semaine sur quatre
+ * (vu le 27/12/2026 en rejouant le fichier du 11 au 23 janvier 2027). Scène à construire DANS la fonction.
+ */
+const horsAllegement = (scene: () => Promise<void>) => async () => {
+  if (!semaineAllegeable(AUJOURDHUI)) return scene();
+  const Vraie = Date, jour = AUJOURDHUI, ecart = 7 * 86400000;
+  class Decalee extends Vraie {
+    constructor(...a: unknown[]) { if (a.length === 0) super(Vraie.now() + ecart); else super(...(a as [string])); }
+    static now() { return Vraie.now() + ecart; }
+  }
+  const plusTard = ilYa(-7);
+  globalThis.Date = Decalee as DateConstructor; AUJOURDHUI = plusTard;
+  try { await scene(); } finally { globalThis.Date = Vraie; AUJOURDHUI = jour; }
 };
 // ⚠️ PAS DE `last_lat` : aucune requête météo.
 const PROFIL = {
@@ -1138,7 +1160,7 @@ async function main() {
     assert.equal(ctx7.macroPlan[1].quality.length, 1, `deuxième semaine de 34 km, sortie longue raccourcie à 10 km : ${ctx7.macroPlan[1].quality.length} séances de qualité (${ctx7.macroPlan[1].quality.join(", ")})`);
   });
 
-  await test("sous le plafond, le plan est celui d'avant ; au plafond, raccourcir la sortie longue n'ajoute pas de séance dure", async () => {
+  await test("sous le plafond, le plan est celui d'avant ; au plafond, raccourcir la sortie longue n'ajoute pas de séance dure", horsAllegement(async () => {
     // ⚠️ APRÈS LA FIN DE LA RÈGLE D'INTENSITÉ (63ᵉ jour) : tant qu'elle court, c'est elle qui borne la sortie longue et les
     // séances dures. La scène se joue donc au dernier palier (80 %), au 70ᵉ jour de la reprise d'un arrêt de 57 jours
     // (au-delà de 60 jours d'arrêt, les huit semaines d'avant sortiraient de l'historique long).
@@ -1211,7 +1233,7 @@ async function main() {
     assert.equal(arretHorsEchelle(longArret(90, 70, 4).map((w) => w.date), AUJOURDHUI), null, "précondition : au 70ᵉ jour, la règle d'intensité court encore");
     assert.ok(apresRegle.volume.longRunPlanned >= 4 && apresRegle.volume.longRunPlanned < 10, `précondition : sortie longue prévue de ${apresRegle.volume.longRunPlanned} km, qui ne se compare pas aux 10 km habituels`);
     assert.ok(apresRegle.volume.longRunKm >= 4, `la règle d'intensité finie, la sortie longue (${apresRegle.volume.longRunKm} km) est retirée parce qu'elle est plus courte que la sortie habituelle`);
-  });
+  }));
 
   await test("reprise d'un long arrêt : une semaine sans sortie longue ne porte que des footings, au plafond comme dessous", async () => {
     const footings = (ctx: AthleteContext) => buildWeekPlan(ctx, new Date(`${AUJOURDHUI}T08:00:00Z`)).filter((d) => /Endurance|R[ée]cup/i.test(d.type)).length;
@@ -1675,7 +1697,7 @@ async function main() {
     assert.match(ctxSrc, /const fin = repriseIntensite && !repriseArret \? finRegleIntensite\(repriseIntensite\.arretJours\) : REPRISE_HORS_ECHELLE_JOURS;/);
   });
 
-  await test("autour de chaque frontière : la règle, puis la marche de sortie, puis le plan normal — dans le plan et dans la feuille de route", async () => {
+  await test("autour de chaque frontière : la règle, puis la marche de sortie, puis le plan normal — dans le plan et dans la feuille de route", horsAllegement(async () => {
     let sousVu = 0, marcheVu = 0, apresVu = 0, vmaApres = 0, footingsVus = 0, seuilVu = 0, semainesJusteApres = 0, vmaJusteApres = 0;
     for (const arret of [35, 56, 57, 90]) for (const j of [13, 14, 15, 27, 28, 29, 36, 37, 38, 62, 63, 64, 69, 70, 71]) {
       const fin = finRegleIntensite(arret), sous = j < fin, marche = !sous && j < fin + 7, nom = `${arret} jours d'arrêt, ${j}ᵉ jour de reprise`;
@@ -1737,7 +1759,7 @@ async function main() {
       assert.equal(pendant.weekPlan.qBudget, 2, `${arret} jours d'arrêt, ${j}ᵉ jour : ${pendant.weekPlan.qBudget} séances de qualité au budget pendant la marche de sortie`);
       assert.match(pendant.lastSession?.effect ?? "", /→ 2 séances de qualité cette semaine\.$/, `${arret} jours d'arrêt, ${j}ᵉ jour : le bilan de la dernière séance, lu par le coureur, n'annonce pas deux séances de qualité (${pendant.lastSession?.effect})`);
     }
-  });
+  }));
 
   await test("contre-poids : un coureur sans arrêt n'a ni règle, ni marche de sortie, ni motif, et garde sa VMA", async () => {
     const regulier = await contexte({ seances: reguliere(1, 100), notifications: dixKm16 });
@@ -2320,9 +2342,9 @@ async function main() {
       const ctx = await contexte({ seances, notifications });
       return { allegee: ctx.cycle.deload, seances: ctx.weekPlan.quality.filter((q) => q.type !== "VMA") };
     });
-    // Le décalage du jour : 0, sauf quand la semaine du calendrier est allégée (alors 7). On le lit sur un coureur sans
-    // arrêt, et on vérifie qu'il sort bien de la semaine allégée.
-    const allegeeAu = (decalage: number) => sousHorloge(decalage, async () => (await contexte({ seances: reguliere(1, 100).map((w) => ({ ...w, date: decaleDe(String(w.date), decalage) })), notifications: dixKm16.map((n) => ({ ...n, data: { ...n.data, raceDate: decaleDe(String(n.data.raceDate), decalage) } })) })).cycle.deload);
+    // Le décalage du jour : 0, sauf quand la semaine du calendrier peut être allégée (alors 7). On le lit sur le CALENDRIER :
+    // un coureur témoin ne le dit plus depuis que l'allègement se mérite, et la scène tombait sur une semaine allégée.
+    const allegeeAu = (decalage: number) => Promise.resolve(semaineAllegeable(ilYa(-decalage)));
     const decalage = (await allegeeAu(0)) ? 7 : 0;
     assert.equal(await allegeeAu(decalage), false, `sous une horloge décalée de ${decalage} jours, la semaine est encore allégée`);
     assert.equal(Date, DateAvant, "l'horloge du test n'a pas été rétablie");
