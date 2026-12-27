@@ -274,14 +274,17 @@ t("relecture Premium : chaque conseil collé au « pourquoi » porte l'étiquett
   }
 });
 
-t("« anthropic » est introuvable dans src/ (le seul appel, claude-advice, est supprimé)", () => {
+t("« anthropic » est introuvable dans src/, sauf dans l'appel non branché du coach Opus", () => {
   // TOUS les fichiers de src/ (blog, textes légaux, code) : Anthropic n'est plus appelé,
   // le citer comme destinataire des données serait faux. Aucune exclusion à ce jour.
   const tous = (d: string): string[] => readdirSync(d).flatMap((n) => {
     const p = join(d, n); return statSync(p).isDirectory() ? tous(p) : [p];
   });
   const cites = tous("src").filter((f) => /anthropic/i.test(lire(f)));
-  assert.deepEqual(cites, [], `Anthropic est encore cité : ${cites.join(", ")}`);
+  // Une seule exception : l'appel du coach Opus, écrit mais PAS BRANCHÉ. Le brancher exige d'abord de déclarer Anthropic (sous-traitants et politique).
+  const dormant = "src/lib/coach/opus/claude.ts", branche = tous("src").filter((f) => !f.startsWith("src/lib/coach/opus/") && /coach\/opus|\/opus\//.test(lire(f)));
+  assert.deepEqual(cites.filter((f) => f !== dormant), [], `Anthropic est encore cité : ${cites.join(", ")}`);
+  assert.deepEqual(branche, [], `le coach Opus est branché sans qu'Anthropic soit déclaré : ${branche.join(", ")}`);
 });
 
 t("la ligne Premium des offres ne présente plus un « coach IA » : des textes rédigés par IA", () => {
