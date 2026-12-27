@@ -201,6 +201,8 @@ async function main() {
     const depuis30 = (jour: number) => Array.from({ length: Math.max(0, jour - 30) }, (_, j) => j).filter((j) => j % 2 === 0).map((j) => [30 + j, 3] as [number, number]);
     for (const km of [8, 16]) for (const [jour, attendu] of [[15, true], [20, true], [29, true], [45, true], [90, false]] as [number, boolean][])
       assert.equal((await plan({ inscrit: DEPARTS[0], jour, km, vma: false, notifs: mal, courses: depuis30(jour) })).ctx.testVmaApresPremieresSeances, attendu, `${km} km, douleur de trois jours, J${jour}`);
+    // Zéro km, douleur passée, aucune sortie : la phrase du départ explique encore l'absence de séance dure (@HeadCoach, 27/12/2026).
+    for (const jour of [20, 41]) assert.ok(JSON.stringify((await plan({ inscrit: DEPARTS[0], jour, km: 0, testLe: -10, notifs: mal })).ctx.readiness.reasonsAll).includes(PREMIERES_SEANCES_T.fr), `0 km, aucune sortie, J${jour} : aucun motif`);
     // Le plan dit la même chose que les écrans : quand le test attend, aucune séance dure (relecture du 27/12/2026 : une séance VMA à J40).
     const depuis15 = (jour: number) => Array.from({ length: jour - 15 }, (_, j) => j).filter((j) => j % 2 === 0).map((j) => [15 + j, 4] as [number, number]);
     for (const km of [8, 16]) { for (const jour of [20, 29, 36, 40]) {

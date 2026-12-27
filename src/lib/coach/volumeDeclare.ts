@@ -420,9 +420,9 @@ export const rienRecu = (km: unknown, declareLe: string, aujourdhui: string, vue
 };
 
 export const REMONTEE_T: Record<Lang, string> = {
-  fr: "ton volume remonte peu à peu après ton souci de santé, sans séance dure pour l'instant",
-  en: "your volume is building back up gradually after your health issue, with no hard sessions for now",
-  de: "dein Umfang steigt nach deinem gesundheitlichen Problem schrittweise wieder an, vorerst ohne harte Einheiten",
-  es: "tu volumen vuelve a subir poco a poco tras tu problema de salud, sin sesiones duras por ahora",
-  pt: "o teu volume volta a subir aos poucos depois do teu problema de saúde, sem treinos duros por agora",
+  fr: "après ton souci de santé, ton volume reste prudent, sans séance dure pour l'instant",
+  en: "after your health issue, your volume stays cautious, with no hard sessions for now",
+  de: "nach deinem gesundheitlichen Problem bleibt dein Umfang vorsichtig, vorerst ohne harte Einheiten",
+  es: "tras tu problema de salud, tu volumen sigue siendo prudente, sin sesiones duras por ahora",
+  pt: "depois do teu problema de saúde, o teu volume continua prudente, sem treinos duros por agora",
 };

@@ -2384,7 +2384,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const rien = petit != null && rienRecu(p?.km_semaine_declare, declareLe, todayStr, courses.filter((c) => String(c.date).slice(0, 10) >= declareLe).length);
   if (!marcheCourse && !aptitudeAttente && rien) infoFlags.push(tr((l) => RIEN_RECU_T[l]));
   if (remonte && (petit?.semainesCourues ?? 0) > 0 && !departNonObserve && !santeDuJour && !marcheCourse) infoFlags.push(tr((l) => REMONTEE_T[l]));
-  if (premieresSeances && !remonte && !departNonObserve && !rien && !marcheCourse && !aptitudeAttente) infoFlags.push(tr((l) => PREMIERES_SEANCES_T[l]));
+  if (premieresSeances && !(remonte && (petit?.semainesCourues ?? 0) > 0) && !departNonObserve && !rien && !marcheCourse && !aptitudeAttente) infoFlags.push(tr((l) => PREMIERES_SEANCES_T[l]));
   if (departNonObserve && !rien && !marcheCourse && !aptitudeAttente) infoFlags.push(tr((l) => declare?.prouve ? DEPART_PROUVE_T[l] : DEPART_DECLARE_T[l](nLoc(kmDeclares(p?.km_semaine_declare) ?? 0, l))));
   if (noMaxEffort) infoFlags.push(tr((l) => EFFORT_MAX_T[l].motif(sansIntensite)));
   if (malaiseApresEffort) infoFlags.push(tr((l) => MALAISE_T[l].motif));
