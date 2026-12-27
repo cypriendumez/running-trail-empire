@@ -2318,7 +2318,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ⚠️ AUCUNE SÉANCE DURE TANT QUE LE VOLUME EST DÉCLARÉ, PAS OBSERVÉ (26/12/2026) : posée dans la première semaine allégée, elle
   // prenait la place de deux footings (18 km courus au lieu de 25 à quatre sorties), et tout le plan repartait de ce creux.
   const departNonObserve = declare != null && !declare.observe;
-  const remonte = remonteApresSante(petit, habitudeKm);
+  // Après un souci de santé au départ, tant que quatre semaines n'ont pas été vues : à 8 km déclarés sans une sortie, la déclaration expirait et
+  // libérait le test à J15 (@HeadCoach). Test ET séances dures : retenir le test seul faisait dire aux écrans le contraire du plan (relecture, 27/12/2026).
+  const remonte = remonteApresSante(petit, habitudeKm) || (petit?.prudent === true && auDepart);
   // Zéro km déclaré : une seule valeur pour le budget, le test et l'état que lisent les écrans (`attendLesPremieresSeances`).
   const premieresSeances = attendLesPremieresSeances({ km: p?.km_semaine_declare, declareLe: p?.km_semaine_declare_le, testLe: b?.tested_at, courses, aujourdhui: todayStr });
   // Celle du DÉPART, lue par la sortie longue, les footings, la feuille de route et le calendrier. Après une longue course, la récupération a ses propres règles.
@@ -2404,8 +2406,6 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // Des JOURS de course, pas des activités : une sortie coupée en quatre n'en fait pas quatre.
   // ⚠️ NI APRÈS UN SOUCI DE SANTÉ AU DÉPART (relecture, 26/12/2026) : la douleur finie, « 6 min à fond » se posait dès le lendemain, sous un plan sans séance dure.
   const testVmaApresPremieresSeances = premieresSeances || remonte || (departNonObserve && departPrudent)
-    // Et tant que quatre semaines n'ont pas été vues : à 8 km déclarés sans une sortie, la déclaration expirait et libérait le test à J15 (@HeadCoach).
-    || (petit?.prudent === true && auDepart)
     // Et une longue course à récupérer, lue dans TOUT l'historique (`coursesLues`), courses oubliées comprises.
     || courseFraiche != null || (recup != null && recup === recupHorsObjectif) || (kmDeclares(p?.km_semaine_declare) != null && longueCourseARecuperer(coursesLues, String(p?.km_semaine_declare_le ?? "").slice(0, 10), todayStr));
   const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente || kineSansEffort || testVmaDesLe != null, douleurActive: pains.length > 0,

@@ -201,6 +201,13 @@ async function main() {
     const depuis30 = (jour: number) => Array.from({ length: Math.max(0, jour - 30) }, (_, j) => j).filter((j) => j % 2 === 0).map((j) => [30 + j, 3] as [number, number]);
     for (const km of [8, 16]) for (const [jour, attendu] of [[15, true], [20, true], [29, true], [45, true], [90, false]] as [number, boolean][])
       assert.equal((await plan({ inscrit: DEPARTS[0], jour, km, vma: false, notifs: mal, courses: depuis30(jour) })).ctx.testVmaApresPremieresSeances, attendu, `${km} km, douleur de trois jours, J${jour}`);
+    // Le plan dit la même chose que les écrans : quand le test attend, aucune séance dure (relecture du 27/12/2026 : une séance VMA à J40).
+    const depuis15 = (jour: number) => Array.from({ length: jour - 15 }, (_, j) => j).filter((j) => j % 2 === 0).map((j) => [15 + j, 4] as [number, number]);
+    for (const km of [8, 16]) { for (const jour of [20, 29, 36, 40]) {
+      const x = await plan({ inscrit: DEPARTS[0], jour, km, notifs: mal, courses: depuis15(jour) });
+      assert.deepEqual([x.ctx.testVmaApresPremieresSeances, x.ctx.weekPlan.sansDure, x.ctx.weekPlan.qBudget, x.dures], [true, true, 0, 0], `${km} km, sorties depuis J15, J${jour}`);
+      assert.ok(JSON.stringify(x.ctx.readiness.reasonsAll).includes(REMONTEE_T.fr), "et le plan dit pourquoi"); }
+      const libre = (await plan({ inscrit: DEPARTS[0], jour: 90, km, notifs: mal, courses: depuis15(90) })).ctx; assert.deepEqual([libre.testVmaApresPremieresSeances, !!libre.weekPlan.sansDure], [false, false], `${km} km, J90 : tout est rendu`); }
     assert.equal((await plan({ inscrit: DEPARTS[0], jour: 20, km: 8, vma: false })).ctx.testVmaApresPremieresSeances, false, "témoin sans souci de santé");
     // La prudence écrite au profil n'y reste pas un verrou : à J90, trois sorties par semaine depuis le départ, le test est rendu.
     assert.equal((await plan({ inscrit: DEPARTS[0], jour: 90, km: 60, vma: false, courses: Array.from({ length: 90 }, (_, j) => j).filter((j) => j % 7 % 2 === 0 && j % 7 < 5).map((j) => [j, 5] as [number, number]), profil: { km_semaine_prudent_le: DEPARTS[0] } })).ctx.testVmaApresPremieresSeances, false, "prudence écrite, J90");

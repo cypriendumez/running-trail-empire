@@ -561,6 +561,8 @@ export async function autoCoachForUser(
       if (eRetrait) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Demande de test VMA servie non retirée : ${eRetrait.code ?? "?"} ${causeStable(eRetrait.message)}` });
     } else if (!avisMedicalAttendu && !effortMaxInterdit && !ctx.pilotageSensation && !ctx.marcheCourse
       && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx)
+      // Demandé avant la douleur, il se posait pendant que le Profil disait « pas de test pour l'instant » (relecture, 27/12/2026).
+      && !ctx.testVmaApresPremieresSeances
       // ⚠️ NI UNE SEMAINE SANS INTENSITÉ VOULUE (relecture du 20/12/2026) : consignes du kiné, ou budget de qualité à
       // zéro (sans historique, fatigue, VFC, ressenti…). La règle de `qualiteAEviterDe` : on ne pousse pas l'intensité.
       // Un nombre de sorties SEUL ne l'interdit pas (23/12/2026) : le Profil acceptait la demande et rien ne venait jamais. Le

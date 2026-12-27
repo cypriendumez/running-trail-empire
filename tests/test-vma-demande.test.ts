@@ -238,7 +238,7 @@ test("le coach relit chaque interdit du test du départ avant de poser le test d
   const c = code("src/lib/ai/autoCoach.ts");
   const bloc = c.slice(c.indexOf("TYPE_TEST_VMA_DEMANDE).order"), c.indexOf("const week = semaineAvecTest"));
   assert.ok(bloc.length > 100, "bloc du test demandé introuvable");
-  for (const garde of ["!testVmaAttendLeKine(ctx)", "(ctx.weekPlan.qBudget ?? 0) > 0", "!ctx.cycle.taper", "!avisMedicalAttendu", "!effortMaxInterdit", "!ctx.pilotageSensation", "!ctx.marcheCourse", "!testVmaAttendLaReprise(ctx.weekPlan)", "!testVmaAttendLaDouleur(ctx)"]) {
+  for (const garde of ["!testVmaAttendLeKine(ctx)", "(ctx.weekPlan.qBudget ?? 0) > 0", "!ctx.cycle.taper", "!avisMedicalAttendu", "!effortMaxInterdit", "!ctx.pilotageSensation", "!ctx.marcheCourse", "!testVmaAttendLaReprise(ctx.weekPlan)", "!testVmaAttendLaDouleur(ctx)", "!ctx.testVmaApresPremieresSeances"]) {
     assert.ok(bloc.includes(garde), `interdit oublié : ${garde}`);
   }
   assert.match(bloc, /if \(eDemande\) \{\s*await journaliserEchecUneFois/, "une demande illisible doit se journaliser, sans test");
