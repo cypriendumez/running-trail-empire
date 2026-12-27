@@ -12,6 +12,7 @@ import { CompteRelie } from "@/components/intervals/CompteRelie";
 import { CartePolar, type EtatPolar } from "@/components/polar/CartePolar";
 import { POLAR_I18N } from "@/components/polar/polarI18n";
 import { CarteGarmin, type EtatGarmin } from "@/components/garmin/CarteGarmin";
+import { LienAnciennesGarmin } from "@/components/garmin/AnciennesGarmin";
 import { GARMIN_I18N } from "@/components/garmin/garminI18n";
 import { CarteHammerhead, type EtatHammerhead } from "@/components/hammerhead/CarteHammerhead";
 import { HAMMERHEAD_I18N } from "@/components/hammerhead/hammerheadI18n";
@@ -607,6 +608,10 @@ export default function SyncPage() {
             <CarteWahoo lang={lang} onEtat={setWahoo} />
           </div>
         </div>
+
+        {/* Garmin en direct n'envoie rien d'avant la liaison (26/12/2026) : le raccourci est là, avant comme après avoir relié.
+            Relié à Intervals.icu, l'historique arrive par lui : on ne propose pas un second chemin. */}
+        {configured === false && <LienAnciennesGarmin lang={lang} />}
 
         {/* ── Rien n'est relié : la carte d'autorisation, à la place du bandeau ambre dont le bouton ne faisait que
             changer d'onglet. Ce que la page a à dire avant (montre détachée, clé API coupée) se lit DANS la carte,

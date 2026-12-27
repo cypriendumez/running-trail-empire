@@ -56,6 +56,36 @@ export function joursDeRecuperation(distanceKm: number): number {
   return Math.max(1, Math.min(JOURS_MAX, Math.round(distanceKm / MILE_KM)));
 }
 
+/** En dessous, une sortie d'entraînement ; à partir de là, une course à récupérer. Choix de Pacevo. */
+const LONGUE_COURSE_KM = 20;
+/**
+ * Un semi, un marathon ou plus, couru avant le jour `avant` ou ce jour-là, se récupère encore : pas de test à fond (visa refusé, 26/12/2026).
+ * ⚠️ Lire TOUT l'historique, jamais celui d'où les courses isolées ont été retirées (`oublierAvant`) : la course oubliée pour le volume
+ * l'était aussi pour le test, libre une semaine après un marathon chez qui déclarait 12 km.
+ */
+export const longueCourseARecuperer = (sorties: readonly { date: string; distance_km?: number | null }[], avant: string, aujourdhui: string): boolean => sorties.some((s) => {
+  const jour = String(s.date).slice(0, 10), km = Number(s.distance_km ?? 0), depuis = ecartJours(aujourdhui, jour);
+  return km >= LONGUE_COURSE_KM && jour <= avant && depuis != null && depuis >= 0 && depuis <= joursDeRecuperation(km);
+});
+
+/** Un marathon, un ultra ou presque : en dessous, une très longue sortie d'entraînement reste possible. Choix de Pacevo. */
+export const TRES_LONGUE_COURSE_KM = 30;
+/**
+ * LA TRÈS LONGUE COURSE DONT IL RÉCUPÈRE ENCORE, ou `null` : de 30 km ou plus, celle qui réduit le plus aujourd'hui, avec la part de son volume pour un jour donné.
+ *
+ * ⚠️ UN MARATHON DE L'AVANT-VEILLE NE COMPTAIT PAS (visa refusé, 26/12/2026) : 60 km déclarés comblaient les jours d'avant l'inscription, et
+ * le plan posait 44 km dans les sept jours, contre 24 pour le même marathon vieux d'une semaine. Couru le lendemain de l'inscription, il faisait MONTER le volume.
+ * La part est celle du jour où commence la semaine, sans moyenne : elle ne dépasse jamais ce que donne la règle des arrêts sept jours après.
+ */
+export function tresLongueCourseRecente(sorties: readonly { date: string; distance_km?: number | null }[], aujourdhui: string): { km: number; joursDepuis: number; part: (dansJours: number) => number } | null {
+  const vues = sorties.map((s) => ({ km: Number(s.distance_km ?? 0), joursDepuis: ecartJours(aujourdhui, String(s.date).slice(0, 10)) ?? -1 }))
+    .filter((s) => s.km >= TRES_LONGUE_COURSE_KM && s.joursDepuis >= 0 && s.joursDepuis <= joursDeRecuperation(s.km));
+  // Plusieurs à la suite : chaque jour garde la plus prudente des parts (30 km juste après un 80 km n'en raccourcit pas la récupération).
+  const part = (c: { km: number; joursDepuis: number }, dansJours: number) => partVolumeDuJour(Math.max(1, c.joursDepuis) + dansJours, joursDeRecuperation(c.km));
+  const [c] = [...vues].sort((a, b) => part(a, 0) - part(b, 0) || b.km - a.km);
+  return c ? { ...c, part: (dansJours) => Math.min(...vues.map((v) => part(v, dansJours))) } : null;
+}
+
 /** « sans-intensite » : footings seulement. « reprise » : une séance courte au seuil par semaine. */
 export type PhaseApresCourse = "sans-intensite" | "reprise";
 

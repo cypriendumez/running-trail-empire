@@ -13,6 +13,7 @@
 //
 //  Un seul endroit, testé contre des activités réelles.
 // ─────────────────────────────────────────────────────────────────────────────
+import { departDuFichier, memeDepart, PREFIXE_CSV_GARMIN } from "@/lib/garmin/csv";
 import { debutActivite } from "@/lib/enregistrer/dejaMontre";
 import { sportOf } from "./sport";
 
@@ -163,7 +164,7 @@ export function memeDuree(a: number | null | undefined, b: number | null | undef
  * l'activité d'intervals.icu de même jour et de même durée REPREND la ligne (elle y écrit son
  * identifiant), une seule fois par ligne.
  */
-export type Reperes = { durees: (number | null | undefined)[]; sport?: string | null; km?: number | null };
+export type Reperes = { durees: (number | null | undefined)[]; sport?: string | null; km?: number | null; /** `start_date_local` : l'heure locale de départ. */ depart?: string | null };
 export type LigneReperes = { duration_seconds?: number | null; sport?: string | null; distance_km?: number | string | null };
 
 /**
@@ -180,8 +181,20 @@ export function ecartMemeSortie(ligne: LigneReperes, r: Reperes): number | null 
   return ecarts.length ? Math.min(...ecarts) : null;
 }
 
+/**
+ * Une ligne reprise du fichier Garmin ne se cède qu'à la MÊME HEURE (26/12/2026) : intervals.icu, branché après, n'apporte souvent que
+ * la sortie du soir, et elle réécrivait celle du matin. Sans heure des deux côtés, deux séances.
+ */
+function ecartReprise(ligne: { external_id?: string | null } & LigneReperes, r: Reperes): number | null {
+  const depart = departDuFichier(ligne.external_id);
+  if (!ligne.external_id?.startsWith(PREFIXE_CSV_GARMIN)) return ecartMemeSortie(ligne, r);
+  const autre = Date.parse(`${(r.depart ?? "").slice(0, 19)}Z`) / 1000;
+  if (depart == null || !Number.isFinite(autre) || r.sport !== "run") return null;
+  return memeDepart({ depart, secondes: ligne.duration_seconds ?? 0, km: Number(ligne.distance_km) }, { depart: autre, secondes: Math.max(0, ...r.durees.map((d) => d ?? 0)), km: Number(r.km) });
+}
+
 export function reservePolar(existing: ({ id: string; date: string; external_id?: string | null } & LigneReperes)[]) {
-  const parJour = new Map<string, ({ id: string } & LigneReperes)[]>();
+  const parJour = new Map<string, ({ id: string; external_id?: string | null } & LigneReperes)[]>();
   for (const w of existing) {
     if (!estLiaisonDirecte(w.external_id)) continue;
     parJour.set(w.date, [...(parJour.get(w.date) ?? []), w]);
@@ -191,7 +204,7 @@ export function reservePolar(existing: ({ id: string; date: string; external_id?
     if (!pool?.length) return undefined;
     // La plus PROCHE, pas la première dans la tolérance : deux sorties du jour ne se croisent pas.
     let meilleur = -1, ecartMin = Infinity;
-    pool.forEach((l, i) => { const e = ecartMemeSortie(l, r); if (e != null && e < ecartMin) { ecartMin = e; meilleur = i; } });
+    pool.forEach((l, i) => { const e = ecartReprise(l, r); if (e != null && e < ecartMin) { ecartMin = e; meilleur = i; } });
     return meilleur >= 0 ? pool.splice(meilleur, 1)[0].id : undefined;
   };
 }

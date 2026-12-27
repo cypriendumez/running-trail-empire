@@ -183,7 +183,7 @@ async function main() {
       `${ctx.volume.targetKm} km visés au lieu de ~${habitude * 0.5} (la moitié de ~${habitude} km)`);
     const motif = ctx.readiness.reasons.find((r) => /aucune course enregistrée depuis 11 jours/.test(r));
     assert.ok(motif, `l'arrêt n'est pas dit : ${JSON.stringify(ctx.readiness.reasons)}`);
-    assert.match(motif!, /Si tu as couru, ta montre ne synchronise plus/, "la piste d'une montre muette n'est pas donnée");
+    assert.match(motif!, /Si tu as couru, Pacevo n'a pas reçu tes sorties/, "la piste d'une montre muette n'est pas donnée");
     // Un fait, pas une fatigue : il ne colore pas le feu à lui seul.
     assert.equal(ctx.readiness.level, "vert", `feu ${ctx.readiness.level} pour un simple arrêt`);
     // Le motif part aussi dans les cinq langues du « pourquoi ».
@@ -648,7 +648,7 @@ async function main() {
     // La séance de reprise, déjà écrite courte, n'est pas en plus « sauvée par le plancher ».
     assert.match(ctxSrc, /floored: qb\.floored && qualiteReprise == null,/);
     // La sortie habituelle se lit AVANT l'arrêt : les footings de la reprise ne la font pas baisser.
-    assert.match(ctxSrc, /const habituelleKm = repriseIntensite \? sortieHabituelleKm\(distancesAvantArret\(sortiesPourArret\(histRuns, runs\), repriseIntensite, jourArret\)\) : null;/);
+    assert.match(ctxSrc, /const habituelleKm = repriseIntensite \? sortieHabituelleKm\(distancesAvantArret\(sortiesPourArret\(histRuns, runsDuPlan\), repriseIntensite, jourArret\)\) : null;/);
     // Au-delà de 28 jours : la même reprise d'intensité borne le budget, la sortie longue et le double seuil.
     assert.match(ctxSrc, /const repriseIntensite = repriseArret \?\? arretHorsEchelle\(joursArret, jourArret\);\s*const joursDAbsence = [^\n]*\n\s*const retourSansSortie = [^\n]*\n\s*const qualiteReprise = retourSansSortie \? \{ max: 0 as const, des: 7 \} : qualitePendantReprise\(repriseIntensite\);/);
     assert.match(ctxSrc, /const longuePlanSansSaut = recup \|\| repriseIntensite \|\| plafondLongArretMord \? Math\.min\(longRunPrevu, Math\.round\(targetKm \* 0\.3\)\) : longRunPrevu;/, "après plus de 28 jours d'arrêt, la sortie longue dépasse de nouveau la semaine visée");
@@ -979,7 +979,7 @@ async function main() {
     // La clé est le JOUR, pas le mois : deux sorties de même distance à une semaine d'écart restent deux sorties.
     assert.equal(sortiesPourArret([{ date: "2026-10-01", distance_km: 10 }, { date: "2026-10-08", distance_km: 10 }], [{ date: "2026-10-15", distance_km: 10 }]).length, 3, "des sorties de même distance, à des jours différents du même mois, sont confondues");
     const ctxSrc = codeNu("src/lib/ai/coachContext.ts");
-    assert.match(ctxSrc, /const joursArret = joursCourusPourArret\(histRuns, runs\);[\s\S]{0,1400}?\n\s*const arretAuRetour = [^\n]*\n\s*const jourArret = jourRecourse && [^\n]* \? jourRecourse : todayStr;\s*const repriseArret = repriseApresArret\(joursArret, jourArret\);/);
+    assert.match(ctxSrc, /const joursArret = joursCourusPourArret\(histRuns, runsDuPlan\);[\s\S]{0,1400}?\n\s*const arretAuRetour = [^\n]*\n\s*const jourArret = jourRecourse && [^\n]* \? jourRecourse : todayStr;\s*const repriseArret = repriseApresArret\(joursArret, jourArret\);/);
     // Plus aucune lecture de l'arrêt sur les seules séances récentes.
     assert.doesNotMatch(ctxSrc, /(repriseApresArret|arretHorsEchelle)\(runs\b/);
   });
@@ -1612,7 +1612,7 @@ async function main() {
     // synchronise plus » : une panne de synchronisation est l'autre explication du silence.
     const enPause = await contexte({ seances: [...avantArret(36 + 56 + 1, 76, 7), ...depuisReprise(36, 10, 9)] });
     assert.equal(enPause.volume.targetKm, 21, `${enPause.volume.targetKm} km visés pendant la pause : le plafond du long arrêt (50 % de 42 km) ne s'applique pas`);
-    assert.equal(ditArret(enPause), "aucune course enregistrée depuis 9 jours : 50 % au plus de ton volume d'avant l'arrêt cette semaine (règle de Daniels). Si tu as couru, ta montre ne synchronise plus : vérifie sa connexion", "le bandeau n'annonce pas le plafond du long arrêt puis l'hypothèse de la montre");
+    assert.equal(ditArret(enPause), "aucune course enregistrée depuis 9 jours : 50 % au plus de ton volume d'avant l'arrêt cette semaine (règle de Daniels). Si tu as couru, Pacevo n'a pas reçu tes sorties : vérifie que ta montre est bien reliée", "le bandeau n'annonce pas le plafond du long arrêt puis l'hypothèse de la montre");
     assert.deepEqual(dures(enPause), [], "une séance dure est posée pendant une pause en cours");
     // QUAND C'EST LA PAUSE QUI PLAFONNE LE PLUS BAS : 90 jours d'arrêt, huit jours de reprise forte, neuf jours sans
     // courir, une sortie hier. Le bandeau garde le motif de la pause (50 % du volume habituel), et, la sortie longue
@@ -1901,7 +1901,7 @@ async function main() {
     // arrêt, 12 km, est plus bas que celui de la pause ; c'est lui que le bandeau annonce, en kilomètres aussi.
     const pause = await contexte({ seances: [...avantArret(30 + 90 + 1, 76, 14 / 6), ...depuisReprise(30, 10, 9)] });
     assert.equal(pause.volume.targetKm, 12, `pause en cours pendant la reprise d'un long arrêt : ${pause.volume.targetKm} km visés`);
-    assert.match(motifDe(pause)?.fr ?? "", /^aucune course enregistrée depuis 9 jours : 12 km au plus cette semaine, ton volume d'avant l'arrêt étant déjà petit\. Si tu as couru, ta montre ne synchronise plus/, `pause en cours : le motif (${motifDe(pause)?.fr})`);
+    assert.match(motifDe(pause)?.fr ?? "", /^aucune course enregistrée depuis 9 jours : 12 km au plus cette semaine, ton volume d'avant l'arrêt étant déjà petit\. Si tu as couru, Pacevo n'a pas reçu tes sorties/, `pause en cours : le motif (${motifDe(pause)?.fr})`);
     for (const l of LANGUES) assert.doesNotMatch(motifDe(pause)?.[l] ?? "%", /%|Daniels/, `pause en cours, ${l} : un pourcentage ou Daniels est cité (${motifDe(pause)?.[l]})`);
     // LA RÈGLE D'INTENSITÉ FINIE (70ᵉ jour après 90 jours d'arrêt) : le volume reste plafonné, et il est dit. Une
     // semaine de 12 km est trop petite pour porter un seuil et un footing : elle ne porte que des footings, et le
@@ -2474,7 +2474,7 @@ async function main() {
         assert.equal(tait.replace("50", "33").length, cite.length - cite.match(/ \([^()]*Daniels[^()]*\)/)![0].length, `${l} : hors la mention de Daniels, le texte a changé (« ${cite} » / « ${tait} »)`);
       }
       // PAUSE EN COURS sous le plafond du long arrêt : le plafond, puis l'hypothèse de la montre, sans borne d'intensité.
-      const MONTRE = { fr: /ta montre ne synchronise plus/, en: /your watch is no longer syncing/, de: /synchronisiert deine Uhr nicht mehr/, es: /tu reloj ya no sincroniza/, pt: /o teu relógio deixou de sincronizar/ } as const;
+      const MONTRE = { fr: /Pacevo n'a pas reçu tes sorties/, en: /Pacevo hasn't received your runs/, de: /hat Pacevo deine Läufe nicht erhalten/, es: /Pacevo no ha recibido tus salidas/, pt: /o Pacevo não recebeu as tuas corridas/ } as const;
       const pause = MOTIF_T[l].repriseLongArret("9", true, null, "50");
       assert.match(pause, MONTRE[l as keyof typeof MONTRE], `${l} : « ${pause} » ne dit plus que la montre a pu cesser de synchroniser`);
       assert.match(pause, cle); assert.match(pause, /50\s?%/);
@@ -2528,11 +2528,12 @@ async function main() {
     }
     const ctxSrc = codeNu("src/lib/ai/coachContext.ts");
     // Le plafond entre dans un `Math.min` aux trois endroits où un volume se décide : doses de qualité, feuille de route, cible.
-    assert.match(ctxSrc, /const weeklyRef = Math\.min\(targetFrom\(15\), plafondArretKm\(0\), plafondLongArretKm\(0\)\);/);
-    assert.match(ctxSrc, /\* partCourseB\(i\),\s*plafondArretKm\(7 \* i\), plafondLongArretKm\(7 \* i\)\)\);/);
-    assert.match(ctxSrc, /partVolumeRecup \* partCourseB\(0\), plafondArretKm\(0\), plafondLongArretKm\(0\)\)\);/);
+    assert.match(ctxSrc, /const weeklyRef = Math\.min\(targetFrom\(15\), plafondArretKm\(0\), plafondLongArretKm\(0\), plafondCourseFraicheKm\(\)\);/);
+    assert.match(ctxSrc, /\* partCourseB\(i\),\s*plafondArretKm\(7 \* i\), plafondLongArretKm\(7 \* i\), plafondCourseFraicheKm\(7 \* i\)\)\);/);
+    assert.match(ctxSrc, /if \(!macroPlan\.length\) sansCourseFraicheKm = Math\.min\([^\n]*partVolumeAppliquee \* partCourseB\(0\), plafondArretKm\(0\), plafondLongArretKm\(0\)\);/);
+    assert.match(ctxSrc, /const volumeAvantCibleDeclaree = macroPlan\.length \? macroPlan\[0\]\.volumeKm : Math\.round\(Math\.min\(sansCourseFraicheKm, plafondCourseFraicheKm\(\)\)\);/);
     // Le volume d'avant l'arrêt se lit sur la réunion des deux sources, ancré avant l'arrêt.
-    assert.match(ctxSrc, /const avant = sortiesPourArret\(histRuns, runs\)\.filter\(\(w\) => String\(w\.date \?\? ""\)\.slice\(0, 10\) <= dernierJour\);/);
+    assert.match(ctxSrc, /const avant = sortiesPourArret\(histRuns, runsDuPlan\)\.filter\(\(w\) => String\(w\.date \?\? ""\)\.slice\(0, 10\) <= dernierJour\);/);
     // Et les deux profondeurs sont nommées : les 1 000 dernières séances pour la charge, 190 jours gardés pour la reprise et la capacité.
     assert.match(ctxSrc, /const HISTORIQUE_LONG_JOURS = 190;/);
     assert.match(ctxSrc, /select\(objectifSeul \? COLONNES_CHARGE_ESTIMEE : COLONNES_CHARGE\)\.eq\("user_id", userId\)\s*\.order\("date", \{ ascending: false \}\)\.limit\(1000\)/);

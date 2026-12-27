@@ -6,8 +6,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { placeSeule } from "@/lib/coach/placeSeule";
 import { sansVides, tempsCommun } from "@/lib/enregistrer/dejaMontre";
 import { colonneAbsente } from "@/lib/enregistrer/traceMontre";
+import { PREFIXE_CSV_GARMIN } from "@/lib/garmin/csv";
+import { memeCourse, type Repere } from "@/lib/garmin/csvEnBase";
 import { ecartMemeSortie } from "@/lib/intervals/workoutRow";
 import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { fuseauDuCoureur } from "@/lib/time/fuseauCoureur";
 
 export type Rangement = { fresh: number; refus: number; dejaLa: number; error?: string; status?: number };
 
@@ -51,7 +54,11 @@ async function ranger(admin: SupabaseClient, p: Demande): Promise<Rangement> {
   // ⚠️ La même sortie est peut-être DÉJÀ là par une autre source (activité reprise par intervals.icu,
   // course enregistrée au téléphone) : même jour, même SPORT, durée et distance proches
   // (`ecartMemeSortie`). La réécrire la compterait deux fois.
-  const autres = enBase.filter((w) => !w.external_id?.startsWith(p.prefixe));
+  // Une course reprise du fichier Garmin (`garmin:csv-`) porte le préfixe de la marque sans venir d'elle : c'est une autre source.
+  const deLaMarque = (id: string | null | undefined) => !!id?.startsWith(p.prefixe) && !id.startsWith(PREFIXE_CSV_GARMIN);
+  const autres = enBase.filter((w) => !deLaMarque(w.external_id));
+  const duFichier = (w: { external_id: string | null }) => !!w.external_id?.startsWith(PREFIXE_CSV_GARMIN);
+  const fuseau = autres.some(duFichier) ? await fuseauDuCoureur(admin, p.userId) : "";
   // Migration 054 (montre) peut-être pas passée : PostgREST rejetterait la ligne ENTIÈRE.
   const aAppareil = !(await admin.from("workouts").select("appareil").limit(1)).error;
   // La plus PROCHE d'abord : deux courses le même jour (30 et 32 min) dont une seule déjà en base, et
@@ -75,10 +82,12 @@ async function ranger(admin: SupabaseClient, p: Demande): Promise<Rangement> {
   }
   const recues = new Set(p.lignes.map((l) => String(l.external_id)));
   const absentes = [...reconnues].filter(([id]) => !recues.has(id) && !existantes.has(id)).map(([, r]) => r.ligne);
-  const ecrites = p.uneParUne ? enBase.filter((w) => w.external_id?.startsWith(p.prefixe) && !recues.has(w.external_id)) as unknown as Record<string, unknown>[] : [];
+  const ecrites = p.uneParUne ? enBase.filter((w) => deLaMarque(w.external_id) && !recues.has(String(w.external_id))) as unknown as Record<string, unknown>[] : [];
   const deja = new Set<Record<string, unknown>>();
   const prises = new Set<string>();
   const ecartDe = (l: Record<string, unknown>, w: (typeof autres)[number]): number | null => {
+    // Une course du fichier Garmin donne son heure : le même parcours refait le soir n'est pas celui du matin.
+    if (duFichier(w)) { const e = l.debut ? memeCourse(w, l as Repere, fuseau) : null; return e == null ? null : e - 1e6; }
     const ensemble = chevauche(l, w);
     // Une séance écrite avant que la sortie commence n'est pas elle.
     if (ensemble === false || Date.parse(w.created_at ?? "") < Date.parse(String(l.debut ?? ""))) return null;

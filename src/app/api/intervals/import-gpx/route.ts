@@ -2,8 +2,10 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { fuseauDuCoureur } from "@/lib/time/fuseauCoureur";
 import { aujourdhui, jourCivil, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { sportDuGpx, idExterneGpx, parseGPX } from "@/lib/intervals/gpx";
+import { jumelleDuFichier } from "@/lib/garmin/csvEnBase";
 import { aConsenti } from "@/lib/auth/consentement";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
 
@@ -93,7 +95,7 @@ export async function POST(req: Request) {
     if (deja) return NextResponse.json({ error: "Cette activité est déjà importée.", code: "deja" }, { status: 409 });
   }
 
-  const { data, error } = await supabase.from("workouts").insert({
+  const ligne = {
     user_id: user.id,
     title: name,
     type: name.toLowerCase().includes("trail") ? "trail" : "easy",
@@ -105,10 +107,14 @@ export async function POST(req: Request) {
     source: "manual", // enum: manual|garmin|coros|strava|apple_health|polar
     ...(sport ? { sport } : {}),
     ...(externalId ? { external_id: externalId } : {}),
-    created_at: new Date().toISOString(),
-  })
-    .select()
-    .single();
+  };
+  // Déjà reprise du fichier Garmin (sans tracé ni dénivelé) : le GPX, plus riche, prend sa ligne au lieu d'en ajouter une.
+  const { jumelle, error: eJumelle } = await jumelleDuFichier(supabase, user.id, { date: dateStr, debut: points[0].time ?? null, duration_seconds: ligne.duration_seconds, distance_km: ligne.distance_km, sport }, await fuseauDuCoureur(supabase, user.id));
+  if (eJumelle) await journaliserEchec(null, { source: "import-gpx", userId: user.id, url: "/api/intervals/import-gpx", message: `Courses du fichier Garmin illisibles, GPX non importé : ${eJumelle.code ?? "?"} ${eJumelle.message}` });
+  if (eJumelle) return NextResponse.json({ error: "Vérification impossible pour le moment, réessaie dans un instant.", code: "illisible" }, { status: 503 });
+  const { data, error } = jumelle
+    ? await supabase.from("workouts").update({ ...ligne, type: jumelle.type === "trail" ? "trail" : ligne.type, sport: sport ?? "run", avg_pace_min_km: distanceKm > 0 ? Math.min(999, Math.round((ligne.duration_seconds / 60 / distanceKm) * 100) / 100) : null }).eq("id", jumelle.id).eq("user_id", user.id).select().single()
+    : await supabase.from("workouts").insert({ ...ligne, created_at: new Date().toISOString() }).select().single();
 
   // ⚠️ Le message brut de la base partait à l'écran (en anglais), et nulle part ailleurs.
   if (error) {

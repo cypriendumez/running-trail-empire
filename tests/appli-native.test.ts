@@ -1508,6 +1508,8 @@ async function main() {
       "src/app/courses/[slug]/page.tsx": ["sasdepart", "topchrono", "tickrace.lien", "chronometrage", "nextrun", "insc.url", "classement.url", "parcours", "e.url"], // partenaires, organisateurs
       "src/app/dashboard/pps/page.tsx": ["PPS_URL"], // pps.athle.fr
       // https://www.garmin.com/privacy/connect, écrit en dur (garminI18n.ts).
+      // connect.garmin.com, constante écrite en dur dans le composant (26/12/2026).
+      "src/components/garmin/AnciennesGarmin.tsx": ["ACTIVITES_GARMIN"],
       "src/components/garmin/CarteGarmin.tsx": ["LIEN_GARMIN"],
       "src/components/intervals/GestesMontre.tsx": ["adresseConnexions(m.id)", "APP_STORE_COMPANION"], // page Connexions d'intervals.icu (23/12/2026), App Store
       "src/components/admin/AdminMessages.tsx": ["a.url"], // admin (ordinateur) : pièces jointes internes
