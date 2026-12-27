@@ -412,6 +412,17 @@ test("un historique fourni rend le budget normal", () => {
   assert.ok(inconnu.qBudget >= 2, "une donnée manquante ne doit pas être lue comme « peu de séances »");
 });
 
+test("moins de quatre séances vues : aucune séance dure, même à quelques semaines d'une course", () => {
+  // Règle confirmée par @HeadCoach le 26/12/2026 : une course proche ne la contourne pas, ni un objectif court.
+  // Seulement chez qui a déclaré ses kilomètres (choix de Cyprien, 26/12/2026) : les autres gardent leur plan.
+  for (const level of ["intermediaire", "avance"]) for (const isShortGoal of [false, true]) {
+    const b = (seancesRecentes: number | null) => computeQualityBudget({ ...SAIN, level, isShortGoal, hasObjective: true, daysToRace: 40, seancesRecentes, departDeclare: true } as never).qBudget;
+    assert.deepEqual([b(0), b(3)], [0, 0], `${level}, objectif court ${isShortGoal}`);
+    assert.ok(computeQualityBudget({ ...SAIN, level, isShortGoal, hasObjective: true, daysToRace: 40, seancesRecentes: 3 } as never).qBudget >= 1, "sans déclaration, une course proche garde sa séance");
+    assert.ok(b(4) >= 1, "quatre séances vues : la préparation reprend"); assert.equal(b(8), b(20), "huit séances vues : budget normal"); assert.equal(b(null), b(20), "nombre inconnu : aucun plafond");
+  }
+});
+
 test("les seuils sont ceux annoncés", () => {
   assert.equal(SEANCES_AVANT_QUALITE, 4, "décision d'entraîneur, à changer sciemment");
   assert.equal(SEANCES_QUALITE_LIBRE, 8, "décision d'entraîneur, à changer sciemment");

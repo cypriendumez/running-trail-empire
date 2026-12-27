@@ -12,7 +12,7 @@ import { kmPrevu } from "../src/lib/coach/prevuRealise";
 import { tresLongueCourseRecente } from "../src/lib/coach/apresCourse";
 import { computeQualityBudget } from "../src/lib/coach/qualityBudget";
 import { testVmaAttendLaReprise } from "../src/lib/health/testVmaAEviter";
-import { courseAPart, courseARecuperer, longueDiteARecuperer, COURSE_LONGUE_T, DEPART_DECLARE_T, DEPART_PROUVE_T, REMONTEE_T, RIEN_RECU_T, departDeclare, kmDeclares, niveauMontre, oublierAvant, plancherDeclare, remonteeDeclaree, testVmaAttendLesPremieresSeances, volumeDeclare } from "../src/lib/coach/volumeDeclare";
+import { courseAPart, courseARecuperer, longueDiteARecuperer, COURSE_LONGUE_T, DEPART_DECLARE_T, DEPART_PROUVE_T, REMONTEE_T, RIEN_RECU_T, departDeclare, kmDeclares, niveauMontre, oublierAvant, plancherDeclare, remonteeDeclaree, attendLesPremieresSeances, PREMIERES_SEANCES_T, semainesSansDure, volumeDeclare } from "../src/lib/coach/volumeDeclare";
 import { kmAEnregistrer, kmDemandes, kmSaisis, type Reponses } from "../src/lib/onboarding/reprise";
 import { TYPE_APTITUDE } from "../src/lib/health/aptitude";
 import { ligneCsv, lireCsvGarmin } from "../src/lib/garmin/csv";
@@ -63,7 +63,7 @@ const plusJ = (j: string, n: number) => { const d = new VraieDate(`${j}T12:00:00
 const DEPARTS = Array.from({ length: 7 }, (_, n) => plusJ("2026-11-30", n));
 const sortie = (date: string, km: number): Ligne => ({ id: `s${date}`, date, type: "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * 330), avg_hr: 135, max_hr: 160, tss: Math.round(km * 5) });
 /** [jours après l'inscription, km] */
-type Cas = { /** [jour, km] lus dans un fichier Garmin */ fichier?: [number, number][]; inscrit: string; jour?: number; km?: number | null; courses?: [number, number][]; profil?: Ligne; course?: { dans: number; km: number }; notifs?: (jour: string) => Ligne[]; gratuit?: boolean; vma?: boolean; /** jours avec une sortie à vélo */ velo?: number[] };
+type Cas = { /** [jour, km] lus dans un fichier Garmin */ fichier?: [number, number][]; inscrit: string; jour?: number; km?: number | null; courses?: [number, number][]; profil?: Ligne; course?: { dans: number; km: number }; notifs?: (jour: string) => Ligne[]; gratuit?: boolean; vma?: boolean; /** jour du test, compté de l'inscription */ testLe?: number; /** jours avec une sortie à vélo */ velo?: number[] };
 /** Les courses d'un fichier Garmin Connect, écrites en CSV puis lues par le vrai lecteur : ni charge ni dénivelé, comme en base. */
 function duFichier(c: Cas): Ligne[] {
   if (!c.fichier?.length) return [];
@@ -81,7 +81,7 @@ async function plan(c: Cas) {
     const ctx = await buildAthleteContext(fauxClient({
       profiles: [{ id: "u", preferred_language: "fr", age: 32, running_years: 4, available_days: [0, 1, 2, 3, 4, 5, 6], health_conditions: [], injury_zones: [], health_declared: true, peut_courir_30min: true,
         target_weekly_km: null, days_per_week: 5, ...(c.km === undefined ? {} : { km_semaine_declare: c.km, km_semaine_declare_le: c.inscrit }), ...c.profil }],
-      performance_baselines: c.vma === false ? [] : [{ vma_kmh: 16, max_hr: 190, tested_at: jour }],
+      performance_baselines: c.vma === false ? [] : [{ vma_kmh: 16, max_hr: 190, tested_at: c.testLe == null ? jour : plusJ(c.inscrit, c.testLe) }],
       notifications: [...(c.notifs?.(jour) ?? []), ...(c.course ? [{ user_id: "u", type: "race_objective", created_at: `${plusJ(c.inscrit, -1)}T12:00:00Z`, data: { race: "Course", raceDate: plusJ(jour, c.course.dans), distanceKm: c.course.km, targetSeconds: c.course.km * 300, targetTime: "" } }] : [])],
       hrv_data: [], sleep_data: [], shoes: [], weight_logs: [], workouts: [...(c.courses ?? []).map(([j, k]) => sortie(plusJ(c.inscrit, j), k)), ...(c.velo ?? []).map((j) => ({ ...sortie(plusJ(c.inscrit, j), 25), id: `v${j}`, sport: "bike" })), ...duFichier(c)],
     }), "u", c.gratuit ? { objectifSeul: true } : {});
@@ -139,11 +139,87 @@ async function main() {
     const pl = (depart: number, semainesCourues: number, h = 0, couru = [15, 15, 15, 15]) => plancherDeclare(15, { depart, vise: depart, prudent: false, semainesCourues }, h, { semainesKm: couru, ordinaire: 8 });
     assert.deepEqual([plancherDeclare(15, null, 0, { semainesKm: [], ordinaire: 8 }), pl(8, 0), pl(8, 4), pl(8, 6), pl(8, 30), pl(8, 0, 11), pl(48, 0)], [15, 8, 8, 10, 15, 12, 15]);
   });
-  await test("zéro kilomètre : petit départ, et pas de test à fond avant quatre séances vues", async () => {
+  await test("zéro kilomètre : petit départ, et ni test à fond ni séance dure avant six jours de course sur quatre semaines", async () => {
     const p = await plan({ inscrit: DEPARTS[0], km: 0, vma: false }); entre(p.km, 6, 8, "0 km"); assert.equal(p.ctx.testVmaApresPremieresSeances, true);
-    const q = await plan({ inscrit: DEPARTS[0], jour: 9, km: 0, vma: false, courses: [[1, 2], [3, 2], [5, 2], [7, 3]] }); assert.equal(q.ctx.testVmaApresPremieresSeances, false);
+    const q = await plan({ inscrit: DEPARTS[0], jour: 9, km: 0, vma: false, courses: [[1, 2], [3, 2], [5, 2], [7, 3]] }); assert.equal(q.ctx.testVmaApresPremieresSeances, true, "quatre sorties en huit jours : trop tôt");
     assert.equal((await plan({ inscrit: DEPARTS[0], km: 60, vma: false })).ctx.testVmaApresPremieresSeances, false);
-    assert.equal(testVmaAttendLesPremieresSeances(null, 0), false);
+    // Jours de course comptés à rebours d'aujourd'hui. Six au moins, dans les 56 derniers jours, le premier il y a 28 jours ou plus.
+    const J = "2027-03-01", il = (n: number) => plusJ(J, -n);
+    const attend = (il_y_a: number[], o: { km?: unknown; declareLe?: unknown; testLe?: unknown } = {}) => attendLesPremieresSeances({ km: 0, declareLe: il(100), testLe: null, courses: il_y_a.map((n) => ({ date: il(n) })), aujourdhui: J, ...o });
+    assert.deepEqual([attend([27, 24, 20, 13, 10, 3]), attend([28, 24, 20, 13, 10, 3])], [true, false], "27 jours, puis 28");
+    assert.deepEqual([attend([40, 30, 20, 17, 6]), attend([40, 30, 20, 17, 6, 0])], [true, false], "cinq jours, puis six");
+    assert.equal(attend([30, 30, 20, 20, 10, 10]), true, "six sorties sur trois jours");
+    assert.deepEqual([attend([57, 42, 35, 28, 21, 14]), attend([56, 42, 35, 28, 21, 14])], [true, false], "la fenêtre de 56 jours");
+    assert.equal(attend([28, 24, 20, 13, 10, -2]), true, "une sortie datée de demain ne compte pas");
+    assert.deepEqual([null, "", 1, 15, 60].map((km) => attend([], { km })), [false, false, false, false, false], "les autres réponses ne changent rien");
+    // Un test passé au moins 28 jours après la réponse éteint la règle ; avant, le jour même, demain, ou sans date de réponse : non.
+    assert.deepEqual([110, 100, 73, 72, 0, -1].map((n) => attend([], { testLe: `${il(n)}T09:00:00Z` })), [true, true, true, false, false, true], "la date du test");
+    assert.deepEqual([null, "hier"].map((declareLe) => attend([], { declareLe, testLe: il(10) })), [true, true], "réponse sans date");
+    // Dans le vrai coach : trois sorties par semaine, avec ou sans course isolée d'avant l'inscription, puis un passé déjà visible.
+    const trois = (jour: number) => Array.from({ length: jour }, (_, j) => j).filter((j) => [1, 3, 5].includes(j % 7)).map((j) => [j, 3] as [number, number]);
+    for (const avant of [[], [[-40, 8]]] as [number, number][][]) for (const [jour, attendu] of [[16, true], [28, true], [30, false]] as [number, boolean][])
+      assert.equal((await plan({ inscrit: DEPARTS[0], jour, km: 0, vma: false, courses: [...avant, ...trois(jour)] })).ctx.testVmaApresPremieresSeances, attendu, `J${jour}, avant ${JSON.stringify(avant)}`);
+    assert.equal((await plan({ inscrit: DEPARTS[0], km: 0, vma: false, courses: Array.from({ length: 25 }, (_, n) => [-2 * n - 1, 4] as [number, number]) })).ctx.testVmaApresPremieresSeances, false, "trois par semaine déjà visibles");
+    // Une sortie par semaine, une ratée sur sept : le test vient quand même.
+    const une = (jour: number) => Array.from({ length: jour }, (_, j) => j).filter((j) => j % 7 === 0 && j % 49 !== 14).map((j) => [j, 3] as [number, number]);
+    for (const [jour, attendu] of [[42, true], [43, false]] as [number, boolean][]) assert.equal((await plan({ inscrit: DEPARTS[0], jour, km: 0, vma: false, courses: une(jour) })).ctx.testVmaApresPremieresSeances, attendu, `une par semaine, J${jour}`);
+    // Il ne commence qu'un mois, ou 200 jours, après l'inscription : ni date de fin, ni séance dure pendant que le test attend.
+    for (const debut of [30, 200]) {
+      const tard = (n: number, o: Partial<Cas> = {}) => plan({ inscrit: DEPARTS[0], jour: debut + n, km: 0, testLe: -10, courses: Array.from({ length: n }, (_, j) => j).filter((j) => [0, 2, 4, 6].includes(j % 7)).map((j) => [debut + j, 10] as [number, number]), ...o }); // 40 km par semaine : à petit volume, le coach ne pose rien de dur à personne
+      const tot = await tard(20), pret = await tard(30), sans = await tard(20, { km: undefined }), dit = (x: Awaited<ReturnType<typeof plan>>, m: string) => JSON.stringify(x.ctx.readiness.reasonsAll).includes(m);
+      assert.deepEqual([tot.ctx.testVmaApresPremieresSeances, tot.ctx.weekPlan.qBudget, tot.ctx.weekPlan.recup?.budgetSans ?? 0], [true, 0, 0], `début J${debut}, vingt jours après`);
+      assert.ok(sans.ctx.weekPlan.qBudget > 0, "témoin : sans déclaration, le budget est ouvert"); assert.ok(pret.ctx.weekPlan.qBudget > 0 && !pret.ctx.testVmaApresPremieresSeances, `début J${debut}, trente jours après`);
+      assert.ok(dit(tot, PREMIERES_SEANCES_T.fr) && !dit(tot, REMONTEE_T.fr), "le motif parle d'un souci de santé, ou se tait"); assert.ok(!dit(pret, PREMIERES_SEANCES_T.fr) && !dit(sans, PREMIERES_SEANCES_T.fr));
+      // Test passé quatre semaines après sa réponse : plus rien n'attend, même sans course récente.
+      if (debut === 30) assert.equal((await tard(20, { testLe: 28 })).ctx.testVmaApresPremieresSeances, false);
+    }
+    // La sortie longue et la feuille de route disent la même chose que le motif : ni fin accélérée, ni « semaine prochaine : Seuil ».
+    const gros = (km: number | null | undefined, n: number) => plan({ inscrit: DEPARTS[0], jour: 30 + n, km, testLe: -10, course: { dans: 70, km: 21.1 }, courses: Array.from({ length: n }, (_, j) => j).filter((j) => j % 7 < 5).map((j) => [30 + j, 13] as [number, number]) });
+    const vite = (x: Awaited<ReturnType<typeof plan>>) => x.semaine.some((s) => /longue/i.test(s.type) && (s.tags ?? []).some((e) => /Progressif|Spécifique/.test(e)));
+    for (const n of [20, 26]) {
+      const zero = await gros(0, n), temoin = await gros(undefined, n);
+      assert.equal(zero.ctx.weekPlan.sansDure, true); assert.equal(vite(zero), false, `J${n} : la sortie longue finit vite`); assert.equal(vite(temoin), true, "témoin : la fin accélérée existe sans déclaration");
+      assert.deepEqual(zero.ctx.macroPlan.slice(0, 2).map((m) => m.quality), [[], []], `J${n} : la feuille de route annonce une séance dure`); assert.ok(zero.ctx.macroPlan[2].quality.length > 0, "la suite de la préparation reste annoncée"); assert.ok(temoin.ctx.macroPlan[1].quality.length > 0);
+    }
+    assert.deepEqual([[], [0], [6], [7], [13], [14], [27], [60]].map((l) => semainesSansDure(l.map((x) => ({ date: il(x) })), J)), [4, 4, 4, 3, 3, 2, 2, 4]);
+    // Les footings non plus : ni lignes droites, ni dernier tiers plus rapide. Tout revient une fois la règle levée, à kilomètres égaux.
+    const vifs = (x: Awaited<ReturnType<typeof plan>>) => x.semaine.filter((s) => /Footing progressif|lignes droites/i.test(s.title)).length;
+    const cinq = (km: number | undefined, jour: number) => plan({ inscrit: DEPARTS[0], jour, km, testLe: -10, courses: Array.from({ length: jour }, (_, j) => j).filter((j) => j % 7 < 5).map((j) => [j, 8] as [number, number]) });
+    for (const km of [0, 25, 60]) { const x = await cinq(km, 20); assert.equal(x.ctx.weekPlan.sansDure, true); assert.equal(vifs(x), 0, `${km} km, J20 : ${x.semaine.map((s) => s.title)}`); }
+    assert.ok(vifs(await cinq(60, 30)) > 0, "ils reviennent"); assert.ok(vifs(await cinq(undefined, 20)) > 0, "témoin sans déclaration");
+    const coach = readFileSync("src/lib/ai/autoCoach.ts", "utf8"), calendrier = readFileSync("src/components/training/CalendarView.tsx", "utf8");
+    assert.match(coach, /lignesRetireesParDouleur\(footings\.length,[^;]*effortMax: [^\n]*ctx\.weekPlan\.sansDure,/, "l'écran Santé attribue à la douleur ce que cette règle retire");
+    // La phrase « dès que la fatigue redescend » se tait : l'état le dit au calendrier, et s'efface avec le plan.
+    assert.match(coach, /\.\.\.\(ctx\.weekPlan\.sansDure \? \{ sansDure: true \} : \{\}\)/); assert.match(coach, /DU_PLAN_EFFACE = \[[^\]]*"sansDure"/);
+    assert.match(calendrier, /suiteObjectif = hasObjective && !\(noQuality && state\.sansDure\);/); assert.match(calendrier, /\{suiteObjectif && <p[^>]*>\{t\(noQuality \? "cal\.why\.noQualityTail"/);
+    // Souci de santé au départ, fini depuis : pas de test à fond tant que le volume remonte. Sans souci de santé, 60 km : libre.
+    for (const jour of [0, 3, 10, 20]) assert.equal((await plan({ inscrit: DEPARTS[0], jour, km: 60, vma: false, courses: Array.from({ length: jour }, (_, j) => j).filter((j) => j % 2 === 0).map((j) => [j, 4] as [number, number]), profil: { km_semaine_prudent_le: DEPARTS[0] } })).ctx.testVmaApresPremieresSeances, true, `après un souci de santé, J${jour}`);
+    // À 8 km déclarés, il n'a rien à remonter : c'est le départ prudent lui-même qui retient le test.
+    for (const prudent of [true, false]) assert.equal((await plan({ inscrit: DEPARTS[0], jour: 3, km: 8, vma: false, courses: [[1, 3]], profil: prudent ? { km_semaine_prudent_le: DEPARTS[0] } : {} })).ctx.testVmaApresPremieresSeances, prudent, `8 km, souci de santé : ${prudent}`);
+    // Et sans une seule sortie : la déclaration expire à quatorze jours, pas la prudence. Elle se lève quatre semaines après la première course.
+    const mal = (jour: string): Ligne[] => [{ id: "d", user_id: "u", type: "pain_report", created_at: `${DEPARTS[0]}T08:00:00Z`, data: { zone: "genou", level: 4, date: DEPARTS[0], ...(jour >= plusJ(DEPARTS[0], 3) ? { etat: "resolu", majA: plusJ(DEPARTS[0], 3) } : {}) } }];
+    const depuis30 = (jour: number) => Array.from({ length: Math.max(0, jour - 30) }, (_, j) => j).filter((j) => j % 2 === 0).map((j) => [30 + j, 3] as [number, number]);
+    for (const km of [8, 16]) for (const [jour, attendu] of [[15, true], [20, true], [29, true], [45, true], [90, false]] as [number, boolean][])
+      assert.equal((await plan({ inscrit: DEPARTS[0], jour, km, vma: false, notifs: mal, courses: depuis30(jour) })).ctx.testVmaApresPremieresSeances, attendu, `${km} km, douleur de trois jours, J${jour}`);
+    // Zéro km, douleur passée, aucune sortie : la phrase du départ explique encore l'absence de séance dure (@HeadCoach, 27/12/2026).
+    for (const jour of [20, 41]) assert.ok(JSON.stringify((await plan({ inscrit: DEPARTS[0], jour, km: 0, testLe: -10, notifs: mal })).ctx.readiness.reasonsAll).includes(PREMIERES_SEANCES_T.fr), `0 km, aucune sortie, J${jour} : aucun motif`);
+    // Le plan dit la même chose que les écrans : quand le test attend, aucune séance dure (relecture du 27/12/2026 : une séance VMA à J40).
+    const depuis15 = (jour: number) => Array.from({ length: jour - 15 }, (_, j) => j).filter((j) => j % 2 === 0).map((j) => [15 + j, 4] as [number, number]);
+    for (const km of [8, 16]) { for (const jour of [20, 29, 36, 40]) {
+      const x = await plan({ inscrit: DEPARTS[0], jour, km, notifs: mal, courses: depuis15(jour) });
+      assert.deepEqual([x.ctx.testVmaApresPremieresSeances, x.ctx.weekPlan.sansDure, x.ctx.weekPlan.qBudget, x.dures], [true, true, 0, 0], `${km} km, sorties depuis J15, J${jour}`);
+      assert.ok(JSON.stringify(x.ctx.readiness.reasonsAll).includes(REMONTEE_T.fr), "et le plan dit pourquoi"); }
+      const libre = (await plan({ inscrit: DEPARTS[0], jour: 90, km, notifs: mal, courses: depuis15(90) })).ctx; assert.deepEqual([libre.testVmaApresPremieresSeances, !!libre.weekPlan.sansDure], [false, false], `${km} km, J90 : tout est rendu`); }
+    assert.equal((await plan({ inscrit: DEPARTS[0], jour: 20, km: 8, vma: false })).ctx.testVmaApresPremieresSeances, false, "témoin sans souci de santé");
+    // La prudence écrite au profil n'y reste pas un verrou : à J90, trois sorties par semaine depuis le départ, le test est rendu.
+    assert.equal((await plan({ inscrit: DEPARTS[0], jour: 90, km: 60, vma: false, courses: Array.from({ length: 90 }, (_, j) => j).filter((j) => j % 7 % 2 === 0 && j % 7 < 5).map((j) => [j, 5] as [number, number]), profil: { km_semaine_prudent_le: DEPARTS[0] } })).ctx.testVmaApresPremieresSeances, false, "prudence écrite, J90");
+    const remonteEncore = await plan({ inscrit: DEPARTS[0], jour: 40, km: 60, vma: false, courses: Array.from({ length: 40 }, (_, j) => j).filter((j) => j % 2 === 0).map((j) => [j, 4] as [number, number]), profil: { km_semaine_prudent_le: DEPARTS[0] } });
+    assert.deepEqual([remonteEncore.ctx.weekPlan.sansDure, remonteEncore.ctx.testVmaApresPremieresSeances], [true, true], "la remontée après quatre semaines vues");
+    // Un an à trois sorties par semaine, deux mois d'arrêt, reprise depuis dix jours : la phrase dit sur quelle durée on compte.
+    const ancien = await plan({ inscrit: DEPARTS[0], jour: 370, km: 0, testLe: -10, courses: Array.from({ length: 370 }, (_, j) => j).filter((j) => [0, 2, 4].includes(j % 7) && (j < 300 || j >= 360)).map((j) => [j, 5] as [number, number]) });
+    assert.ok(ancien.ctx.readiness.reasonsAll && JSON.stringify(ancien.ctx.readiness.reasonsAll).includes("six jours de course en huit semaines"));
+    // En marche-course ou avis médical attendu, un autre motif parle déjà.
+    for (const o of [{ profil: { peut_courir_30min: false } }, { notifs: () => [{ id: "a", user_id: "u", type: TYPE_APTITUDE, created_at: `${DEPARTS[0]}T08:00:00Z`, data: { oui: ["maladieConnue"], date: DEPARTS[0], avisMedecin: null } }] }] as Partial<Cas>[]) assert.ok(!JSON.stringify((await plan({ inscrit: DEPARTS[0], jour: 20, km: 0, testLe: -10, ...o })).ctx.readiness.reasonsAll).includes(PREMIERES_SEANCES_T.fr), JSON.stringify(o));
     const cooper = (x: { ctx: unknown }) => /propose-lui un test simple/.test((x.ctx as { text: string }).text);
     assert.equal(cooper(p), false, "le coach propose un test à fond à qui ne court plus"); assert.equal(cooper(await plan({ inscrit: DEPARTS[0], km: 60, vma: false })), true);
     assert.match(readFileSync("src/lib/ai/autoCoach.ts", "utf8"), /if \(testVmaDu [^\n]*&& !ctx\.testVmaApresPremieresSeances && place/);
@@ -623,7 +699,7 @@ async function main() {
     // Relecture du 26/12/2026 : « La semaine prochaine : VMA » sous un plan qui n'en posait aucune.
     for (const inscrit of [DEPARTS[0], DEPARTS[4]]) {
       const route = async (longue: number) => (await plan({ inscrit, km: 50, profil: { longue_declaree_km: longue }, course: { dans: 90, km: 21.1 } })).ctx as unknown as { macroPlan: { quality: string[] }[] };
-      assert.deepEqual((await route(42)).macroPlan.slice(1, 4).map((s) => s.quality.length), [0, 0, 0]); assert.ok((await route(16)).macroPlan[1].quality.length > 0, "témoin");
+      assert.deepEqual((await route(42)).macroPlan.slice(1, 4).map((s) => s.quality.length), [0, 0, 0]); assert.ok((await route(16)).macroPlan.slice(4).some((s) => s.quality.length > 0), "témoin : la préparation reste annoncée après les quatre semaines sans séance dure");
     }
   });
   await test("un déclarant avec un vrai passé, un marathon, puis le plan suivi quatre mois : il retrouve son volume", async () => {
@@ -779,6 +855,12 @@ async function main() {
     const le = "2026-12-01", dite = (longue: unknown, c: [number, number][] = [], declareLe: unknown = le) => longueDiteARecuperer(c.map(([j, k]) => ({ date: plusJ(le, j), distance_km: k })), { longue, declareLe });
     assert.deepEqual(dite(42), { date: le, distance_km: 42 }); assert.equal(dite(39), null); assert.equal(dite(null), null); assert.equal(dite(42, [], null), null);
     assert.equal(dite(42, [[-35, 42.2]]), null, "déjà lue dans ses séances : sa vraie date parle"); assert.ok(dite(42, [[-10, 20]])); assert.ok(dite(42, [[-43, 42.2]]));
+  });
+  await test("42 km courus aujourd'hui, hors objectif : aucune séance dure au budget, le soir même", async () => {
+    const passe: [number, number][] = Array.from({ length: 84 }, (_, i) => i - 84).filter((x) => [0, 1, 3, 5].includes(((x % 7) + 7) % 7)).map((x): [number, number] => [x, 15]);
+    const budget = async (km: number) => (await plan({ inscrit: DEPARTS[0], testLe: -10, courses: [...passe, [0, km]], profil: { days_per_week: 4 } })).ctx.weekPlan;
+    const [longue, courte] = [await budget(42.2), await budget(10)];
+    assert.equal(longue.qBudget, 0); assert.ok(courte.qBudget > 0, "témoin : 10 km ce jour-là"); assert.equal(longue.sansDure, undefined, "ce n'est pas un départ : la récupération a ses propres phrases");
   });
   await test("« 42 km au plus long » dit par qui a déjà ses vraies séances : elles parlent, le plan ne change pas", async () => {
     const lu = (p: Awaited<ReturnType<typeof plan>>) => [p.km, ...p.semaine.map((x) => `${x.date} ${x.type} ${kmPrevu(x as never)}`)];

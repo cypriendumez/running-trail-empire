@@ -29,7 +29,11 @@ export const DECLARE_VALABLE_JOURS = 14;
 const FENETRE = 56;
 /** À partir de là, le déclaré ne dépasse plus la plus grosse semaine vraiment vue. */
 const PREUVE_JOURS = 14;
-export const SEANCES_AVANT_TEST_SI_ZERO = 4;
+/**
+ * Zéro km déclaré : jours de course à voir avant tout effort dur, ancienneté du premier, et fenêtre où ils se comptent. Choix de prudence de
+ * Pacevo, sans source publiée. ⚠️ SIX, PAS HUIT : à une sortie par semaine, une seule semaine ratée sur sept repoussait le test pour toujours.
+ */
+export const JOURS_COURUS_AVANT_DUR = 6, ANCIENNETE_AVANT_DUR = 28, FENETRE_AVANT_DUR = 56;
 /** Après une séance puis un arrêt, l'habitude comblée fond jour après jour : la moitié de ce repère laisse une petite semaine, jamais zéro. */
 export const HABITUDE_ARRET_MIN_KM = 16;
 
@@ -332,8 +336,42 @@ export function petitDepart(o: { km: unknown; declareLe: unknown; sorties: numbe
   return { depart: depart(o.prudent), vise: depart(false), prudent: o.prudent, semainesCourues: semaines(o.courses.map((c) => String(c.date).slice(0, 10)).filter((d) => d >= le), le) };
 }
 
-/** Zéro kilomètre déclaré : un arrêt dont on ne sait rien. Pas d'effort maximal avant quelques séances vues. */
-export const testVmaAttendLesPremieresSeances = (km: unknown, seancesVues: number): boolean => kmDeclares(km) === 0 && seancesVues < SEANCES_AVANT_TEST_SI_ZERO;
+/**
+ * Zéro kilomètre déclaré : ni test à fond ni séance dure avant six jours de course étalés sur quatre semaines (règle de @HeadCoach, 26/12/2026).
+ * ⚠️ QUATRE SORTIES NE SUFFISAIENT PAS : le test de 6 minutes à fond tombait parfois au cinquième jour, chez quelqu'un qui ne courait pas.
+ * ⚠️ LE TEST ET LES SÉANCES DURES ENSEMBLE (relecture) : première course un mois après l'inscription, et le plan posait une séance dure deux
+ * semaines plus tard, le jour même où le test était jugé trop tôt et où l'accueil écartait l'effort dur.
+ * ⚠️ SANS LIMITE DE DURÉE, VOLONTAIREMENT : éteinte à une date, elle laissait le test libre avant la première course de qui commence six mois
+ * après. Elle se lève sur ce qu'il a fait : ses jours de course (elle revient après deux mois d'arrêt), et pour de bon après un test passé au moins quatre semaines après sa réponse. Pas dès le
+ * jour de la réponse : une VMA simplement saisie à l'inscription ouvrait les séances dures.
+ * @param o.courses celles du plan (`oublierAvant`) : avec toutes, une course isolée d'avant l'inscription libérait le test à J16
+ */
+export function attendLesPremieresSeances(o: { km: unknown; declareLe: unknown; testLe: unknown; courses: readonly { date: string }[]; aujourdhui: string }): boolean {
+  if (kmDeclares(o.km) !== 0) return false;
+  const jour = (v: unknown) => { const d = String(v ?? "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null; };
+  const le = jour(o.declareLe), test = jour(o.testLe);
+  if (le && test && test >= decaleJour(le, ANCIENNETE_AVANT_DUR) && test <= o.aujourdhui) return false;
+  const jours = new Set(o.courses.map((c) => String(c.date).slice(0, 10)).filter((d) => d >= decaleJour(o.aujourdhui, -FENETRE_AVANT_DUR) && d <= o.aujourdhui));
+  return jours.size < JOURS_COURUS_AVANT_DUR || ![...jours].some((d) => d <= decaleJour(o.aujourdhui, -ANCIENNETE_AVANT_DUR));
+}
+
+/**
+ * Sans séance dure, combien de semaines de la feuille de route commencent encore sous la règle : la semaine en cours et la suivante au
+ * moins, puis jusqu'aux 28 jours d'ancienneté. ⚠️ « Semaine prochaine : Seuil » s'affichait sous « pas de séance dure » (relecture, 26/12/2026).
+ */
+export function semainesSansDure(courses: readonly { date: string }[], aujourdhui: string): number {
+  const du = decaleJour(aujourdhui, -FENETRE_AVANT_DUR), jours = courses.map((c) => String(c.date).slice(0, 10)).filter((d) => d >= du && d <= aujourdhui).sort();
+  return Math.max(2, Math.ceil((ANCIENNETE_AVANT_DUR - (jours.length ? ecartJours(jours[0], aujourdhui) : 0)) / 7));
+}
+
+/** Le motif du plan tant que `attendLesPremieresSeances`, une fois le départ déclaré passé. La fenêtre s'y dit : « six jours » seuls étaient faux pour qui a couru un an puis s'est arrêté. */
+export const PREMIERES_SEANCES_T: Record<Lang, string> = {
+  fr: "des footings faciles d'abord : pas de séance dure avant six jours de course en huit semaines, étalés sur quatre semaines au moins",
+  en: "easy runs first: no hard sessions until you have run on six days within eight weeks, spread over at least four weeks",
+  de: "erst lockere Läufe: keine harten Einheiten, bevor du innerhalb von acht Wochen an sechs Tagen gelaufen bist, verteilt auf mindestens vier Wochen",
+  es: "primero rodajes suaves: sin sesiones duras hasta que hayas corrido seis días en ocho semanas, repartidos en al menos cuatro semanas",
+  pt: "primeiro corridas leves: sem treinos duros até teres corrido em seis dias em oito semanas, distribuídos por pelo menos quatro semanas",
+};
 
 /** Ce que le plan dit de son point de départ, dans les 5 langues. */
 export const DEPART_DECLARE_T: Record<Lang, (km: string) => string> = {
@@ -382,9 +420,9 @@ export const rienRecu = (km: unknown, declareLe: string, aujourdhui: string, vue
 };
 
 export const REMONTEE_T: Record<Lang, string> = {
-  fr: "ton volume remonte peu à peu après ton souci de santé, sans séance dure pour l'instant",
-  en: "your volume is building back up gradually after your health issue, with no hard sessions for now",
-  de: "dein Umfang steigt nach deinem gesundheitlichen Problem schrittweise wieder an, vorerst ohne harte Einheiten",
-  es: "tu volumen vuelve a subir poco a poco tras tu problema de salud, sin sesiones duras por ahora",
-  pt: "o teu volume volta a subir aos poucos depois do teu problema de saúde, sem treinos duros por agora",
+  fr: "après ton souci de santé, ton volume reste prudent, sans séance dure pour l'instant",
+  en: "after your health issue, your volume stays cautious, with no hard sessions for now",
+  de: "nach deinem gesundheitlichen Problem bleibt dein Umfang vorsichtig, vorerst ohne harte Einheiten",
+  es: "tras tu problema de salud, tu volumen sigue siendo prudente, sin sesiones duras por ahora",
+  pt: "depois do teu problema de saúde, o teu volume continua prudente, sem treinos duros por agora",
 };

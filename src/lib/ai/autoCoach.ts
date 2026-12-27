@@ -102,7 +102,7 @@ async function marcheCourseDe(admin: Admin, userId: string): Promise<ProgrammeMa
 }
 
 /** Ce que l'état du coach dit d'UN plan (affiché au calendrier, au tableau de bord et dans Santé) : faux dès que le test l'a remplacé. */
-const DU_PLAN_EFFACE = ["readiness", "reasons", "advice", "qBudget", "qualityFloored", "plannedQuality", "nextWeekQuality", "prochaineQualite", "qualiteManquee",
+const DU_PLAN_EFFACE = ["readiness", "reasons", "advice", "qBudget", "sansDure", "qualityFloored", "plannedQuality", "nextWeekQuality", "prochaineQualite", "qualiteManquee",
   "targetKm", "semaineCoupee", "longRunKm", "recuperation", "marcheCourse", "douleurEffets", "consignes", "cross", "lastSession", "nuitRecalee"] as const;
 
 /** Une séance prévue dure. Un « Test » ne compte pas : il s'affiche chaque jour, et un footing couru à sa place n'est pas une séance dure. */
@@ -561,6 +561,8 @@ export async function autoCoachForUser(
       if (eRetrait) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Demande de test VMA servie non retirée : ${eRetrait.code ?? "?"} ${causeStable(eRetrait.message)}` });
     } else if (!avisMedicalAttendu && !effortMaxInterdit && !ctx.pilotageSensation && !ctx.marcheCourse
       && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx)
+      // Demandé avant la douleur, il se posait pendant que le Profil disait « pas de test pour l'instant » (relecture, 27/12/2026).
+      && !ctx.testVmaApresPremieresSeances
       // ⚠️ NI UNE SEMAINE SANS INTENSITÉ VOULUE (relecture du 20/12/2026) : consignes du kiné, ou budget de qualité à
       // zéro (sans historique, fatigue, VFC, ressenti…). La règle de `qualiteAEviterDe` : on ne pousse pas l'intensité.
       // Un nombre de sorties SEUL ne l'interdit pas (23/12/2026) : le Profil acceptait la demande et rien ne venait jamais. Le
@@ -967,6 +969,8 @@ export async function autoCoachForUser(
     ...(ctx.testVmaApresAbsence || ctx.testVmaApresPremieresSeances || (absenceAuTest && !testASaisir) ? { testApresAbsence: true } : {}),
     advice: ctx.readiness.advice.slice(0, 400),
     qBudget: ctx.weekPlan.qBudget,
+    // Le calendrier ne dit pas « il reprend dès que la fatigue redescend » : ce n'est pas la fatigue.
+    ...(ctx.weekPlan.sansDure ? { sansDure: true } : {}),
     // La dernière qualité n'a survécu que grâce au plancher « préparation en cours » :
     // le bandeau doit le dire, sinon l'athlète voit une séance allégée sans savoir
     // qu'elle a failli disparaître, ni pourquoi elle est raccourcie.
@@ -994,7 +998,7 @@ export async function autoCoachForUser(
         const deuxieme = footings[1]?.date;
         return lignesRetireesParDouleur(footings.length,
           { taper: ctx.cycle.taper, semaineCourse: week.some((d: PlanDay) => d.type === "Course"), sansHistorique: ctx.noHistory,
-            effortMax: !!ctx.effortMaximalInterdit || !!ctx.weekPlan.footingsChoisis,
+            effortMax: !!ctx.effortMaximalInterdit || !!ctx.weekPlan.footingsChoisis || !!ctx.weekPlan.sansDure,
             lignesPermises: !!ctx.weekPlan.lignesPermises,
             lendemainLongue: footings.length === 1 && ((!!ctx.weekPlan.longueHier && footings[0].date === today) || week.some((d: PlanDay) => d.type === "Sortie longue" && ecartJours(footings[0].date, d.date) === 1)),
             reprise: lignesRetireesParReprise({ reprise: !!ctx.weekPlan.repriseArret, qualiteDes: ctx.weekPlan.qualiteDes ?? 0,

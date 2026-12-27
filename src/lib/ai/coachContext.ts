@@ -45,7 +45,7 @@ import { MOTIF_T } from "@/lib/coach/reasonsI18n";
 import { detteSommeil, chuteVfc, ecartJours, FRAICHEUR_JOURS, jourDesNuits, nuitDegradee, nuitsRepetees, tendanceVfc, VFC_RECENTES_MIN, VFC_REFERENCE_MIN } from "@/lib/coach/recuperation";
 import { COLONNES_VFC, etatRelatif, precisionMetrique, serieVfc } from "@/lib/health/vfc";
 import { plusLongueLacune } from "@/lib/coach/lacune";
-import { courseARecuperer, longueDeclaree, HABITUDE_PART, TOUJOURS_COURSE_KM, declarationParle, LONGUE_DEMANDEE_MARGE, coursePasReprise, recuperationsDe, longueDiteARecuperer, sortieHabituelle, courseAPart, oublierAvant, DEPART_PROUVE_T, DEPART_DECLARE_T, DEPART_BAS_KM, COURSE_LONGUE_T, HABITUDE_ARRET_MIN_KM, kmDeclares, petitDepart, plancherDeclare, remonteApresSante, remonteeDeclaree, REMONTEE_T, RIEN_RECU_T, rienRecu, testVmaAttendLesPremieresSeances, volumeDeclare } from "@/lib/coach/volumeDeclare";
+import { courseARecuperer, longueDeclaree, HABITUDE_PART, TOUJOURS_COURSE_KM, declarationParle, LONGUE_DEMANDEE_MARGE, coursePasReprise, recuperationsDe, longueDiteARecuperer, sortieHabituelle, courseAPart, oublierAvant, DEPART_PROUVE_T, DEPART_DECLARE_T, DEPART_BAS_KM, COURSE_LONGUE_T, HABITUDE_ARRET_MIN_KM, kmDeclares, petitDepart, plancherDeclare, remonteApresSante, remonteeDeclaree, REMONTEE_T, RIEN_RECU_T, rienRecu, attendLesPremieresSeances, PREMIERES_SEANCES_T, semainesSansDure, volumeDeclare } from "@/lib/coach/volumeDeclare";
 import { plafondSautKm, plusLongueSortieKm, SAUT_JOURS } from "@/lib/coach/sautSortie";
 import { traduireDouleur } from "@/lib/coach/painZonesI18n";
 
@@ -298,6 +298,8 @@ export type AthleteContext = {
     lignesPermises?: true;
     /** Sans objectif, le coureur a choisi « footings seulement » : sortie longue facile, footings simples. */
     footingsChoisis?: true;
+    /** Volume déclaré, remontée après un souci de santé ou premières séances : ni séance dure, ni fin accélérée dans la sortie longue. */
+    sansDure?: true;
     /** Règle d'intensité d'un arrêt de plus de 28 jours : jamais deux jours de course de suite. `hier` : couru hier ;
      *  `aujourdhui` : la sortie du jour est déjà faite (absent dans un contexte d'avant le 27/11/2026). */
     espacer?: { hier: boolean; aujourdhui?: boolean };
@@ -2316,7 +2318,14 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ⚠️ AUCUNE SÉANCE DURE TANT QUE LE VOLUME EST DÉCLARÉ, PAS OBSERVÉ (26/12/2026) : posée dans la première semaine allégée, elle
   // prenait la place de deux footings (18 km courus au lieu de 25 à quatre sorties), et tout le plan repartait de ce creux.
   const departNonObserve = declare != null && !declare.observe;
-  const sansDure = departNonObserve || courseFraiche != null || remonteApresSante(petit, habitudeKm);
+  // Après un souci de santé au départ, tant que quatre semaines n'ont pas été vues : à 8 km déclarés sans une sortie, la déclaration expirait et
+  // libérait le test à J15 (@HeadCoach). Test ET séances dures : retenir le test seul faisait dire aux écrans le contraire du plan (relecture, 27/12/2026).
+  const remonte = remonteApresSante(petit, habitudeKm) || (petit?.prudent === true && auDepart);
+  // Zéro km déclaré : une seule valeur pour le budget, le test et l'état que lisent les écrans (`attendLesPremieresSeances`).
+  const premieresSeances = attendLesPremieresSeances({ km: p?.km_semaine_declare, declareLe: p?.km_semaine_declare_le, testLe: b?.tested_at, courses, aujourdhui: todayStr });
+  // Celle du DÉPART, lue par la sortie longue, les footings, la feuille de route et le calendrier. Après une longue course, la récupération a ses propres règles.
+  const departSansDure = departNonObserve || remonte || premieresSeances;
+  const sansDure = departSansDure || courseFraiche != null;
   const qBudget = sansDure ? 0 : Math.max(0, Math.min(qb.qBudget, marcheSortie ? 2 : Infinity) - (secondaireActive ? 1 : 0));
   const { structuralQBudget, easeReasons, expCapped, expCap } = qb;
   // Ce que la VFC et les nuits retirent à la semaine, compté en SIGNAUX : un plafond (expérience, volume,
@@ -2374,7 +2383,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // Un vrai passé (`petit` nul) : la baisse vient de l'arrêt, sa réponse n'y est pour rien. Et un seul des deux motifs, jamais « tes premières séances » avec « aucune sortie reçue ».
   const rien = petit != null && rienRecu(p?.km_semaine_declare, declareLe, todayStr, courses.filter((c) => String(c.date).slice(0, 10) >= declareLe).length);
   if (!marcheCourse && !aptitudeAttente && rien) infoFlags.push(tr((l) => RIEN_RECU_T[l]));
-  if (remonteApresSante(petit, habitudeKm) && (petit?.semainesCourues ?? 0) > 0 && !departNonObserve && !santeDuJour && !marcheCourse) infoFlags.push(tr((l) => REMONTEE_T[l]));
+  if (remonte && (petit?.semainesCourues ?? 0) > 0 && !departNonObserve && !santeDuJour && !marcheCourse) infoFlags.push(tr((l) => REMONTEE_T[l]));
+  if (premieresSeances && !(remonte && (petit?.semainesCourues ?? 0) > 0) && !departNonObserve && !rien && !marcheCourse && !aptitudeAttente) infoFlags.push(tr((l) => PREMIERES_SEANCES_T[l]));
   if (departNonObserve && !rien && !marcheCourse && !aptitudeAttente) infoFlags.push(tr((l) => declare?.prouve ? DEPART_PROUVE_T[l] : DEPART_DECLARE_T[l](nLoc(kmDeclares(p?.km_semaine_declare) ?? 0, l))));
   if (noMaxEffort) infoFlags.push(tr((l) => EFFORT_MAX_T[l].motif(sansIntensite)));
   if (malaiseApresEffort) infoFlags.push(tr((l) => MALAISE_T[l].motif));
@@ -2394,7 +2404,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const bloquesDuPlan = joursBloques.filter((d) => d <= decaleJour(todayStr, 6));
   const kineSansEffort = testVmaAttendLeKine({ consignes }) || testVmaAttendUneSortieLibre({ consignes, sortiesRecentes, joursBloques: bloquesDuPlan }, todayStr);
   // Des JOURS de course, pas des activités : une sortie coupée en quatre n'en fait pas quatre.
-  const testVmaApresPremieresSeances = testVmaAttendLesPremieresSeances(p?.km_semaine_declare, new Set(courses.map((c) => String(c.date).slice(0, 10))).size)
+  // ⚠️ NI APRÈS UN SOUCI DE SANTÉ AU DÉPART (relecture, 26/12/2026) : la douleur finie, « 6 min à fond » se posait dès le lendemain, sous un plan sans séance dure.
+  const testVmaApresPremieresSeances = premieresSeances || remonte || (departNonObserve && departPrudent)
     // Et une longue course à récupérer, lue dans TOUT l'historique (`coursesLues`), courses oubliées comprises.
     || courseFraiche != null || (recup != null && recup === recupHorsObjectif) || (kmDeclares(p?.km_semaine_declare) != null && longueCourseARecuperer(coursesLues, String(p?.km_semaine_declare_le ?? "").slice(0, 10), todayStr));
   const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente || kineSansEffort || testVmaDesLe != null, douleurActive: pains.length > 0,
@@ -3347,7 +3358,8 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
       const finRegleArret = !arretRegle ? 0 : arretRegle.arretJours > ARRET_MAX_JOURS ? finRegleIntensite(arretRegle.arretJours) : arretRegle.arretJours;
       const sousRegleArret = arretRegle != null && jourDeReprise < finRegleArret;
       const marcheArret = arretRegle != null && arretRegle.arretJours > ARRET_MAX_JOURS && !sousRegleArret && jourDeReprise < finRegleArret + MARCHE_SORTIE_JOURS;
-      const quality = sansQualite || sansIntensite ? [] : enReprise || noMaxEffort || sousRegleArret ? ["Seuil"]
+      const dureInterdite = departSansDure && i < semainesSansDure(courses, todayStr);
+      const quality = sansQualite || sansIntensite || dureInterdite ? [] : enReprise || noMaxEffort || sousRegleArret ? ["Seuil"]
         : marcheArret ? priority.filter((t) => !/VMA|Côte/i.test(t)).slice(0, Math.max(1, qn))
         : priority.slice(0, Math.max(1, qn));
       const focus = sansQualite ? `Récupération après ${recup?.nom ?? `${Math.round(courseFraiche?.km ?? 0)} km`} : footings seulement`
@@ -3355,6 +3367,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
         // Le focus vu par l'admin dit le cadre de santé, pas « VMA & seuil » (20/11/2026).
         : sansIntensite ? "Endurance facile — cadre de santé"
         : noMaxEffort ? "Endurance + un seuil bas au plus — cadre de santé"
+        : dureInterdite ? "Endurance facile : pas de séance dure pour l'instant"
         : sousRegleArret ? FOCUS_REPRISE_ARRET
         : marcheArret ? FOCUS_MARCHE_SORTIE
         : ph === "Base" ? "Volume aérobie + pose de vitesse"
@@ -4356,6 +4369,7 @@ ${catalog}`;
       ...(enRepriseArret || petitRetour ? { enRetour: true as const } : {}),
       ...(lignesPermises ? { lignesPermises: true as const } : {}),
       ...(sansObjectif === "footings" ? { footingsChoisis: true as const } : {}),
+      ...(departSansDure ? { sansDure: true as const } : {}),
       ...(espacer ? { espacer } : {}),
       ...(etaler ? { etaler } : {}),
       ...(footingMaxKm != null ? { footingMaxKm } : {}),
