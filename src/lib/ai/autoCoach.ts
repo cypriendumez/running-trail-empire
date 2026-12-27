@@ -996,7 +996,7 @@ export async function autoCoachForUser(
           { taper: ctx.cycle.taper, semaineCourse: week.some((d: PlanDay) => d.type === "Course"), sansHistorique: ctx.noHistory,
             effortMax: !!ctx.effortMaximalInterdit || !!ctx.weekPlan.footingsChoisis,
             lignesPermises: !!ctx.weekPlan.lignesPermises,
-            lendemainLongue: footings.length === 1 && week.some((d: PlanDay) => d.type === "Sortie longue" && ecartJours(footings[0].date, d.date) === 1),
+            lendemainLongue: footings.length === 1 && ((!!ctx.weekPlan.longueHier && footings[0].date === today) || week.some((d: PlanDay) => d.type === "Sortie longue" && ecartJours(footings[0].date, d.date) === 1)),
             reprise: lignesRetireesParReprise({ reprise: !!ctx.weekPlan.repriseArret, qualiteDes: ctx.weekPlan.qualiteDes ?? 0,
               deuxiemeFootingJour: deuxieme == null ? null : ecartJours(deuxieme, today) }) });
       })(),
