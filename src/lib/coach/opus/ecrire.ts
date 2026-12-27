@@ -1,7 +1,7 @@
 // Demander la semaine à Claude, la contrôler, la redemander une fois, sinon garder celle de Pacevo.
 // `demander` est donné par l'appelant : ce fichier ne connaît ni clé, ni fournisseur, ni prix.
 import { inviteDe, MISSION, SCHEMA, type Profil } from "./invite";
-import { appliquer, messageTextes, SCHEMA_TEXTES, textesRefuses, type Champ, type Semaine } from "./correction";
+import { appliquer, infideles, messageTextes, SCHEMA_TEXTES, textesRefuses, type Champ, type Semaine } from "./correction";
 import { casReserve, motRefuse, refuser, type Dossier, type JourOpus, type Reserve } from "./semaine";
 
 export type Reponse = ({ ok: true; texte: string; coupee?: boolean } | { ok: false; raison: string }) & { /** Ce que l'appel a VRAIMENT coûté, en euros, réflexion comprise. */ cout?: number };
@@ -52,7 +52,11 @@ export async function semaineParClaude(d: Dossier, p: Profil, demander: (x: Dema
       // Une panne ne se redemande pas : chaque appel se paie, et Pacevo a déjà une semaine.
       if (!r.ok) return pacevo(r.raison);
       let brut: string = r.texte;
-      if (enCours) { const corrigee: Semaine | null = r.coupee ? null : appliquer(enCours.s, enCours.l, r.texte); if (!corrigee) continue; brut = JSON.stringify(corrigee); }
+      if (enCours) { const corrigee: Semaine | null = r.coupee ? null : appliquer(enCours.s, enCours.l, r.texte); 
+        // Coupée ou illisible : la redemander à l'identique ne ferait pas mieux, on refait la semaine s'il reste un essai.
+        if (!corrigee) { message = invite + messageCorrection(JSON.stringify(enCours.s).slice(0, 20000), motifs); enCours = null; continue; }
+        const l = infideles(enCours.l, corrigee); if (l.length) { enCours = { s: corrigee, l }; motifs = l.flatMap((x) => x.motifs); const reste = textesRefuses(corrigee, d) ?? []; enCours.l = [...l, ...reste.filter((x) => !l.some((y) => y.ou === x.ou && y.champ === x.champ))]; message = invite + messageTextes(enCours.s, enCours.l); continue; }
+        brut = JSON.stringify(corrigee); }
       const lu = !enCours && r.coupee ? { motifs: ["la réponse a été coupée : écris plus court"] } : lire(brut, d);
       if ("jours" in lu) return { par: "claude", mot: lu.mot, jours: lu.jours, appels, cout, motifs };
       motifs = lu.motifs;

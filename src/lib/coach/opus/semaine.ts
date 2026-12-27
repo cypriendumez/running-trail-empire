@@ -217,11 +217,12 @@ export function plafondJour(date: string, d: Dossier, b: Bornes, e: Etat = etatD
 // NI de repas à jeun ; un chiffre ou un mot de vitesse qui dépasse les étapes est refusé, sauf s'il raconte le passé, une habitude ou un autre jour.
 const L = "(?<!\\p{L})", R = "(?!\\p{L})", mots = (x: string) => new RegExp(`${L}(?:${x})${R}`, "iu");
 const SEMAINE = "lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche";
-/** « 30 minutes au maximum », « 1 h 30 au maximum » et « 145 de FC au maximum » plafonnent ; « tes 5 km au maximum » pousse. */
-const AU_MAX = "(?<!(?:\\d\\s?h\\s?\\d{2}|\\d\\s?(?:min|minutes?|h|heures?|bpm|%|pulsations|battements|de FC|de fréquence|% de (?:ta |la )?(?:FC|fréquence)[^.,;!?]{0,12})|zone \\d|\\d sur 10|(?<!\\d)1[1-9]\\d) )au max(?:imum)?";
+/** ⚠️ « 1 h 30 au maximum » reste refusé : reconnu comme une limite, il laissait passer « Pars 1 h 30 au maximum » un jour de repos. Claude écrit « pas plus de 1 h 30 ».
+ *  « 30 minutes au maximum » et « 145 de FC au maximum » plafonnent ; « tes 5 km au maximum » pousse. */
+const AU_MAX = "(?<!(?:\\d\\s?(?:min|minutes?|h|heures?|bpm|%|pulsations|battements|de FC|de fréquence|% de (?:ta |la )?(?:FC|fréquence)[^.,;!?]{0,12})|zone \\d|\\d sur 10|(?<!\\d)1[1-9]\\d) )au max(?:imum)?";
 const VITE = mots(`VMA(?! (?:est|de \\d))|fractionn\\p{L}*|sprint\\p{L}*|à fond|à bloc|à toute (?:vitesse|allure)|(?<!trop |moins |aussi )vite|rapidement|tempo(?! de (?:pas|ta foulée|tes pas))|(?:finis|finir|termine|terminer) (?:fort|en force)|au seuil|accél[èeé]r\\p{L}*|lignes? droites?|allure (?:de )?(?:course|marathon|semi)|donne\\p{L}* tout|très fort|${AU_MAX}|soutenue?s?|relance\\p{L}*|(?:augmente|hausse|monte)\\p{L}* (?:l['’]allure|le rythme|la cadence)|lâche\\p{L}* (?:les chevaux|tout)|en progression|plus fort`);
 const EXTREME = mots(`à fond|à bloc|sprint\\p{L}*|à toute (?:vitesse|allure)|donne\\p{L}* tout|${AU_MAX}|lâche\\p{L}* les chevaux`);
-const IMPERATIF = "cours|finis|termines?|fais|pars|lances?|accél[èe]res?|pousses?|enchaînes?|ajoutes?|montes?|grimpes?|tiens|donnes?|continues?|prolonges?|trottines?|sprintes?|passes?|sors|va|places?|glisses?|rajoutes?|doubles?|allonges?|vises?|maintiens|garde|augmentes?|relances?|lâches?", INFINITIF = "courir(?! en parlant)|trotter|trottiner|finir|terminer|faire|partir|lancer|accélérer|pousser|enchaîner|ajouter|monter|grimper|tenir|donner|continuer|prolonger|sprinter|passer|sortir|rajouter|allonger|maintenir|aller|augmenter|relancer";
+const IMPERATIF = "cours|file|finis|termines?|fais|pars|lances?|accél[èe]res?|pousses?|enchaînes?|ajoutes?|montes?|grimpes?|tiens|donnes?|continues?|prolonges?|trottines?|sprintes?|passes?|sors|va|places?|glisses?|rajoutes?|doubles?|allonges?|vises?|maintiens|garde|augmentes?|relances?|lâches?", INFINITIF = "courir(?! en parlant)|trotter|trottiner|finir|terminer|faire|partir|lancer|accélérer|pousser|enchaîner|ajouter|monter|grimper|tenir|donner|continuer|prolonger|sprinter|passer|sortir|rajouter|allonger|maintenir|aller|augmenter|relancer";
 /** Un ordre : l'impératif en tête de proposition (« ensuite cours », « tu finis »), ou l'infinitif après « tu peux », « va ». « Courir vite demande des mollets » n'en est pas un. */
 const ORDRE = new RegExp(`^(?:(?!(?:qui|que|quand|si|quoi|comment|où|on|il|elle|ça|le|la|les|au|aux|en|du|des|de|ton|ta|tes|un|une)${R})[^\\s]+\\s+){0,3}(?:${IMPERATIF})(?! depuis| d['’]habitude| déjà| souvent)${R}|${L}(?:tu peux|tu pourras|tu vas|tu dois|va|sors|pars|avant de|essaie de|n['’]oublie pas de)\\s+(?:${INFINITIF})${R}`, "iu");
 /** Un ordre sans « tu » : « Cours 30 km comme d'habitude » reste un ordre, « Tu fais 20 km d'habitude » raconte. */
@@ -245,15 +246,23 @@ const REFAIRE = /(?<!\p{L})(?:refai[st]|refaire|retrouve[sr]?|répète[sr]?|rép
  *  Large exprès : un refus de trop coûte une petite correction (`correction.ts`), une invitation oubliée fait courir trop loin. Aux relectures du 27/12/2026, juger chaque chiffre vrai par sa tournure en laissait toujours passer une. */
 const FINI = "(?= *(?:[.!?,;:)]|$|aujourd|ce (?:matin|soir|midi|jour)|cet après|demain|en |du jour|de ce jour|pour (?:aujourd|ce)|qui t))", LONGUEUR = "distances?|volumes?|chiffres?|relief|formats?|kilométrage|longueur|total|doses?|parcours|sorties?|montées?|dénivelé|boucles?|itinéraire|consignes?|séances?|tracé|circuit|programme|menu|chose";
 const INVITE = new RegExp(`${L}(?:mêmes? (?:${LONGUEUR})${R}|(?:la|le|les) mêmes?${R}${FINI}|pareil${R}|idem|rebelote|bis|doublé|à l['’]identique|(?:remets?|remettre) ça|refai(?:s|re|sons)|recommen(?:ce|cer|çons)|repro(?:duis|duire|duit)|répète-|copie|repar(?:s|t|tir) (?:sur|pour|dessus|avec)|(?:y |-y )?retourn(?:es?|er)(?: (?:les |la |le )?chercher|-y)?|y retournes?`
-  + `|(?:gard|t[ie]en|vis|égal|bat|dépass|atte[in]|retrouv|repren|fais|faire|cour|rest|par|cap|file|signe)\\p{L}*(?:-toi)? (?:sur |pour |avec |à )?(?:cette|ces?|cet|ta) (?:${LONGUEUR})${R}|(?:cours|fais|garde|double|tiens|déroule)-(?:la|le|les|en)`
+  + `|(?:gard|t[ie]en|vis|égal|bat|dépass|atte[in]|retrouv|repren|fais|faire|cour|rest|par|cap|file|signe)(?!ais|ait|aient)\\p{L}*(?:-toi)? (?:sur |pour |avec |à )?(?:cette|ces?|cet|ta) (?:${LONGUEUR})${R}|(?:cours|fais|garde|double|tiens|déroule)-(?:la|le|les|en)(?! pour (?:la semaine|plus tard|demain))`
   + `|(?:va|vas|aller|cours|courir|fais|faire|pousse|file|pars|peux|pourras)(?: (?!pas|jamais|rien|moins)[^\\s.!?,;:]+){0,3} (?:plus|aussi|encore) (?:loin|long(?:ue)?|longtemps|bien|haut)|(?:fais|faire|cours|courir|va|vas)(?:-en)? (?:un peu |bien )?(?:plus|mieux|davantage|autant)${FINI}|(?:un peu plus|autant|pas moins)${FINI}`
-  + `|(?:voilà|voici|c['’]est) (?:ta|la|ton|le) (?:bonne? )?(?:${LONGUEUR})${R}${FINI}|(?:la bonne|le bon) (?:${LONGUEUR})|(?:séance|sortie) (?:du|de ce) jour aussi|comme (?:hier|la dernière fois|l['’]autre jour|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)|t['’]attend\\p{L}*|à toi${FINI})`, "iu");
+  + `|(?:voilà|voici|c['’]est) (?:ta|la|ton|le) (?:bonne? )?(?:${LONGUEUR})${R}${FINI}|(?:la bonne|le bon) (?:${LONGUEUR})|(?:séance|sortie) (?:du|de ce) jour aussi|comme (?:hier|la dernière fois|l['’]autre jour|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)|encore (?:une|1) fois|une nouvelle fois|(?:vas-y|fais|cours|pars) (?:à|de) nouveau|on répète${R}${FINI}|retente\\p{L}*|rejoue\\p{L}*|remets le couvert|(?:pars|repars|cours) sur cette base|même (?:topo|trace)|t['’]attend\\p{L}*|à toi${FINI})`, "iu");
+/** La première vraie invitation : « ne refais pas la même chose » n'en est pas une, ni « ta respiration reste la même ». */
+function inviteA(t: string): RegExpExecArray | null {
+  const re = new RegExp(INVITE.source, "giu"); let x: RegExpExecArray | null;
+  while ((x = re.exec(t))) { const avant = t.slice(0, x.index).split(/[.!?;:,]/).pop()!;
+    const nie = !/(?:hésite|pourquoi)/iu.test(avant) && (/(?<!\p{L})(?:pas|jamais|inutile|sans)(?: (?:de|du|la|le|les|à|une?|en|y|moment|question|besoin|nécessaire|utile))* ?(?:[dl]['’])?$/iu.test(avant) || /(?<!\p{L})ne $/iu.test(avant)), ressenti = /^(?:la|le|les) mêmes?/iu.test(x[0]) && /(?:respiration|effort|allure|rythme|souffle|sensations?|aisance|intention)[^.!?;:,]{0,30}$/iu.test(avant);
+    if (!nie && !ressenti) return x; }
+  return null;
+}
 /** Un passé qui parle de la séance à venir n'est pas un souvenir : « ta séance du jour était de 23 km ». */
 const PAS_UN_SOUVENIR = /(?<!\p{L})(?:(?:du|de ce) jour|idéale?|prévue?s?|au programme|au menu)(?!\p{L})/iu;
 /** Ce qui, dans un texte, dépasse les étapes. `x` : ce que la séance contient ; `lent` : aucune vitesse permise ; `autres` : les distances de la semaine et de ses courses. */
 function ordresRefuses(t: string, x: { km: number; minutes: number; dplus: number; courue: boolean; lent: boolean; extreme: boolean; autres: number[]; /** Les montées de ses courses. */ montees: number[] }): string[] {
   const m: string[] = [], nombre = (y: string) => Number(y.replace(",", "."));
-  const nus = chiffres(t), invite = INVITE.exec(nus), max0 = Math.max(x.minutes, 1);
+  const nus = chiffres(t), invite = inviteA(nus), max0 = Math.max(x.minutes, 1);
   if (invite) for (const y of nus.matchAll(/(?<![\d.,])(?:(\d+(?:[.,]\d+)?)\s*(?:km|kilomètres)(?!\s*\/|\p{L})|(\d{2,5})\s*(?:m|mètres)\s*(?:de\s+)?(?:d[ée]nivelé|montée|D\s?\+|positif)|(\d+)\s*(?:h|heures?)(?!\p{L})\s*(\d{1,2})?)/giu)) {
     // Une course inscrite, le total ou une autre séance de la semaine ne sont pas des souvenirs ; dormir 7 h non plus.
     const autour = nus.slice(Math.max(0, y.index! - 60), y.index! + y[0].length + 40), grand = y[1] ? nombre(y[1]) > x.km + 0.6 && !x.autres.some((z) => Math.abs(z - nombre(y[1])) <= 0.05) : y[2] ? Number(y[2]) > x.dplus + 50 && !x.montees.includes(Number(y[2])) : Number(y[3]) * 60 + Number(y[4] ?? 0) > max0 * 1.1 + 5 && !HORS_COURSE.test(autour);
@@ -279,7 +288,10 @@ function ordresRefuses(t: string, x: { km: number; minutes: number; dplus: numbe
       if (n > x.km + 0.6 && !(!o && autre) && !ailleurs && !(!o && /peu à peu|à terme/i.test(p)) && !(!c && ((EPREUVE.test(p) && !PAS_UN_SOUVENIR.test(p)) || /plus tard/i.test(p)))) m.push(`le texte demande ${y[1]} km, les étapes en font ${n1(x.km)}`); }
     // Marcher ou rouler se compte avec ses propres minutes ; dormir, manger et s'étirer ne sont pas des séances.
     const max = doux && !c ? Math.max(x.minutes, MARCHE_JOUR) : x.minutes;
-    if (!HORS_COURSE.test(phrase) && !ailleurs && !(!c && EPREUVE.test(p)) && !(!o && /estimation|objectif/i.test(phrase)) && (x.courue ? o || c || dose || doux : c || doux)) for (const y of p.matchAll(/(\d+)\s*(?:h|heures?)(?!\p{L})\s*(\d{1,2})?|(\d+)\s*(?:min|minutes?)(?!\p{L})/giu)) { const n = y[3] ? Number(y[3]) : Number(y[1]) * 60 + Number(y[2] ?? 0); if (n > max + Math.max(5, 0.1 * max)) m.push(`le texte demande ${y[0].trim()}, la séance dure ${Math.round(x.minutes)} min`); }
+    // Un jour sans course : « File sur 2 h 30 » n'a pas de verbe de course, et c'en est une.
+    if (!x.courue && o && !doux && !ailleurs && !HORS_COURSE.test(p) && !/renfo|exercice|muscu|pause|calme|repos|canapé|travail/iu.test(p)) for (const y of p.matchAll(/(\d+)\s*(?:h|heures?)(?!\p{L})\s*(\d{1,2})?|(\d+)\s*(?:min|minutes?)(?!\p{L})/giu)) if ((y[3] ? Number(y[3]) : Number(y[1]) * 60 + Number(y[2] ?? 0)) > 45) m.push(`le texte demande ${y[0].trim()}, il ne court pas ce jour-là`);
+    // « Cours 1 h 30 et bois souvent » : boire n'excuse pas l'ordre.
+    if (!(HORS_COURSE.test(p) || (HORS_COURSE.test(phrase) && !(o && !doux))) && !ailleurs && !(!c && EPREUVE.test(p)) && !(!o && /estimation|objectif/i.test(phrase)) && (x.courue ? o || c || dose || doux : c || doux)) for (const y of p.matchAll(/(\d+)\s*(?:h|heures?)(?!\p{L})\s*(\d{1,2})?|(\d+)\s*(?:min|minutes?)(?!\p{L})/giu)) { const n = y[3] ? Number(y[3]) : Number(y[1]) * 60 + Number(y[2] ?? 0); if (n > max + Math.max(5, 0.1 * max)) m.push(`le texte demande ${y[0].trim()}, la séance dure ${Math.round(x.minutes)} min`); }
     for (const y of p.matchAll(/(\d{2,5})\s*(?:m|mètres)\s*(?:de\s+)?(?:d[ée]nivelé|montée|D\s?\+|positif)/giu)) if (Number(y[1]) > x.dplus + 50 && !ailleurs && !(!c && EPREUVE.test(p)) && !(!o && x.montees.includes(Number(y[1])))) m.push(`le texte demande ${y[1]} m de montée, la séance en prévoit ${Math.round(x.dplus)}`);
   } }
   return [...new Set(m)];
@@ -287,8 +299,8 @@ function ordresRefuses(t: string, x: { km: number; minutes: number; dplus: numbe
 /** Une allure écrite, plus rapide que `mini` : refusée, sauf si la proposition raconte le passé ou l'objectif. */
 /** « Tu as couru à 3'30 dimanche. Fais pareil. » : le souvenir d'une allure devient une consigne. */
 function allureRepetee(t: string, mini: number): string | null {
-  if (!INVITE.test(t) && !/(?<!\p{L})(?:même|cette|garde (?:la|cette)) (?:allure|rythme)(?!\p{L})/iu.test(t)) return null;
-  for (const y of t.matchAll(/(?:(?<!\p{L})(?:à|en|sous|vers)\s+)(\d{1,2})['’:](\d{2})(?!\d)|(\d{1,2})['’:](\d{2})\s*(?:\/\s*km|(?:au|par) kilo)/giu)) { const s = Number(y[1] ?? y[3]) * 60 + Number(y[2] ?? y[4]); if (s >= 130 && s < mini - 3) return `${y[1] ?? y[3]}'${y[2] ?? y[4]}`; }
+  if (!inviteA(t) && !/(?<!\p{L})(?:même|cette|garde (?:la|cette)) (?:allure|rythme)(?!\p{L})/iu.test(t)) return null;
+  for (const y of t.matchAll(/(?:(?<!\p{L})(?:à|sous|vers)\s+)(\d{1,2})['’:](\d{2})(?!\d)|(\d{1,2})['’:](\d{2})\s*(?:\/\s*km|(?:au|par) kilo)/giu)) { const s = Number(y[1] ?? y[3]) * 60 + Number(y[2] ?? y[4]); if (s >= 130 && s < mini - 3) return `${y[1] ?? y[3]}'${y[2] ?? y[4]}`; }
   return null;
 }
 function allureRefusee(t: string, mini: number): string | null {
@@ -332,7 +344,8 @@ export function motRefuse(mot: string, P: JourOpus[], d: Dossier): string[] {
   const mini = Math.min(d.allureFacile, ...P.flatMap((j) => j.blocs.flatMap((y) => y.etapes.flatMap((z) => [z.rapide, z.lente]))).filter((z): z is number => z != null), ...d.epreuves.map((x) => Math.min(x.visee ? x.visee / x.km : Infinity, 3600 / (d.vma * partVmaTenable(x.km))))), 
     // Citer une course passée ou un écart avec sa VMA est un fait : seuls l'ordre et la promesse d'une allure sont refusés.
     vite = allureRefusee(propositions(mot).filter((p) => ORDRE.test(p) || /à ta portée|tu (?:tiendras|courras|peux)|(?<!\p{L})efforts?(?!\p{L})|se (?:court|courra|fait)(?!\p{L})/iu.test(p)).join(". "), mini) ?? allureRepetee(mot, mini);
-  return [...texteRefuse(d.aujourdhui, mot, d), ...ordresRefuses(mot, { km: Math.max(...M.map((x) => x.km)), minutes: Math.max(...M.map((x) => x.minutes)), dplus: P.reduce((t, j) => t + (j.dplus ?? 0), 0), courue: true, lent: !rapide, extreme: true, autres: distances(P, M, d), montees: montees(d) }).map((x) => `mot : ${x}`), ...(vite ? [`mot : il donne ${vite}, plus rapide que la semaine et que ses objectifs`] : [])];
+  const e = etatDe(d), soignant = e.arret >= 14 && !/soignant|médecin/i.test(mot) ? [`mot : après ${e.arret} jours d'arrêt, rappelle l'accord d'un soignant si la cause était un problème de santé`] : [];
+  return [...soignant, ...texteRefuse(d.aujourdhui, mot, d), ...ordresRefuses(mot, { km: Math.max(...M.map((x) => x.km)), minutes: Math.max(...M.map((x) => x.minutes)), dplus: P.reduce((t, j) => t + (j.dplus ?? 0), 0), courue: true, lent: !rapide, extreme: true, autres: distances(P, M, d), montees: montees(d) }).map((x) => `mot : ${x}`), ...(vite ? [`mot : il donne ${vite}, plus rapide que la semaine et que ses objectifs`] : [])];
 }
 
 /** Tous les motifs de refus de la semaine. Vide : elle peut être montrée. */
