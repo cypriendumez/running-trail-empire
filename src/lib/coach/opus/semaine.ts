@@ -228,19 +228,23 @@ const ORDRE = new RegExp(`^(?:(?!(?:qui|que|quand|si|quoi|comment|où|on|il|elle
 /** Un ordre sans « tu » : « Cours 30 km comme d'habitude » reste un ordre, « Tu fais 20 km d'habitude » raconte. */
 const RACONTE = new RegExp(`${L}(?:tu (?:as|avais|viens|faisais|courais|étais)|courue?s?|ces? \\d+ ?(?:h|km)|était|étaient|a été|venais|depuis|hier|derni[èe]re?s? (?:semaines?|mois|sorties?|courses?)|jusqu['’]ici|habitu\\p{L}*|d['’]ordinaire|normalement|temps normal|par semaine|objectif|estimation|tes (?:${SEMAINE})s|tu (?:fais|cours|sors) [^.]*(?:d['’]habitude|habituellement|en temps normal|le (?:${SEMAINE})))`, "iu");
 const TU = /^(?:[^\s]+\s+){0,2}tu(?!\p{L})/iu;
-const COURIR = mots("(?<!(?:au|en|du|le|ton|son|de|des) )cours|courir|trotter|trottine|trottiner|footings?|jogging|sprint\\p{L}*|fractionn\\p{L}*|(?:heures?|minutes?|min|km) de course");
+const COURIR = mots("(?<!(?<!\\p{L})(?:au|en|du|le|ton|son|de|des) )cours|courir|trotter|trottine|trottiner|footings?|jogging|sprint\\p{L}*|fractionn\\p{L}*|(?:heures?|minutes?|min|km) de course");
 const NON = mots("pas|aucune?|sans|ni|jamais|rien|évite\\p{L}*|refuse\\p{L}*|résiste|inutile|interdit\\p{L}*|au lieu de|plutôt que|envie de|impression de|s['’]"), DOUX = mots("march\\p{L}*|randonn\\p{L}*|vélo|balade\\p{L}*|étire\\p{L}*|gainage|mobilité|planche|squats?|fentes?|respir\\p{L}*|allonge-toi|sieste|roule\\p{L}*|pédale\\p{L}*");
 const AUTRE_JOUR = mots(`demain|prochaine?s?|${SEMAINE}|après-demain|la semaine|quand|lorsque`), HORS_COURSE = /sommeil|dorm|nuit|couche|repas|mang|dîn|déjeun|boi[rst]|\beau\b|café|écran|sieste|assis/i;
 /** Parler d'une épreuve à venir (« vise plutôt un trail de 15 km ») n'est pas la courir aujourd'hui. */
 const EPREUVE = mots("trail|marathon|semi|formats?|épreuves?|distance|préparation|course de");
 const NOMBRES: Record<string, number> = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, quinze: 15, vingt: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60 };
 /** « une heure et demie » → « 1 h 30 » : un nombre en lettres se contrôle comme les autres. */
-const chiffres = (t: string) => t.replace(/(?<!\p{L})(un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|quinze|vingt|trente|quarante|cinquante|soixante)(?=\s+(?:heures?|minutes?|min|kilomètres?|km|fois|x)(?!\p{L}))/giu, (x) => String(NOMBRES[x.toLowerCase()])).replace(/(\d+)\s*heures?\s+et\s+demie/giu, "$1 h 30").replace(/(?<!\p{L})demi-heure/giu, "30 min");
+const chiffres = (t: string) => t.replace(/(\d+(?:[.,]\d+)?)\s*(?:bornes?|K)(?!\p{L})/gu, "$1 km").replace(/(?<!\p{L})(un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|quinze|vingt|trente|quarante|cinquante|soixante)(?=\s+(?:heures?|minutes?|min|kilomètres?|km|fois|x)(?!\p{L}))/giu, (x) => String(NOMBRES[x.toLowerCase()])).replace(/(\d+)\s*heures?\s+et\s+demie/giu, "$1 h 30").replace(/(?<!\p{L})demi-heure/giu, "30 min");
 /** Les propositions d'un texte. « N'hésite pas à accélérer » est une invitation : la tournure s'efface avant de lire les négations. */
 const phrases = (t: string) => t.split(/(?<=[.!?])\s+/);
 /** « Tu as couru dimanche alors file sur 30 km » : ce qui suit « alors » ou « donc » se lit AUSSI seul, sans hériter du passé qui précède. */
 const propositions = (t: string) => { const l = chiffres(t).replace(/n['’]hésite\p{L}* (?:pas|surtout pas) (?:à|d['’]|de)/giu, "tu peux ").replace(/\s+/g, " ").split(/[.!?;:()]|,(?!\d)|(?<!\p{L})(?:puis|mais|ensuite|et)(?!\p{L})/iu).map((x) => x.trim()).filter(Boolean); return [...new Set([...l, ...l.flatMap((x) => x.split(/(?<!\p{L})(?:alors|donc)(?!\p{L})/iu).map((y) => y.trim()).filter(Boolean))])]; };
 const niee = (p: string, i: number) => NON.test(p.slice(0, i)) || /(?<!\p{L})(?:n|s)(?:e\s+|['’])$/iu.test(p.slice(0, i));
+/** La négation porte-t-elle sur l'ordre ? « Ne file pas » oui ; « Sans forcer file sur 30 km » et « Cours pas moins de 30 km » non : elles y perdaient le contrôle des distances. */
+const niePar = (p: string, o: RegExpExecArray) => { const fin = o.index + o[0].length, apres = p.slice(fin), verbe = /\S+$/.exec(o[0])![0], avant = p.slice(0, fin - verbe.length);
+  if (/^\s*(?:pas|jamais|rien)(?!\p{L})(?! (?:trop|moins))/iu.test(apres) || (/^\s*plus(?!\p{L})/iu.test(apres) && /(?<!\p{L})n(?:e\s|['’])/iu.test(avant))) return true;
+  return new RegExp(`^(?:${IMPERATIF})$`, "iu").test(verbe) ? /(?<!\p{L})(?:ne\s+|n['’])$/iu.test(avant) : niee(p, fin); };
 const REFAIRE = /(?<!\p{L})(?:refai[st]|refaire|retrouve[sr]?|répète[sr]?|répéter|reproduis|reproduire|égale[sr]?|dépasse[sr]?|atteins|atteindre|repars sur|repartir sur|reprends|reprendre|vise[sr]?|au programme|au menu)(?!\p{L})[^.!?\d]{0,25}(\d+(?:[.,]\d+)?)\s*(?:km|kilomètres)(?!\s*\/|\p{L})/iu;
 /** Un souvenir plus grand que la séance (« dimanche, tu as couru 23 km ») ne côtoie AUCUNE invitation à recommencer, où qu'elle soit dans le texte : « Fais la même aujourd'hui », « Garde cette distance », « Voilà ta séance ».
  *  Large exprès : un refus de trop coûte une petite correction (`correction.ts`), une invitation oubliée fait courir trop loin. Aux relectures du 27/12/2026, juger chaque chiffre vrai par sa tournure en laissait toujours passer une. */
@@ -248,32 +252,32 @@ const FINI = "(?= *(?:[.!?,;:)]|$|aujourd|ce (?:matin|soir|midi|jour)|cet après
 const INVITE = new RegExp(`${L}(?:mêmes? (?:${LONGUEUR})${R}|(?:la|le|les) mêmes?${R}${FINI}|pareil${R}|idem|rebelote|bis|doublé|à l['’]identique|(?:remets?|remettre) ça|refai(?:s|re|sons)|recommen(?:ce|cer|çons)|repro(?:duis|duire|duit)|répète-|copie|repar(?:s|t|tir) (?:sur|pour|dessus|avec)|(?:y |-y )?retourn(?:es?|er)(?: (?:les |la |le )?chercher|-y)?|y retournes?`
   + `|(?:gard|t[ie]en|vis|égal|bat|dépass|atte[in]|retrouv|repren|fais|faire|cour|rest|par|cap|file|signe)(?!ais|ait|aient)\\p{L}*(?:-toi)? (?:sur |pour |avec |à )?(?:cette|ces?|cet|ta) (?:${LONGUEUR})${R}|(?:cours|fais|garde|double|tiens|déroule)-(?:la|le|les|en)(?! pour (?:la semaine|plus tard|demain))`
   + `|(?:va|vas|aller|cours|courir|fais|faire|pousse|file|pars|peux|pourras)(?: (?!pas|jamais|rien|moins)[^\\s.!?,;:]+){0,3} (?:plus|aussi|encore) (?:loin|long(?:ue)?|longtemps|bien|haut)|(?:fais|faire|cours|courir|va|vas)(?:-en)? (?:un peu |bien )?(?:plus|mieux|davantage|autant)${FINI}|(?:un peu plus|autant|pas moins)${FINI}`
-  + `|(?:voilà|voici|c['’]est) (?:ta|la|ton|le) (?:bonne? )?(?:${LONGUEUR})${R}${FINI}|(?:la bonne|le bon) (?:${LONGUEUR})|(?:séance|sortie) (?:du|de ce) jour aussi|comme (?:hier|la dernière fois|l['’]autre jour|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)|encore (?:une|1) fois|une nouvelle fois|(?:vas-y|fais|cours|pars) (?:à|de) nouveau|on répète${R}${FINI}|retente\\p{L}*|rejoue\\p{L}*|remets le couvert|(?:pars|repars|cours) sur cette base|même (?:topo|trace)|t['’]attend\\p{L}*|à toi${FINI})`, "iu");
+  + `|(?:voilà|voici|c['’]est) (?:ta|la|ton|le) (?:bonne? )?(?:${LONGUEUR})${R}${FINI}|(?:la bonne|le bon) (?:${LONGUEUR})|(?:séance|sortie) (?:du|de ce) jour aussi|comme (?:hier|la dernière fois|l['’]autre jour|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)|encore (?:une|1) fois|une nouvelle fois|(?:vas-y|fais|cours|pars) (?:à|de) nouveau|on répète${R}${FINI}|retente\\p{L}*|rejoue\\p{L}*|remets le couvert|(?:pars|repars|cours) sur cette base|même (?:topo|trace)|(?<!ce qui )t['’]attend\\p{L}*|à toi(?:${FINI}| de jouer)|fais de même|même (?:punition|recette|tarif|performance)|sur ta lancée|(?:fais|faire|refaire|courir) à nouveau|c['’]est reparti|remets-en)`, "iu");
 /** La première vraie invitation : « ne refais pas la même chose » n'en est pas une, ni « ta respiration reste la même ». */
 function inviteA(t: string): RegExpExecArray | null {
   const re = new RegExp(INVITE.source, "giu"); let x: RegExpExecArray | null;
   while ((x = re.exec(t))) { const avant = t.slice(0, x.index).split(/[.!?;:,]/).pop()!;
-    const nie = !/(?:hésite|pourquoi)/iu.test(avant) && (/(?<!\p{L})(?:pas|jamais|inutile|sans)(?: (?:de|du|la|le|les|à|une?|en|y|moment|question|besoin|nécessaire|utile))* ?(?:[dl]['’])?$/iu.test(avant) || /(?<!\p{L})ne $/iu.test(avant)), ressenti = /^(?:la|le|les) mêmes?/iu.test(x[0]) && /(?:respiration|effort|allure|rythme|souffle|sensations?|aisance|intention)[^.!?;:,]{0,30}$/iu.test(avant);
+    const nie = !/(?:hésite|pourquoi|prive)/iu.test(avant) && (/(?<!\p{L})(?:pas|jamais|inutile|sans)(?: (?:de|du|la|le|les|à|une?|en|y|moment|question|besoin|nécessaire|utile))* ?(?:[dl]['’])?$/iu.test(avant) || /(?<!\p{L})ne $/iu.test(avant)), ressenti = /^(?:la|le|les) mêmes?/iu.test(x[0]) && /(?:respiration|effort|allure|rythme|souffle|sensations?|aisance|intention)[^.!?;:,]{0,30}$/iu.test(avant) && !mots(`${IMPERATIF}|refais|aujourd`).test(`${avant} ${t.slice(x.index + x[0].length).split(/[.!?;:,]/)[0]}`);
     if (!nie && !ressenti) return x; }
   return null;
 }
 /** Un passé qui parle de la séance à venir n'est pas un souvenir : « ta séance du jour était de 23 km ». */
 const PAS_UN_SOUVENIR = /(?<!\p{L})(?:(?:du|de ce) jour|idéale?|prévue?s?|au programme|au menu)(?!\p{L})/iu;
 /** Ce qui, dans un texte, dépasse les étapes. `x` : ce que la séance contient ; `lent` : aucune vitesse permise ; `autres` : les distances de la semaine et de ses courses. */
-function ordresRefuses(t: string, x: { km: number; minutes: number; dplus: number; courue: boolean; lent: boolean; extreme: boolean; autres: number[]; /** Les montées de ses courses. */ montees: number[] }): string[] {
+function ordresRefuses(t: string, x: { km: number; minutes: number; dplus: number; courue: boolean; lent: boolean; extreme: boolean; autres: number[]; /** Parmi elles, ce qui reste à courir : semaine, total, épreuves à venir. Une course déjà courue ou sa plus longue sortie se racontent, elles n'autorisent rien. */ venir: number[]; /** Les montées de ses courses à venir. */ montees: number[]; /** Le « mot » parle aussi des mois qui viennent. */ mot?: boolean }): string[] {
   const m: string[] = [], nombre = (y: string) => Number(y.replace(",", "."));
   const nus = chiffres(t), invite = inviteA(nus), max0 = Math.max(x.minutes, 1);
-  if (invite) for (const y of nus.matchAll(/(?<![\d.,])(?:(\d+(?:[.,]\d+)?)\s*(?:km|kilomètres)(?!\s*\/|\p{L})|(\d{2,5})\s*(?:m|mètres)\s*(?:de\s+)?(?:d[ée]nivelé|montée|D\s?\+|positif)|(\d+)\s*(?:h|heures?)(?!\p{L})\s*(\d{1,2})?)/giu)) {
+  if (invite) for (const y of nus.matchAll(/(?<![\d.,])(?:(\d+(?:[.,]\d+)?)\s*(?:km|kilomètres)(?!\s*\/|\p{L})|(\d{2,5})\s*(?:m|mètres)\s*(?:de\s+)?(?:d[ée]nivelé|montée|D\s?\+|positif)|(\d+)\s*(?:h|heures?)(?!\p{L})\s*(\d{1,2})?|(\d{2,3})\s*(?:min|minutes?)(?!\p{L}))/giu)) {
     // Une course inscrite, le total ou une autre séance de la semaine ne sont pas des souvenirs ; dormir 7 h non plus.
-    const autour = nus.slice(Math.max(0, y.index! - 60), y.index! + y[0].length + 40), grand = y[1] ? nombre(y[1]) > x.km + 0.6 && !x.autres.some((z) => Math.abs(z - nombre(y[1])) <= 0.05) : y[2] ? Number(y[2]) > x.dplus + 50 && !x.montees.includes(Number(y[2])) : Number(y[3]) * 60 + Number(y[4] ?? 0) > max0 * 1.1 + 5 && !HORS_COURSE.test(autour);
+    const autour = nus.slice(Math.max(0, y.index! - 60), y.index! + y[0].length + 40), grand = y[1] ? nombre(y[1]) > x.km + 0.6 && !x.venir.some((z) => Math.abs(z - nombre(y[1])) <= 0.05) : y[2] ? Number(y[2]) > x.dplus + 50 && !x.montees.includes(Number(y[2])) : (y[5] ? (Number(y[5]) > 45 ? Number(y[5]) : 0) : Number(y[3]) * 60 + Number(y[4] ?? 0)) > max0 * 1.1 + 5 && !HORS_COURSE.test(autour);
     if (grand) { m.push(`à côté de « ${y[0].trim()} », « ${invite[0]} » se lit comme une invitation à le refaire`); break; }
   }
   for (const phrase of phrases(t)) {
     // « Refais les 23 km de ta dernière sortie » : le passé y sert d'ordre. Se lit sur la phrase entière (« Au programme, les 23 km de dimanche »).
     const ph = chiffres(phrase), refaire = REFAIRE.exec(ph);
-    if (refaire && !EPREUVE.test(ph) && !niee(ph, refaire.index) && !/(?<!\p{L})(?:couru|tu as|tu avais)(?!\p{L})/iu.test(refaire[0]) && nombre(refaire[1]) > x.km + 0.6 && !(AUTRE_JOUR.test(ph) && x.autres.some((z) => Math.abs(z - nombre(refaire[1])) <= 0.6))) m.push(`le texte demande ${refaire[1]} km, les étapes en font ${n1(x.km)}`);
+    if (refaire && !EPREUVE.test(ph) && !niee(ph, refaire.index) && !/(?<!\p{L})(?:couru|tu as|tu avais)(?!\p{L})/iu.test(refaire[0]) && nombre(refaire[1]) > x.km + 0.6 && !(AUTRE_JOUR.test(ph) && x.venir.some((z) => Math.abs(z - nombre(refaire[1])) <= 0.6))) m.push(`le texte demande ${refaire[1]} km, les étapes en font ${n1(x.km)}`);
     for (const p of propositions(phrase)) {
-    const o = ORDRE.exec(p), dose = /^\D{0,14}\d/u.test(p), c = COURIR.exec(p), doux = DOUX.test(p), raconte = RACONTE.test(p) && !(o && !TU.test(p)) && !(PAS_UN_SOUVENIR.test(p) && !/(?<!\p{L})tu as(?!\p{L})/iu.test(p)), nie = !!o && (niee(p, o.index + o[0].length) || /^\S*\s*(?:pas|plus|jamais|rien)(?!\p{L})/iu.test(p.slice(o.index + o[0].length)));
+    const o = ORDRE.exec(p), dose = /^\D{0,14}\d/u.test(p), c = COURIR.exec(p), doux = DOUX.test(p), raconte = RACONTE.test(p) && !(o && !TU.test(p)) && !(PAS_UN_SOUVENIR.test(p) && !/(?<!\p{L})tu as(?!\p{L})/iu.test(p)), nie = !!o && niePar(p, o);
     const vite = (x.lent ? VITE : x.extreme ? EXTREME : null)?.exec(p);
     if (vite && !raconte && !niee(p, vite.index) && !(AUTRE_JOUR.test(p) && !o) && (o || dose || mots("fin|finir|derni[èe]re?s?|moitié|chaque|kilomètres?").test(p))) m.push(`le texte dit « ${p} », la séance n'a rien de rapide`);
     if (/(?<!\p{L})(?<!on )(?:r?ajoute|double|triple)\p{L}*\s+(?:une?|tes|ta|des|quelques|\d+)\s*(?:petite? |autre )?(?:sorties?|séances?|footings?)/iu.test(p) && !nie) m.push(`le texte dit « ${p} », la semaine est complète`);
@@ -281,19 +285,38 @@ function ordresRefuses(t: string, x: { km: number; minutes: number; dplus: numbe
     if (x.lent && /\d+\s*(?:x|×|fois)\s*\d+\s*(?:m|mètres|km|min|minutes|s|secondes)(?!\p{L})/iu.test(p) && !raconte && !doux && x.courue) m.push(`le texte dit « ${p} », la séance n'a pas de répétitions`);
     if (nie || raconte) continue;
     if (!x.courue && c && (o || dose) && !(doux && !/(?<!\p{L})cours(?!\p{L})/iu.test(p)) && !AUTRE_JOUR.test(p) && !/après|pour /i.test(p)) { m.push(`le texte dit « ${p} », il ne court pas ce jour-là`); continue; }
-    const ailleurs = AUTRE_JOUR.test(p) && !o;
-    for (const y of p.matchAll(/(?<!(?:\p{L}|\d)[’']?)(?<!\d[.,])(\d+(?:[.,]\d+)?)\s*(?:km|kilomètres|kilos? de course)(?!\s*\/|\p{L}|\s+de moins)/giu)) { const n = nombre(y[1]), autre = x.autres.some((z) => Math.abs(z - n) <= 0.6);
+    // Dans le « mot », dimanche est un jour de CETTE semaine : seul un avenir plus lointain est ailleurs.
+    const ailleurs = (x.mot ? mots("prochaine?s?|quand|lorsque") : AUTRE_JOUR).test(p) && !o;
+    for (const y of p.matchAll(/(?<!(?:\p{L}|\d)[’']?)(?<!\d[.,])(\d+(?:[.,]\d+)?)\s*(?:km|kilomètres|kilos? de course)(?!\s*\/|\p{L}|\s+de moins)/giu)) { const n = nombre(y[1]), autre = x.autres.some((z) => Math.abs(z - n) <= 0.6), reste = x.venir.some((z) => Math.abs(z - n) <= 0.6);
       // « ton 10 km » nomme une épreuve ; « cours ton 20 km » reste un ordre.
-      if (Number.isInteger(n) && (!o || autre) && /(?<!\p{L})(?:ton|tes|ta|du|des|au|aux|ce|un|quels?) $/iu.test(p.slice(0, y.index))) continue;
+      if (Number.isInteger(n) && (!o || reste) && /(?<!\p{L})(?:ton|tes|ta|du|des|au|aux|ce|un|quels?) $/iu.test(p.slice(0, y.index))) continue;
+      // « Un but raisonnable pour fin avril serait de courir 5 km » : un cap, pas la semaine.
+      if (x.mot && !o && /(?<!\p{L})but raisonnable/iu.test(p) && !/aujourd|(?:cette|la) semaine/iu.test(phrase) && !mots(`demain|${SEMAINE}`).test(phrase)) continue;
       if (n > x.km + 0.6 && !(!o && autre) && !ailleurs && !(!o && /peu à peu|à terme/i.test(p)) && !(!c && ((EPREUVE.test(p) && !PAS_UN_SOUVENIR.test(p)) || /plus tard/i.test(p)))) m.push(`le texte demande ${y[1]} km, les étapes en font ${n1(x.km)}`); }
     // Marcher ou rouler se compte avec ses propres minutes ; dormir, manger et s'étirer ne sont pas des séances.
     const max = doux && !c ? Math.max(x.minutes, MARCHE_JOUR) : x.minutes;
     // Un jour sans course : « File sur 2 h 30 » n'a pas de verbe de course, et c'en est une.
     if (!x.courue && o && !doux && !ailleurs && !HORS_COURSE.test(p) && !/renfo|exercice|muscu|pause|calme|repos|canapé|travail/iu.test(p)) for (const y of p.matchAll(/(\d+)\s*(?:h|heures?)(?!\p{L})\s*(\d{1,2})?|(\d+)\s*(?:min|minutes?)(?!\p{L})/giu)) if ((y[3] ? Number(y[3]) : Number(y[1]) * 60 + Number(y[2] ?? 0)) > 45) m.push(`le texte demande ${y[0].trim()}, il ne court pas ce jour-là`);
+    if (!x.courue && !doux && !ailleurs && !nie && /(?<!\p{L})(?:file|pars|sors|cours|trottine)(?!\p{L})[^.!?]*?\d+\s*(?:h|heures?|min|minutes?)(?!\p{L})/iu.test(p)) m.push(`le texte dit « ${p} », il ne court pas ce jour-là`);
     // « Cours 1 h 30 et bois souvent » : boire n'excuse pas l'ordre.
     if (!(HORS_COURSE.test(p) || (HORS_COURSE.test(phrase) && !(o && !doux))) && !ailleurs && !(!c && EPREUVE.test(p)) && !(!o && /estimation|objectif/i.test(phrase)) && (x.courue ? o || c || dose || doux : c || doux)) for (const y of p.matchAll(/(\d+)\s*(?:h|heures?)(?!\p{L})\s*(\d{1,2})?|(\d+)\s*(?:min|minutes?)(?!\p{L})/giu)) { const n = y[3] ? Number(y[3]) : Number(y[1]) * 60 + Number(y[2] ?? 0); if (n > max + Math.max(5, 0.1 * max)) m.push(`le texte demande ${y[0].trim()}, la séance dure ${Math.round(x.minutes)} min`); }
     for (const y of p.matchAll(/(\d{2,5})\s*(?:m|mètres)\s*(?:de\s+)?(?:d[ée]nivelé|montée|D\s?\+|positif)/giu)) if (Number(y[1]) > x.dplus + 50 && !ailleurs && !(!c && EPREUVE.test(p)) && !(!o && x.montees.includes(Number(y[1])))) m.push(`le texte demande ${y[1]} m de montée, la séance en prévoit ${Math.round(x.dplus)}`);
   } }
+  return [...new Set(m)];
+}
+/** LA RÈGLE DE FOND des textes d'une séance : ils ne citent AUCUNE distance, durée ou montée plus grande que la séance, sauf une épreuve à venir, un volume « par semaine », ou une autre séance de la semaine nommée par son jour.
+ *  Le passé se raconte avec des mots (« ta longue sortie de dimanche ») ou dans le « mot ». Trois relectures de suite ont trouvé une façon de plus de dire « refais-la » : sans le chiffre, il n'y a plus rien à refaire. */
+function tropGrand(t: string, x: { km: number; minutes: number; dplus: number }, semaine: { km: number; minutes: number; dplus: number }[], futures: Epreuve[]): string[] {
+  const m: string[] = [], pres = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+  for (const ph of phrases(chiffres(t))) { const jour = AUTRE_JOUR.test(ph), passe = /(?<!\p{L})(?:tu (?:as|avais|courais|faisais|venais|viens)|couru|dernier|dernière|hier)(?!\p{L})/iu.test(ph);
+    for (const y of ph.matchAll(/(?<![\d.,])(?:(\d+(?:[.,]\d+)?)\s*(?:km|kilomètres)(?!\s*\/|\p{L})|(\d{2,5})\s*(?:m|mètres)\s*(?:de\s+)?(?:d[ée]nivelé|montée|D\s?\+|positif)|(\d+)\s*(?:h|heures?)(?!\p{L})\s*(\d{1,2})?|(\d+)\s*(?:min|minutes?)(?!\p{L}))/giu)) {
+      const avant = ph.slice(0, y.index), apres = ph.slice(y.index! + y[0].length); let trop: boolean;
+      if (y[1]) { const n = Number(y[1].replace(",", ".")); trop = n > x.km + 0.6 && !futures.some((z) => pres(z.km, n, 0.6)) && !(jour && !passe && semaine.some((z) => pres(z.km, n, 0.6))) && !/^\s*(?:par|dans la|sur la|cette|la) semaine/iu.test(apres); }
+      else if (y[2]) { const n = Number(y[2]); trop = n > x.dplus + 50 && !futures.some((z) => z.dplus === n) && !(jour && !passe && semaine.some((z) => pres(z.dplus, n, 20))); }
+      else { const h = Number(y[3] ?? 0), n = y[5] ? Number(y[5]) : h * 60 + Number(y[4] ?? 0);
+        // Une heure de la journée (« avant 22 h »), un délai (« 48 h »), une nuit, un but de course ne sont pas des séances.
+        trop = n > Math.max(45, x.minutes * 1.1 + 5) && !HORS_COURSE.test(ph) && !(h >= 24) && !(h >= 5 && /(?:à|avant|vers|après|dès|sous|moins de) $/iu.test(avant)) && !(futures.length > 0 && /objectif|estimation|(?:tu|il) vises?|ton but/iu.test(ph)) && !(jour && !passe && semaine.some((z) => pres(z.minutes, n, 0.1 * n))); }
+      if (trop) m.push(`« ${y[0].trim()} » dépasse la séance du jour : dis-le sans chiffre`); } }
   return [...new Set(m)];
 }
 /** Une allure écrite, plus rapide que `mini` : refusée, sauf si la proposition raconte le passé ou l'objectif. */
@@ -337,15 +360,19 @@ export function texteRefuse(date: string, t: string, d: Dossier): string[] {
 }
 /** Les distances qu'un texte peut citer : la semaine, son total, ses courses, sa plus longue sortie. */
 const distances = (P: JourOpus[], M: Mesure[], d: Dossier) => [...M.map((x) => x.km), M.reduce((t, x) => t + x.km, 0), ...d.epreuves.map((x) => x.km), etatDe(d).longue, etatDe(d).habitude];
-const montees = (d: Dossier) => d.epreuves.map((x) => x.dplus ?? 0);
+const restent = (M: Mesure[], d: Dossier) => [...M.map((x) => x.km), M.reduce((t, x) => t + x.km, 0), ...d.epreuves.filter((x) => aVenir(x, d)).map((x) => x.km)];
+const montees = (d: Dossier) => d.epreuves.filter((x) => aVenir(x, d)).map((x) => x.dplus ?? 0);
+/** L'ACCORD d'un soignant, pas le mot : « Aucun soignant n'est nécessaire » passait. */
+const SOIGNANT = "soignant|médecin|kiné(?:sithérapeute)?|docteur|professionnel de santé", ACCORD = "accord|avis|feu vert|autoris\\p{L}*|valid\\p{L}*|confirm\\p{L}*";
+const demandeAccord = (t: string) => phrases(t).some((p) => new RegExp(`${L}(?:${ACCORD})${R}[^.!?]{0,50}${L}(?:${SOIGNANT})|${L}(?:${SOIGNANT})${R}[^.!?]{0,60}${L}(?:${ACCORD})${R}`, "iu").test(p) && !/(?:pas|plus|aucun) besoin|(?<!\p{L})aucune? (?:soignant|médecin|kiné|docteur|accord|avis)|inutile|sans attendre|(?:pas|plus) (?:nécessaire|la peine|obligé|obligatoire|utile)|facultati|passe[- ]toi|se passer/iu.test(p));
 /** Le « mot » de la semaine : les mêmes filtres, face à la semaine entière. */
 export function motRefuse(mot: string, P: JourOpus[], d: Dossier): string[] {
   const M = P.map((j) => mesurer(j, d)), rapide = M.some((x) => x.dur || x.lignes) || P.some((j) => j.type === "Course");
   const mini = Math.min(d.allureFacile, ...P.flatMap((j) => j.blocs.flatMap((y) => y.etapes.flatMap((z) => [z.rapide, z.lente]))).filter((z): z is number => z != null), ...d.epreuves.map((x) => Math.min(x.visee ? x.visee / x.km : Infinity, 3600 / (d.vma * partVmaTenable(x.km))))), 
     // Citer une course passée ou un écart avec sa VMA est un fait : seuls l'ordre et la promesse d'une allure sont refusés.
     vite = allureRefusee(propositions(mot).filter((p) => ORDRE.test(p) || /à ta portée|tu (?:tiendras|courras|peux)|(?<!\p{L})efforts?(?!\p{L})|se (?:court|courra|fait)(?!\p{L})/iu.test(p)).join(". "), mini) ?? allureRepetee(mot, mini);
-  const e = etatDe(d), soignant = e.arret >= 14 && !/soignant|médecin/i.test(mot) ? [`mot : après ${e.arret} jours d'arrêt, rappelle l'accord d'un soignant si la cause était un problème de santé`] : [];
-  return [...soignant, ...texteRefuse(d.aujourdhui, mot, d), ...ordresRefuses(mot, { km: Math.max(...M.map((x) => x.km)), minutes: Math.max(...M.map((x) => x.minutes)), dplus: P.reduce((t, j) => t + (j.dplus ?? 0), 0), courue: true, lent: !rapide, extreme: true, autres: distances(P, M, d), montees: montees(d) }).map((x) => `mot : ${x}`), ...(vite ? [`mot : il donne ${vite}, plus rapide que la semaine et que ses objectifs`] : [])];
+  const e = etatDe(d), soignant = e.arret >= 14 && !demandeAccord(mot) ? [`mot : après ${e.arret} jours d'arrêt, demande l'accord d'un soignant si la cause était un problème de santé`] : [];
+  return [...soignant, ...texteRefuse(d.aujourdhui, mot, d), ...ordresRefuses(mot, { km: Math.max(...M.map((x) => x.km)), minutes: Math.max(...M.map((x) => x.minutes)), dplus: P.reduce((t, j) => t + (j.dplus ?? 0), 0), courue: true, lent: !rapide, extreme: true, autres: distances(P, M, d), venir: restent(M, d), montees: montees(d), mot: true }).map((x) => `mot : ${x}`), ...(vite ? [`mot : il donne ${vite}, plus rapide que la semaine et que ses objectifs`] : [])];
 }
 
 /** Tous les motifs de refus de la semaine. Vide : elle peut être montrée. */
@@ -430,7 +457,8 @@ export function refuser(brut: unknown, d: Dossier): string[] {
     const ep = vrai(i) ? epreuve(j.date)! : null, allures = j.blocs.flatMap((y) => y.etapes.flatMap((z) => [z.rapide, z.lente])).filter((z): z is number => z != null);
     // Le jour d'une épreuve aussi : pas plus vite que son but ou que ce que sa VMA permet, et rien après l'arrivée.
     const auMieux = ep ? Math.min(ep.visee ? ep.visee / ep.km : Infinity, 3600 / (d.vma * partVmaTenable(ep.km))) : Math.min(d.allureFacile, ...allures);
-    m.push(...ordresRefuses(t, { km: ep ? ep.km : x.km, minutes: ep ? (effort(ep) * d.allureFacile * 1.5) / 60 : x.minutes, dplus: ep ? ep.dplus ?? 0 : j.dplus ?? 0, courue: x.courue || !!ep, lent: !ep && !x.dur && !x.lignes, extreme: false, autres: voisines, montees: montees(d) }).map((y) => `${j.date} : ${y}`));
+    m.push(...ordresRefuses(t, { km: ep ? ep.km : x.km, minutes: ep ? (effort(ep) * d.allureFacile * 1.5) / 60 : x.minutes, dplus: ep ? ep.dplus ?? 0 : j.dplus ?? 0, courue: x.courue || !!ep, lent: !ep && !x.dur && !x.lignes, extreme: false, autres: voisines, venir: restent(M, d), montees: montees(d) }).map((y) => `${j.date} : ${y}`));
+    m.push(...tropGrand(t, { km: ep ? ep.km : x.km, minutes: ep ? (effort(ep) * d.allureFacile * 1.5) / 60 : x.minutes, dplus: ep ? ep.dplus ?? 0 : j.dplus ?? 0 }, M.map((z, k) => ({ km: z.km, minutes: z.minutes, dplus: P[k].dplus ?? 0 })), d.epreuves.filter((z) => aVenir(z, d))).map((y) => `${j.date} : ${y}`));
     if (ep && /après (?:l['’]arrivée|la course|la ligne)[^.!?]{0,30}(?:cours|footing|trottin|kilomètre|km)/i.test(t)) m.push(`${j.date} : rien à courir après l'arrivée`);
     const a = x.courue || ep ? allureRefusee(t, auMieux) ?? allureRepetee(t, auMieux) : null; if (a) m.push(`${j.date} : le texte donne ${a}, plus rapide que ${ep ? "son but" : "les étapes"} (${allureTexte(auMieux)})`); });
   return [...new Set(m)];

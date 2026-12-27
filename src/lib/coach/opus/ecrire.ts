@@ -38,7 +38,7 @@ export async function semaineParClaude(d: Dossier, p: Profil, demander: (x: Dema
     if (reserve) return pacevo(reserve);
     const invite = inviteDe(d, p); let message = invite, semaines = 0, enCours: { s: Semaine; l: Champ[] } | null = null;
     while (appels < 3 && (enCours || semaines < 2)) {
-      if (o.jusquA - heure() < TEMPS_MIN) return pacevo("délai dépassé");
+      if (!(o.jusquA - heure() >= TEMPS_MIN)) return pacevo("délai dépassé");
       const schema: Demande["schema"] = enCours ? SCHEMA_TEXTES : SCHEMA, jetonsMax: number = enCours ? JETONS_TEXTES : JETONS_MAX;
       // Le pire se calcule sur CET appel : le second message est plus long que le premier.
       const pire = o.budget.pireAppel(MISSION.length + message.length + JSON.stringify(schema).length, jetonsMax);
@@ -46,7 +46,7 @@ export async function semaineParClaude(d: Dossier, p: Profil, demander: (x: Dema
       appels++; if (!enCours) semaines++;
       const echec = (raison: string): Reponse => ({ ok: false, raison }); let r: Reponse, minuterie: ReturnType<typeof setTimeout> | undefined;
       // L'heure limite se tient ICI : un appel qui ne répond jamais ne bloque pas la semaine, et il compte au pire prix.
-      try { r = (await Promise.race([demander({ systeme: MISSION, message, schema, jusquA: o.jusquA, jetonsMax, leger: !!enCours }), new Promise<Reponse>((f) => { minuterie = setTimeout(() => f(echec("délai dépassé")), o.jusquA - heure()); })])) ?? echec("réponse vide"); } catch { r = echec("appel en échec"); } finally { clearTimeout(minuterie); }
+      try { r = (await Promise.race([demander({ systeme: MISSION, message, schema, jusquA: o.jusquA, jetonsMax, leger: !!enCours }), new Promise<Reponse>((f) => { minuterie = setTimeout(() => f(echec("délai dépassé")), Math.min(o.jusquA - heure(), 2 ** 31 - 1)); })])) ?? echec("réponse vide"); } catch { r = echec("appel en échec"); } finally { clearTimeout(minuterie); }
       // Un coût inconnu compte au pire.
       cout += typeof r.cout === "number" && Number.isFinite(r.cout) && r.cout >= 0 ? r.cout : pire;
       // Une panne ne se redemande pas : chaque appel se paie, et Pacevo a déjà une semaine.

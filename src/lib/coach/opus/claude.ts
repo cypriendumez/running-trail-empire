@@ -27,8 +27,8 @@ export function demanderAClaude(cle: string | undefined, o: { effort?: Effort; m
   return async (d) => {
     if (!cle) return { ok: false, raison: "clé absente", cout: 0 };
     const debut = Date.now(), reste = d.jusquA - debut;
-    if (reste <= 0) return { ok: false, raison: "délai dépassé", cout: 0 };
-    const signal = AbortSignal.timeout(reste); let parti = false; const envoyer = o.fetch ?? fetch;
+    if (!(reste > 0)) return { ok: false, raison: "délai dépassé", cout: 0 };
+    const signal = AbortSignal.timeout(Math.min(Math.ceil(reste), 2 ** 31 - 1)); let parti = false; const envoyer = o.fetch ?? fetch;
     try {
       // Aucun réessai automatique : une réponse coupée peut être facturée, et le second essai cacherait son prix.
       // Adresse et jeton fixés ici : une variable d'environnement du poste ne doit pas détourner l'appel.

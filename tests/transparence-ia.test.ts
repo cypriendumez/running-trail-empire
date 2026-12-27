@@ -282,7 +282,7 @@ t("« anthropic » est introuvable dans src/, sauf dans l'appel non branché du 
   });
   const cites = tous("src").filter((f) => /anthropic/i.test(lire(f)));
   // Une seule exception : l'appel du coach Opus, écrit mais PAS BRANCHÉ. Le brancher exige d'abord de déclarer Anthropic (sous-traitants et politique).
-  const dormant = "src/lib/coach/opus/claude.ts", branche = tous("src").filter((f) => !f.startsWith("src/lib/coach/opus/") && /coach\/opus|\/opus\//.test(lire(f)));
+  const dormant = "src/lib/coach/opus/claude.ts", branche = tous("src").filter((f) => !f.startsWith("src/lib/coach/opus/") && /coach\/opus|\/opus["'\/]/.test(lire(f)));
   assert.deepEqual(cites.filter((f) => f !== dormant), [], `Anthropic est encore cité : ${cites.join(", ")}`);
   assert.deepEqual(branche, [], `le coach Opus est branché sans qu'Anthropic soit déclaré : ${branche.join(", ")}`);
 });
