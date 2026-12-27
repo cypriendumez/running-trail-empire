@@ -72,6 +72,8 @@ export type CoachState = {
   /** La séance de qualité a été SAUVÉE par le plancher « préparation en cours » : elle
    *  est raccourcie. Sans ce champ, l'athlète lisait « (allégée) » sans savoir pourquoi. */
   qualityFloored?: boolean;
+  /** Pas de séance dure à cause du départ, pas de la fatigue : le motif le dit déjà. */
+  sansDure?: boolean;
   /** Séances de qualité prescrites et NON faites ces sept derniers jours. Le plan ne les
    *  rattrape pas : on le dit, sinon la séance disparaît sans explication. */
   qualiteManquee?: string[];
@@ -859,6 +861,8 @@ function CoachWhy({ state, rappel = null, lang, t, sessions, realismeMasque = nu
   const easedQuality = !noQuality && Boolean(state.qualityFloored);
   const reasons = (state.reasons ?? []).filter(Boolean);
   const hasObjective = Boolean(state.objective?.race);
+  // « Il reprend dès que la fatigue redescend » : faux quand il faut seulement courir quelques semaines (relecture, 26/12/2026).
+  const suiteObjectif = hasObjective && !(noQuality && state.sansDure);
   const warnings = (state.warnings ?? []).filter(Boolean);
   const cle = cleRealisme(state.objective, warnings);
   const realismeCache = estMasque(masqueLocal ?? realismeMasque, cle);
@@ -1014,11 +1018,11 @@ function CoachWhy({ state, rappel = null, lang, t, sessions, realismeMasque = nu
         </div>
       )}
 
-      {(noQuality || easedQuality) && (hasObjective || nextQuality.length > 0) ? (
+      {(noQuality || easedQuality) && (suiteObjectif || nextQuality.length > 0) ? (
         <div className={`mt-2 text-sm leading-relaxed ${tone.body}`}>
           {/* L'intro et ses motifs sont déjà dans le résumé : les répéter ici ferait doublon
               au dépliage. */}
-          {hasObjective && <p className="mt-1.5">{t(noQuality ? "cal.why.noQualityTail" : "cal.why.easedQualityTail", { race })}</p>}
+          {suiteObjectif && <p className="mt-1.5">{t(noQuality ? "cal.why.noQualityTail" : "cal.why.easedQualityTail", { race })}</p>}
           {nextQuality.length > 0 && (
             <p className="mt-1.5"><span className="font-semibold">{t("cal.why.nextWeek")} :</span> {nextQuality.join(" + ")}</p>
           )}

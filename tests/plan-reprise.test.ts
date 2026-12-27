@@ -679,7 +679,7 @@ async function main() {
     assert.equal(lignesRetireesParDouleur(3, {}), true);
     assert.equal(lignesRetireesParDouleur(3, { reprise: true }), false);
     const plan = codeNu("src/lib/ai/autoPlan.ts"), ctxSrc = codeNu("src/lib/ai/coachContext.ts"), coach = codeNu("src/lib/ai/autoCoach.ts");
-    assert.match(plan, /const canSpice = [^;]*&& !ctx\.weekPlan\.repriseArret(?: && !ctx\.effortMaximalInterdit)?(?: && !ctx\.weekPlan\.footingsChoisis)?\s*&& [^;]*;/, "la sortie longue peut de nouveau porter un bloc d'allure pendant une reprise");
+    assert.match(plan, /const canSpice = [^;]*&& !ctx\.weekPlan\.repriseArret(?: && !ctx\.effortMaximalInterdit)?(?: && !ctx\.weekPlan\.footingsChoisis)? && !ctx\.weekPlan\.sansDure\s*&& [^;]*;/, "la sortie longue peut de nouveau porter un bloc d'allure pendant une reprise");
     // La garde est PAR JOUR : tout footing placé avant le premier jour où une séance dure est permise.
     assert.match(plan, /const gardesDu = \(i: number\) => \(\{ \.\.\.gardes, effortMax: gardes\.effortMax \|\| !!ctx\.gardes\?\.doubleSignal \|\| i < sansIntensiteJusque \|\| \(!!ctx\.consignes && !ctx\.weekPlan\.qBudget\),\s*reprise: !!ctx\.weekPlan\.repriseArret && i < debutQualite,\s*lignesPermises: !!ctx\.weekPlan\.lignesPermises, lendemainLongue: \(longIdx >= 0 && i === longIdx \+ 1\) \|\| apresLongue\(i\) \}\);/);
     assert.equal((plan.match(/varianteFooting\(rang, easySlots\.length, gardesDu\(i\)\)/g) ?? []).length, 2, "le titre ou le détail d'un footing ne lit plus la garde du jour");

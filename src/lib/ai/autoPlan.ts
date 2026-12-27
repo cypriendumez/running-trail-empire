@@ -884,8 +884,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
           // Les kilomètres que la sortie de référence ajoute restent faciles : le bloc d'allure et le finish
           // progressif se calculent sur la sortie longue d'avant (lib/coach/sortieLongueCourte, @HeadCoach 21/12/2026).
           const kmEpice = Math.min(longRunKm, ctx.volume.longRunAvantAllongementKm ?? Infinity);
+          // ⚠️ NI TANT QUE LE PLAN DIT « PAS DE SÉANCE DURE » (relecture du 26/12/2026) : à zéro km déclaré, « les 4 DERNIERS kilomètres accélérés ».
           const canSpice = kmEpice >= 12 && ctx.readiness.level !== "rouge" && !ctx.cycle.taper && !ctx.weekPlan.eased && !doubleSeuil
-            && !ctx.weekPlan.repriseArret && !ctx.effortMaximalInterdit && !ctx.weekPlan.footingsChoisis
+            && !ctx.weekPlan.repriseArret && !ctx.effortMaximalInterdit && !ctx.weekPlan.footingsChoisis && !ctx.weekPlan.sansDure
             // Ni pour un trail (26/12/2026) : « les 5 derniers km à 6'40/km » n'a pas de sens sur un sentier. Ni sous un vrai signal.
             // Ni à quatre sorties ou moins quand la semaine porte déjà deux séances dures : il ne resterait qu'un footing.
             && !(wp.quality.length >= 2 && wp.qBudget >= 2 && ctx.availability.daysPerWeek <= 4)
@@ -1293,7 +1294,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // promettait toujours 37 (26/12/2026). Un écart de moins de 15 % reste la cible : les séances dures n'ont pas de distance exacte.
   const posesKm = Math.round(distances.reduce((t, x) => t + x, 0) + (longIdx >= 0 ? longRunKm : 0) + qualityKept.length * QUALITY_KM + 5 * slot.filter((x) => x?.type === "Récup").length);
   const annonceKm = raceIdx < 0 && posesKm < 0.85 * (targetKm - retireSaut) ? posesKm : targetKm - retireSaut;
-  const gardes = { taper: ctx.cycle.taper, semaineCourse: raceIdx >= 0, sansHistorique: ctx.noHistory, douleur, effortMax: !!ctx.effortMaximalInterdit || !!ctx.weekPlan.footingsChoisis
+  // `sansDure` : ni lignes droites ni fin plus rapide tant que le plan dit « pas de séance dure » (@HeadCoach, 26/12/2026).
+  const gardes = { taper: ctx.cycle.taper, semaineCourse: raceIdx >= 0, sansHistorique: ctx.noHistory, douleur, effortMax: !!ctx.effortMaximalInterdit || !!ctx.weekPlan.footingsChoisis || !!ctx.weekPlan.sansDure
     // Ni chez un débutant ou à petit volume, la régularité d'abord ; la fin d'une reprise garde les siennes (`lignesPermises`).
     || (!!ctx.renfoDebutant && !ctx.weekPlan.lignesPermises) };
   // ⚠️ PAR JOUR, pas par semaine (troisième double relecture, 17/11/2026) : pendant une reprise après
