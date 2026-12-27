@@ -1,25 +1,31 @@
 // Demander la semaine à Claude, la contrôler, la redemander une fois, sinon garder celle de Pacevo.
 // `demander` est donné par l'appelant : ce fichier ne connaît ni clé, ni fournisseur, ni prix.
 import { inviteDe, MISSION, SCHEMA, type Profil } from "./invite";
+import { retoucher } from "./retouche";
 import { casReserve, motRefuse, refuser, type Dossier, type JourOpus, type Reserve } from "./semaine";
 
 export type Reponse = ({ ok: true; texte: string; coupee?: boolean } | { ok: false; raison: string }) & { /** Ce que l'appel a VRAIMENT coûté, en euros, réflexion comprise. */ cout?: number };
 /** Plafond de sortie d'un appel, réflexion comprise : une semaine en pèse environ 2 000. Il borne la facture. */
 export const JETONS_MAX = 9000;
 export type Demande = { systeme: string; message: string; schema: typeof SCHEMA; jusquA: number; jetonsMax: number };
-export type Resultat = { par: "claude"; mot: string; jours: JourOpus[]; appels: number; cout: number; motifs: string[] } | { par: "pacevo"; raison: string; appels: number; cout: number; motifs: string[] };
+export type Resultat = { par: "claude"; mot: string; jours: JourOpus[]; appels: number; cout: number; motifs: string[]; /** Phrases enlevées par Pacevo. */ retouches: number } | { par: "pacevo"; raison: string; appels: number; cout: number; motifs: string[] };
 /** Ce qu'il reste ce mois-ci à cet abonné, et le prix d'un appel au pire. L'appelant tient le compte ; ici, aucun appel ne part s'il peut le dépasser. */
 export type Budget = { reste: number; pireAppel: number };
 /** En dessous, le second appel n'aurait pas le temps de finir. */
 export const TEMPS_MIN = 20_000;
 
+/** Des jours mal formés font échouer la retouche, pas la lecture. */
+const essayer = <T,>(f: () => T): T | null => { try { return f(); } catch { return null; } };
 /** Ce qui ne va pas dans une réponse brute, ou la semaine lue. */
-export function lire(texte: string, d: Dossier): { mot: string; jours: JourOpus[] } | { motifs: string[] } {
+export function lire(texte: string, d: Dossier): { mot: string; jours: JourOpus[]; retouches?: number; /** Ce qui était refusé, et qu'une phrase enlevée a réglé. */ ecartes?: string[] } | { motifs: string[] } {
   let r: { mot?: unknown; jours?: unknown };
   try { r = JSON.parse(texte); } catch { return { motifs: ["la réponse n'est pas un JSON lisible"] }; }
   const mot = r && typeof r === "object" ? r.mot : null;
   const motifs = refuser(r?.jours, d);
   if (typeof mot !== "string" || !mot.trim() || mot.length > 900) motifs.push("le mot de la semaine manque ou dépasse 900 caractères"); else if (!motifs.length) motifs.push(...motRefuse(mot, r.jours as JourOpus[], d));
+  // Des séances saines et une phrase de trop : elle s'enlève, sans nouvel appel.
+  const net = motifs.length && typeof mot === "string" && mot.trim() && mot.length <= 900 && Array.isArray(r?.jours) ? essayer(() => retoucher(mot.trim(), r.jours as JourOpus[], d)) : null;
+  if (net) return { mot: net.mot, jours: net.jours, retouches: net.n, ecartes: motifs };
   return motifs.length ? { motifs } : { mot: (mot as string).trim(), jours: r.jours as JourOpus[] };
 }
 
@@ -46,7 +52,7 @@ export async function semaineParClaude(d: Dossier, p: Profil, demander: (x: Dema
       // Une panne ne se redemande pas ici : le client a déjà réessayé, et chaque appel se paie.
       if (!r.ok) return pacevo(r.raison);
       const lu = r.coupee ? { motifs: ["la réponse a été coupée : écris plus court"] } : lire(r.texte, d);
-      if ("jours" in lu) return { par: "claude", mot: lu.mot, jours: lu.jours, appels, cout, motifs };
+      if ("jours" in lu) return { par: "claude", mot: lu.mot, jours: lu.jours, appels, cout, motifs: lu.ecartes ?? motifs, retouches: lu.retouches ?? 0 };
       motifs = lu.motifs; message = invite + messageCorrection(r.coupee ? "(coupée)" : r.texte.slice(0, 20000), motifs);
     }
     return pacevo("deux semaines refusées");

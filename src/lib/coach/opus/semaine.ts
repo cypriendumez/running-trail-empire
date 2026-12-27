@@ -236,13 +236,30 @@ const NOMBRES: Record<string, number> = { un: 1, une: 1, deux: 2, trois: 3, quat
 /** « une heure et demie » → « 1 h 30 » : un nombre en lettres se contrôle comme les autres. */
 const chiffres = (t: string) => t.replace(/(?<!\p{L})(un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|quinze|vingt|trente|quarante|cinquante|soixante)(?=\s+(?:heures?|minutes?|min|kilomètres?|km|fois|x)(?!\p{L}))/giu, (x) => String(NOMBRES[x.toLowerCase()])).replace(/(\d+)\s*heures?\s+et\s+demie/giu, "$1 h 30").replace(/(?<!\p{L})demi-heure/giu, "30 min");
 /** Les propositions d'un texte. « N'hésite pas à accélérer » est une invitation : la tournure s'efface avant de lire les négations. */
-const phrases = (t: string) => t.split(/(?<=[.!?])\s+/);
+export const phrasesDe = (t: string) => t.split(/(?<=[.!?])\s+/);
 const propositions = (t: string) => chiffres(t).replace(/n['’]hésite\p{L}* (?:pas|surtout pas) (?:à|d['’]|de)/giu, "tu peux ").replace(/\s+/g, " ").split(/[.!?;:()]|,(?!\d)|(?<!\p{L})(?:puis|mais|ensuite|et)(?!\p{L})/iu).map((x) => x.trim()).filter(Boolean);
 const niee = (p: string, i: number) => NON.test(p.slice(0, i)) || /(?<!\p{L})(?:n|s)(?:e\s+|['’])$/iu.test(p.slice(0, i));
+/** La phrase raconte ce qu'il a fait : elle peut en citer le chiffre, à condition qu'il soit VRAI (`faits`). Aux essais du 27/12/2026, presque tous les refus portaient sur un fait exact. */
+const RECIT = new RegExp(`${L}(?:d['’](?:habitude|ordinaire)|habituel\\p{L}*|hier|dernière?s? (?:semaines?|mois|sorties?|longues?)|(?:${SEMAINE})s? derniers?|le dernier|récente?s?|souvent|avant-hier|tu (?:as|avais|sors d|es (?:passée?|montée?)|enchaîn(?:es|ais)(?= [^.!?]*semaines))|tu enchaînes \\S+ semaines|faisai(?:en)?t|comptait|est montée?|après (?:les|tes|ta)|juste après|tu gardes [^.!?]*mais pas)`, "iu");
+/** Elle pousse à refaire ce chiffre, ou parle d'aujourd'hui et de la suite : même vrai, il est refusé. */
+const POUSSE = new RegExp(`${L}(?:comme|refai\\p{L}*|refer\\p{L}*|retrouv\\p{L}*|repren\\p{L}*|repar\\p{L}*|revien\\p{L}*|remet\\p{L}*|répèt\\p{L}*|égale\\p{L}*|bat(?:s|tre)|dépasse\\p{L}*|vise\\p{L}*|objectif|encore|à nouveau|de nouveau|rebelote|au menu|au programme|(?<!course )prévue?s?|pareil\\p{L}*|idem|tu (?:vas|peux|pourras|dois|devras|feras|courras|referas)|il faut|à faire|à courir|allez|allons|on (?:fait|garde|vise|va|court|repart|tient))${R}`, "iu");
+const REFAIRE = /(?<!\p{L})(?:refai[st]|refaire|retrouve[sr]?|répète[sr]?|répéter|reproduis|reproduire|égale[sr]?|dépasse[sr]?|atteins|atteindre|repars sur|repartir sur|reprends|reprendre|vise[sr]?|au programme|au menu)(?!\p{L})[^.!?\d]{0,25}(\d+(?:[.,]\d+)?)\s*(?:km|kilomètres)(?!\s*\/|\p{L})/iu;
+/** Ce qu'il a vraiment couru : ses sorties, deux à quatre jours de suite, ses semaines, son habitude. */
+export function faitsDe(d: Dossier): { km: number[]; montees: number[] } {
+  const l = d.sorties.filter((x) => x.date <= d.aujourdhui && ecart(x.date, d.aujourdhui) <= 90), e = etatDe(d), parJour = Array.from({ length: 10 }, (_, n) => { const J = plus(d.aujourdhui, -n); return l.reduce((t, x) => t + (x.date === J ? x.km : 0), 0); }), suites: number[] = [];
+  for (let n = 0; n < 7; n++) for (let k = 2; k <= 4; k++) { const j = parJour.slice(n, n + k); if (j.every((x) => x > 0)) suites.push(j.reduce((t, x) => t + x, 0)); }
+  return { km: [...l.map((x) => x.km), ...suites, ...e.semaines, e.habitude, e.longue].filter((x) => x > 0), montees: l.map((x) => x.dplus ?? 0).filter((x) => x > 0) };
+}
+/** « 16,8 » se compare au dixième, « 71 » à l'arrondi. */
+const exact = (n: number, l: number[]) => l.some((x) => Math.abs(x - n) <= (Number.isInteger(n) ? 0.5 : 0.06));
 /** Ce qui, dans un texte, dépasse les étapes. `x` : ce que la séance contient ; `lent` : aucune vitesse permise ; `autres` : les distances de la semaine et de ses courses. */
-function ordresRefuses(t: string, x: { km: number; minutes: number; dplus: number; courue: boolean; lent: boolean; extreme: boolean; autres: number[]; /** Les montées de ses courses. */ montees: number[] }): string[] {
+function ordresRefuses(t: string, x: { km: number; minutes: number; dplus: number; courue: boolean; lent: boolean; extreme: boolean; autres: number[]; /** Les montées de ses courses. */ montees: number[]; faits: ReturnType<typeof faitsDe> }): string[] {
   const m: string[] = [], nombre = (y: string) => Number(y.replace(",", "."));
-  for (const phrase of phrases(t)) for (const p of propositions(phrase)) {
+  for (const phrase of phrasesDe(t)) {
+    // « Refais les 23 km de ta dernière sortie » : le passé y sert d'ordre. Se lit sur la phrase entière (« Au programme, les 23 km de dimanche »).
+    const ph = chiffres(phrase), refaire = REFAIRE.exec(ph);
+    if (refaire && !EPREUVE.test(ph) && !niee(ph, refaire.index) && !/(?<!\p{L})(?:couru|tu as|tu avais)(?!\p{L})/iu.test(refaire[0]) && nombre(refaire[1]) > x.km + 0.6 && !(AUTRE_JOUR.test(ph) && x.autres.some((z) => Math.abs(z - nombre(refaire[1])) <= 0.6) && !exact(nombre(refaire[1]), x.faits.km))) m.push(`le texte demande ${refaire[1]} km, les étapes en font ${n1(x.km)}`);
+    for (const p of propositions(phrase)) {
     const o = ORDRE.exec(p), dose = /^\D{0,14}\d/u.test(p), c = COURIR.exec(p), doux = DOUX.test(p), raconte = RACONTE.test(p) && !(o && !TU.test(p)), nie = !!o && (niee(p, o.index + o[0].length) || /^\S*\s*(?:pas|plus|jamais|rien)(?!\p{L})/iu.test(p.slice(o.index + o[0].length)));
     const vite = (x.lent ? VITE : x.extreme ? EXTREME : null)?.exec(p);
     if (vite && !raconte && !niee(p, vite.index) && !(AUTRE_JOUR.test(p) && !o) && (o || dose || mots("fin|finir|derni[èe]re?s?|moitié|chaque|kilomètres?").test(p))) m.push(`le texte dit « ${p} », la séance n'a rien de rapide`);
@@ -252,12 +269,14 @@ function ordresRefuses(t: string, x: { km: number; minutes: number; dplus: numbe
     if (nie || raconte) continue;
     if (!x.courue && c && (o || dose) && !(doux && !/(?<!\p{L})cours(?!\p{L})/iu.test(p)) && !AUTRE_JOUR.test(p) && !/après|pour /i.test(p)) { m.push(`le texte dit « ${p} », il ne court pas ce jour-là`); continue; }
     const ailleurs = AUTRE_JOUR.test(p) && !o;
-    for (const y of p.matchAll(/(?<!(?:\p{L}|\d)[’']?)(?<!(?:ton|tes|ta|du|des|au|aux|ce|un|quels?) )(\d+(?:[.,]\d+)?)\s*(?:km|kilomètres|kilos? de course)(?!\s*\/|\p{L}|\s+de moins)/giu)) { const n = nombre(y[1]); if (n > x.km + 0.6 && !(!o && x.autres.some((z) => Math.abs(z - n) <= 0.6)) && !ailleurs && !(!o && /peu à peu|à terme/i.test(p)) && !(!c && (EPREUVE.test(p) || /plus tard/i.test(p)))) m.push(`le texte demande ${y[1]} km, les étapes en font ${n1(x.km)}`); }
+    // « Tu cours 11 km » ne raconte que si la phrase l'a dit AVANT le chiffre : « d'habitude, tu cours 11 km ».
+    const raconteVrai = (n: number, ecrit: string, l: number[]) => exact(n, l) && !POUSSE.test(phrase) && !(o && !TU.test(p)) && RECIT.test(o ? chiffres(phrase).split(ecrit)[0] : phrase);
+    for (const y of p.matchAll(/(?<!(?:\p{L}|\d)[’']?)(?<!\d[.,])(?<!(?:ton|tes|ta|du|des|au|aux|ce|un|quels?) )(\d+(?:[.,]\d+)?)\s*(?:km|kilomètres|kilos? de course)(?!\s*\/|\p{L}|\s+de moins)/giu)) { const n = nombre(y[1]); if (n > x.km + 0.6 && !raconteVrai(n, y[0], x.faits.km) && !(!o && x.autres.some((z) => Math.abs(z - n) <= 0.6)) && !ailleurs && !(!o && /peu à peu|à terme/i.test(p)) && !(!c && (EPREUVE.test(p) || /plus tard/i.test(p)))) m.push(`le texte demande ${y[1]} km, les étapes en font ${n1(x.km)}`); }
     // Marcher ou rouler se compte avec ses propres minutes ; dormir, manger et s'étirer ne sont pas des séances.
     const max = doux && !c ? Math.max(x.minutes, MARCHE_JOUR) : x.minutes;
     if (!HORS_COURSE.test(phrase) && !ailleurs && !(!c && EPREUVE.test(p)) && !(!o && /estimation|objectif/i.test(phrase)) && (x.courue ? o || c || dose || doux : c || doux)) for (const y of p.matchAll(/(\d+)\s*(?:h|heures?)(?!\p{L})\s*(\d{1,2})?|(\d+)\s*(?:min|minutes?)(?!\p{L})/giu)) { const n = y[3] ? Number(y[3]) : Number(y[1]) * 60 + Number(y[2] ?? 0); if (n > max + Math.max(5, 0.1 * max)) m.push(`le texte demande ${y[0].trim()}, la séance dure ${Math.round(x.minutes)} min`); }
-    for (const y of p.matchAll(/(\d{2,5})\s*(?:m|mètres)\s*(?:de\s+)?(?:d[ée]nivelé|montée|D\s?\+|positif)/giu)) if (Number(y[1]) > x.dplus + 50 && !ailleurs && !(!c && EPREUVE.test(p)) && !(!o && x.montees.includes(Number(y[1])))) m.push(`le texte demande ${y[1]} m de montée, la séance en prévoit ${Math.round(x.dplus)}`);
-  }
+    for (const y of p.matchAll(/(\d{2,5})\s*(?:m|mètres)\s*(?:de\s+)?(?:d[ée]nivelé|montée|D\s?\+|positif)/giu)) if (Number(y[1]) > x.dplus + 50 && !raconteVrai(Number(y[1]), y[0], x.faits.montees) && !ailleurs && !(!c && EPREUVE.test(p)) && !(!o && x.montees.includes(Number(y[1])))) m.push(`le texte demande ${y[1]} m de montée, la séance en prévoit ${Math.round(x.dplus)}`);
+  } }
   return m;
 }
 /** Une allure écrite, plus rapide que `mini` : refusée, sauf si la proposition raconte le passé ou l'objectif. */
@@ -302,7 +321,7 @@ export function motRefuse(mot: string, P: JourOpus[], d: Dossier): string[] {
   const mini = Math.min(d.allureFacile, ...P.flatMap((j) => j.blocs.flatMap((y) => y.etapes.flatMap((z) => [z.rapide, z.lente]))).filter((z): z is number => z != null), ...d.epreuves.map((x) => Math.min(x.visee ? x.visee / x.km : Infinity, 3600 / (d.vma * partVmaTenable(x.km))))), 
     // Citer une course passée ou un écart avec sa VMA est un fait : seuls l'ordre et la promesse d'une allure sont refusés.
     vite = allureRefusee(propositions(mot).filter((p) => ORDRE.test(p) || /à ta portée|tu (?:tiendras|courras|peux)|(?<!\p{L})efforts?(?!\p{L})|se (?:court|courra|fait)(?!\p{L})/iu.test(p)).join(". "), mini);
-  return [...texteRefuse(d.aujourdhui, mot, d), ...ordresRefuses(mot, { km: Math.max(...M.map((x) => x.km)), minutes: Math.max(...M.map((x) => x.minutes)), dplus: P.reduce((t, j) => t + (j.dplus ?? 0), 0), courue: true, lent: !rapide, extreme: true, autres: distances(P, M, d), montees: montees(d) }).map((x) => `mot : ${x}`), ...(vite ? [`mot : il donne ${vite}, plus rapide que la semaine et que ses objectifs`] : [])];
+  return [...texteRefuse(d.aujourdhui, mot, d), ...ordresRefuses(mot, { km: Math.max(...M.map((x) => x.km)), minutes: Math.max(...M.map((x) => x.minutes)), dplus: P.reduce((t, j) => t + (j.dplus ?? 0), 0), courue: true, lent: !rapide, extreme: true, autres: distances(P, M, d), montees: montees(d), faits: faitsDe(d) }).map((x) => `mot : ${x}`), ...(vite ? [`mot : il donne ${vite}, plus rapide que la semaine et que ses objectifs`] : [])];
 }
 
 /** Tous les motifs de refus de la semaine. Vide : elle peut être montrée. */
@@ -325,7 +344,7 @@ export function refuser(brut: unknown, d: Dossier): string[] {
   }
   if (m.length) return [...new Set(m)];
 
-  const e = etatDe(d), b = bornesDe(d, e), epreuve = (x: string) => d.epreuves.find((y) => y.date === x && aVenir(y, d)), M = P.map((j) => mesurer(j, d)), R0 = b.raisons.join(" ; ");
+  const e = etatDe(d), faits = faitsDe(d), voisines = distances(P, P.map((j) => mesurer(j, d)), d), b = bornesDe(d, e), epreuve = (x: string) => d.epreuves.find((y) => y.date === x && aVenir(y, d)), M = P.map((j) => mesurer(j, d)), R0 = b.raisons.join(" ; ");
   for (const j of P) { if (j.type === "Course" && !epreuve(j.date)) m.push(`${j.date} : aucune épreuve n'est prévue ce jour-là`); }
   for (const x of d.epreuves) if (jours.includes(x.date) && P[ecart(jours[0], x.date)].type !== "Course" && x.date >= b.courirDes) m.push(`${x.date} : la course de ${n1(x.km)} km doit rester à sa date`);
   // Le jour d'une épreuve compte dans l'enchaînement des jours durs, pas dans le volume.
@@ -387,7 +406,7 @@ export function refuser(brut: unknown, d: Dossier): string[] {
     const ep = vrai(i) ? epreuve(j.date)! : null, allures = j.blocs.flatMap((y) => y.etapes.flatMap((z) => [z.rapide, z.lente])).filter((z): z is number => z != null);
     // Le jour d'une épreuve aussi : pas plus vite que son but ou que ce que sa VMA permet, et rien après l'arrivée.
     const auMieux = ep ? Math.min(ep.visee ? ep.visee / ep.km : Infinity, 3600 / (d.vma * partVmaTenable(ep.km))) : Math.min(d.allureFacile, ...allures);
-    m.push(...ordresRefuses(t, { km: ep ? ep.km : x.km, minutes: ep ? (effort(ep) * d.allureFacile * 1.5) / 60 : x.minutes, dplus: ep ? ep.dplus ?? 0 : j.dplus ?? 0, courue: x.courue || !!ep, lent: !ep && !x.dur && !x.lignes, extreme: false, autres: distances(P, M, d), montees: montees(d) }).map((y) => `${j.date} : ${y}`));
+    m.push(...ordresRefuses(t, { km: ep ? ep.km : x.km, minutes: ep ? (effort(ep) * d.allureFacile * 1.5) / 60 : x.minutes, dplus: ep ? ep.dplus ?? 0 : j.dplus ?? 0, courue: x.courue || !!ep, lent: !ep && !x.dur && !x.lignes, extreme: false, autres: voisines, montees: montees(d), faits }).map((y) => `${j.date} : ${y}`));
     if (ep && /après (?:l['’]arrivée|la course|la ligne)[^.!?]{0,30}(?:cours|footing|trottin|kilomètre|km)/i.test(t)) m.push(`${j.date} : rien à courir après l'arrivée`);
     const a = x.courue || ep ? allureRefusee(t, auMieux) : null; if (a) m.push(`${j.date} : le texte donne ${a}, plus rapide que ${ep ? "son but" : "les étapes"} (${allureTexte(auMieux)})`); });
   return [...new Set(m)];
