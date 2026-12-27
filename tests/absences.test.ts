@@ -269,7 +269,7 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
         workouts: [...(aujourdhuiCouru ? [{ ...seances[0], id: "auj", date: JOUR }] : []), ...seances.filter((x) => x.date <= J(depuis))] };
       const r = await autoCoachForUser(base(t), { userId: "u", notify: false } as never); assert.ok(r.processed, r.reason);
       const de = (type: string) => t.notifications.filter((x) => x.type === type).map((x) => x.data as Ligne);
-      return { seances: de("coach_session"), tests: de("coach_session").filter((d) => d.sessionType === "Test").map((d) => String(d.date)), etat: de("auto_coach_state")[0] };
+      return { seances: de("coach_session"), tests: de("coach_session").filter((d) => d.sessionType === "Test").map((d) => String(d.date)), etat: de("auto_coach_state")[0], etats: de("auto_coach_state").length };
     };
     assert.deepEqual((await joue([], -1)).tests, [JOUR], "témoin sans absence");
     assert.deepEqual((await joue(absence(0, 1, "deplacement"), -1)).tests, [J(2)], "témoin : deux jours d'absence, le test attend le retour");
@@ -282,6 +282,14 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
     assert.deepEqual((await joue([], -400)).tests, [JOUR], "témoin : sans séance ni déclaration, le test est posé");
     const zero = await joue([], -400, false, { km_semaine_declare: 0, km_semaine_declare_le: JOUR }); assert.deepEqual(zero.tests, []); assert.ok(zero.seances.length, "aucun plan");
     assert.equal(testVmaAEviterDe({ data: [] }, { data: { data: zero.etat } }), true, "zéro km déclaré : le bandeau du test l'invite quand même");
+    // Zéro kilomètre déclaré, mais six jours courus sur quatre semaines déjà lus (27/12/2026) : le test se posait et sa saisie restait cachée, sans fin.
+    const dejaCouru = await joue([], -1, false, { km_semaine_declare: 0, km_semaine_declare_le: JOUR }); assert.deepEqual(dejaCouru.tests, [JOUR], "témoin : son passé lui ouvre le test");
+    assert.deepEqual(dejaCouru.etat, {}, "le passage du coach n'est pas noté, ou en dit trop (« at » retiendrait la replanification)");
+    assert.equal(testVmaAEviterDe({ data: [] }, { data: { data: dejaCouru.etat } }, { data: { km_semaine_declare: 0 } }), false, "le test est au calendrier, sa saisie est cachée");
+    assert.equal((await joue([], -1)).etat, undefined, "sans cette réponse, rien ne change");
+    // Un état déjà là n'est ni doublé ni vidé de sa mémoire.
+    const memoire = [{ id: "e", user_id: "u", type: "auto_coach_state", data: { lastPlanEmailAt: "2026-01-01", testApresAbsence: true } }], garde = await joue(memoire, -1, false, { km_semaine_declare: 0, km_semaine_declare_le: JOUR });
+    assert.deepEqual(garde.tests, [JOUR]); assert.equal(garde.etats, 1); assert.deepEqual([garde.etat.lastPlanEmailAt, garde.etat.testApresAbsence], ["2026-01-01", false]);
     // L'état du coach jamais écrit : sa réponse suffit. Un autre chiffre, ou un état écrit sans verrou, n'écarte rien.
     assert.deepEqual([[0, null], [30, null], [null, null], [0, {}]].map(([km, etat]) => testVmaAEviterDe({ data: [] }, { data: etat && { data: etat } }, { data: { km_semaine_declare: km } })), [true, false, false, false]);
     assert.equal(testVmaAttendLAbsence([], [J(-30)], JOUR), false, "sans jour bloqué, la règle ne dit rien"); assert.equal(testVmaAttendLAbsence([J(0)], [J(-1)], JOUR), false);
