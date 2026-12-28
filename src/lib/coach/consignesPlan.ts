@@ -94,6 +94,9 @@ const T: Record<Lang, {
   },
 };
 
+/** Le titre français d'un footing remplacé par les consignes : `allegerApresLongue` le reconnaît à lui. */
+export const TITRE_KINE = T.fr.titre;
+
 export type ContexteConsignes = {
   consignes: ConsignesKine;
   /** Allure facile (« 4'53 »), pour estimer la durée de la séance remplacée ; `null` si inconnue. */

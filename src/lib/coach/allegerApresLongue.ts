@@ -12,7 +12,7 @@
 import type { Lang } from "@/lib/i18n/translations";
 import { PLAN_T } from "@/lib/ai/planI18n";
 import type { PlanDay, PlanDayText } from "@/lib/ai/autoPlan";
-import { dureeSeance, kmDeTags } from "@/lib/coach/consignesPlan";
+import { TITRE_KINE, dureeSeance, kmDeTags } from "@/lib/coach/consignesPlan";
 import { ecartJours } from "@/lib/streak/compute";
 import { PART_FOOTING_DE_LA_LONGUE } from "@/lib/running/volume";
 
@@ -69,18 +69,20 @@ export function allegerApresLongue(plan: readonly PlanDay[], o: { /** Le jour de
   for (const jour of plan) {
     const n = ecartJours(o.date, jour.date), km = kmDeTags(jour.tags ?? []);
     if (n < 1 || n > 5) { suite.push(jour); continue; }
+    // Deux sorties le lendemain, ou un double seuil le surlendemain : une seule reste, celle du soir (elle porte la distance des deux footings).
+    const memeJour = plan.filter((d) => d.date === jour.date && (sortie(d) || DURES.has(d.type)));
+    if (jour.moment === "matin" && memeJour.length > 1 && (n === 1 || (n === 2 && memeJour.some((d) => DURES.has(d.type))))) continue;
     if (jour.type === "Sortie longue") { suite.push(footing(jour, minutes(Math.min(km ?? o.km, o.km)) * PART)); continue; }
     if (n <= 2 && DURES.has(jour.type)) { suite.push(footing(jour, MAX_POUR_DURE)); continue; }
-    const duree = dureeSeance(jour, allure) ?? 0, tropLong = duree > minutes(o.km) * PART_FOOTING_DE_LA_LONGUE;
-    if (n > 1) { suite.push(jour.type === "Récup" && tropLong ? raccourcir(jour, Math.min(duree, minutes(o.km)) * PART) : jour); continue; }
+    // Le footing du KINÉ seulement : une récupération déjà allégée ici, ou une veille de course, ne se raccourcit pas une seconde fois.
+    const duree = jour.title === TITRE_KINE ? dureeSeance(jour, allure) ?? 0 : 0, tropLong = duree > minutes(o.km) * PART_FOOTING_DE_LA_LONGUE;
+    if (n > 1) { suite.push(tropLong ? raccourcir(jour, Math.min(duree, minutes(o.km)) * PART) : jour); continue; }
     const seul = plan.filter((d) => d.date === jour.date).length === 1;
     if (jour.type === "Renfo" && jour.detail.includes(ATTEND_AVIS)) { suite.push(jour); continue; }
     if (jour.type === "Renfo") { if (seul) suite.push(repos(jour)); continue; }
-    // Deux footings le même jour : celui du soir porte la distance des deux, il devient le seul.
-    if (jour.moment === "matin" && plan.some((d) => d !== jour && d.date === jour.date && sortie(d))) continue;
     if (jour.type === "Endurance" && (jour.moment || vive(jour) || (km ?? 0) > o.km * PART_FOOTING_DE_LA_LONGUE)) { suite.push(footing(jour, minutes(Math.min(km ?? o.km, o.km)) * PART, !jour.moment)); continue; }
     if (vive(jour)) { suite.push(footing(jour, MIN, true)); continue; }
-    suite.push(jour.type === "Récup" && (jour.moment || tropLong) ? raccourcir(jour, Math.min(duree, minutes(o.km)) * PART) : jour);
+    suite.push(tropLong || (duree && jour.moment) ? raccourcir(jour, Math.min(duree, minutes(o.km)) * PART) : jour);
   }
   // LE RENVOI VERS UN MÉDECIN NE DISPARAÎT PAS avec la séance qui le portait (renforcement retiré, « pourquoi » réécrit).
   const oriente = (p: readonly PlanDay[]) => p.some((d) => d.why.includes(PLAN_T.fr.douleurOrientation.trim()) || d.detail.includes(PLAN_T.fr.renfoDouleur.trim()));

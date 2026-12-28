@@ -14,14 +14,14 @@ import { decaleJour } from "../src/lib/streak/compute";
 
 type Ligne = Record<string, unknown>;
 /** Base en mémoire qui ÉCRIT aussi : le coach de bout en bout, sans montre ni réseau. */
+let n = 1; // commun à toutes les bases : recréé à chaque passage, une ligne réécrite reprenait le même identifiant et ne se voyait pas
 function base(t: Record<string, Ligne[]>, panne?: string) {
-  let n = 1;
   return { auth: { admin: { getUserById: async () => ({ data: { user: { user_metadata: {} } }, error: null }) } }, from(nom: string) {
     t[nom] ??= []; const f: ((x: Ligne) => boolean)[] = [], tri: [string, boolean][] = []; let enPanne = false; let lim = Infinity, op = "select", charge: unknown = null; const q: Record<string, unknown> = {};
     const lire = (x: Ligne, c: string) => (c.startsWith("data->>") ? (x.data as Ligne | undefined)?.[c.slice(7)] : x[c]);
     for (const m of ["select", "not", "ilike", "or"]) q[m] = () => q;
     q.is = (c: string, v: unknown) => { f.push((x) => (lire(x, c) ?? null) === v); return q; };
-    q.eq = (c: string, v: unknown) => { if (c === "type" && v === panne) enPanne = true; f.push((x) => lire(x, c) === v || (nom !== "notifications" && lire(x, c) === undefined)); return q; };
+    q.eq = (c: string, v: unknown) => { if ((c === "type" || c === "data->>sessionType") && v === panne) enPanne = true; f.push((x) => lire(x, c) === v || (nom !== "notifications" && lire(x, c) === undefined)); return q; };
     q.neq = (c: string, v: unknown) => { f.push((x) => lire(x, c) !== v); return q; }; q.in = (c: string, v: unknown[]) => { f.push((x) => v.includes(lire(x, c))); return q; };
     const borne = (ok: (a: string, b: string) => boolean) => (c: string, v: unknown) => { f.push((x) => lire(x, c) != null && ok(String(lire(x, c)), String(v))); return q; };
     q.gte = borne((a, b) => a >= b); q.lte = borne((a, b) => a <= b); q.gt = borne((a, b) => a > b); q.lt = borne((a, b) => a < b);
@@ -110,5 +110,20 @@ conclure(async () => {
       const lignes = () => t.notifications.filter((x) => x.type === "coach_session" && (x.data as Ligne).date === DIM).map((x) => x.id).join();
       if (sport) { const avant = lignes(); a(`${DIM}T11:40:00Z`); await passe(t); assert.equal(lignes(), avant, `${ou} : la journée se réécrit encore`); }
     }
+  });
+
+  await test("journée entamée : le jour bloqué après « Annuler » ne se réécrit pas en boucle, et une lecture en panne la laisse telle quelle", async () => {
+    const lignes = (t: Record<string, Ligne[]>) => t.notifications.filter((x) => x.type === "coach_session" && (x.data as Ligne).date === DIM).map((x) => x.id).join();
+    const depart = async () => { const t = coureur(S, true, []); a(`${SAM}T07:00:00Z`); await passe(t); t.workouts.unshift(course(SAM, 12.3)); a(`${SAM}T18:30:00Z`); await passe(t); a(`${DIM}T07:00:00Z`); await passe(t);
+      t.workouts.unshift({ ...course(DIM, 5), id: "x", sport: "walk", type: "walk" }); return t; };
+    const t = await depart(), dit: Ligne = { ...oui }; t.notifications.push(dit); await passe(t); assert.ok(types(t, DIM).includes("Récup"), `précondition : ${types(t, DIM)}`);
+    // Le « oui » déjà appliqué : le passage suivant ne réécrit rien non plus.
+    const apresOui = lignes(t); a(`${DIM}T10:00:00Z`); await passe(t); assert.equal(lignes(t), apresOui, "après le « oui »");
+    dit.data = { date: SAM, longue: false, prevueLe: DIM, annulee: true }; t.profiles[0].available_days = [2, 4, 6];
+    const avant = lignes(t); for (const h of ["11", "12"]) { a(`${DIM}T${h}:00:00Z`); await passe(t); assert.equal(lignes(t), avant, `dimanche retiré de ses jours, ${h} h`); }
+    // Panne de la lecture : la sortie longue reste, la panne est journalisée.
+    const p = await depart(); p.notifications.push({ ...oui }); const posees = lignes(p);
+    await autoCoachForUser(base(p, "Sortie longue"), { userId: "u", notify: false } as never);
+    assert.equal(lignes(p), posees); assert.ok((p.error_logs ?? []).some((x) => /Sortie longue du jour illisible/.test(String(x.message))), "panne muette");
   });
 });

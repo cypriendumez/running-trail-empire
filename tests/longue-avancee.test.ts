@@ -19,6 +19,7 @@ import { buildWeekPlan } from "../src/lib/ai/autoPlan";
 import { TYPE_LONGUE_AVANCEE, etatLongueAvancee, joursDepuisLongueAvancee, kmParJour, lireLongueAvancee, questionLongue, seancesDuPlan, type EtatLongue } from "../src/lib/coach/longueAvancee";
 import { allegerApresLongue } from "../src/lib/coach/allegerApresLongue";
 import { PLAN_T } from "../src/lib/ai/planI18n";
+import { TITRE_KINE } from "../src/lib/coach/consignesPlan";
 import { repondreLongue } from "../src/lib/coach/repondreLongue";
 
 const samedi = [7, 8, 9, 10, 11, 12, 13].find((j) => wd(j) === 6)!, dimanche = samedi + 1;
@@ -165,12 +166,12 @@ conclure(async () => {
     // Quatrième relecture (28/12/2026) : 80 min « encadrées par ton kiné » restaient au lendemain de 16 km déclarés.
     const o = { date: J(samedi), km: 16, allureFacile: "5'00" }, langs = ["en", "de", "es", "pt"] as const;
     const jour = (n: number, type: string, min: number, plus: object = {}): Jours[number] => {
-      const t = (l: "fr" | (typeof langs)[number]) => ({ title: `kiné ${l}`, detail: PLAN_T[l].recupDetail(5, 5, min - 10), why: `consigne ${l}`, tags: ["Z1", `${min} min`] });
+      const t = (l: "fr" | (typeof langs)[number]) => ({ title: l === "fr" ? TITRE_KINE : `kiné ${l}`, detail: PLAN_T[l].recupDetail(5, 5, min - 10), why: `consigne ${l}`, tags: ["Z1", `${min} min`] });
       return { date: J(samedi + n), type, confirmed: true, ...t("fr"), i18n: Object.fromEntries(langs.map((l) => [l, t(l)])), ...plus } as Jours[number];
     };
     for (const n of [1, 2, 5]) {
       const [d] = allegerApresLongue([jour(n, "Récup", 80)], o);
-      assert.equal(minDe(d), 48, `J+${n}`); assert.match(d.detail, /Corps : 38 min/); assert.deepEqual([d.title, d.why], ["kiné fr", "consigne fr"]);
+      assert.equal(minDe(d), 48, `J+${n}`); assert.match(d.detail, /Corps : 38 min/); assert.deepEqual([d.title, d.why], [TITRE_KINE, "consigne fr"]);
       for (const l of langs) assert.deepEqual(d.i18n![l], { title: `kiné ${l}`, detail: PLAN_T[l].recupDetail(5, 5, 38), why: `consigne ${l}`, tags: ["Z1", "48 min"] });
       const garde = [jour(n, "Récup", 60)]; assert.deepEqual(allegerApresLongue(garde, o), garde, "un footing nettement plus court ne change pas");
     }
@@ -179,6 +180,14 @@ conclure(async () => {
     assert.equal(minDe(allegerApresLongue([jour(1, "Endurance", 15, { title: PLAN_T.fr.enduranceTitreLignes })], o)[0]), 15, "15 min prévues : 15 min, pas 20");
     const veille = allegerApresLongue([jour(1, "Récup", 20, { title: PLAN_T.fr.veilleTitre, detail: PLAN_T.fr.veilleDetail, tags: ["Récup"] }), jour(2, "Course", 0, { tags: ["10 km"] })], o);
     assert.doesNotMatch(veille[0].detail, /lignes droites/i); assert.equal(veille[1].type, "Course");
+    // Le double seuil : deux séances dures le même jour n'en font qu'un footing (cinquième relecture) ; une autre passe ne raccourcit plus.
+    for (const n of [1, 2]) {
+      const court = { ...o, km: 6 }, seuils = [jour(n, "Seuil", 50, { moment: "matin" }), jour(n, "Seuil", 50, { moment: "soir" }), jour(4, "Endurance", 45)];
+      const une = allegerApresLongue(seuils, court); assert.deepEqual(une.map((d) => [d.type, d.moment]), [["Récup", undefined], ["Endurance", undefined]], `double seuil à J+${n}`);
+      assert.equal(minDe(une[0]), 40); assert.deepEqual(allegerApresLongue(une, court), une, "la seconde passe raccourcit encore");
+      const veilles = [jour(2, "Récup", 30, { title: PLAN_T.fr.veilleTitre })]; assert.deepEqual(allegerApresLongue(veilles, { ...o, km: 2 }), veilles, "une veille de course n'est pas un footing du kiné");
+    }
+    const trois = [jour(3, "Seuil", 50, { moment: "matin" }), jour(3, "Seuil", 50, { moment: "soir" })]; assert.deepEqual(allegerApresLongue(trois, o), trois, "à J+3, le double seuil reste");
     // Le renforcement doux de qui attend un avis médical, avec le VRAI texte du plan ; et le renvoi « douleur » n'atterrit pas sur une course.
     const doux = readFileSync("src/lib/coach/consignesPlan.ts", "utf8").match(/renfo: "(20 min, renforcement DOUX[^"]+)"/)?.[1]; assert.ok(doux);
     const attente = [jour(1, "Renfo", 20, { detail: doux })]; assert.deepEqual(allegerApresLongue(attente, o), attente, "la seule phrase qui dit de voir un médecin");

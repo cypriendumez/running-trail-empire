@@ -507,13 +507,15 @@ export async function autoCoachForUser(
   const longueLoinPosee = semaineMoteur.some((d) => d.type === "Sortie longue" && d.date > decaleJour(today, 2));
   // LA SORTIE LONGUE DU JOUR, DÉCLARÉE FAITE LA VEILLE (28/12/2026) : une marche ou un vélo enregistré aujourd'hui gelait la journée, et la
   // sortie longue y restait alors que l'accueil venait d'annoncer un jour plus facile. Sans course aujourd'hui, elle se remplace.
-  // Et l'inverse : « Annuler » la rend, sinon elle était perdue pendant que l'écran disait le plan à jour.
+  // Et l'inverse : « Annuler » la rend, sinon elle était perdue pendant que l'écran disait le plan à jour. Seulement si le plan la porte
+  // encore : jour bloqué entre-temps, la journée se réécrivait à chaque passage.
   let longueACorriger = false;
   if ((ctx.weekPlan.longueAvancee === 1 || ctx.weekPlan.longueRendue) && !eDone && (doneToday?.length ?? 0) > 0 && !(ctx.sortiesRecentes ?? []).includes(today)) {
     const { data: posee, error: ePosee } = await admin.from("notifications").select("id").eq("user_id", userId).eq("type", "coach_session")
       .eq("data->>date", today).eq("data->>sessionType", "Sortie longue").limit(1);
     if (ePosee) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Sortie longue du jour illisible, laissée telle quelle : ${ePosee.code ?? "?"} ${causeStable(ePosee.message)}` });
-    else longueACorriger = (posee?.length ?? 0) > 0 !== !!ctx.weekPlan.longueRendue;
+    else if (!ctx.weekPlan.longueRendue) longueACorriger = (posee?.length ?? 0) > 0;
+    else longueACorriger = !posee?.length && semaineMoteur.some((d) => d.date === today && d.type === "Sortie longue");
   }
   const dayZeroFrozen = eDone != null || ((doneToday?.length ?? 0) > 0 && !longueACorriger) || nuitTropTard;
   const from = dayZeroFrozen ? decaleJour(today, 1) : today; // par DATE : le jour 0 peut porter deux séances

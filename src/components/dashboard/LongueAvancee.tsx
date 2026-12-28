@@ -59,7 +59,7 @@ export function LongueAvancee({ etat }: { etat: EtatLongue }) {
         <div className="flex items-center gap-3">
           <Check className="h-5 w-5 flex-shrink-0 text-emerald-600" />
           <p className="min-w-0 flex-1 text-sm text-zinc-700">{texte(t.notee)} {texte(etat.retiree ? t.retiree : t.attente)}</p>
-          <button onClick={() => repondre("annuler")} disabled={occupe} className="flex-shrink-0 text-sm font-semibold text-zinc-500 transition-colors hover:text-zinc-800 disabled:opacity-50">
+          <button onClick={() => repondre("annuler")} disabled={occupe} className="-my-2 inline-flex min-h-11 min-w-11 flex-shrink-0 items-center justify-center text-sm font-semibold text-zinc-500 transition-colors hover:text-zinc-800 disabled:opacity-50">
             {occupe ? <Loader2 className="h-4 w-4 animate-spin" aria-label={t.annuler} /> : t.annuler}
           </button>
         </div>

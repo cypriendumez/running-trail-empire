@@ -192,7 +192,7 @@ const midi = (jour: string) => new Date(`${jour}T12:00:00Z`);
     // Une seule exception au gel : la sortie longue déclarée faite la veille (ou ce « oui » annulé), sans aucune course aujourd'hui (28/12/2026).
     assert.match(coach, /const dayZeroFrozen = eDone != null \|\| \(\(doneToday\?\.length \?\? 0\) > 0 && !longueACorriger\) \|\| nuitTropTard;/);
     assert.match(coach, /let longueACorriger = false;\s*if \(\(ctx\.weekPlan\.longueAvancee === 1 \|\| ctx\.weekPlan\.longueRendue\) && !eDone && \(doneToday\?\.length \?\? 0\) > 0 && !\(ctx\.sortiesRecentes \?\? \[\]\)\.includes\(today\)\) \{/);
-    assert.equal((coach.match(/longueACorriger = /g) ?? []).length, 2, "la journée entamée se dégèle ailleurs");
+    assert.equal((coach.match(/longueACorriger = /g) ?? []).length, 3, "la journée entamée se dégèle ailleurs");
     assert.match(sansCommentaires(readFileSync("src/lib/ai/coachContext.ts", "utf8")), /hrvUp: tendance\.sens === "hausse" && !vfcAigue/);
   });
 
