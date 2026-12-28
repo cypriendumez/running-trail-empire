@@ -371,7 +371,21 @@ test("fiche Charge : reposé se dit « frais », jamais « pic de forme », comm
       if (j0.tsb > 25) assert.deepEqual([j0.mot, j0.tons, j0.verdict], [d["tap.status.fresh"], vert, t.verdictFrais(j0.valeur)], `${lang} : matin de la course`);
       else assert.ok(j0.tsb < 0, `prémisse : fraîcheur ${j0.tsb}`);
     }
-    assert.equal(lire(regulier(9), courseDans(1)).mot, d["tap.status.optimal"], `${lang} : la veille est encore un affûtage`);
+    // La veille : « demain », jamais « dans 1 jours », et le plan pour seul conseil (« séance clé » et « baisse le volume » s'y contredisaient).
+    const demain = { fr: "demain", en: "tomorrow", de: "morgen", es: "mañana", pt: "amanhã" }[lang];
+    for (const tssDuJour of [0, 110]) {
+      const c = Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i === 0 ? tssDuJour : 80, type: "easy", duration_seconds: 4000 }));
+      const v = lire(c, courseDans(1));
+      assert.ok(tssDuJour ? v.tsb < 0 : v.tsb >= 0, `prémisse : fraîcheur ${v.tsb}`);
+      assert.deepEqual(v.conseils, [t.conseilSuisPlan], `${lang} : conseil de la veille à ${v.valeur}`);
+      assert.ok(v.verdict.endsWith(` ${demain}.`) && !/\b1 (jours|days|Tagen|días|dias)/.test(v.verdict), `${lang} : ${v.verdict}`);
+    }
+    const veille = lire(regulier(9), courseDans(1));
+    assert.deepEqual([veille.mot, veille.tons, veille.conseils], [d["tap.status.optimal"], vert, [t.conseilSuisPlan]], `${lang} : la veille est encore un affûtage`);
+    // L'avant-veille garde le compte des jours et le conseil d'affûtage.
+    const j2 = lire(regulier(9), courseDans(2));
+    assert.ok(/ 2 /.test(j2.verdict), `${lang} : avant-veille : ${j2.verdict}`);
+    assert.deepEqual(j2.conseils, [t.conseilFrais, t.conseilCourse], `${lang} : conseils de l'avant-veille`);
     // Objectif et plan datés autrement : l'objectif prime, comme sur l'accueil.
     assert.equal(lire(regulier(9), courseDans(40), { race_date: jour(-15) }).mot, d["tap.status.detraining"], `${lang} : la date du plan prime sur l'objectif`);
     assert.equal(t.reperes[0][0], d["tap.status.fresh"], `${lang} : le repère et l'état ne disent pas le même mot`);
@@ -416,6 +430,8 @@ test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le s
     const objectif = { ...donnees().objectif!, raceDate: jour(-10) };
     assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(201), objectif })).conseils, [t.conseilCourse]);
     assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(302), objectif })).conseils, [t.conseilHaute, t.conseilCourse]);
+    // La veille et le matin de la course, le message de charge élevée reste, seul.
+    for (const j of [0, 1]) assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(302), objectif: { ...objectif, raceDate: jour(-j) } })).conseils, [t.conseilHaute], `${lang} : charge élevée à J-${j}`);
     // Du fond, et la fraîcheur seule passe le seuil : le ratio ne doit pas être nécessaire.
     const entraine = Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i < 7 ? 135 : 80, type: "easy", duration_seconds: 3000 }));
     const e = computeLoad(entraine, AUJ);

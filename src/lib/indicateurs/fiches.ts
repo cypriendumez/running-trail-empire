@@ -462,6 +462,8 @@ function charge(d: DonneesFiche): Fiche {
   } satisfies Record<typeof niveau, { libelle: string; ton: Ton }>)[niveau];
   const dates = history.map((_, i) => dateMini(L, decale(d.aujourdhui, -(history.length - 1 - i))));
   const affutage = jours != null && jours > 0 && jours <= 21;
+  // La veille et le matin de la course, plus rien à construire ni à baisser : le plan (ou le message de charge élevée), seul.
+  const veilleOuJour = jours === 0 || jours === 1;
   const conseils: string[] = [];
   // `qualiteExclue` = ne pas SUGGÉRER de séance dure (cadre de santé, course à moins de dix jours…). Le plan peut
   // en contenir : on ne dit jamais qu'il n'y en a pas, seulement de le suivre. Même prudence sans assez de recul.
@@ -469,11 +471,11 @@ function charge(d: DonneesFiche): Fiche {
   // sous −25 pendant six semaines chez un nouvel inscrit régulier à qui il ne retire rien.
   const coachAllege = ratio.eleve || ratio.tsb < TSB_ALLEGE;
   if (coachAllege && (ratio.fiable || niveau === "haute")) conseils.push(sansQualite(d) ? t.conseilHauteSansQualite : t.conseilHaute);
-  else if (sansQualite(d) || coachAllege || niveau === "haute" || erode || jours === 0 || (tsb >= 0 && enReprise(d.charge, d.aujourdhui))) conseils.push(t.conseilSuisPlan);
+  else if (sansQualite(d) || coachAllege || niveau === "haute" || erode || veilleOuJour || (tsb >= 0 && enReprise(d.charge, d.aujourdhui))) conseils.push(t.conseilSuisPlan);
   else if (tsb >= 0) conseils.push(t.conseilFrais);
   // À trois semaines d'une course, une fraîcheur basse n'est plus « normale en préparation » : on allège.
   else if (!affutage) conseils.push(t.conseilConstruction);
-  if (affutage) conseils.push(t.conseilCourse);
+  if (affutage && !veilleOuJour) conseils.push(t.conseilCourse);
   return {
     ...base,
     valeur: signe(L, Math.round(tsb)), statut,
