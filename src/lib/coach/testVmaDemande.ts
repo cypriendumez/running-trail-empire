@@ -86,7 +86,7 @@ export function placerTestVma(
   textes: { fr: TexteTest } & Partial<Record<"en" | "de" | "es" | "pt", TexteTest>>,
   /** Le jour où le test est DÉJÀ posé (plan publié) : gardé s'il convient encore. */
   dejaPoseLe: string | null = null,
-  { jourVoulu = null, joursBloques = [], pasAvant = null, sansEchange = false }: { /** Consignes du kiné finies depuis peu (`testPermisApresKine`) : jamais de test avant ce jour. */ pasAvant?: string | null; /** Le kiné a fixé un nombre de sorties : échanger deux jours pourrait le dépasser sur sept jours glissants. */ sansEchange?: boolean; jourVoulu?: string | null; /** Jours bloqués par le coureur : jamais de test. */ joursBloques?: readonly string[] } = {},
+  { jourVoulu = null, joursBloques = [], pasAvant = null, sansEchange = false, joursDurs }: { /** Jours durs COURUS, hier et aujourd'hui (`joursDurs`, autoCoach), sortie longue comprise : jamais de test le lendemain. */ joursDurs?: ReadonlySet<string>; /** Consignes du kiné finies depuis peu (`testPermisApresKine`) : jamais de test avant ce jour. */ pasAvant?: string | null; /** Le kiné a fixé un nombre de sorties : échanger deux jours pourrait le dépasser sur sept jours glissants. */ sansEchange?: boolean; jourVoulu?: string | null; /** Jours bloqués par le coureur : jamais de test. */ joursBloques?: readonly string[] } = {},
 ): { semaine: PlanDay[]; date: string | null } {
   const du = (date: string) => semaine.filter((d) => d.date === date);
   const decale = (date: string, n: number) => { const d = new Date(`${date}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -99,13 +99,17 @@ export function placerTestVma(
   };
   const dates = [...new Set(semaine.map((d) => d.date))].sort();
   // Sur la séance VMA elle-même.
-  const surLaVma = (date: string) => seul(date)?.type === "VMA" && pasDeCourse(date);
+  // ⚠️ NI AU LENDEMAIN D'UNE SORTIE LONGUE COURUE (28/12/2026) : sortie longue le dimanche, lundi choisi, et « 6 min à fond » le lundi.
+  // `qualiteRecente` et `lastHardDaysAgo` ne la voient pas (courue facile) ; le test du départ, lui, la lisait déjà.
+  const lendemainDur = (date: string) => joursDurs?.has(decale(date, -1)) === true;
+  const surLaVma = (date: string) => seul(date)?.type === "VMA" && pasDeCourse(date) && !lendemainDur(date);
   const dernier = dates[dates.length - 1] ?? "";
   // ⚠️ LA VEILLE HORS DE LA SEMAINE (relectures du 21/12/2026) : le jour choisi arrive au premier jour de la semaine
   // bâtie, sa veille est passée et n'y figure plus. Elle se lit dans l'historique : qualité faite ou due ce jour-là,
   // ou dernière séance dure courue (`lastHardDaysAgo`, compté depuis aujourd'hui).
   const veilleDure = (date: string) => {
     const veille = decale(date, -1);
+    if (lendemainDur(date)) return true;
     if (veille >= (dates[0] ?? from) && du(veille).some((d) => DURES.has(d.type))) return true;
     // Dans la semaine mais déjà joué (jour 0 gelé : `from` est demain, aujourd'hui y figure en « Récup » alors qu'une
     // séance dure vient d'être courue, relecture du 21/12/2026) : l'historique aussi.

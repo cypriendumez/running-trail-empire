@@ -63,6 +63,17 @@ test("pas de séance VMA (seuil seul, budget à zéro, semaine allégée) : pas 
   assert.equal(placerTestVma(footings, j(0), SANS_COURSE, TEST_VMA_REFAIT).date, null, "jamais à la place d'un footing");
 });
 
+test("jamais le lendemain d'un jour dur couru (`joursDurs`), au jour choisi, au jour déjà posé ou sur la séance VMA", () => {
+  const veille = { joursDurs: new Set([j(0)]) };
+  assert.equal(placerTestVma(semaine(), j(1), SANS_COURSE, TEST_VMA_REFAIT).date, j(1), "précondition : la VMA est le jour 1");
+  assert.equal(placerTestVma(semaine(), j(1), SANS_COURSE, TEST_VMA_REFAIT, null, veille).date, null, "sur la séance VMA");
+  assert.equal(placerTestVma(semaine(), j(1), SANS_COURSE, TEST_VMA_REFAIT, j(1), veille).date, null, "déjà posé");
+  const plusTard = [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n === 4 ? "VMA" : "Endurance"));
+  assert.equal(placerTestVma(plusTard, j(1), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(1) }).date, j(1), "précondition : le jour choisi convient");
+  assert.equal(placerTestVma(plusTard, j(1), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(1), ...veille }).date, j(4), "au jour choisi : la VMA suivante");
+  assert.equal(placerTestVma(plusTard, j(1), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(2), ...veille }).date, j(2), "le surlendemain reste permis");
+});
+
 test("jamais un jour doublé, un jour déjà couru, ni le lendemain d'une course de la semaine", () => {
   assert.equal(placerTestVma(semaine(), j(2), SANS_COURSE, TEST_VMA_REFAIT).date, null, "la VMA est avant `from` (jour déjà couru)");
   const doublee = [...semaine().filter((d) => d.date !== j(1)), jourPlan(1, "VMA", { moment: "matin" }), jourPlan(1, "Endurance", { moment: "soir" })];
@@ -243,7 +254,7 @@ test("le coach relit chaque interdit du test du départ avant de poser le test d
   }
   assert.match(bloc, /if \(eDemande\) \{\s*await journaliserEchecUneFois/, "une demande illisible doit se journaliser, sans test");
   assert.match(bloc, /if \(!demandeEnCours\(demandeLe, dernierTestLe, today\)\) \{\s*const \{ error: eRetrait \}/, "une demande servie ou trop ancienne doit être retirée");
-  assert.match(bloc, /placerTestVma\(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours\.find\(\(d\) => d >= from\) \?\? null, \{ jourVoulu: jourVouluDe\(ligneDemande\), joursBloques: ctx\.joursBloques, pasAvant: testVmaPasAvant\(ctx\.testVmaDesLe, ctx\.weekPlan\.longueAvancee, today\), sansEchange: ctx\.consignes\?\.seancesMaxSemaine != null \}\)/, "le jour déjà posé et le jour choisi doivent être transmis");
+  assert.match(bloc, /placerTestVma\(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours\.find\(\(d\) => d >= from\) \?\? null, \{ jourVoulu: jourVouluDe\(ligneDemande\), joursBloques: ctx\.joursBloques, pasAvant: testVmaPasAvant\(ctx\.testVmaDesLe, ctx\.weekPlan\.longueAvancee, today\), sansEchange: ctx\.consignes\?\.seancesMaxSemaine != null, joursDurs: await joursDurs\(admin, userId, today, ctx\) \}\)/, "le jour déjà posé et le jour choisi doivent être transmis");
   // Un jour de test déjà PASSÉ depuis la demande (couru sans saisie, ou sauté) : aucun second test, ni le
   // lendemain ni la semaine suivante (relecture du 20/12/2026).
   assert.match(bloc, /\.gte\("data->>date", demandeLe!\)/, "les tests posés se relisent depuis la demande, passés compris");
