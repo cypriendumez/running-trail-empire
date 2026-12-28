@@ -7,7 +7,9 @@ import { Target, Calendar, AlertTriangle } from "lucide-react";
 import type { Workout } from "@/types";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { computeLoad, type SeanceCharge } from "@/lib/dashboard/charge";
-import { ecartJours } from "@/lib/streak/compute";
+import { ecartJours, jourLocal } from "@/lib/streak/compute";
+import { sansEtat } from "@/lib/dashboard/etatEntrainement";
+import { ETAT_T } from "@/components/profile/etatEntrainementI18n";
 import { niveauFraicheur, TSB_ALLEGE } from "@/lib/coach/seuilsCharge";
 
 interface TaperingWidgetProps {
@@ -53,6 +55,10 @@ export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidge
     : niveau === "pleine" ? { labelK: "tap.status.heavy", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
     : { labelK: "tap.status.veryHigh", color: "text-rose-700", bar: "bg-rose-500", dot: "bg-rose-500" };
 
+  // Pas encore assez de semaines de séances, ou plus rien depuis quatre : partis de zéro, les trois chiffres et leur mot
+  // tromperaient (« Charge très élevée » à un nouvel inscrit régulier). On dit pourquoi on attend, comme le profil.
+  const attente = useMemo(() => sansEtat(workouts, { ctl, atl }, aujourdhui ?? jourLocal()), [workouts, ctl, atl, aujourdhui]);
+
   const predictedRaceTSB = isTaperingWindow && daysToRace
     ? Math.min(25, tsb + daysToRace * 1.2)
     : null;
@@ -69,6 +75,7 @@ export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidge
         ) : null}
       </div>
 
+      {attente ? <p className="text-sm text-zinc-600">{(ETAT_T[lang] ?? ETAT_T.fr)[attente]}</p> : <>
       {/* CTL / ATL / TSB : le nom parlant d'abord, le sigle en petit pour qui le connaît. */}
       <div className="mb-4 grid grid-cols-3 gap-2">
         <MetricCard label="CTL" sublabel={t("tap.form")} value={Math.round(ctl)} color="text-zinc-900" />
@@ -149,6 +156,7 @@ export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidge
           })}
         </div>
       </div>
+      </>}
     </div>
   );
 }

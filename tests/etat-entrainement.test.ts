@@ -4,10 +4,16 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { etatEntrainement, traceFraicheur, FENETRE_AFFUTAGE_JOURS, historiqueSuffisant, sansSeanceRecente } from "../src/lib/dashboard/etatEntrainement";
-import { computeLoad } from "../src/lib/dashboard/charge";
+import { etatEntrainement, traceFraicheur, FENETRE_AFFUTAGE_JOURS, enReprise, sansEtat, sansSeanceRecente } from "../src/lib/dashboard/etatEntrainement";
+import { chargePourLaCarte, computeLoad } from "../src/lib/dashboard/charge";
 import { T } from "../src/lib/i18n/translations";
 import { ETAT_T } from "../src/components/profile/etatEntrainementI18n";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { LanguageProvider } from "../src/lib/i18n/LanguageProvider";
+import { TaperingWidget } from "../src/components/dashboard/TaperingWidget";
+import { CarteEtatEntrainement } from "../src/components/profile/CarteEtatEntrainement";
+import { decaleJour } from "../src/lib/streak/compute";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, f: () => void) {
@@ -78,7 +84,7 @@ test("la carte lit les mêmes séances que l'accueil et ne s'affiche pas sur une
   assert.match(page, /\["seances", \{ error: eCharge \}\]/, "la panne de lecture de la charge n'est plus signalée");
   const carte = readFileSync("src/components/profile/CarteEtatEntrainement.tsx", "utf8");
   assert.match(carte, /seances \? computeLoad\(seances, aujourdhui\) : null/);
-  assert.match(carte, /const vide = sansSeanceRecente\(seances, aujourdhui\) \|\| \(!\(charge\.ctl > 0\) && !\(charge\.atl > 0\)\);/, "sans séance, la carte annoncerait un état");
+  assert.match(carte, /const attente = sansEtat\(seances, charge, aujourdhui\);/, "sans séance, la carte annoncerait un état");
   const profil = readFileSync("src/components/profile/ProfileSettings.tsx", "utf8");
   assert.doesNotMatch(profil, /tr\("perf\.loadTitle"\)/, "l'ancien bloc aux chiffres de la montre est revenu : deux charges différentes sur le même écran");
 });
@@ -111,20 +117,20 @@ test("moins de six semaines de séances : ni état ni courbe, sinon un nouvel in
   const semaines = (n: number) => Array.from({ length: n }, (_, s) => [[5, 50], [3, 55], [1, 40], [0, 115]].map(([d, tss]) => ({ date: jour(7 * s + d), tss }))).flat();
   const etat = (n: number) => { const c = computeLoad(semaines(n), J); return etatEntrainement({ tsb: c.tsb, ratio: c.ratio, joursAvantCourse: null }).cle; };
   assert.equal(etat(3), "tap.status.veryHigh", "le scénario ne montre plus le défaut : ce test ne prouve rien");
-  assert.equal(historiqueSuffisant(semaines(3), J), false);
-  assert.equal(historiqueSuffisant([{ date: jour(41) }], J), false); assert.equal(historiqueSuffisant([{ date: jour(42) }], J), true);
-  // Une vieille séance isolée ne vaut pas six semaines d'entraînement ; une pause de trois semaines n'efface pas un an.
-  for (const n of [60, 200, 900]) assert.equal(historiqueSuffisant([{ date: jour(n) }, ...semaines(2)], J), false, `une séance isolée à J-${n} débloque la carte`);
-  const an = Array.from({ length: 100 }, (_, i) => ({ date: jour(3 * i) }));
-  assert.equal(historiqueSuffisant(an, J), true);
-  assert.equal(historiqueSuffisant(an.filter((_, i) => i < 3 || i > 9), J), true, "trois semaines de pause effacent un an de séances");
-  assert.equal(historiqueSuffisant(an.filter((_, i) => i > 10), J), true, "un arrêt en cours n'est pas un nouveau départ");
-  assert.equal(historiqueSuffisant([], J), false); assert.equal(historiqueSuffisant([{ date: "" }], J), false);
+  // Une séance isolée ne vaut pas six semaines ; une pause de trois semaines n'efface pas un an. Sans charge, l'âge seul compte.
+  const attend = (s: { date: string; tss?: number }[]) => sansEtat(s, { ...computeLoad(s, J), ctl: 1, atl: 1 }, J);
+  assert.equal(attend(semaines(3)), "tropTot");
+  const leger = (n: number) => Array.from({ length: n + 1 }, (_, i) => ({ date: jour(i), tss: 5 }));
+  assert.equal(attend(leger(41)), "tropTot"); assert.equal(attend(leger(42)), null);
+  for (const n of [60, 200, 900]) assert.equal(attend([{ date: jour(n), tss: 60 }, ...semaines(2)]), "tropTot", `une séance isolée à J-${n} débloque la carte`);
+  const an = Array.from({ length: 100 }, (_, i) => ({ date: jour(3 * i), tss: 40 }));
+  assert.equal(attend(an), null);
+  assert.equal(attend(an.filter((_, i) => i < 3 || i > 9)), null, "trois semaines de pause effacent un an de séances");
+  for (const n of [60, 200]) assert.equal(attend([...an, { date: jour(-n), tss: 40 }]), null, "une date future passe pour une coupure et masque la carte");
   assert.notEqual(etat(52), "tap.status.veryHigh", "le même entraînement, installé, reste annoncé très élevé");
   const carte = readFileSync("src/components/profile/CarteEtatEntrainement.tsx", "utf8");
-  assert.match(carte, /const tropTot = !vide && !historiqueSuffisant\(seances, aujourdhui\);/);
-  assert.match(carte, /const etat = vide \|\| tropTot \? null/); assert.match(carte, /const trace = vide \|\| tropTot \? null/);
-  assert.match(carte, /\{tropTot \? tx\.tropTot : tx\.vide\}/, "la carte ne dit pas pourquoi elle attend");
+  assert.match(carte, /\{tx\[attente\]\}/, "la carte ne dit pas pourquoi elle attend");
+  assert.match(carte, /const etat = attente \? null/); assert.match(carte, /const trace = attente \? null/);
   assert.match(readFileSync("src/components/profile/ProfileSettings.tsx", "utf8"), /<CarteEtatEntrainement seances=\{charge\.seances\} raceDate=\{charge\.raceDate\} aujourdhui=\{charge\.aujourdhui\} \/>/, "la carte n'est plus affichée");
 });
 
@@ -136,6 +142,127 @@ test("arrêté depuis quatre semaines ou plus : « pas de séance récente », j
   for (const n of [28, 90, 180, 330]) assert.equal(sansSeanceRecente(arrete(n), J), true, `arrêté depuis ${n} jours`);
   for (const n of [0, 14, 27]) assert.equal(sansSeanceRecente(arrete(n), J), false, `dernière séance il y a ${n} jours`);
   assert.equal(sansSeanceRecente([], J), true); assert.equal(sansSeanceRecente([{ date: jour(-3) }], J), true, "une séance datée du futur n'est pas une séance faite");
+});
+
+// ── Une seule règle pour les trois écrans (28/12/2026) : l'accueil et la fiche Charge n'attendaient pas. ──
+const AUJ3 = "2026-12-28", j3 = (n: number) => new Date(Date.parse(`${AUJ3}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+/** Six séances par semaine, même charge chaque jour, depuis `jours` jours. */
+const regulier = (jours: number, tss: number) => Array.from({ length: jours }, (_, i) => i).filter((i) => i % 7 !== 6).map((i) => ({ date: j3(i), tss, type: "easy", duration_seconds: 3600 }));
+const arret = (depuis: number) => Array.from({ length: 120 }, (_, i) => ({ date: j3(depuis + 2 * i), tss: 60, type: "easy", duration_seconds: 3600 }));
+const attente = (s: ReturnType<typeof regulier>) => sansEtat(s, computeLoad(s, AUJ3), AUJ3);
+
+test("sansEtat : trop tôt, arrêté, ou lisible", () => {
+  assert.equal(attente([]), "vide"); assert.equal(attente(arret(28)), "vide"); assert.equal(attente(arret(27)), null);
+  // Vingt-quatre jours sans courir entre deux blocs jamais ouverts seuls : une même période, on ne repart pas de zéro.
+  assert.equal(attente([...regulier(60, 60), ...regulier(70, 60).map((s) => ({ ...s, date: decaleJour(s.date, -83) }))]), null, "trois semaines de pause font repartir de zéro");
+  // Des séances sans charge ni durée ne donnent aucun chiffre : pas de « Fraîcheur en hausse » tirée de rien.
+  assert.equal(attente(regulier(120, 0).map((s) => ({ ...s, duration_seconds: 0 }))), "vide");
+  // Sans charge mesurée, elle s'estime ici comme dans la courbe : ces séances comptent, la carte attend autant.
+  const sansMesure = regulier(49, 0).map((s) => ({ ...s, tss: null as unknown as number, duration_seconds: 5400 })), cs = computeLoad(sansMesure, AUJ3);
+  assert.ok(cs.estimees > 0 && cs.tsb < -20, `prémisse : ${cs.tsb}`); assert.equal(attente(sansMesure), "tropTot", "les séances estimées sont comptées pour rien");
+  assert.equal(attente(regulier(21, 50)), "tropTot"); assert.equal(attente(regulier(300, 90)), null);
+  // Gros volume parfaitement régulier : six semaines ne suffisent pas, le départ à zéro parle encore.
+  const c = computeLoad(regulier(49, 90), AUJ3);
+  assert.equal(etatEntrainement({ tsb: c.tsb, ratio: c.ratio, joursAvantCourse: null }).cle, "tap.status.veryHigh", "le scénario ne montre plus le défaut");
+  assert.equal(attente(regulier(49, 90)), "tropTot");
+  // Une vieille séance isolée ne fait pas revenir le défaut (relecture du 28/12/2026).
+  const isolee = [...regulier(49, 90), { ...regulier(1, 60)[0], date: j3(200) }], ci = computeLoad(isolee, AUJ3);
+  assert.ok(Math.abs(ci.tsb - ci.ratio.tsb) < 1, "le scénario ne montre plus le défaut"); assert.equal(attente(isolee), "tropTot");
+  // Un petit volume se lit dès six semaines, et personne de régulier ne lit « très élevée » dès que la carte s'ouvre.
+  assert.equal(attente(regulier(44, 25)), null);
+  for (const tss of [20, 40, 60, 90, 130, 180]) {
+    const ouvert = Array.from({ length: 30 }, (_, s) => 7 * (s + 1)).filter((n) => attente(regulier(n, tss)) === null);
+    assert.ok(ouvert.length > 0 && ouvert[0] <= 126, `charge ${tss} : la carte ne s'ouvre jamais (${ouvert[0]})`);
+    for (const n of ouvert) { const x = computeLoad(regulier(n, tss), AUJ3); assert.notEqual(etatEntrainement({ tsb: x.tsb, ratio: x.ratio, joursAvantCourse: null }).cle, "tap.status.veryHigh", `charge ${tss}, ${n} jours`); }
+  }
+  // Une vraie surcharge chez un coureur installé reste dite.
+  const pousse = regulier(300, 60).map((s, i) => (i < 6 ? { ...s, tss: 170 } : s)), p = computeLoad(pousse, AUJ3);
+  assert.equal(attente(pousse), null); assert.equal(etatEntrainement({ tsb: p.tsb, ratio: p.ratio, joursAvantCourse: null }).cle, "tap.status.veryHigh");
+});
+
+type Seances = ReturnType<typeof regulier>;
+/** Un passé, `arretJ` jours sans courir, puis une reprise de 60 jours. Tout finit à AUJ3. */
+const reprise = (passe: Seances, arretJ: number, tss: number): Seances => [...regulier(60, tss), ...passe.map((s) => ({ ...s, date: decaleJour(s.date, -(59 + arretJ)) }))];
+/** Ce que dit chaque jour des 60 jours de reprise. */
+const jourParJour = (tout: Seances) => Array.from({ length: 60 }, (_, i) => j3(59 - i)).map((J) => { const s = tout.filter((x) => x.date <= J); return sansEtat(s, computeLoad(s, J), J); });
+
+test("sansEtat : retour d'un coureur de longue date, la carte reste ouverte tous les jours", () => {
+  for (const arretJ of [28, 40, 60, 89]) for (const tss of [10, 48, 80, 110]) {
+    assert.deepEqual([...new Set(jourParJour(reprise(regulier(200, 80), arretJ, tss)))], [null], `${arretJ} jours d'arrêt, reprise à ${tss}`);
+  }
+  // Les séances d'il y a plus d'un an ne comptent sur aucun écran : la fiche les reçoit, l'accueil et le profil non.
+  for (const [passe, arretJ] of [[450, 330], [200, 250], [300, 40], [500, 300]] as const) {
+    const tout = reprise(regulier(passe, 80), arretJ, 100);
+    for (let i = 59; i >= 0; i--) {
+      const s = tout.filter((x) => x.date <= j3(i)), court = chargePourLaCarte(s, j3(i));
+      assert.equal(sansEtat(s, computeLoad(s, j3(i)), j3(i)), sansEtat(court, computeLoad(court, j3(i)), j3(i)), `J-${i} : la fiche et l'accueil se contredisent`);
+    }
+  }
+});
+
+test("sansEtat : la limite d'un an est la même sur les trois écrans", () => {
+  // Cas extrême voulu : trois blocs très lourds, jamais ouverts, après un passé fini il y a plus d'un an.
+  const bloc = (depuis: number, n: number, tss: number) => regulier(n, tss).map((s) => ({ ...s, date: decaleJour(s.date, -depuis) }));
+  const tout = [...bloc(0, 105, 180), ...bloc(131, 105, 180), ...bloc(262, 105, 180), ...bloc(393, 150, 60)], court = chargePourLaCarte(tout, AUJ3);
+  assert.ok(court.length < tout.length); assert.equal(attente(tout), "tropTot"); assert.equal(attente(court), "tropTot");
+});
+
+test("sansEtat : sans vrai passé, ou après trois mois d'arrêt, on repart comme un nouvel inscrit", () => {
+  const juge = (s: Seances, J: string) => { const c = computeLoad(s, J); return etatEntrainement({ tsb: c.tsb, ratio: c.ratio, joursAvantCourse: null }).cle; };
+  // Sept semaines à gros volume, cinq d'arrêt, reprise : la carte n'a jamais été ouverte, elle ne s'ouvre pas maintenant.
+  const inscrit = reprise(regulier(49, 90), 35, 90), J = j3(50), alors = inscrit.filter((s) => s.date <= J);
+  assert.equal(juge(alors, J), "tap.status.veryHigh", "le scénario ne montre plus le défaut");
+  assert.deepEqual([...new Set(jourParJour(inscrit))], ["tropTot"]);
+  for (const arretJ of [90, 240]) assert.deepEqual([...new Set(jourParJour(reprise(regulier(100, 90), arretJ, 90)))], ["tropTot"], `${arretJ} jours d'arrêt`);
+  // Des sorties isolées ne prolongent pas l'ancien passé, et une seule séance ne vaut pas une période.
+  assert.equal(attente([...regulier(10, 80), ...[60, 110].map((n) => ({ ...regulier(1, 60)[0], date: j3(n) })), ...regulier(120, 80).map((s) => ({ ...s, date: decaleJour(s.date, -160) }))]), "tropTot");
+  assert.equal(attente([...regulier(18, 110), { ...regulier(1, 60)[0], date: j3(60) }]), "tropTot");
+  // Le repos n'ouvre rien : trois semaines de séances puis trois sans rien.
+  assert.equal(attente(regulier(21, 50).map((s) => ({ ...s, date: decaleJour(s.date, -22) }))), "tropTot");
+});
+
+test("enReprise : les six semaines qui suivent une coupure, pas un nouvel inscrit", () => {
+  const r = (n: number) => enReprise([...regulier(n, 60), ...regulier(100, 60).map((s) => ({ ...s, date: decaleJour(s.date, -(n + 40)) }))], AUJ3);
+  assert.deepEqual([r(1), r(42), r(43), r(60)], [true, true, false, false]);
+  assert.equal(enReprise(regulier(20, 60), AUJ3), false); assert.equal(enReprise(regulier(300, 60), AUJ3), false);
+});
+
+test("sansEtat : une carte ouverte ne se referme pas après une grosse charge", () => {
+  let vus = 0;
+  for (const [n, tss] of [[78, 70], [85, 80], [57, 40], [71, 60]] as const) {
+    const base = regulier(n, tss);
+    const hier = base.filter((s) => s.date < AUJ3);
+    if (sansEtat(hier, computeLoad(hier, j3(1)), j3(1)) !== null) continue;
+    vus++;
+    for (const plus of [150, 350, 900]) assert.equal(attente([...base, { ...base[0], tss: plus }]), null, `${n} jours à ${tss}, plus une course à ${plus}`);
+  }
+  assert.ok(vus >= 2, `${vus} carte(s) ouverte(s) la veille : ce test ne prouve rien`);
+  // Jour après jour, avec une grosse course chaque mois : une fois ouverte, elle le reste.
+  const tout = regulier(160, 70).map((s, i) => (i % 24 === 5 ? { ...s, tss: 400 } : s));
+  let ouverte = false;
+  for (let i = 150; i >= 0; i--) {
+    const s = tout.filter((x) => x.date <= j3(i)), a = sansEtat(s, computeLoad(s, j3(i)), j3(i));
+    if (ouverte) assert.equal(a, null, `refermée à J-${i}`); else ouverte = a === null;
+  }
+  assert.ok(ouverte);
+});
+
+test("l'accueil : ni chiffre ni « Charge très élevée » chez un nouvel inscrit ou après un arrêt, dans les cinq langues", () => {
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+    const rendu = (workouts: ReturnType<typeof regulier>, raceDate: string | null = null) =>
+      renderToStaticMarkup(h(LanguageProvider, { initialLang: l, dict: T[l] } as never, h(TaperingWidget, { workouts, raceDate, aujourdhui: AUJ3 })));
+    const d = T[l] as Record<string, string>;
+    for (const [s, texte] of [[regulier(21, 90), ETAT_T[l].tropTot], [regulier(49, 90), ETAT_T[l].tropTot], [arret(90), ETAT_T[l].vide], [[], ETAT_T[l].vide]] as const) {
+      const html = rendu([...s], j3(-10)).replace(/&#x27;/g, "'");
+      assert.ok(html.includes(texte), `${l} : l'accueil ne dit pas pourquoi il attend`);
+      assert.doesNotMatch(html, />(?:CTL|ATL|TSB)</, `${l} : des chiffres partis de zéro restent affichés`);
+      const profil = renderToStaticMarkup(h(LanguageProvider, { initialLang: l, dict: T[l] } as never, h(CarteEtatEntrainement, { seances: [...s], raceDate: null, aujourdhui: AUJ3 }))).replace(/&#x27;/g, "'");
+      assert.ok(profil.includes(texte) && !profil.includes("<polyline"), `${l} : le profil ne dit pas la même chose que l'accueil`);
+      for (const [k, v] of Object.entries(d)) if (k.startsWith("tap.status.")) assert.ok(!html.includes(v), `${l} : « ${v} » affiché trop tôt`);
+    }
+    const lisible = rendu(regulier(300, 60));
+    assert.match(lisible, />TSB</, `${l} : la carte a disparu chez un coureur installé`); assert.ok(!lisible.includes(ETAT_T[l].tropTot));
+  }
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

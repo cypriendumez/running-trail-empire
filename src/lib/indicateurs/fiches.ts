@@ -17,6 +17,8 @@ import { computeDiscipline, etatPhysiologique, statsVfc, isQualityWorkout } from
 import { NOM_METRIQUE, ZONE_NORMALE_VFC, type MetriqueVfc } from "@/lib/health/vfc";
 import { computeForme, socleDesSeances, type VolumeLu } from "@/lib/dashboard/forme";
 import { computeLoad, type SeanceCharge } from "@/lib/dashboard/charge";
+import { enReprise, sansEtat } from "@/lib/dashboard/etatEntrainement";
+import { ETAT_T } from "@/components/profile/etatEntrainementI18n";
 import { decaleJour } from "@/lib/streak/compute";
 import { computeHrZones } from "@/lib/dashboard/zones";
 import { computeWeeklyTrend, volumeDemontre, volumePourLaCarte } from "@/lib/dashboard/semaines";
@@ -442,6 +444,9 @@ function charge(d: DonneesFiche): Fiche {
   const debut = decaleJour(d.aujourdhui, -365);
   if (!d.charge.some((w) => String(w.date).slice(0, 10) >= debut)) return { ...base, vide: T.commun.vide };
   const { ctl, atl, tsb, history, estimees, ratio } = computeLoad(d.charge, d.aujourdhui);
+  // Pas encore assez de semaines de séances, ou plus rien depuis quatre : ni chiffre ni mot, comme l'accueil et le profil.
+  const attente = sansEtat(d.charge, { ctl, atl }, d.aujourdhui);
+  if (attente) return { ...base, vide: (ETAT_T[L] ?? ETAT_T.fr)[attente] };
   // Mêmes seuils que la carte (TaperingWidget) et que le coach : `seuilsCharge.ts`.
   const niveau = niveauFraicheur(tsb);
   // Le coach peut alléger sur le ratio bien avant −25 : ni « équilibrée » ni « normal en préparation » dans ce cas.
@@ -461,7 +466,7 @@ function charge(d: DonneesFiche): Fiche {
   // sous −25 pendant six semaines chez un nouvel inscrit régulier à qui il ne retire rien.
   const coachAllege = ratio.eleve || ratio.tsb < TSB_ALLEGE;
   if (coachAllege && (ratio.fiable || niveau === "haute")) conseils.push(sansQualite(d) ? t.conseilHauteSansQualite : t.conseilHaute);
-  else if (sansQualite(d) || coachAllege || niveau === "haute") conseils.push(t.conseilSuisPlan);
+  else if (sansQualite(d) || coachAllege || niveau === "haute" || (tsb >= 0 && enReprise(d.charge, d.aujourdhui))) conseils.push(t.conseilSuisPlan);
   else if (tsb >= 0) conseils.push(t.conseilFrais);
   // À trois semaines d'une course, une fraîcheur basse n'est plus « normale en préparation » : on allège.
   else if (!affutage) conseils.push(t.conseilConstruction);

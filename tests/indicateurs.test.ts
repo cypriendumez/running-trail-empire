@@ -25,6 +25,7 @@ import { computeLoad } from "../src/lib/dashboard/charge";
 import { computeWeeklyTrend, volumeDemontre } from "../src/lib/dashboard/semaines";
 import { decaleJour } from "../src/lib/streak/compute";
 import type { Workout } from "../src/types";
+import { ETAT_T } from "../src/components/profile/etatEntrainementI18n";
 
 let ok = 0, ko = 0;
 function test(nom: string, f: () => void) {
@@ -80,7 +81,9 @@ test("Score de forme : même total que computeForme avec les mêmes entrées", (
 });
 
 test("VFC, ACWR, charge et vitesse : les mêmes valeurs que les cartes", () => {
-  const d = donnees();
+  // Un an de charge : sous six semaines, la fiche Charge attend (28/12/2026).
+  const court = donnees(), d = { ...court, charge: [...court.charge, ...Array.from({ length: 150 }, (_, i) => ({ date: jour(28 + 2 * i), tss: 50, type: "easy", duration_seconds: 3000 }))] };
+  assert.equal(ficheIndicateur("charge", court).vide, ETAT_T.fr.tropTot);
   assert.equal(ficheIndicateur("vfc", d).valeur, String(statsVfc(d.vfc).dernier));
   assert.equal(ficheIndicateur("acwr", d).valeur, loadRisk(d.seances).acwr.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const { tsb } = computeLoad(d.charge, d.aujourdhui);
@@ -381,16 +384,38 @@ test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le s
     const neuf = Array.from({ length: 35 }, (_, i) => i).filter((i) => [0, 2, 4].includes(i % 7)).map((i) => ({ date: jour(i), tss: 55, type: "easy", duration_seconds: 3000 }));
     const n = computeLoad(neuf, AUJ);
     assert.ok(n.atl / n.ctl > 1.5 && n.ratio.valeur < 1.4 && n.ratio.fiable, `prémisse : ${n.atl / n.ctl} contre ${n.ratio.valeur}`);
-    const fn = ficheIndicateur("charge", donnees({ lang, charge: neuf }));
-    assert.deepEqual([fn.statut?.libelle, fn.conseils], [t[niveauFraicheur(n.tsb) as "equilibre" | "pleine"], [t.conseilConstruction]], `${lang} : fausse alerte chez un nouvel inscrit régulier`);
+    // Depuis le 28/12/2026, la fiche attend, comme l'accueil et le profil : ni chiffre, ni état, ni conseil.
+    const attend = (charge: { date: string }[]) => { const f = ficheIndicateur("charge", donnees({ lang, charge: charge as never })); return [f.vide, f.valeur, f.statut, f.conseils]; };
+    assert.deepEqual(attend(neuf), [ETAT_T[lang].tropTot, "—", undefined, []], `${lang} : fausse alerte chez un nouvel inscrit régulier`);
     // Le même à gros volume (six fois 90 par semaine) : la fraîcheur affichée passe sous −25, pas celle du coach.
     const gros = Array.from({ length: 42 }, (_, i) => i).filter((i) => i % 7 !== 6).map((i) => ({ date: jour(i), tss: 90, type: "easy", duration_seconds: 5400 }));
     const g = computeLoad(gros, AUJ);
     assert.ok(g.tsb < -25 && g.ratio.tsb > -15 && !g.ratio.eleve, `prémisse : ${g.tsb} affiché, ${g.ratio.tsb} pour le coach`);
-    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: gros })).conseils, [t.conseilSuisPlan], `${lang} : la page prête au coach un allègement qu'il ne voit pas`);
+    assert.deepEqual(attend(gros), [ETAT_T[lang].tropTot, "—", undefined, []], `${lang} : « très élevée » à qui s'entraîne pareil depuis six semaines`);
+    // Sept semaines : l'ancienneté suffit, mais le départ à zéro parle encore (fraîcheur −28 contre −3 pour le coach).
+    const gros7 = [...gros, ...gros.slice(0, 6).map((_, i) => ({ ...gros[0], date: jour(42 + i) }))], g7 = computeLoad(gros7, AUJ);
+    assert.ok(g7.tsb < -25 && g7.ratio.tsb > -15, `prémisse : ${g7.tsb} affiché, ${g7.ratio.tsb} pour le coach`);
+    assert.deepEqual(attend(gros7), [ETAT_T[lang].tropTot, "—", undefined, []], `${lang} : « très élevée » à la septième semaine d'un entraînement régulier`);
+    // Carte tout juste ouverte, cinq jours chargés : fraîcheur affichée sous −25, pas celle du coach. On ne lui prête pas un allègement.
+    const juste = Array.from({ length: 84 }, (_, i) => i).filter((i) => i % 7 !== 6).map((i) => ({ date: jour(i), tss: i < 5 ? 112 : 80, type: "easy", duration_seconds: 5400 })), ju = computeLoad(juste, AUJ);
+    assert.ok(ju.tsb < -25 && ju.ratio.tsb > -20 && !ju.ratio.eleve, `prémisse : ${ju.tsb} affiché, ${ju.ratio.tsb} pour le coach`);
+    const fj = ficheIndicateur("charge", donnees({ lang, charge: juste }));
+    assert.deepEqual([fj.vide, fj.conseils], [undefined, [t.conseilSuisPlan]], `${lang} : la page prête au coach un allègement qu'il ne voit pas`);
+    // Retour de quarante jours d'arrêt : frais, mais ce n'est pas le moment d'une séance clé.
+    const retour = (repris: number) => [...Array.from({ length: repris }, (_, i) => ({ date: jour(i), tss: 15, type: "easy", duration_seconds: 1800 })), ...Array.from({ length: 200 }, (_, i) => ({ date: jour(repris + 39 + i), tss: 80, type: "easy", duration_seconds: 3000 }))];
+    assert.ok(computeLoad(retour(6), AUJ).tsb >= 0, "prémisse : frais à la reprise");
+    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: retour(6) })).conseils, [t.conseilSuisPlan], `${lang} : une séance clé conseillée au retour d'un arrêt`);
+    // Carte ouverte, ratio élevé mais trop peu de journées pour l'annoncer : ni « charge récente élevée », ni allègement promis.
+    const maigre = [0, 1, ...Array.from({ length: 90 }, (_, i) => 24 + 2 * i)].map((n) => ({ date: jour(n), tss: n < 2 ? 100 : 40, type: "easy", duration_seconds: 3000 })), ma = computeLoad(maigre, AUJ);
+    assert.ok(ma.ratio.eleve && !ma.ratio.fiable && ma.tsb < -10 && ma.tsb > -25, `prémisse : fraîcheur ${ma.tsb}, ratio ${ma.ratio.valeur}`);
+    const fm = ficheIndicateur("charge", donnees({ lang, charge: maigre }));
+    assert.deepEqual([fm.vide, fm.statut?.libelle, fm.conseils], [undefined, t.pleine, [t.conseilSuisPlan]], `${lang} : un ratio peu fiable est annoncé comme un constat`);
+    // Au retour d'un arrêt, seule la fraîcheur positive change de conseil : une fraîcheur basse reste « normale en préparation ».
+    const basse = [...Array.from({ length: 12 }, (_, i) => ({ date: jour(i), tss: 42, type: "easy", duration_seconds: 1800 })), ...Array.from({ length: 200 }, (_, i) => ({ date: jour(51 + i), tss: 80, type: "easy", duration_seconds: 3000 }))], cb = computeLoad(basse, AUJ);
+    assert.ok(cb.tsb < 0 && cb.tsb > -25 && !cb.ratio.eleve, `prémisse : ${cb.tsb}, ratio ${cb.ratio.valeur}`);
+    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: basse })).conseils, [t.conseilConstruction]);
     // Toute première séance : le ratio ne veut rien dire, on n'alerte pas, et on ne dit pas non plus « normal ».
-    const premiere = ficheIndicateur("charge", donnees({ lang, charge: neuf.slice(0, 1) }));
-    assert.deepEqual([premiere.statut?.libelle, premiere.conseils], [t.equilibre, [t.conseilSuisPlan]]);
+    assert.deepEqual(attend(neuf.slice(0, 1)), [ETAT_T[lang].tropTot, "—", undefined, []]);
     // Les plages écrites suivent les seuils du code, et la page dit la même règle que la fiche TSB du cours.
     const [eq, al] = [-TSB_EQUILIBRE, -TSB_ALLEGE];
     assert.ok(t.reperes[2][1].startsWith(`−${eq} `) && t.reperes[3][1].startsWith(`−${al} `) && t.reperes[3][1].endsWith(` −${eq}`) && t.reperes[4][1] === `< −${al}`, `${lang} : repères ${JSON.stringify(t.reperes)}`);
@@ -436,8 +461,12 @@ test("charge : l'amorce du ratio ne compte que sa fenêtre de 180 jours (22/12/2
 
 test("charge : les séances de plus d'un an disent l'arrêt, rien d'autre (22/12/2026)", () => {
   const seances = (n: number, depuis: number) => Array.from({ length: n }, (_, i) => ({ date: jour(depuis + i), tss: null, type: "easy", duration_seconds: 3600 }));
-  assert.ok(ficheIndicateur("charge", donnees({ charge: seances(30, 366) as never })).vide, "des zéros affichés à qui n'a rien fait depuis un an");
-  assert.ok(!ficheIndicateur("charge", donnees({ charge: seances(30, 365) as never })).vide, "une séance d'il y a 365 jours ne compte plus");
+  const vide = (charge: object[]) => ficheIndicateur("charge", donnees({ charge: charge as never })).vide;
+  assert.ok(vide([])); assert.equal(vide(seances(30, 366)), vide([]), "des zéros affichés à qui n'a rien fait depuis un an");
+  assert.equal(vide(seances(30, 365)), ETAT_T.fr.vide, "la limite d'un an a bougé");
+  // Entre quatre semaines et un an d'arrêt : « pas de séance récente », plus « fraîcheur en hausse » (28/12/2026).
+  for (const n of [28, 90, 300]) assert.equal(ficheIndicateur("charge", donnees({ charge: seances(60, n) as never })).vide, ETAT_T.fr.vide, `arrêté depuis ${n} jours`);
+  assert.ok(!ficheIndicateur("charge", donnees({ charge: seances(150, 27) as never })).vide, "une pause de moins de quatre semaines vide la page");
   assert.match(code("src/lib/indicateurs/donnees.ts"), /select\("date, tss, type, duration_seconds"\)\.eq\("user_id", userId\)\.order\("date", \{ ascending: false \}\)\.limit\(1000\)/, "la page ne lit plus les mêmes séances que le coach");
   assert.equal(computeLoad([...seances(10, 0), ...seances(30, 400)] as never, jour(0)).estimees, 10, "les estimations de plus d'un an sont annoncées");
 });
