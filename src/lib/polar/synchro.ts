@@ -77,7 +77,7 @@ export async function synchroniserPolar(
   // Une réponse illisible n'est pas « aucune séance » : 502, passager.
   if (!Array.isArray(corps)) return { ...vide, error: "Réponse de Polar illisible (exercices)", status: 502 };
 
-  const lignes = (corps as ExercicePolar[]).map((ex) => ligneSeance(ex, liaison.user_id));
+  const lignes = (corps as (ExercicePolar | null)[]).map((ex) => ligneSeance(ex, liaison.user_id));
   const bonnes = lignes.filter((l): l is Record<string, unknown> => l !== null);
   const rangement = await rangerSeances(admin, { userId: liaison.user_id, lignes: bonnes, prefixe: PREFIXE_ID, source: "polar-sync", marque: "Polar" });
   if (rangement.error) return { ...vide, recues: lignes.length, error: rangement.error, status: rangement.status };

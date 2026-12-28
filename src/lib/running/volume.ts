@@ -82,15 +82,21 @@ export function robustWeeklyKm(
   // ⚠️ UNE SEMAINE DE RÉCUPÉRATION NE DIT RIEN DE L'HABITUDE (visa refusé, 26/12/2026) : 32 km une fois par mois, et le plan, qui réduisait
   // vingt jours, prenait ces petites semaines pour la nouvelle habitude : 66 km par semaine descendaient à 11-35, sans jamais remonter.
   // Les fenêtres qui touchent une récupération sont donc remplacées par les plus récentes d'avant, jusqu'à six mois en arrière.
+  // ⚠️ DEUX SEMAINES LUES SUFFISENT (cinq fenêtres entières), plus trois (27/12/2026) : montre reliée deux semaines avant un marathon, 60 km par
+  // semaine, et les semaines réduites par le plan redevenaient l'habitude : 25 km pendant seize semaines, contre 63 avec trois semaines lues.
   if (recuperations.length) {
     const libres = fenetresHorsRecuperation(runs, aujourdhui, weeks * 7 - 6, recuperations);
-    if (libres.length >= 14) sommes.splice(0, sommes.length, ...libres);
+    if (libres.length >= FENETRES_LIBRES_MIN) sommes.splice(0, sommes.length, ...libres);
   }
   sommes.sort((a, b) => a - b);
   const mid = Math.floor(sommes.length / 2);
   const km = sommes.length % 2 ? sommes[mid] : (sommes[mid - 1] + sommes[mid]) / 2;
   return { km: Math.round(km * 10) / 10, weeksRun: run.length, weeksOff: off };
 }
+
+/** Onze jours de suite, de la première séance lue à la veille de la récupération : deux semaines lues les donnent quels que soient ses jours de course (à sept, un coureur
+ *  du mardi au dimanche restait à 25 km). Choix de Pacevo. */
+const FENETRES_LIBRES_MIN = 5;
 
 /** Les `combien` fenêtres courues de sept jours les plus récentes, sur 26 semaines, dont aucun jour ne tombe dans une récupération. */
 function fenetresHorsRecuperation(runs: RunLike[], aujourdhui: string, combien: number, recuperations: readonly { du: string; au: string }[]): number[] {
@@ -100,8 +106,11 @@ function fenetresHorsRecuperation(runs: RunLike[], aujourdhui: string, combien: 
     if (age >= 0 && age < n) parJour[age] += Math.max(0, r.distance_km ?? 0);
   }
   for (const r of recuperations) for (let a = Math.max(0, ecartJours(r.au, aujourdhui)); a <= Math.min(n - 1, ecartJours(r.du, aujourdhui)); a++) exclu[a] = true;
+  // Une fenêtre qui commence avant la première séance lue ne compte que quelques jours : elle tirait la médiane vers le bas (relecture, 27/12/2026).
+  let premiere = n - 1;
+  while (premiere >= 0 && parJour[premiere] <= 0) premiere--;
   const sommes: number[] = [];
-  for (let d = 0; d + 7 <= n && sommes.length < combien; d++) {
+  for (let d = 0; d + 7 <= premiere + 1 && sommes.length < combien; d++) {
     if (exclu.slice(d, d + 7).some(Boolean)) continue;
     const somme = parJour.slice(d, d + 7).reduce((t, k) => t + k, 0);
     if (somme >= 2) sommes.push(somme);

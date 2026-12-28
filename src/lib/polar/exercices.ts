@@ -89,7 +89,9 @@ export function debutPolar(ex: ExercicePolar): string | null {
  * La ligne à écrire, ou `null` quand la séance ne peut pas être rangée honnêtement : sans identifiant,
  * sans jour, ou sans durée (la colonne `duration_seconds` exige > 0 : on n'invente pas une seconde).
  */
-export function ligneSeance(ex: ExercicePolar, userId: string): Record<string, unknown> | null {
+export function ligneSeance(ex: ExercicePolar | null | undefined, userId: string): Record<string, unknown> | null {
+  // Une case vide dans la liste de Polar faisait échouer la lecture entière (essai du 26/12/2026) : elle est écartée, les autres passent.
+  if (ex == null || typeof ex !== "object") return null;
   const id = typeof ex.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(ex.id) ? ex.id : null;
   const date = typeof ex.start_time === "string" ? /^(\d{4}-\d{2}-\d{2})T/.exec(ex.start_time)?.[1] ?? null : null;
   const duree = secondesDe(ex.duration);

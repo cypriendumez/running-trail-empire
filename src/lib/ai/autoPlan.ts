@@ -1368,7 +1368,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       // reprise, les fondations ; le renforcement spécifique attend la fin de la récupération.
       const recup = ctx.recuperation;
       // Le soir même d'une course non prévue, la récupération n'est pas encore comptée : seule la garde la porte.
-      if (recup ? recup.phase !== "reprise" : ctx.gardes?.course) return PLAN_T[l].renfoRecup + garde;
+      // Et la course de ce matin prime sur la fin de récupération de la précédente : le soir du second marathon, trois semaines
+      // après le premier, il recevait squats, fentes et nordic curls (27/12/2026).
+      if ((recup && recup.phase !== "reprise") || (ctx.gardes?.course && (!recup || ctx.gardes.course.date === iso(start)))) return PLAN_T[l].renfoRecup + garde;
       // SANS SAUT (23/12/2026) : antécédent sans effort maximal, fracture de fatigue, tibia ou tendon d'Achille déclarés.
       // Ni fentes sautées ni bondissements, et aucun axe « corde à sauter » ajouté, quelle que soit la phase. Après
       // la course de la semaine, le texte de récupération (plus léger encore, sans saut) — décidé ICI, avant la
@@ -1377,7 +1379,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       // Débuts et petit volume, ou reprise après un arrêt : ni excentrique ni saut (@HeadCoach, 26/12/2026).
       if (ctx.renfoDebutant) return PLAN_T[l].renfoDebutant + garde;
       if (ctx.weekPlan.repriseArret) return PLAN_T[l].renfoSansSaut + garde;
-      if (recup) return PLAN_T[l].renfoBase(sets) + enPlus + garde;
+      if (recup) return (raceIdx >= 0 && renfoIdx > raceIdx ? PLAN_T[l].renfoRecup : PLAN_T[l].renfoBase(sets) + enPlus) + garde;
       // APRÈS LA COURSE DE LA SEMAINE, avant même qu'elle soit synchronisée : le même renfo de
       // récupération que le plan reconstruit ensuite (sans sauts ni excentrique). Le plan bâti à
       // J−3 d'un marathon proposait sinon des bondissements à J+3 (@Sparring, 09/11/2026).
