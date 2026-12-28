@@ -1,0 +1,129 @@
+/**
+ * « C'ÉTAIT TA SORTIE LONGUE ? », SUR LE COACH ENTIER (28/12/2026). Deux défauts que les tests du plan seul ne pouvaient pas voir :
+ *  · le test VMA du départ (« 6 min à fond ») se posait le lendemain ou le surlendemain de la sortie longue déclarée ;
+ *  · une marche ou un vélo enregistré le jour même gelait la journée, et la sortie longue y restait après un « oui ».
+ *
+ *   npx tsx tests/longue-avancee-coach.test.ts
+ */
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { test, horloge, Vraie, conclure } from "./aides/rejeu-coach";
+import { autoCoachForUser } from "../src/lib/ai/autoCoach";
+import { testVmaAEviter } from "../src/lib/health/testVmaAEviter";
+import { decaleJour } from "../src/lib/streak/compute";
+
+type Ligne = Record<string, unknown>;
+/** Base en mémoire qui ÉCRIT aussi : le coach de bout en bout, sans montre ni réseau. */
+let n = 1; // commun à toutes les bases : recréé à chaque passage, une ligne réécrite reprenait le même identifiant et ne se voyait pas
+function base(t: Record<string, Ligne[]>, panne?: string) {
+  return { auth: { admin: { getUserById: async () => ({ data: { user: { user_metadata: {} } }, error: null }) } }, from(nom: string) {
+    t[nom] ??= []; const f: ((x: Ligne) => boolean)[] = [], tri: [string, boolean][] = []; let enPanne = false; let lim = Infinity, op = "select", charge: unknown = null; const q: Record<string, unknown> = {};
+    const lire = (x: Ligne, c: string) => (c.startsWith("data->>") ? (x.data as Ligne | undefined)?.[c.slice(7)] : x[c]);
+    for (const m of ["select", "not", "ilike", "or"]) q[m] = () => q;
+    q.is = (c: string, v: unknown) => { f.push((x) => (lire(x, c) ?? null) === v); return q; };
+    q.eq = (c: string, v: unknown) => { if ((c === "type" || c === "data->>sessionType") && v === panne) enPanne = true; f.push((x) => lire(x, c) === v || (nom !== "notifications" && lire(x, c) === undefined)); return q; };
+    q.neq = (c: string, v: unknown) => { f.push((x) => lire(x, c) !== v); return q; }; q.in = (c: string, v: unknown[]) => { f.push((x) => v.includes(lire(x, c))); return q; };
+    const borne = (ok: (a: string, b: string) => boolean) => (c: string, v: unknown) => { f.push((x) => lire(x, c) != null && ok(String(lire(x, c)), String(v))); return q; };
+    q.gte = borne((a, b) => a >= b); q.lte = borne((a, b) => a <= b); q.gt = borne((a, b) => a > b); q.lt = borne((a, b) => a < b);
+    q.order = (c: string, o?: { ascending?: boolean }) => { tri.push([c, o?.ascending !== false]); return q; }; q.limit = (k: number) => { lim = k; return q; };
+    q.insert = q.upsert = (x: unknown) => { op = "insert"; charge = x; return q; }; q.update = (x: unknown) => { op = "update"; charge = x; return q; }; q.delete = () => { op = "delete"; return q; };
+    const fait = () => {
+      if (op === "insert") { const l = [charge].flat().map((x) => ({ id: `n${n++}`, created_at: new Date().toISOString(), ...(x as Ligne) })); t[nom].push(...l); return l; }
+      let l = t[nom].filter((x) => f.every((g) => g(x)));
+      if (op === "delete") { t[nom] = t[nom].filter((x) => !l.includes(x)); return l; }
+      if (op === "update") { l.forEach((x) => Object.assign(x, charge)); return l; }
+      for (const [c, a] of [...tri].reverse()) l = [...l].sort((x, y) => String(lire(x, c) ?? "").localeCompare(String(lire(y, c) ?? "")) * (a ? 1 : -1));
+      return l.slice(0, lim);
+    };
+    const PANNE = { data: null, error: { code: "57014", message: "panne" } };
+    q.single = q.maybeSingle = async () => (enPanne ? PANNE : { data: fait()[0] ?? null, error: null });
+    q.then = (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => Promise.resolve(enPanne ? PANNE : { data: fait(), error: null }).then(ok, ko);
+    return q;
+  } } as never;
+}
+
+const SAM = "2026-12-26", DIM = "2026-12-27", LUN = "2026-12-28", MAR = "2026-12-29";
+const course = (date: string, km: number): Ligne => ({ id: `w${date}`, user_id: "u", date, type: "easy", sport: "run", distance_km: km, duration_seconds: km * 330, avg_hr: 135, max_hr: 150, tss: km * 5, hr_zone_seconds: [km * 170, km * 150, km * 10, 0, 0] });
+const oui: Ligne = { id: "o", user_id: "u", type: "longue_avancee", created_at: `${SAM}T18:00:00Z`, data: { date: SAM, longue: true, prevueLe: DIM } };
+/** Dimanche long, le reste de la semaine court ; 12,3 km le samedi pour 13 le dimanche. `vma` : mesurée ou non. */
+function coureur(semaine: number[], vma: boolean, notifications: Ligne[]): Record<string, Ligne[]> {
+  const workouts: Ligne[] = [];
+  for (let n = 1; n <= 84; n++) { const d = decaleJour(SAM, -n), km = semaine[new Vraie(`${d}T12:00:00Z`).getUTCDay()]; if (km) workouts.push(course(d, km)); }
+  return { workouts, notifications: [...notifications], hrv_data: [], sleep_data: Array.from({ length: 20 }, (_, n) => ({ user_id: "u", date: decaleJour(MAR, -n), total_sleep_min: 450, sleep_score: 84 })),
+    performance_baselines: vma ? [{ user_id: "u", vma_kmh: 14, tested_at: "2026-12-01" }] : [],
+    profiles: [{ id: "u", preferred_language: "fr", full_name: "Camille", age: 32, gender: "male", weight_kg: 68, height_cm: 178, max_hr: 188, resting_hr: 50, days_per_week: 3, available_days: [0, 2, 4, 6], health_conditions: [], injury_zones: [], health_declared: true, running_years: 8, created_at: "2026-12-23T08:00:00Z" }] };
+}
+const a = (instant: string) => horloge(Vraie.parse(instant));
+const passe = (t: Record<string, Ligne[]>) => autoCoachForUser(base(t), { userId: "u", notify: false } as never);
+const types = (t: Record<string, Ligne[]>, date: string) => t.notifications.filter((x) => x.type === "coach_session" && (x.data as Ligne).date === date).map((x) => String((x.data as Ligne).sessionType));
+const kineFini = (jusquAu: string): Ligne => ({ id: "k", user_id: "u", type: "consignes_kine", created_at: "2026-12-07T08:00:00Z", data: { dureeMaxMin: null, sansIntensite: true, seancesMaxSemaine: null, jusquAu, majA: "2026-12-07" } });
+const S = [13, 0, 7.5, 0, 7.5, 0, 0];
+
+conclure(async () => {
+  await test("le test VMA du départ attend le troisième jour après la sortie longue déclarée, et le coureur garde son plan", async () => {
+    for (const fin of ["2026-12-19", "2026-12-20"]) {
+      const suivi = async (repondu: boolean) => {
+        const t = coureur(S, false, [kineFini(fin)]), poses: string[] = [];
+        a(`${SAM}T07:00:00Z`); await passe(t); t.workouts.unshift(course(SAM, 12.3)); if (repondu) t.notifications.push(oui);
+        a(`${SAM}T18:30:00Z`); await passe(t);
+        for (const d of [DIM, LUN, MAR]) {
+          a(`${d}T07:00:00Z`); await passe(t);
+          if (types(t, d).includes("Test")) { poses.push(d); break; }
+          if (repondu && d !== MAR) { assert.ok(types(t, d).length > 0, `${fin} : aucun plan le ${d}`); assert.equal(await testVmaAEviter(base(t), "u"), true, `${fin} : l'écran invite au test le ${d}`); }
+        }
+        return poses;
+      };
+      const sans = await suivi(false), avec = await suivi(true);
+      assert.ok(sans[0] <= LUN || fin === "2026-12-20", `précondition, fin ${fin} : sans réponse le test tombe ${sans}`);
+      assert.deepEqual(avec, [MAR], `fin ${fin} : test posé ${avec}`);
+    }
+  });
+
+  await test("une marche ou un vélo enregistré dimanche ne garde pas la sortie longue après un « oui » ; une course, si", async () => {
+    for (const [sport, attendu] of [["walk", false], ["bike", false], ["run", true]] as const) {
+      const t = coureur(S, true, []);
+      a(`${SAM}T07:00:00Z`); await passe(t); t.workouts.unshift(course(SAM, 12.3)); a(`${SAM}T18:30:00Z`); await passe(t);
+      a(`${DIM}T07:00:00Z`); await passe(t);
+      assert.ok(types(t, DIM).includes("Sortie longue"), `précondition : ${types(t, DIM)}`);
+      t.workouts.unshift({ ...course(DIM, 5), id: "x", sport, type: sport });
+      a(`${DIM}T10:00:00Z`); await passe(t); assert.ok(types(t, DIM).includes("Sortie longue"), "sans réponse, la journée entamée reste telle quelle");
+      t.notifications.push(oui); await passe(t);
+      assert.equal(types(t, DIM).includes("Sortie longue"), attendu, `${sport} : ${types(t, DIM)}`);
+      assert.ok(!types(t, DIM).some((x) => /VMA|Seuil|Spécifique/.test(x)));
+    }
+  });
+
+  await test("« Annuler » rend la sortie longue du jour même après une marche ou un vélo, et n'y touche plus ensuite", async () => {
+    // Quatrième relecture (28/12/2026) : dimanche restait « Récup », et l'écran annonçait « ton plan est à jour ».
+    for (const sport of ["walk", "bike", "run", null] as const) for (const repondu of ["avant", "apres"] as const) {
+      const t = coureur(S, true, []), ou = `${sport}, « oui » ${repondu} l'activité`, bouge = () => { if (sport) t.workouts.unshift({ ...course(DIM, 5), id: "x", sport, type: sport }); };
+      a(`${SAM}T07:00:00Z`); await passe(t); t.workouts.unshift(course(SAM, 12.3)); a(`${SAM}T18:30:00Z`); await passe(t); a(`${DIM}T07:00:00Z`); await passe(t);
+      assert.ok(types(t, DIM).includes("Sortie longue"), `précondition : ${types(t, DIM)}`);
+      const dit: Ligne = { ...oui, data: { ...(oui.data as Ligne) } };
+      if (repondu === "avant") { t.notifications.push(dit); await passe(t); bouge(); } else { bouge(); t.notifications.push(dit); await passe(t); }
+      a(`${DIM}T11:00:00Z`); await passe(t);
+      const allege = !types(t, DIM).includes("Sortie longue"); assert.equal(allege, !(sport === "run" && repondu === "apres"), ou);
+      dit.data = { date: SAM, longue: false, prevueLe: DIM, annulee: true };
+      a(`${DIM}T11:20:00Z`); await passe(t);
+      // Une course faite entre-temps fige la journée : ce qui a été couru ne se réécrit pas.
+      assert.equal(types(t, DIM).includes("Sortie longue"), sport !== "run" || repondu === "apres", `${ou} : ${types(t, DIM)}`);
+      const lignes = () => t.notifications.filter((x) => x.type === "coach_session" && (x.data as Ligne).date === DIM).map((x) => x.id).join();
+      if (sport) { const avant = lignes(); a(`${DIM}T11:40:00Z`); await passe(t); assert.equal(lignes(), avant, `${ou} : la journée se réécrit encore`); }
+    }
+  });
+
+  await test("journée entamée : le jour bloqué après « Annuler » ne se réécrit pas en boucle, et une lecture en panne la laisse telle quelle", async () => {
+    const lignes = (t: Record<string, Ligne[]>) => t.notifications.filter((x) => x.type === "coach_session" && (x.data as Ligne).date === DIM).map((x) => x.id).join();
+    const depart = async () => { const t = coureur(S, true, []); a(`${SAM}T07:00:00Z`); await passe(t); t.workouts.unshift(course(SAM, 12.3)); a(`${SAM}T18:30:00Z`); await passe(t); a(`${DIM}T07:00:00Z`); await passe(t);
+      t.workouts.unshift({ ...course(DIM, 5), id: "x", sport: "walk", type: "walk" }); return t; };
+    const t = await depart(), dit: Ligne = { ...oui }; t.notifications.push(dit); await passe(t); assert.ok(types(t, DIM).includes("Récup"), `précondition : ${types(t, DIM)}`);
+    // Le « oui » déjà appliqué : le passage suivant ne réécrit rien non plus.
+    const apresOui = lignes(t); a(`${DIM}T10:00:00Z`); await passe(t); assert.equal(lignes(t), apresOui, "après le « oui »");
+    dit.data = { date: SAM, longue: false, prevueLe: DIM, annulee: true }; t.profiles[0].available_days = [2, 4, 6];
+    const avant = lignes(t); for (const h of ["11", "12"]) { a(`${DIM}T${h}:00:00Z`); await passe(t); assert.equal(lignes(t), avant, `dimanche retiré de ses jours, ${h} h`); }
+    // Panne de la lecture : la sortie longue reste, la panne est journalisée.
+    const p = await depart(); p.notifications.push({ ...oui }); const posees = lignes(p);
+    await autoCoachForUser(base(p, "Sortie longue"), { userId: "u", notify: false } as never);
+    assert.equal(lignes(p), posees); assert.ok((p.error_logs ?? []).some((x) => /Sortie longue du jour illisible/.test(String(x.message))), "panne muette");
+  });
+});

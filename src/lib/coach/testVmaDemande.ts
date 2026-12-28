@@ -12,6 +12,7 @@
  * relus à chaque passage. La demande s'éteint quand un test est enregistré depuis, ou après
  * {@link DUREE_DEMANDE_JOURS} jours.
  */
+import { decaleJour } from "@/lib/streak/compute";
 import type { PlanDay } from "@/lib/ai/autoPlan";
 import { JOURS_SANS_TEST_APRES_COURSE, testVmaAttendLaCourse } from "@/lib/health/testVmaAEviter";
 
@@ -217,3 +218,8 @@ export const TEST_VMA_REFAIT: { fr: TexteTest } & Record<"en" | "de" | "es" | "p
 
 /** La description envoyée à la montre : une séance libre, sans allure cible (c'est un effort maximal). */
 export const TEST_VMA_MONTRE = "Échauffement 15 min très facile (Z1), puis 3 accélérations progressives.\n6 min À FOND — allure la plus rapide tenable, terrain plat.\nRetour au calme 10 min.\nArrête-toi en cas de douleur, de malaise ou de douleur dans la poitrine.\nRelève la distance des 6 min dans Pacevo : elle fixe ta VMA.";
+
+/** Jamais de test avant ce jour : la date rendue par le kiné, et le troisième jour après une sortie longue déclarée (longueAvancee). */
+export function testVmaPasAvant(desLe: string | null | undefined, longueAvancee: number | undefined, today: string): string | null {
+  return [desLe, longueAvancee == null ? null : decaleJour(today, 3 - longueAvancee)].filter((d): d is string => !!d).sort().pop() ?? null;
+}

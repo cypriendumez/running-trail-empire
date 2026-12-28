@@ -59,6 +59,7 @@ const dureeLoc = (min: number, l: Lang) => {
 import { QUALITE_T } from "@/lib/ai/qualityI18n";
 import { aujourdhui, formatDateCivile, finDuJourCoureur } from "@/lib/time/fuseau";
 import { fuseauDuCoureur } from "@/lib/time/fuseauCoureur";
+import { TYPE_LONGUE_AVANCEE, joursDepuisLongueAvancee, lireLongueAvancee } from "@/lib/coach/longueAvancee";
 import { kmPrevu } from "@/lib/coach/prevuRealise";
 import { apresCourse, TRES_LONGUE_COURSE_KM, facteurVolumeApresCourse, type PhaseApresCourse, longueCourseARecuperer, tresLongueCourseRecente } from "@/lib/coach/apresCourse";
 import { repriseApresArret, arretsEnRetour, ARRET_LONG_JOURS, ARRET_TRES_LONG_JOURS, type ArretVu, partApresArret, qualitePendantReprise, sortieHabituelleKm, sortieLongueTient, distancesAvantArret, arretLong, arretHorsEchelle, joursCourusPourArret, sortiesPourArret, repriseVolumeLongArret, partPlafondLongArret, plafondPetitVolumeKm, partApresLongArret, joursDepuisLAvantArret, PLAFOND_MIN_REPRISE_LONGUE_KM, finRegleIntensite, sortieDeRegle, MARCHE_SORTIE_JOURS, ARRET_MIN_JOURS, ARRET_MAX_JOURS, REPRISE_HORS_ECHELLE_JOURS } from "@/lib/coach/repriseArret";
@@ -277,6 +278,12 @@ export type AthleteContext = {
     qualiteDes?: number;
     /** La plus longue sortie de ses sept derniers jours date d'hier : rien de dur aujourd'hui. */
     longueHier?: true;
+    /** Le coureur a déclaré « c'était ma sortie longue » : il y a combien de jours (0 à 5, lib/coach/longueAvancee). */
+    longueAvancee?: number;
+    /** Il a annulé ce « oui », et la sortie longue était prévue aujourd'hui : elle revient, même la journée entamée par une marche. */
+    longueRendue?: true;
+    /** Ses kilomètres : le footing qui remplace la suivante reste sous elle. */
+    longueAvanceeKm?: number;
     /** Ce qu'il a déjà couru depuis lundi, aujourd'hui exclu : une semaine pleine ne reçoit pas une sortie de plus. Absent sans sortie. */
     depuisLundi?: { sorties: number; km: number };
     /** Rang du retour d'une absence à venir après lequel aucune séance dure ne se pose (`perdusSansSortieDepuis`). */
@@ -1170,6 +1177,10 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   if (estUnePanne({ error: eReglages })) throw new Error(`Réglages illisibles : ${eReglages?.code ?? "?"} ${eReglages?.message ?? ""}`);
   // Un objectif (ou une course A) à venir l'emporte toujours : la préparation reprend d'elle-même.
   const sansObjectif = objective ? null : choixSansObjectif(((lignesReglages ?? []) as { data?: unknown }[])[0]?.data);
+  // ── « C'ÉTAIT MA SORTIE LONGUE » (lib/coach/longueAvancee) : une panne n'est pas « rien déclaré ».
+  const { data: lignesLongue, error: eLongue } = await sb.from("notifications").select("data")
+    .eq("user_id", userId).eq("type", TYPE_LONGUE_AVANCEE).order("created_at", { ascending: false }).limit(1);
+  if (estUnePanne({ error: eLongue })) throw new Error(`Sortie longue déclarée illisible : ${eLongue?.code ?? "?"} ${eLongue?.message ?? ""}`);
   // ── LE QUESTIONNAIRE D'APTITUDE (lot 3) : une panne n'est pas « rien à signaler ».
   const { data: lignesApt, error: eApt } = await sb.from("notifications").select("data")
     .eq("user_id", userId).eq("type", TYPE_APTITUDE).order("created_at", { ascending: false }).limit(1);
@@ -3773,6 +3784,8 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   const kmLe = (d: string) => Math.max(0, ...coursesLues.filter((w) => jourDe(w) === d).map((w) => w.distance_km ?? 0));
   const longuePoseeHier = coachSessions.some((c) => String(c.date).slice(0, 10) === veille && /^sortie longue$/i.test(String(c.sessionType ?? "")));
   const longueHier = kmLe(veille) >= 1 + Math.max(1, ...[2, 3, 4, 5, 6, 7].map((n) => kmLe(decaleJour(todayStr, -n)))) || (longuePoseeHier && kmLe(veille) > 0);
+  const reponseLongue = lireLongueAvancee(((lignesLongue ?? []) as { data?: unknown }[])[0]?.data);
+  const longueAvancee = joursDepuisLongueAvancee(reponseLongue, todayStr, kmLe);
   // LES KILOMÈTRES DÉJÀ COURUS DEPUIS LUNDI, aujourd'hui exclu (23/12/2026) : le plan rebâti en milieu de semaine les oubliait.
   const lundiCivil = decaleJour(todayStr, -((new Date(`${todayStr}T12:00:00Z`).getUTCDay() + 6) % 7));
   const cetteSemaine = coursesLues.filter((w) => jourDe(w) >= lundiCivil && jourDe(w) < todayStr);
@@ -4357,6 +4370,8 @@ ${catalog}`;
       reprise: repriseCetteSemaine && qBudget > 0,
       ...(qualiteAvant != null ? { qualiteAvant } : {}),
       ...(longueHier ? { longueHier: true as const } : {}),
+      ...(reponseLongue?.annulee && reponseLongue.prevueLe === todayStr ? { longueRendue: true as const } : {}),
+      ...(longueAvancee != null ? { longueAvancee, longueAvanceeKm: kmLe(decaleJour(todayStr, -longueAvancee)) } : {}),
       ...(depuisLundi.sorties > 0 ? { depuisLundi } : {}),
       qualiteDes: footingsSeuls ? 7 : Math.max(repriseCetteSemaine ? joursAvantReprise : 0, qualiteReprise?.des ?? 0),
       // ⚠️ Le budget ne suffit pas (double relecture du 17/11/2026) : la sortie longue « épicée »
