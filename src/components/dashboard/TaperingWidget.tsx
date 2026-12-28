@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { compteARebours } from "@/lib/i18n/compteARebours";
 import { motion } from "framer-motion";
-import { Target, Calendar, AlertTriangle } from "lucide-react";
+import { Target, Calendar } from "lucide-react";
 import type { Workout } from "@/types";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { computeLoad, type SeanceCharge } from "@/lib/dashboard/charge";
@@ -128,12 +128,7 @@ export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidge
               style={{ width: `${Math.min(100, (predictedRaceTSB / 25) * 100)}%` }}
             />
           </div>
-          {predictedRaceTSB < targetTSB - 5 && (
-            <p className="mt-2 text-xs text-amber-700 flex items-center gap-1">
-              <AlertTriangle className="w-3 h-3" />
-              {t("tap.reduce", { min: Math.round((targetTSB - predictedRaceTSB) * 3) })}
-            </p>
-          )}
+          {/* Pas de « réduis le volume de N min/jour » (28/12/2026) : le plan règle déjà l'affûtage, et ces minutes sortaient d'une règle de trois. */}
         </div>
       )}
 

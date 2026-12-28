@@ -269,5 +269,16 @@ test("l'accueil : ni chiffre ni « Charge très élevée » chez un nouvel inscr
   }
 });
 
+test("l'accueil ne dicte plus de minutes à retirer avant une course : le plan règle l'affûtage (28/12/2026)", () => {
+  // « Réduis le volume de 53 min/jour » la veille, à côté d'une fiche qui dit de suivre le plan.
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const j of [1, 2, 9, 15, 21]) {
+    const workouts = regulier(300, 60).map((s) => (s.date === AUJ3 ? { ...s, tss: 600 } : s));
+    assert.ok(computeLoad(workouts, AUJ3).tsb + j * 1.2 < 10, "prémisse : la fraîcheur prévue est basse");
+    const html = renderToStaticMarkup(h(LanguageProvider, { initialLang: l, dict: T[l] } as never, h(TaperingWidget, { workouts, raceDate: j3(-j), aujourdhui: AUJ3 })));
+    assert.ok(html.includes((T[l] as Record<string, string>)["tap.predicted"]), `${l} J-${j} : le bloc d'affûtage a disparu`);
+    assert.doesNotMatch(html, /min\/|tap\.reduce/, `${l} J-${j} : des minutes à retirer`);
+  }
+});
+
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
 if (fails.length) process.exit(1);
