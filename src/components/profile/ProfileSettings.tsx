@@ -18,6 +18,11 @@ import { REFUS_GROSSIERETE, VERIF_IMPOSSIBLE } from "@/lib/social/moderationI18n
 import { languageOptions } from "@/i18n/config";
 import { causeSansValeur } from "@/lib/journal/causeSansValeur";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { CarteEtatEntrainement } from "./CarteEtatEntrainement";
+import { AideRepliee } from "./AideRepliee";
+import { ANNEE_T } from "@/lib/annee/anneeI18n";
+import { anneeDuBilan } from "@/lib/annee/anneeDuBilan";
+import type { SeanceCharge } from "@/lib/dashboard/charge";
 import { nomDistance } from "@/lib/dashboard/records";
 import { LX } from "@/components/gamification/leaguesI18n";
 import { trouver, cotesPourGarage, type ModeleLeger } from "@/lib/shop/indexLeger";
@@ -474,7 +479,9 @@ const facultatifLu = (k: string, texte: string): number | null => k === "km_sema
 /** Ce qu'il a déclaré à l'inscription : montré à qui l'a donné ou vient de s'inscrire. */
 const DU_DEPART: ReadonlySet<string> = new Set(["km_semaine_declare", "longue_declaree_km"]);
 
-export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals, stats, fitness, userId, etatAbo, sansObjectif = null, catalogue = [] }: {
+export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals, stats, fitness, userId, etatAbo, sansObjectif = null, catalogue = [], charge = null }: {
+  /** Les séances de la carte « État d'entraînement » (un an, comme l'accueil), la course préparée et le jour du coureur. */
+  charge?: { seances: SeanceCharge[] | null; raceDate: string | null; aujourdhui: string } | null;
   /** Ce qu'il veut sans objectif (`user_settings.sansObjectif`), « illisible » en panne : la question est masquée. */
   sansObjectif?: ChoixSansObjectif | null | "illisible";
   profile: Record<string, unknown> | null;
@@ -1303,10 +1310,24 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                 </div>
               ))}
             </dl>
-            <p className="mt-3 text-xs leading-relaxed text-zinc-500">{tr("split.note")}</p>
+            <AideRepliee className="">{tr("split.note")}</AideRepliee>
           </div>
         )}
       </section>
+
+      {/* Le récapitulatif de l'année (24/12/2026) : une carte sombre, la seule de l'écran. */}
+      {charge && (
+        <Link href={`/dashboard/annee?annee=${anneeDuBilan(charge.aujourdhui)}`} className="flex items-center justify-between gap-4 rounded-2xl bg-zinc-900 px-4 py-4 text-white transition-colors hover:bg-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 sm:px-5">
+          <span className="min-w-0">
+            <span className="block text-lg font-semibold leading-tight">{fill(ANNEE_T[lang]?.titre ?? ANNEE_T.fr.titre, { annee: anneeDuBilan(charge.aujourdhui) })}</span>
+            <span className="mt-0.5 block text-sm text-zinc-400">{(ANNEE_T[lang] ?? ANNEE_T.fr).voir}</span>
+          </span>
+          <ChevronRight className="h-5 w-5 flex-shrink-0 text-zinc-400" strokeWidth={1.75} />
+        </Link>
+      )}
+
+      {/* L'état d'entraînement en un mot, visible quel que soit l'onglet (24/12/2026). */}
+      {charge && <CarteEtatEntrainement seances={charge.seances} raceDate={charge.raceDate} aujourdhui={charge.aujourdhui} />}
 
       {/* ── Onglets : un trait sous l'onglet ouvert, à la couleur de la marque, au lieu d'une
           piste grise de pastilles. Une ligne qui défile au doigt sur téléphone. ── */}
@@ -1411,7 +1432,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                       ))}
                     </div>
                   </div>
-                  <p className="col-span-2 text-[11px] text-zinc-500">{tr("f.wcHint")}</p>
+                  <AideRepliee className="col-span-2">{tr("f.wcHint")}</AideRepliee>
                 </div>
                 <div className="col-span-2">
                   <label className="text-xs font-medium text-zinc-500 block mb-1.5">{tr("f.longMode")}</label>
@@ -1423,7 +1444,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                       </button>
                     ))}
                   </div>
-                  <p className="text-[11px] text-zinc-500 mt-1.5">{tr("f.longHint")}</p>
+                  <AideRepliee className="">{tr("f.longHint")}</AideRepliee>
                 </div>
                 {/* Volume visé (plafond de progression, lib/coach/volumeCible) et FC déclarées : facultatifs. */}
                 <div className={`col-span-2 grid grid-cols-2 gap-3 ${montrerDepart ? "" : "sm:grid-cols-3"}`}>
@@ -1439,7 +1460,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                       )}
                     </div>
                   ))}
-                  <p id={`${cid}-fc-aide`} className="col-span-full text-[11px] text-zinc-500">{tr("f.fcHint")}</p>
+                  <AideRepliee id={`${cid}-fc-aide`} className="col-span-full">{tr("f.fcHint")}</AideRepliee>
                 </div>
 
                 {/* Ancienneté — plafonne la charge que le plan (déterministe, sans IA) se permet de prescrire. */}
@@ -1453,7 +1474,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                       </button>
                     ))}
                   </div>
-                  <p className="text-[11px] text-zinc-500 mt-1.5">{tr("f.expHint")}</p>
+                  <AideRepliee className="">{tr("f.expHint")}</AideRepliee>
                 </div>
 
                 {/* Débutant complet ? « Pas encore » = programme marche-course (lib/coach/marcheCourse). */}
@@ -1483,7 +1504,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                       </button>
                     ))}
                   </div>
-                  <p className="text-[11px] text-zinc-500 mt-1.5">{tr("f.dpwHint")}</p>
+                  <AideRepliee className="">{tr("f.dpwHint")}</AideRepliee>
                 </div>
 
                 {/* DEUX SÉANCES PAR JOUR — placé ici, à côté du nombre de séances par
@@ -1504,7 +1525,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                     } catch { setDoubleEtat({ error: "x" }); }
                     finally { setDoubleCheck(false); }
                   }} label={tr("double.title")} />
-                  <p className="text-[11px] text-zinc-500 mt-1.5">{tr("double.hint")}</p>
+                  <AideRepliee className="">{tr("double.hint")}</AideRepliee>
 
                   {/* LE VERDICT, EN CLAIR. C'est tout l'objet de cette fonctionnalité :
                       une case cochée qui ne produit rien doit dire pourquoi, au moment
@@ -1591,7 +1612,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                         </button>
                       ))}
                     </div>
-                    <p className="text-[11px] text-zinc-500 mt-1.5">{tr("f.sansObjHint")}</p>
+                    <AideRepliee className="">{tr("f.sansObjHint")}</AideRepliee>
                   </div>
                 )}
 
@@ -1610,7 +1631,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                       );
                     })}
                   </div>
-                  <p className="text-[11px] text-zinc-500 mt-1.5">{tr("f.terrHint")}</p>
+                  <AideRepliee className="">{tr("f.terrHint")}</AideRepliee>
                 </div>
 
                 {/* Dénivelé — dose les côtes et le D+ hebdomadaire. */}
@@ -1624,7 +1645,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                       </button>
                     ))}
                   </div>
-                  <p className="text-[11px] text-zinc-500 mt-1.5">{tr("f.elevHint")}</p>
+                  <AideRepliee className="">{tr("f.elevHint")}</AideRepliee>
                 </div>
 
                 {/* Santé — contraint la prescription du coach IA. « Rien » est une réponse valable. */}
@@ -2023,25 +2044,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
               <TestVmaALaDemande exclu={!!((fitness?.testDemandeExclu ?? fitness?.testVmaExclu) || fitness?.douleurActive)} demandeLe={fitness?.testDemande?.demandeLe ?? null} prevuLe={fitness?.testDemande?.prevuLe ?? null} passeLe={fitness?.testDemande?.passeLe ?? null} jourVoulu={fitness?.testDemande?.jourVoulu ?? null} aujourdhui={fitness?.testDemande?.aujourdhui ?? null} />
             </div>
 
-            {/* Forme & charge (Garmin : Condition/Fatigue/Forme = CTL/ATL/TSB) */}
-            {g && g.ctl != null && (
-              <div className="bento-card space-y-3">
-                <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Activity className="w-4 h-4 text-zinc-400" strokeWidth={1.5} /> {tr("perf.loadTitle")}</h3>
-                <div className="grid grid-cols-3 gap-3">
-                  {[
-                    { label: tr("perf.fitness"), value: g.ctl != null ? `${g.ctl}` : "—" },
-                    { label: tr("perf.fatigue"), value: g.atl != null ? `${g.atl}` : "—" },
-                    { label: tr("perf.form"), value: (g.ctl != null && g.atl != null) ? (g.ctl - g.atl > 0 ? `+${g.ctl - g.atl}` : `${g.ctl - g.atl}`) : "—" },
-                  ].map(m => (
-                    <div key={m.label} className="rounded-xl bg-zinc-50 p-4 text-center">
-                      <div className="text-xs text-zinc-500 mb-1">{m.label}</div>
-                      <div className="text-2xl font-semibold tabular-nums text-zinc-900">{m.value}</div>
-                    </div>
-                  ))}
-                </div>
-                <p className="text-[11px] text-zinc-500">{tr("perf.loadHint")}</p>
-              </div>
-            )}
+            {/* « Forme & charge » lisait les chiffres de la montre et les nommait autrement que l'accueil :
+                remplacé par la carte « État d'entraînement » en haut du profil (24/12/2026). */}
 
             {sansChrono && effVma > 0 && (
               <div className="bento-card space-y-2">

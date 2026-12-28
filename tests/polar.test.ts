@@ -186,6 +186,8 @@ async function main() {
     assert.equal(ligneSeance({ ...exemple, start_time: "hier" }, "u"), null);
     assert.equal(ligneSeance({ ...exemple, duration: undefined }, "u"), null);
     assert.equal(ligneSeance({ ...exemple, duration: "PT0S" }, "u"), null);
+    // Une case vide ou illisible dans la liste ne fait pas échouer les autres.
+    for (const vide of [null, undefined, "x", 3]) assert.equal(ligneSeance(vide as never, "u"), null);
   });
   test("distance ou FC absentes restent vides ; pas d'allure sans distance", () => {
     const l = ligneSeance({ ...exemple, distance: undefined, heart_rate: null }, "u") as Record<string, unknown>;

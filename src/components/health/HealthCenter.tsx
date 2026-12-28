@@ -391,7 +391,7 @@ export function HealthCenter({ suivi = [], douleurs = [], perimees = [], effets 
         </span>
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-zinc-900 sm:text-2xl">{tr("h.title")}</h1>
-          <p className="mt-0.5 line-clamp-2 text-[13px] text-zinc-500 sm:text-sm">{tr("h.subtitle")}</p>
+          <p className="mt-0.5 hidden text-sm text-zinc-500 sm:block">{tr("h.subtitle")}</p>
         </div>
       </div>
 

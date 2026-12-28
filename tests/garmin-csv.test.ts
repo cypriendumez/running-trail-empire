@@ -206,7 +206,7 @@ async function main() {
   });
   await test("la route exige la session puis l'accord santé avant de lire le fichier, et l'écran a ses cinq langues", () => {
     const src = readFileSync(join(ROOT, "src/app/api/garmin/anciennes/route.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
-    const ordre = ["if (!user) return", "if (!aConsenti(user.app_metadata)) return", "req.json()", "importerCsv(admin, user.id"].map((x) => src.indexOf(x));
+    const ordre = ["if (!user) return", "if (!aConsenti(user.app_metadata)) return", "req.json()", "if (!(await autoriserPartage(admin, `garmin-csv:${user.id}`", "importerCsv(admin, user.id"].map((x) => src.indexOf(x));
     assert.ok(ordre.every((x, i) => x > 0 && (i === 0 || x > ordre[i - 1])), ordre.join());
     // L'étape 2 disait « Affiche un mois » : un coureur n'exportait que cela, alors qu'un an est repris.
     const unAn: Record<string, string> = { fr: "un an", en: "one year", de: "ein Jahr", es: "un año", pt: "um ano" };

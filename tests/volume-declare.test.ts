@@ -654,10 +654,12 @@ async function main() {
         if (k > 0) { if (max) assert.ok(k <= Math.max(1.1 * max, max + 1.5) + 0.5, `${inscrit}, ${km} dits, objectif ${dk}, J${jour} : ${k} km après ${max} au plus`); assert.ok(k <= p.km, `${k} km en une fois pour ${p.km} visés`); max = Math.max(max, k); courses.push([jour, k]); }
       }
     }
-    // Une seule sortie de 32 km est une course à récupérer, même après des semaines d'entraînement ; une autre de 26 km ou plus, 5 à 28 jours avant ou après, en fait une habitude.
+    // Une seule sortie de 32 km est une course à récupérer, même après des semaines d'entraînement ; et DEUX aussi : deux courses à trois semaines d'écart ne font pas une habitude (27/12/2026).
+    // Deux AUTRES de 26 km ou plus dans les 70 jours, dont une à 5 à 35 jours, en font une.
     const passe = Array.from({ length: 6 }, (_, n) => ({ date: plusJ("2026-12-01", -7 * n - 2), distance_km: n ? 15 : 32 })), dit = { km: 60, declareLe: "2026-12-01" };
     assert.deepEqual([passe, passe.slice(0, 2), passe.slice(0, 1)].map((s) => courseAPart(s, dit)(s[0])), [true, true, true]);
-    assert.deepEqual([[32, 26, 7], [32, 25, 7], [32, 32, 4], [32, 32, 5], [32, 32, 35], [32, 32, 36], [42.2, 39, 14], [39, 42.2, 14]].map(([km, autre, ecart]) => { const s = [{ date: "2026-11-29", distance_km: km }, { date: plusJ("2026-11-29", -ecart), distance_km: autre }]; return courseAPart(s, dit)(s[0]); }), [false, true, true, false, false, true, true, true]);
+    assert.deepEqual(([[32, 26, [7]], [32, 32, [21]], [32, 26, [7, 14]], [32, 25, [7, 14]], [32, 32, [4, 14]], [32, 32, [5, 14]], [32, 32, [35, 70]], [32, 32, [35, 71]], [32, 32, [36, 70]], [32, 32, [7, 7]], [32, 32, [-7, 14]], [42.2, 39, [7, 14]], [39, 42.2, [7, 14]], [32, 26, [7, 14, 21]], [32, 25, [7, 14, 21]], [32, 32, [14, 15]], [32, 26, [7, 8, 21]]] as [number, number, number[]][]).map(([km, autre, ecarts]) => { const s = [{ date: "2026-11-29", distance_km: km }, ...ecarts.map((e) => ({ date: plusJ("2026-11-29", -e), distance_km: autre }))]; return courseAPart(s, dit)(s[0]); }),
+      [true, true, true, true, true, false, false, true, true, true, false, false, true, false, true, true, true]);
     assert.deepEqual([[-43, 42], [-42, 42], [28, 42], [29, 42], [0, 29.9]].map(([j, k]) => { const c = { date: plusJ("2026-12-01", j), distance_km: k }; return courseAPart([c], dit)(c); }), [false, true, true, false, false]);
     assert.equal(courseAPart(passe.slice(0, 1), { km: null, declareLe: "2026-12-01" })(passe[0]), false);
     // Pour tous, réponse ou non : 30 km et plus se récupère, sauf la course déjà suivie, et sauf la sortie longue de qui prépare un marathon.
@@ -973,6 +975,78 @@ async function main() {
       assert.equal(dures(a), 0, `${ou} : séance dure`); assert.ok(a.km <= b.km, `${ou} : ${a.km} km contre ${b.km}`); temoins += dures(b);
     }
     assert.ok(temoins > 0, "le témoin sans course n'a jamais de séance dure : ce test ne prouve rien");
+  });
+  await test("deux longues courses à moins d'un mois : la seconde se récupère comme la première, et le soir même sans excentrique", async () => {
+    // Avant-vente du 27/12/2026 : 32 km puis 32 km trois semaines après passaient pour de l'entraînement : aucune récupération, une VMA au huitième jour.
+    const inscrit = "2026-09-07", passe = Array.from({ length: 84 }, (_, i) => i - 84).filter((x) => [0, 1, 3, 5].includes(((x % 7) + 7) % 7)).map((x): [number, number] => [x, 12]);
+    const dur = (s: { type: string }) => /VMA|Seuil|Sp[ée]c|Fraction|Côtes/i.test(s.type);
+    for (const [a, b, ecart] of [[32, 32, 21], [32, 32, 14], [35, 32, 10], [32, 38, 28], [42.2, 42.2, 21], [42.2, 32, 21], [32, 42.2, 21]]) for (const j of [0, 1, 3, 5, 8]) {
+      const suite = Array.from({ length: j }, (_, i) => i + 1).filter((x) => x > 2 && x % 2).map((x): [number, number] => [x, 8]);
+      const p = await plan({ inscrit, jour: j, courses: [...passe.filter(([x]) => x !== -ecart), [-ecart, a], [0, b], ...suite], profil: { days_per_week: 4 } }), ou = `${a} puis ${b} km à ${ecart} jours, J+${j}`;
+      if (j) assert.equal(p.ctx.recuperation?.course, `${Math.round(b)} km`, ou);
+      const tot = p.semaine.filter((s) => dur(s) && String(s.date).slice(0, 10) <= plusJ(inscrit, Math.round(b / 3))); assert.deepEqual(tot.map((s) => s.type), [], `${ou} : du dur pendant les jours sans intensité`);
+      assert.ok(!p.semaine.some((s) => /^VMA/i.test(s.type)), `${ou} : une VMA`);
+      if (j <= 8) for (const s of p.semaine.filter((x) => x.type === "Renfo")) assert.match(s.detail, /RÉCUPÉRATION.*Aucun saut ni travail excentrique/, `${ou} : ${s.detail.slice(0, 80)}`);
+    }
+    // Une ou deux sorties de préparation de 26 à 28 km n'effacent pas la récupération (relecture, 27/12/2026), ni un week-end de 30 + 30 km.
+    for (const avant of [[[-56, 26], [-21, 32]], [[-35, 27], [-14, 32]], [[-28, 26], [-14, 26]], [[-28, 30], [-27, 30]]] as [number, number][][]) for (const j of [0, 3, 8]) {
+      const p = await plan({ inscrit, jour: j, courses: [...passe.filter(([x]) => !avant.some(([a]) => a === x)), ...avant, [0, 32]], profil: { days_per_week: 4 } }), ou = `${JSON.stringify(avant)} puis 32 km, J+${j}`;
+      if (j) assert.equal(p.ctx.recuperation?.course, "32 km", ou);
+      assert.ok(!p.semaine.some((s) => /^VMA/i.test(s.type)), `${ou} : une VMA`);
+      if (!j) for (const s of p.semaine.filter((x) => x.type === "Renfo")) assert.match(s.detail, /RÉCUPÉRATION.*Aucun saut ni travail excentrique/, ou);
+    }
+    // La même règle au bas de la fourchette : 27 ou 28 km deux fois, puis une course de 30 ou 31 km (deux relectures, 28/12/2026).
+    for (const [e1, e2, prepa, course] of [[-35, -14, 27, 30], [-35, -14, 28, 30], [-56, -28, 28, 31], [-28, -14, 28, 31]]) for (const j of [0, 3, 8]) {
+      const p = await plan({ inscrit, jour: j, courses: [...passe.filter(([q]) => q !== e1 && q !== e2), [e1, prepa], [e2, prepa], [0, course]], profil: { days_per_week: 4 } }), ou = `${prepa} km à J${e1} et J${e2}, puis ${course} km, J+${j}`;
+      if (j) assert.equal(p.ctx.recuperation?.course, `${course} km`, ou);
+      assert.ok(!p.semaine.some((s) => /^VMA/i.test(s.type)), `${ou} : une VMA`);
+      if (!j) for (const s of p.semaine.filter((x) => x.type === "Renfo")) assert.match(s.detail, /RÉCUPÉRATION.*Aucun saut ni travail excentrique/, ou);
+    }
+    // Une longue par mois autour de 30 km est une habitude, que le GPS dise 29,9 ou 30,1 (@HeadCoach, 28/12/2026) : au seuil net de 30 km, ce coureur perdait presque la moitié de son volume en six mois.
+    for (const [x, y, z] of [[31, 29, 31], [31, 29.9, 31], [29, 29, 31], [29.8, 29.9, 30.2]]) for (const j of [0, 3]) {
+      const p = await plan({ inscrit, jour: j, courses: [...passe.filter(([q]) => ![-57, -29, -1].includes(q)), [-57, x], [-29, y], [-1, z]], profil: { days_per_week: 4 } }); assert.equal(p.ctx.recuperation, null, `${x}, ${y} puis ${z} km, une fois par mois, J+${j}`);
+    }
+    // Trois sorties de 28 km : c'est sa sortie longue, une de 32 n'est pas une course.
+    assert.equal((await plan({ inscrit, jour: 0, courses: [...passe.filter(([x]) => ![-1, -14, -28, -42].includes(x)), [-1, 32], [-14, 28], [-28, 28], [-42, 28]], profil: { days_per_week: 4 } })).ctx.recuperation, null);
+    // Le témoin garde ses séances dures : sans la seconde course, ce coureur en a.
+    assert.ok((await plan({ inscrit, jour: 3, courses: passe, profil: { days_per_week: 4 } })).dures > 0, "le témoin n'a rien de dur : ce test ne prouve rien");
+    // La seconde est prévue cette semaine : le renforcement posé après elle est déjà celui de la récupération.
+    let vus = 0;
+    for (const dans of [1, 2, 3]) for (const ecart of [17, 20, 23]) {
+      const p = await plan({ inscrit, jour: 0, courses: [...passe.filter(([x]) => x !== -ecart), [-ecart, 42.2]], course: { dans, km: 21.1 }, profil: { days_per_week: 4 } }); assert.equal(p.ctx.recuperation?.phase, "reprise");
+      for (const s of p.semaine.filter((x) => x.type === "Renfo" && String(x.date).slice(0, 10) > plusJ(inscrit, dans))) { vus++; assert.match(s.detail, /RÉCUPÉRATION.*Aucun saut ni travail excentrique/, `semi dans ${dans} jours, marathon il y a ${ecart} : ${s.detail.slice(0, 80)}`); }
+    }
+    assert.ok(vus > 0, "aucun renforcement après la course : ce test ne prouve rien");
+    // Tous les 21 jours, c'est son entraînement : trois sorties de 32 km dans les 70 jours, aucune récupération.
+    assert.equal((await plan({ inscrit, jour: 0, courses: [...passe.filter(([x]) => ![-1, -22, -43].includes(x)), [-1, 32], [-22, 32], [-43, 32]], profil: { days_per_week: 4 } })).ctx.recuperation, null);
+  });
+  await test("deux semaines lues, un marathon, puis le plan suivi : il retrouve son volume, sans remonter plus vite que son jumeau au vrai passé", async () => {
+    // Avant-vente du 27/12/2026 : 60 km par semaine, et le plan restait vers 25 pendant seize semaines (deux semaines lues), contre 63 avec trois.
+    const suivre = async (inscrit: string, sem: number, km?: number, sortie = 15, motif = [0, 1, 3, 5]) => {
+      const courses: [number, number][] = Array.from({ length: 7 * sem }, (_, i) => i - 7 * sem).filter((x) => x !== -1 && motif.includes(((x % 7) + 7) % 7)).map((x): [number, number] => [x, sortie]); courses.push([-1, 42.2]);
+      const s = new Array(12).fill(0) as number[];
+      for (let jour = 0; jour < 84; jour++) {
+        const p = await plan({ inscrit, jour, km, courses, profil: { days_per_week: 5, running_years: 6, ...(km ? { longue_declaree_km: 20 } : {}) } });
+        const k = p.semaine.filter((x) => String(x.date).slice(0, 10) === plusJ(inscrit, jour)).reduce((x: number, y) => x + kmCourus(y), 0); if (k > 0) courses.push([jour, k]); s[Math.floor(jour / 7)] += k;
+      }
+      return s;
+    };
+    const mois3 = (s: number[]) => s.slice(8).reduce((x, y) => x + y, 0) / 4;
+    for (const inscrit of [DEPARTS[0], DEPARTS[3]]) {
+      const jumeau = await suivre(inscrit, 16);
+      for (const [km, mini] of [[undefined, 50], [60, 40]] as [number | undefined, number][]) {
+        const s = await suivre(inscrit, 2, km), ou = `${inscrit}, ${km ?? "rien"} dit : ${s.map(Math.round)} contre ${jumeau.map(Math.round)}`;
+        entre(mois3(s), mini, 1.1 * mois3(jumeau), ou);
+        // La récupération reste douce : pendant les quatre premières semaines, jamais plus que lui.
+        for (let n = 0; n < 4; n++) assert.ok(s[n] <= jumeau[n] * 1.1 + 2, `semaine ${n + 1}, ${ou}`);
+      }
+    }
+    // Quels que soient ses jours de course, et sans desservir un petit volume (28 km) : la première version ne marchait que pour un seul rythme.
+    for (const [sortie, motif, inscrit] of [[15, [1, 2, 4, 6], DEPARTS[3]], [15, [2, 3, 5, 6], DEPARTS[0]], [10, [1, 2, 4, 6], DEPARTS[0]], [7, [0, 1, 3, 5], DEPARTS[3]]] as [number, number[], string][]) {
+      const jumeau = await suivre(inscrit, 16, undefined, sortie, motif), s = await suivre(inscrit, 2, undefined, sortie, motif);
+      const suite = (v: number[]) => v.slice(4).reduce((x, y) => x + y, 0) / 8; // une fois la récupération passée
+      entre(suite(s), 0.88 * suite(jumeau), 1.12 * suite(jumeau), `${4 * sortie} km, jours ${motif} : ${s.map(Math.round)} contre ${jumeau.map(Math.round)}`);
+    }
   });
   await test("32 km chaque dimanche : de l'entraînement, le plan ne tombe pas", async () => {
     // Relecture du 26/12/2026 : 24 km visés pendant un mois pour 80 courus, 46 à 85 avec 29 km le dimanche.

@@ -125,10 +125,10 @@ export function courseAPart(courses: readonly { date: string; distance_km?: numb
   return (c) => grosse(c) && !habituelle(c);
 }
 
-/** À partir de là, une course à récupérer, sauf chez qui en court autant une semaine sur deux au moins : deux autres d'au moins 90 % dans les 35 jours d'avant (trois exigées, 42 km tous les quatorze jours laissaient un coureur d'ultra en récupération permanente, 94 km par semaine tombés à 43 ; relecture, 26/12/2026). En dessous, une autre sortie d'au moins 80 % de la distance, 5 à 35 jours avant ou après, en fait une habitude. 35 jours et non 28 (visas des 26/12/2026) : à 29 jours d'écart, 32 km comptaient pour une course, et 42 km décalés d'un seul jour aussi. Choix de Pacevo. */
+/** À partir de là, une course à récupérer, sauf chez qui en court autant une semaine sur deux au moins : deux autres d'au moins 90 % dans les 35 jours d'avant (trois exigées, 42 km tous les quatorze jours laissaient un coureur d'ultra en récupération permanente, 94 km par semaine tombés à 43 ; relecture, 26/12/2026). En dessous, une habitude demande dans les 70 jours d'avant ou d'après, dont une à 5 à 35 jours, DEUX autres sorties de 30 km ou plus, ou d'au moins 90 % de la distance sans descendre sous 29 km (29 puis 31 km une fois par mois : au seuil net de 30, cent mètres de GPS en faisaient une course ; mais 28, 28 puis une course de 30 reste une préparation ; @HeadCoach et relectures, 28/12/2026), ou TROIS d'au moins 80 % de la distance (deux sorties de 26 km puis une course de 32 : c'était une préparation, pas une habitude) ; deux jours voisins ne comptent qu'une fois. Une seule suffisait : deux courses de 32 km à trois semaines d'écart passaient pour de l'entraînement, sans récupération, avec une VMA au huitième jour (27/12/2026). 35 jours et non 28 (visas des 26/12/2026) : à 29 jours d'écart, 32 km comptaient pour une course, et 42 km décalés d'un seul jour aussi. Choix de Pacevo. */
 export const TOUJOURS_COURSE_KM = 40;
 export const HABITUDE_PART = 0.8;
-const HABITUDE_JOURS = [5, 35] as const, HABITUDE_ULTRA = { part: 0.9, fois: 2 };
+const HABITUDE_JOURS = [5, 35] as const, HABITUDE_LONGUE = { jours: 70, part: 0.9, plancher: 29, fois: 2, foisMoinsLongues: 3 }, HABITUDE_ULTRA = { part: 0.9, fois: 2 };
 /**
  * Une très longue sortie d'entraînement, pas une course (@HeadCoach, 26/12/2026, sans source publiée) : 80 km par semaine dont 32 chaque
  * dimanche, et le plan en visait 24 pendant un mois.
@@ -137,7 +137,11 @@ export function sortieHabituelle(courses: readonly { date: string; distance_km?:
   const longues = courses.map((c) => ({ jour: String(c.date).slice(0, 10), km: Number(c.distance_km ?? 0) })).filter((c) => c.km >= HABITUDE_PART * TRES_LONGUE_COURSE_KM);
   return (c) => { const jour = String(c.date).slice(0, 10), km = Number(c.distance_km ?? 0);
     if (km >= TOUJOURS_COURSE_KM) return new Set(longues.filter((l) => { const e = ecartJours(l.jour, jour); return l.km >= HABITUDE_ULTRA.part * km && e >= HABITUDE_JOURS[0] && e <= HABITUDE_JOURS[1]; }).map((l) => l.jour)).size >= HABITUDE_ULTRA.fois;
-    return longues.some((l) => { const e = Math.abs(ecartJours(jour, l.jour)); return l.km < TOUJOURS_COURSE_KM && l.km >= HABITUDE_PART * km && e >= HABITUDE_JOURS[0] && e <= HABITUDE_JOURS[1]; }); };
+    const ecarts = new Map(longues.filter((l) => l.km < TOUJOURS_COURSE_KM && l.km >= HABITUDE_PART * km).map((l) => [ecartJours(jour, l.jour) ?? 0, l.km]));
+    const autres = [...ecarts].filter(([e]) => Math.abs(e) >= HABITUDE_JOURS[0] && Math.abs(e) <= HABITUDE_LONGUE.jours).sort((a, b) => a[0] - b[0]);
+    // Un week-end choc (30 + 30 km) est un seul rendez-vous.
+    const fois = (mini: number) => autres.filter(([, k]) => k >= mini).reduce((v: number[], [e]) => v.length && e - v[v.length - 1] < HABITUDE_JOURS[0] ? v : [...v, e], []).length;
+    return autres.some(([e]) => Math.abs(e) <= HABITUDE_JOURS[1]) && (fois(Math.min(TRES_LONGUE_COURSE_KM, Math.max(HABITUDE_LONGUE.plancher, HABITUDE_LONGUE.part * km))) >= HABITUDE_LONGUE.fois || fois(0) >= HABITUDE_LONGUE.foisMoinsLongues); };
 }
 
 /**

@@ -4,6 +4,8 @@ import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { aujourdhui, fuseauOuDefaut, repereDuJourCoureur } from "@/lib/time/fuseau";
 import { statsDuProfil, statsInconnues, avancementObjectifs, premierJourALire, type SeanceProfil } from "@/lib/profile/statsProfil";
+import { chargePourLaCarte, type SeanceCharge } from "@/lib/dashboard/charge";
+import { objectifEnCours } from "@/lib/coach/prochaineCourse";
 import { ProfileSettings } from "@/components/profile/ProfileSettings";
 import { indexLeger } from "@/lib/shop/indexLeger";
 import { stripProfileSecrets } from "@/lib/profile/safe";
@@ -56,6 +58,9 @@ export default async function ProfilePage() {
     { data: recentWk, error: eRecentWk, blessureAu, blessureNonGuerieAu },
     { data: ligneAbo },
     fcMaxCommune,
+    { data: seancesCharge, error: eCharge },
+    { data: ligneObjectif, error: eObjectifCourse },
+    { data: planActif, error: ePlanActif },
   ] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user!.id).single(),
     supabase.from("performance_baselines").select("*").eq("user_id", user!.id).order("tested_at", { ascending: false }).limit(1).single(),
@@ -70,11 +75,17 @@ export default async function ProfilePage() {
     supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", TYPE_ETAT_ABO).maybeSingle(),
     // La FC max COMMUNE (12/11/2026) : elle trie les efforts de la VMA et cale les zones affichées.
     fcMaxDeLAthlete(supabase, user!.id),
+    // La charge de la carte « État d'entraînement » : la même lecture que l'accueil (tous sports, sans borne de date).
+    supabase.from("workouts").select("date,tss,type,duration_seconds")
+      .eq("user_id", user!.id).order("date", { ascending: false }).limit(1000),
+    supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    // Le repli de l'accueil : la course du plan actif, quand aucun objectif n'est en cours.
+    supabase.from("training_plans").select("race_date").eq("user_id", user!.id).eq("is_active", true).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
 
   // Une panne n'est pas « aucune donnée » (12/11/2026) : la VMA et les zones retomberaient en silence.
   // « Aucun test » (PGRST116 d'un `.single()` sans ligne) n'est pas une panne.
-  const pannes = await signalerLectures("profil", user!.id, [["seances", { error: eRecentWk }], ["seances", { error: eSeances }], ["objectif", { error: eObjectifs }], ["profil", { error: eProfil }], ["repere", { error: eBaseline }]]);
+  const pannes = await signalerLectures("profil", user!.id, [["seances", { error: eRecentWk }], ["seances", { error: eSeances }], ["objectif", { error: eObjectifs }], ["profil", { error: eProfil }], ["repere", { error: eBaseline }], ["seances", { error: eCharge }], ["objectif", { error: eObjectifCourse ?? ePlanActif }]]);
   // VMA estimée depuis les meilleurs efforts SOUTENUS (FC élevée) + FC max observée.
   const rw = (recentWk ?? []) as { date?: string; weather_temp_c?: number | null; distance_km?: number | null; duration_seconds?: number | null; type?: string | null; sport?: string | null; avg_hr?: number | null; max_hr?: number | null }[];
   // Les ZONES affichées, elles, ne prennent qu'une vraie FC max : la commune ; sans elle, pas de
@@ -154,6 +165,14 @@ export default async function ProfilePage() {
       userId={user!.id}
       sansObjectif={reglagesRes.error ? "illisible" : choixSansObjectif(reglagesRes.data?.data)}
       catalogue={indexLeger()}
+      charge={{
+        // En panne (séances, objectif ou plan) : `null`, la carte ne s'affiche pas et le bandeau le dit. Sans la date
+        // de course, elle pourrait dire « la forme s'érode » en plein affûtage.
+        seances: eCharge || eObjectifCourse || ePlanActif ? null : chargePourLaCarte((seancesCharge ?? []) as SeanceCharge[], jour),
+        // La même règle que l'accueil (`BentoDashboard`) : l'objectif en cours, sinon la course du plan actif.
+        raceDate: String(objectifEnCours((ligneObjectif as { data?: { raceDate?: unknown } } | null)?.data ?? null, jour)?.raceDate ?? (planActif as { race_date?: string | null } | null)?.race_date ?? "").slice(0, 10) || null,
+        aujourdhui: jour,
+      }}
       etatAbo={litEtatAbo((ligneAbo as { data?: unknown } | null)?.data ?? null)}
     />
     </>

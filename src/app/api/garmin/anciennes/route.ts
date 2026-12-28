@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aConsenti } from "@/lib/auth/consentement";
+import { autoriserPartage } from "@/lib/auth/limiteur";
 import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
 import { lireCsvGarmin, TAILLE_MAX_CSV } from "@/lib/garmin/csv";
 import { importerCsv } from "@/lib/garmin/importCsv";
@@ -26,6 +27,8 @@ export async function POST(req: Request) {
   if (corps.csv.length > TAILLE_MAX_CSV) return NextResponse.json({ error: "taille" }, { status: 413 });
 
   const admin = createAdminClient();
+  // Chaque envoi lit jusqu'à 1 100 courses et refait le plan : dix par quart d'heure suffisent à qui se trompe de fichier.
+  if (!(await autoriserPartage(admin, `garmin-csv:${user.id}`, 10, 15 * 60_000))) return NextResponse.json({ error: "serveur" }, { status: 429 });
   const lu = lireCsvGarmin(corps.csv, { aujourdhui: aujourdhui(await fuseauDuCoureur(admin, user.id)), miles: corps.miles === true });
   if (!lu.ok) return NextResponse.json({ error: lu.cause }, { status: 400 });
   if (!lu.courses.length) return NextResponse.json({ error: "aucune" }, { status: 400 });
