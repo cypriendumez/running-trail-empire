@@ -169,7 +169,7 @@ export function dureeMaxApresCourse(km: number, j: number): number | null {
   return null;
 }
 /** Jours pendant lesquels deux sorties ne se suivent pas. */
-const joursEspaces = (km: number) => (km >= 30 ? 10 : km >= 15 ? 7 : 0);
+export const joursEspaces = (km: number) => (km >= 30 ? 10 : km >= 15 ? 7 : 0);
 
 export type CourseCourue = { date: string; km: number; nom: string };
 
