@@ -13,7 +13,7 @@ import { lignesRetireesParDouleur, lignesRetireesParReprise } from "@/lib/coach/
 import { duretePrevue, ecartJours, porteeNuitTardive } from "@/lib/coach/recuperation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
-import { buildWeekPlan, apresLongueDeclaree, kmSortieLonguePosee, consignesSurPlan, avecCourseCEcartee, planALaSensation, CONFIRMED_DAYS, type PlanDay } from "@/lib/ai/autoPlan";
+import { buildWeekPlan, apresLongueDeclaree, lendemainDeLongue, kmSortieLonguePosee, consignesSurPlan, avecCourseCEcartee, planALaSensation, CONFIRMED_DAYS, type PlanDay } from "@/lib/ai/autoPlan";
 import { TYPE_APTITUDE, lireAptitude, avisAttenduAvecProfil } from "@/lib/health/aptitude";
 import { effortMaximalInterdit, pilotageSensation } from "@/lib/health/effortMaximal";
 import { effetPose, estDurePosee, estQualitePrescrite, qualitesPosees } from "@/lib/coach/qualiteRecente";
@@ -114,12 +114,12 @@ const prevueDure = (l: { data?: unknown }) => { const t = String((l.data as { se
  * d'une sortie longue. Les jours durs COURUS, hier et aujourd'hui : reconnus à la fréquence cardiaque, prévus comme tels par le
  * plan, ou sortie longue faite sans plan (`sortiesLonguesCourues`). Plan illisible : dans le doute, une sortie courue est dure.
  */
-async function joursDurs(admin: Admin, userId: string, jour: string, ctx: { lastHardDaysAgo?: number | null; sortiesRecentes?: readonly string[]; longuesCourues?: readonly string[] }): Promise<Set<string>> {
+async function joursDurs(admin: Admin, userId: string, jour: string, ctx: { lastHardDaysAgo?: number | null; sortiesRecentes?: readonly string[]; longuesCourues?: readonly string[]; longuesPourLui?: readonly string[] }): Promise<Set<string>> {
   const { data, error } = await admin.from("notifications").select("data")
     .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", decaleJour(jour, -1)).lte("data->>date", jour);
   if (error) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Séances d'hier illisibles avant le test VMA : ${error.code ?? "?"} ${causeStable(error.message)}` });
   const prevus = error ? [decaleJour(jour, -1), jour] : ((data ?? []) as { data?: { date?: string } }[]).filter(prevueDure).map((l) => String(l.data?.date ?? "").slice(0, 10));
-  const dures = new Set([...prevus.filter((d) => ctx.sortiesRecentes?.includes(d)), ...(ctx.longuesCourues ?? [])]);
+  const dures = new Set([...prevus.filter((d) => ctx.sortiesRecentes?.includes(d)), ...(ctx.longuesCourues ?? []), ...(ctx.longuesPourLui ?? [])]);
   if (ctx.lastHardDaysAgo === 0 || ctx.lastHardDaysAgo === 1) dures.add(decaleJour(jour, -ctx.lastHardDaysAgo));
   return dures;
 }
@@ -614,7 +614,9 @@ export async function autoCoachForUser(
       }
     }
   }
-  const week = semaineAvecTest;
+  // Une longue sortie courue hier ou aujourd'hui, prévue ou non : rien de dur le lendemain (28/12/2026). Après la pose du test, qui
+  // échange sa place avec la VMA de la semaine : retirée avant, la VMA emportait le test demandé pour un autre jour.
+  const week = lendemainDeLongue(ctx, semaineAvecTest, (ctx.longuesPourLui ?? []).filter((d) => decaleJour(d, 1) >= from));
 
   // ── LE COACH AVANCÉ (Premium, et l'essai qui le montre) ─────────────────────
   // Le modèle relit les séances CLÉS et ajoute à leur « pourquoi » un conseil d'exécution
@@ -1054,7 +1056,7 @@ export async function autoCoachForUser(
     // Avec une douleur, après une longue course non prévue (48 km annoncés au-dessus de six jours de repos) ou sous la borne de `sautSortie`, la cible
     // affichée est ce que le plan pose, jamais plus.
     targetKm: cibleAffichee(week, { targetKm: ctx.volume.targetKm, douleur: !!ctx.effetsDouleur || !!ctx.recuperation?.nonPrevue || ctx.gardes?.course?.date === jourCoureur, retireParSautKm: ctx.volume.retireParSautKm, sortieMaxKm: ctx.volume.sortieMaxKm,
-      avantDepart: semaineCoupee, allegee: ctx.weekPlan.longueAvancee != null,
+      avantDepart: semaineCoupee, allegee: ctx.weekPlan.longueAvancee != null || week !== semaineAvecTest,
       allureFacile: ctx.allureCalcul ?? ctx.easyPace ?? ctx.allureVecue ?? null, kmDure: coutQualiteKm(ctx.allureCalcul ?? ctx.easyPace, ctx.warmCool.warm, ctx.warmCool.cool) }),
     // Celle que le plan a posée : loin d'aujourd'hui, le sommeil et la VFC ne la raccourcissent pas.
     // Et sa distance se lit sur la séance posée : le plan peut l'arrêter plus court que le contexte (garde du footing).

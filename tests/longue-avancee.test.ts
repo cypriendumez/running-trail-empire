@@ -312,7 +312,7 @@ conclure(async () => {
     assert.match(code("src/lib/ai/coachContext.ts"), /if \(estUnePanne\(\{ error: eLongue \}\)\) throw new Error/, "réponse illisible : pas de plan bâti comme si de rien n'était");
     const coach = code("src/lib/ai/autoCoach.ts");
     assert.match(coach, /pasAvant: testVmaPasAvant\(ctx\.testVmaDesLe, ctx\.weekPlan\.longueAvancee, today\)/);
-    assert.match(coach, /avantDepart: semaineCoupee, allegee: ctx\.weekPlan\.longueAvancee != null,/, "le volume annoncé dépasse ce que la semaine allégée porte");
+    assert.match(coach, /avantDepart: semaineCoupee, allegee: ctx\.weekPlan\.longueAvancee != null \|\| week !== semaineAvecTest,/, "le volume annoncé dépasse ce que la semaine allégée porte");
     assert.match(coach, /const ajuste = \{ \.\.\.ajusteBrut, week: apresLongueDeclaree\(ctx, ajusteBrut\.week, jourPlan\) \};/, "« décaler » et « échanger » repassent par l'allégement");
     const carte = code("src/components/dashboard/LongueAvancee.tsx");
     assert.match(carte, /reponse === "annuler"\) toast\.success\(j\.replanifie === true \? t\.annulee : t\.plusTard\)/, "plan pas refait : l'écran le dit");

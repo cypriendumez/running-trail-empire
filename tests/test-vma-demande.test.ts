@@ -11,9 +11,10 @@ process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { PlanDay } from "../src/lib/ai/autoPlan";
-import {
+import { longuesPourLui,
   placerTestVma, demandeEnCours, jourDeLaDemande, TEST_VMA_REFAIT, DUREE_DEMANDE_JOURS, TYPE_TEST_VMA_DEMANDE,
 } from "../src/lib/coach/testVmaDemande";
+import { allegerApresLongue } from "../src/lib/coach/allegerApresLongue";
 import { testVmaAEviterDe } from "../src/lib/health/testVmaAEviter";
 import { TYPES_NOTIFIES } from "../src/lib/notifications/panneau";
 import { jourVouluDe, jourVouluValide } from "../src/lib/coach/testVmaDemande";
@@ -61,6 +62,68 @@ test("pas de séance VMA (seuil seul, budget à zéro, semaine allégée) : pas 
   assert.deepEqual(r.semaine, sansVma);
   const footings = [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, "Endurance"));
   assert.equal(placerTestVma(footings, j(0), SANS_COURSE, TEST_VMA_REFAIT).date, null, "jamais à la place d'un footing");
+});
+
+test("une journée longue POUR LUI : 45 min, 1,3 fois l'habitude, et 90 min ou les trois quarts de la plus longue du mois", () => {
+  const un = (m: number, km?: number) => ({ date: j(0), duration_seconds: m * 60, distance_km: km ?? null });
+  const mois = (...minutes: number[]) => minutes.map((m, k) => ({ date: j(-1 - 2 * k), duration_seconds: m * 60, distance_km: null }));
+  const lu = (couru: ReturnType<typeof un>[], avant: ReturnType<typeof mois>) => longuesPourLui([...couru, ...avant], j(0));
+  const m100 = mois(40, 60, 40, 40, 100, 40, 40, 60, 40, 40);
+  assert.deepEqual(lu([un(75)], m100), [j(0)]); assert.deepEqual(lu([un(40), un(35)], m100), [j(0)], "deux sorties le même jour s'additionnent");
+  assert.deepEqual(lu([un(74)], m100), [], "1,3 fois l'habitude ne suffit pas : c'est un gros footing");
+  assert.deepEqual(lu([un(100)], mois(80, 80, 80, 80)), [], "tous les jours 80 min : 100 n'est pas une sortie longue");
+  assert.deepEqual(lu([un(44)], mois(25, 25, 25, 25)), [], "moins de 45 min");
+  // Une grande sortie dans le mois ne cache plus les suivantes : 4 h de trail la veille, puis 2 h 50.
+  const trail = mois(240, 70, 60, 60, 240, 70, 60, 60);
+  assert.deepEqual(lu([un(170)], trail), [j(0)]); assert.deepEqual(lu([un(90)], trail), [j(0)]); assert.deepEqual(lu([un(89)], trail), []);
+  // Deux sorties par semaine : l'habitude est la courte, pas la sortie longue elle-même.
+  assert.deepEqual(lu([un(86)], mois(86, 46, 86, 46, 86, 46, 86, 46)), [j(0)]);
+  // Au-delà de 28 jours, plus rien ne compte ; sans aucune sortie dans le mois, la durée seule.
+  const vieux = [{ date: j(-29), duration_seconds: 100 * 60, distance_km: null }];
+  assert.deepEqual(lu([un(70)], [...mois(40, 60, 40, 40, 40, 60), ...vieux]), [j(0)]);
+  assert.deepEqual(lu([un(89)], vieux), []); assert.deepEqual(lu([un(90)], vieux), [j(0)]);
+  assert.deepEqual(longuesPourLui([...m100, { date: j(0), duration_seconds: null }], j(0)), [], "sans durée, rien n'est supposé");
+});
+
+test("un footing PRÉVU et suivi, à 20 % près, n'est jamais une longue sortie ; une journée doublée se lit une fois", () => {
+  const mois = [50, 50, 50, 50, 100, 50, 50, 50].map((m, k) => ({ date: j(-1 - 2 * k), duration_seconds: m * 60, distance_km: m / 5.5 }));
+  const lu = (km: number, min: number, ...prevues: { sessionType: string; moment?: string; tags?: string[] }[]) =>
+    longuesPourLui([{ date: j(0), duration_seconds: min * 60, distance_km: km }, ...mois], j(0), prevues.map((p) => ({ date: j(0), ...p }))).length;
+  const footing = { sessionType: "Endurance", tags: ["Endurance", "Z2", "16 km"] };
+  assert.equal(lu(16, 91), 1, "rien de prévu : longue"); assert.equal(lu(16, 91, footing), 0, "prévu et suivi");
+  assert.equal(lu(19.2, 110, footing), 0, "20 % de plus"); assert.equal(lu(19.3, 110, footing), 1, "au-delà, il a couru autre chose");
+  // La durée aussi (allure habituelle 5'30, donc 88 min prévues) : en montagne, 16 km en 2 h 45 ne sont plus ce footing ; 15 % plus lent (chaleur), si.
+  assert.equal(lu(16, 165, footing), 1); assert.equal(lu(16, 101, footing), 0); assert.equal(lu(16, 114, footing), 0); assert.equal(lu(16, 115, footing), 1);
+  // L'allure habituelle est la médiane des 28 jours : deux sorties de sentier, une très rapide ou une vieille sortie lente ne la changent pas.
+  const jours = (...allures: number[]) => allures.map((al, k) => ({ date: j(-1 - 2 * k), duration_seconds: 50 * 60, distance_km: 50 / al }));
+  const avec = (avant: { date: string; duration_seconds: number; distance_km: number }[], min: number, km = 16) => longuesPourLui([{ date: j(0), duration_seconds: min * 60, distance_km: km }, ...avant], j(0), [{ date: j(0), ...footing }]).length;
+  assert.equal(avec(jours(5.5, 5.5, 5.5, 5.5, 9.5, 9.5, 4), 116), 1); assert.equal(avec(jours(5.5, 5.5, 5.5, 5.5, 9.5, 9.5, 4), 113), 0);
+  assert.equal(avec(jours(5.5, 9.5), 165), 0, "autant de sentier que de route : son allure est aussi celle du sentier");
+  const lentes = [-29, -31, -33].map((k) => ({ date: j(k), duration_seconds: 50 * 60, distance_km: 50 / 9.5 }));
+  assert.equal(avec([...jours(5.5, 5.5), ...lentes], 165), 1, "au-delà de 28 jours, plus rien ne compte");
+  assert.equal(avec(jours(5.5, 5.5, 5.5), 116, 19), 1, "la durée se compare aux kilomètres PRÉVUS");
+  const sansKm = mois.map((c) => ({ ...c, distance_km: null })), prevu = [{ date: j(0), ...footing }];
+  assert.deepEqual(longuesPourLui([{ date: j(0), duration_seconds: 9900, distance_km: 16 }, ...sansKm], j(0), prevu), [], "aucune allure connue : la distance seule");
+  assert.equal(lu(16, 91, { sessionType: "Récup", tags: ["Récup", "Z1", "40 min"] }), 1); assert.equal(lu(16, 91, { sessionType: "Récup", tags: ["76 min"] }), 0);
+  for (const sessionType of ["Sortie longue", "Repos", "Renfo", "VMA"]) assert.equal(lu(16, 91, { ...footing, sessionType }), 1, `${sessionType} : une longue sortie reste une longue sortie`);
+  assert.equal(lu(16, 91, footing, { sessionType: "Renfo", tags: ["Renfo"] }), 0, "le renforcement du jour n'y change rien");
+  // Le soir porte la distance des DEUX footings : 16 km en tout, pas 16 de plus le matin.
+  const matin = { sessionType: "Endurance", moment: "matin", tags: ["Endurance", "Z1", "Matin", "9 km"] }, soir = { ...footing, moment: "soir" };
+  assert.equal(lu(16, 91, soir, matin), 0); assert.equal(lu(22, 125, soir, matin), 1);
+  assert.equal(lu(16, 91, { sessionType: "Endurance", tags: [] }), 1, "prévu sans distance ni durée : rien n'est supposé");
+});
+
+test("le lendemain seul : la séance dure devient un footing facile, un double seuil n'en laisse qu'un, rien d'autre ne bouge", () => {
+  const plan = [jourPlan(0, "Repos"), jourPlan(1, "Seuil", { moment: "matin" }), jourPlan(1, "Seuil", { moment: "soir" }), jourPlan(2, "VMA"), jourPlan(3, "Sortie longue")];
+  const o = { date: j(0), km: 0, allureFacile: "6'00", lendemainSeul: true }, r = allegerApresLongue(plan, o);
+  assert.deepEqual(r.map((d) => d.type), ["Repos", "Récup", "VMA", "Sortie longue"]);
+  assert.deepEqual([r[0], r[2], r[3]], [plan[0], plan[3], plan[4]]); assert.match(r[1].why, /^Tu viens de courir longtemps/);
+  assert.equal(new Set([r[1].why, ...Object.values(r[1].i18n ?? {}).map((t) => t!.why)]).size, 5, "cinq langues");
+  assert.deepEqual(allegerApresLongue(r, o), r, "idempotent");
+  const facile = [jourPlan(1, "Endurance"), jourPlan(1, "Renfo", { moment: "soir" }), jourPlan(2, "Sortie longue")];
+  assert.deepEqual(allegerApresLongue(facile, o), facile, "sans séance dure le lendemain, le plan est intact");
+  const renfo = [jourPlan(1, "VMA"), jourPlan(1, "Renfo", { moment: "soir" })];
+  assert.deepEqual(allegerApresLongue(renfo, o)[1], renfo[1], "le renforcement du même jour reste");
 });
 
 test("jamais le lendemain d'un jour dur couru (`joursDurs`), au jour choisi, au jour déjà posé ou sur la séance VMA", () => {
