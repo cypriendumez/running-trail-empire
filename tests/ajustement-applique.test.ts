@@ -158,7 +158,8 @@ test("le coach réapplique les ajustements AVANT de publier le plan et de l'envo
   // …et le message d'une course C écartée reposé en dernier (13/11/2026) : il enveloppe, sans le changer.
   // (`planALaSensation` autour ne touche que les zones de FC d'une coureuse à la sensation : tests/effort-max-restes.)
   // `semaineBatie` (20/12/2026) : seul le test VMA redemandé peut y prendre la place de la séance VMA, puis `week` la publie.
-  assert.match(src, /const week = semaineAvecTest;/, "le plan publié n'est plus la semaine bâtie");
+  // Depuis le 28/12/2026, la séance dure du lendemain d'une longue sortie courue s'y allège (`lendemainDeLongue`), et rien d'autre.
+  assert.match(src, /const week = lendemainDeLongue\(ctx, semaineAvecTest, \(ctx\.longuesPourLui \?\? \[\]\)\.filter\(\(d\) => decaleJour\(d, 1\) >= from\)\);/, "le plan publié n'est plus la semaine bâtie");
   assert.match(src, /const semaineBatie = planALaSensation\(ctx, avecCourseCEcartee\(ctx, consignesSurPlan\(ctx, ajuste\.week, jourPlan\), jourPlan\)\);/, "le plan publié n'est plus le plan ajusté");
   assert.match(src, /joursCourables: ctx\.availability\.days\.filter\(\(d\) => !ctx\.skippedWeekdays\.includes\(d\)\)/);
 });

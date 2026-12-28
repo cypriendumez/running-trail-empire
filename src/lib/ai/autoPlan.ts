@@ -15,6 +15,7 @@
 import { aLaSensation, etiquettesALaSensation, QUALITE_WHY_SENSATION } from "@/lib/coach/sensation";
 import type { AthleteContext, QualitySession } from "@/lib/ai/coachContext";
 import { allegerApresLongue } from "@/lib/coach/allegerApresLongue";
+import { ecartJours } from "@/lib/streak/compute";
 import { coutQualiteKm, footingMinKm } from "@/lib/coach/coutSeance";
 import { heatAdvice, windAdvice } from "@/lib/weather/meteo";
 import { dureesMarcheCourse, MARCHE_ENCADRANTE_MIN } from "@/lib/coach/marcheCourse";
@@ -163,6 +164,19 @@ export function apresLongueDeclaree(ctx: AthleteContext, plan: PlanDay[], today:
   const debut = new Date(today); debut.setHours(0, 0, 0, 0);
   const allege = allegerApresLongue(plan, { date: iso(addDays(debut, -n)), km: ctx.weekPlan.longueAvanceeKm ?? 0, allureFacile: ctx.allureCalcul ?? ctx.easyPace ?? null });
   return avecCourseCEcartee(ctx, consignesSurPlan(ctx, allege, today), today);
+}
+
+/**
+ * JAMAIS DE SÉANCE DURE LE LENDEMAIN D'UNE LONGUE SORTIE COURUE, prévue ou non (28/12/2026). `longueHier` exige un kilomètre de plus que
+ * toutes les sorties des sept derniers jours : 18 km le lundi après 18 le dimanche ne comptaient pas, et la VMA restait le mardi.
+ * Le moteur ne bouge pas : le plan FINI, sa séance dure remplacée ce
+ * jour-là. `joursLongs` : hier et aujourd'hui, longs POUR LUI (`longuesPourLui`). Rend le MÊME tableau quand rien ne change.
+ */
+export function lendemainDeLongue(ctx: AthleteContext, plan: PlanDay[], joursLongs: readonly string[]): PlanDay[] {
+  const durs = joursLongs.filter((date) => plan.some((d) => ecartJours(date, d.date) === 1 && ["VMA", "Seuil", "Spécifique"].includes(d.type)));
+  if (!durs.length) return plan;
+  const allege = durs.reduce((p, date) => allegerApresLongue(p, { date, km: 0, allureFacile: ctx.allureCalcul ?? ctx.easyPace ?? null, lendemainSeul: true }), plan);
+  return planALaSensation(ctx, avecCourseCEcartee(ctx, allege, new Date(`${plan[0].date}T12:00:00`)));
 }
 
 /**

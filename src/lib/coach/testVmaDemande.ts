@@ -178,6 +178,45 @@ export function sortiesLonguesCourues(courses: readonly { date: unknown; duratio
   }).map(([d]) => d);
 }
 
+/**
+ * UNE JOURNÉE LONGUE POUR LUI, HORS DE CE QUE LE PLAN AVAIT PRÉVU (28/12/2026). Choix de dosage de Pacevo, pas un chiffre d'étude.
+ *  · Le plan avait posé un footing ou une récupération et il l'a suivi, à 20 % près : jamais une longue sortie. Comparés au seul historique, les
+ *    gros footings PRÉVUS y passaient, et cinq coureurs sur quarante perdaient des séances dures en suivant leur plan (@HeadCoach).
+ *    La DURÉE compte aussi : 16 km prévus à plat, courus en montagne en 2 h 45, ne sont plus le footing prévu (30 % de plus qu'à son allure habituelle).
+ *  · Sinon, au moins 45 min et 1,3 fois sa journée habituelle des 28 jours d'avant ; et 90 min, ou les trois quarts de sa plus longue. Les 90 min
+ *    comptent seules : une grande sortie dans le mois (4 h de trail) cachait 2 h 50 courues la veille d'une VMA.
+ *  · Habitude : la médiane BASSE. À deux sorties par semaine (15 et 8 km), la haute était sa sortie longue elle-même.
+ */
+export const LONGUE_POUR_LUI = { minutes: 45, foisHabitude: 1.3, toujoursAssez: 90, partDeLaPlusLongue: 0.75, jours: 28, margeDuPrevu: 1.2, margeDeDuree: 1.3 };
+type CourseCourue = { date: unknown; duration_seconds?: number | null; distance_km?: number | null };
+type SeancePrevue = { date?: string; sessionType?: string; tags?: readonly unknown[] | null };
+export function longuesPourLui(courses: readonly CourseCourue[], depuis: string, prevues: readonly SeancePrevue[] = []): string[] {
+  const R = LONGUE_POUR_LUI, parJour = new Map<string, { min: number; km: number }>();
+  for (const c of courses) {
+    const d = String(c.date).slice(0, 10), t = parJour.get(d) ?? { min: 0, km: 0 };
+    parJour.set(d, { min: t.min + (Number(c.duration_seconds) || 0) / 60, km: t.km + (Number(c.distance_km) || 0) });
+  }
+  const suitLePlan = (d: string, couru: { min: number; km: number }) => {
+    const duJour = prevues.filter((p) => String(p.date).slice(0, 10) === d && !/^(repos|renfo)/i.test(String(p.sessionType ?? "")));
+    if (!duJour.length || !duJour.every((p) => /^(endurance|récup)/i.test(String(p.sessionType ?? "")))) return false;
+    // La plus grande étiquette, jamais la somme : dans une journée doublée, celle du soir porte déjà la distance des deux sorties.
+    const lu = (unite: "km" | "min") => Math.max(0, ...duJour.flatMap((p) => p.tags ?? [])
+      .map((t) => Number((new RegExp(`^(\\d+(?:,\\d+)?) ${unite}$`).exec(String(t))?.[1] ?? "0").replace(",", "."))));
+    const km = lu("km"), min = lu("min");
+    const allures = [...parJour].filter(([x, c]) => x < d && x >= decaleJour(d, -R.jours) && c.min > 0 && c.km > 0).map(([, c]) => c.min / c.km).sort((a, b) => a - b);
+    const allure = allures[allures.length >> 1] ?? Infinity; // aucune allure connue : la distance seule
+    return km > 0 && couru.km > 0 ? couru.km <= R.margeDuPrevu * km && couru.min <= R.margeDeDuree * km * allure : min > 0 && couru.min <= R.margeDuPrevu * min;
+  };
+  return [...parJour].filter(([d, couru]) => {
+    const { min } = couru;
+    if (d < depuis || min < R.minutes || suitLePlan(d, couru)) return false;
+    const avant = [...parJour].filter(([x, c]) => x < d && x >= decaleJour(d, -R.jours) && c.min > 0).map(([, c]) => c.min).sort((a, b) => a - b);
+    // Aucune sortie dans le mois : rien à comparer, la durée seule.
+    if (!avant.length) return min >= R.toujoursAssez;
+    return min >= R.foisHabitude * avant[(avant.length - 1) >> 1] && (min >= R.toujoursAssez || min >= R.partDeLaPlusLongue * avant[avant.length - 1]);
+  }).map(([d]) => d);
+}
+
 /** Les séances dures : jamais la veille ni le lendemain d'un test posé au jour choisi. */
 /** Aussi lue pour le test du départ (`prescrireTestVma`) : jamais de test au lendemain de l'une d'elles. */
 export const DURES = new Set(["VMA", "Seuil", "Spécifique", "Sortie longue", "Course", "Test"]);

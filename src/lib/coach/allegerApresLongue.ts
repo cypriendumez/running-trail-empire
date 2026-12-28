@@ -31,12 +31,22 @@ const POURQUOI: Record<Lang, string> = {
   pt: "Já fizeste o teu treino longo: este dia fica muito fácil, para recuperares.",
 };
 
+/** Une longue sortie que le plan n'attendait pas (`lendemainSeul`) : elle n'est pas toujours « sa sortie longue ». */
+const COURU_LONGTEMPS: Record<Lang, string> = {
+  fr: "Tu viens de courir longtemps : ce jour reste très facile, le temps de récupérer.",
+  en: "You've just done a long run: this day stays very easy while you recover.",
+  de: "Du bist gerade lange gelaufen: Dieser Tag bleibt sehr locker, damit du dich erholst.",
+  es: "Acabas de correr mucho tiempo: este día sigue siendo muy suave para que te recuperes.",
+  pt: "Acabaste de correr durante muito tempo: este dia fica muito fácil, para recuperares.",
+};
+
 const reecrire = (jour: PlanDay, type: string, texte: (l: Lang) => PlanDayText): PlanDay => ({
   ...jour, type, ...texte("fr"), moment: undefined,
   i18n: Object.fromEntries(AUTRES.map((l) => [l, texte(l)])) as Partial<Record<Lang, PlanDayText>>,
 });
 
-export function allegerApresLongue(plan: readonly PlanDay[], o: { /** Le jour de la sortie longue déclarée. */ date: string; km: number; allureFacile: string | null }): PlanDay[] {
+export function allegerApresLongue(plan: readonly PlanDay[], o: { /** Le jour de la sortie longue déclarée. */ date: string; km: number; allureFacile: string | null; /** Sortie longue courue sans réponse du coureur : seule la séance dure du lendemain s'allège, le reste ne bouge pas. */ lendemainSeul?: boolean }): PlanDay[] {
+  const pourquoi = o.lendemainSeul ? COURU_LONGTEMPS : POURQUOI;
   const allure = o.allureFacile ?? "7'00"; // choix de dosage, jamais affiché
   const minutes = (km: number) => dureeSeance({ tags: [`${String(km).replace(".", ",")} km`], detail: "" } as unknown as PlanDay, allure) ?? MIN;
   const footings = plan.filter((d) => d.type === "Endurance" && !d.moment).map((d) => kmDeTags(d.tags ?? [])).filter((k): k is number => !!k);
@@ -55,7 +65,7 @@ export function allegerApresLongue(plan: readonly PlanDay[], o: { /** Le jour de
   const footing = (jour: PlanDay, max: number, garder = false) => {
     const min = total(jour, max);
     return reecrire(jour, "Récup", (l) => ({
-      title: PLAN_T[l].recupTitre, detail: PLAN_T[l].recupDetail(5, 5, min - 10), why: garder ? (l === "fr" ? jour.why : jour.i18n?.[l]?.why ?? POURQUOI[l]) : POURQUOI[l],
+      title: PLAN_T[l].recupTitre, detail: PLAN_T[l].recupDetail(5, 5, min - 10), why: garder ? (l === "fr" ? jour.why : jour.i18n?.[l]?.why ?? pourquoi[l]) : pourquoi[l],
       tags: [PLAN_T[l].tags["Récup"], PLAN_T[l].tags["Z1"], `${min} min`],
     }));
   };
@@ -69,6 +79,7 @@ export function allegerApresLongue(plan: readonly PlanDay[], o: { /** Le jour de
   for (const jour of plan) {
     const n = ecartJours(o.date, jour.date), km = kmDeTags(jour.tags ?? []);
     if (n < 1 || n > 5) { suite.push(jour); continue; }
+    if (o.lendemainSeul && !(n === 1 && plan.some((d) => d.date === jour.date && DURES.has(d.type)))) { suite.push(jour); continue; }
     // Deux sorties le lendemain, ou un double seuil le surlendemain : une seule reste, celle du soir (elle porte la distance des deux footings).
     const memeJour = plan.filter((d) => d.date === jour.date && (sortie(d) || DURES.has(d.type)));
     if (jour.moment === "matin" && memeJour.length > 1 && (n === 1 || (n === 2 && memeJour.some((d) => DURES.has(d.type))))) continue;
@@ -78,7 +89,7 @@ export function allegerApresLongue(plan: readonly PlanDay[], o: { /** Le jour de
     const duree = jour.title === TITRE_KINE ? dureeSeance(jour, allure) ?? 0 : 0, tropLong = duree > minutes(o.km) * PART_FOOTING_DE_LA_LONGUE;
     if (n > 1) { suite.push(tropLong ? raccourcir(jour, Math.min(duree, minutes(o.km)) * PART) : jour); continue; }
     const seul = plan.filter((d) => d.date === jour.date).length === 1;
-    if (jour.type === "Renfo" && jour.detail.includes(ATTEND_AVIS)) { suite.push(jour); continue; }
+    if (jour.type === "Renfo" && (o.lendemainSeul || jour.detail.includes(ATTEND_AVIS))) { suite.push(jour); continue; }
     if (jour.type === "Renfo") { if (seul) suite.push(repos(jour)); continue; }
     if (jour.type === "Endurance" && (jour.moment || vive(jour) || (km ?? 0) > o.km * PART_FOOTING_DE_LA_LONGUE)) { suite.push(footing(jour, minutes(Math.min(km ?? o.km, o.km)) * PART, !jour.moment)); continue; }
     if (vive(jour)) { suite.push(footing(jour, MIN, true)); continue; }

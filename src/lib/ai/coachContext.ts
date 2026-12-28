@@ -5,7 +5,7 @@ import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
 import { motifVma, testVmaPermis } from "@/lib/coach/vmaMotif";
 import { testVmaAttendLaCourseAutour, testVmaAttendLAbsence, testVmaAttendLeKine, testVmaAttendUneSortieLibre } from "@/lib/health/testVmaAEviter";
 import { estLaSeanceDeLaSerie } from "@/lib/coach/serieDeLaSeance";
-import { sortiesLonguesCourues } from "@/lib/coach/testVmaDemande";
+import { longuesPourLui, sortiesLonguesCourues } from "@/lib/coach/testVmaDemande";
 import { modeRemesure, REMESURE_COACH_FR } from "@/lib/coach/remesureVma";
 import { picsSaison, avecSaison, lireFootingsFc, fcDesFootings } from "@/lib/coach/ciblesFcServeur";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
@@ -427,6 +427,8 @@ export type AthleteContext = {
   sortiesRecentes?: string[];
   /** Sorties longues faites hier ou aujourd'hui, avec ou sans plan (`sortiesLonguesCourues`). */
   longuesCourues?: string[];
+  /** Hier ou aujourd'hui, une journée longue pour lui (`longuesPourLui`) : rien de dur le lendemain. */
+  longuesPourLui?: string[];
   /** Le bilan du matin de CE jour (lib/health/bilanMatin) et ce qu'il fait au plan ; `null` sans bilan. */
   bilanMatin?: (BilanMatin & { allege: boolean; stressHaut: boolean }) | null;
   /** Le questionnaire d'aptitude (lib/health/aptitude) : `attente` = situation cochée, avis médical pas encore donné. */
@@ -4468,6 +4470,7 @@ ${catalog}`;
     cadreSante: cadre,
     sortiesRecentes,
     longuesCourues,
+    longuesPourLui: longuesPourLui(runs, decaleJour(todayStr, -1), coachSessions),
     // Un nombre maximal de sorties fixé par le kinésithérapeute borne celles de la semaine.
     availability: { daysPerWeek: sortiesPosees, days: joursDuPlan, ...(espacer ? {} : fixerJoursDeCourse({ dispo: availDays, rates: skippedWeekdays, sorties: marcheCourse ? Math.max(2, Math.min(3, sortiesReglees)) : sortiesReglees, courus: joursArret.map(String), bloques: bloquesEtRecents, aujourdhui: todayStr })) },
     joursBloques: bloquesDuPlan,

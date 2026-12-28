@@ -145,4 +145,37 @@ conclure(async () => {
     // Contre-poids : rien couru la veille, le jour choisi est tenu.
     assert.ok((await joue(DIM, 0, 1, HAB, [0, 2, 4, 6])).lendemain.includes("Test"), "jour choisi, sans sortie la veille");
   });
+  await test("rien de dur le lendemain d'une longue sortie courue, prévue ou non ; un footing court n'enlève rien, et qui suit son plan garde ses séances", async () => {
+    const DUR = /^(VMA|Seuil|Spécifique|Test)$/, REG = [15, 0, 8, 0, 9, 0, 7], J = [0, 2, 4, 6];
+    const depart = (X: string, sem: number[], jours: number[], al: number) => { const t = coureur(sem, true, []); t.workouts = [];
+      for (let k = 1; k <= 84; k++) { const d = decaleJour(X, -k), q = sem[new Vraie(`${d}T12:00:00Z`).getUTCDay()]; if (q) t.workouts.push({ ...course(d, q), duration_seconds: q * al }); }
+      Object.assign(t.profiles[0], { available_days: jours, days_per_week: jours.length }); return t; };
+    const lendemain = async (X: string, km: number, sem = REG, jours = J, al = 345, demande = false) => { const t = depart(X, sem, jours, al), J1 = decaleJour(X, 1);
+      if (demande) t.notifications.push({ id: "dem", user_id: "u", type: "test_vma_demande", created_at: `${decaleJour(X, -2)}T08:00:00Z`, data: { demandeLe: decaleJour(X, -2) } });
+      a(`${X}T07:00:00Z`); await passe(t); t.workouts.unshift({ ...course(X, km), duration_seconds: km * al });
+      a(`${X}T18:30:00Z`); await passe(t); const soir = types(t, J1); a(`${J1}T07:00:00Z`); await passe(t);
+      return { soir, matin: types(t, J1), ligne: t.notifications.find((x) => x.type === "coach_session" && (x.data as Ligne).date === J1) }; };
+    // Lundi et mercredi : 15 km, comme le dimanche d'avant. La séance dure du lendemain devient un footing très facile.
+    for (const X of ["2026-12-21", "2026-12-23"]) { const r = await lendemain(X, 15);
+      assert.deepEqual([r.soir, r.matin], [["Récup"], ["Récup"]], X); assert.match(String(r.ligne?.body) + JSON.stringify(r.ligne?.data), /Tu viens de courir longtemps/); }
+    // Contre-poids : 6 km le lundi, le mardi reste dur.
+    const court = await lendemain("2026-12-21", 6); assert.ok(court.soir.some((x) => DUR.test(x)) && court.matin.some((x) => DUR.test(x)), `${court.soir} ${court.matin}`);
+    // Deux sorties par semaine ; et 2 h 50 de trail au lendemain de 4 h, qui les cachaient.
+    for (const r of [await lendemain("2026-12-21", 15, [15, 0, 0, 8, 0, 0, 0], [0, 2]), await lendemain("2026-12-21", 21.25, [30, 0, 7.5, 0, 7.5, 0, 9], J, 480)])
+      assert.deepEqual([r.soir, r.matin], [["Récup"], ["Récup"]]);
+    // Un test VMA redemandé, attendu mardi : 15 km lundi (1 h 26) le repoussent aussi.
+    const avecTest = await lendemain("2026-12-21", 15, REG, J, 345, true); assert.deepEqual([avecTest.soir, avecTest.matin], [["Récup"], ["Récup"]]);
+    const sansLongue = await lendemain("2026-12-21", 6, REG, J, 345, true); assert.deepEqual([sansLongue.soir, sansLongue.matin], [["Test"], ["Test"]]);
+    // Contre-poids : 28 km le dimanche, gros footings prévus la veille des séances dures. Trois semaines de plan suivi, aucune ne tombe.
+    // Et cinq footings de 70 min avec 100 le vendredi : le plan pose 91 min la veille d'une VMA.
+    for (const [sem, jours, al, vma] of [[[28, 10, 14, 12, 14, 0, 12], [0, 1, 2, 3, 4, 6], 300, 17], [[0, 12.35, 12.35, 12.35, 12.35, 17.65, 0], [1, 2, 3, 4, 5], 340, 14.5]] as [number[], number[], number, number][]) {
+      const t = depart("2026-12-21", sem, jours, al); t.performance_baselines[0].vma_kmh = vma; let dures = 0;
+      for (let k = 0; k < 21; k++) { const d = decaleJour("2026-12-21", k); a(`${d}T06:00:00Z`); await passe(t); let km = 0;
+        for (const x of t.notifications.filter((y) => y.type === "coach_session" && (y.data as Ligne).date === d)) { const g = ((x.data as { tags?: string[] }).tags ?? []);
+          const lu = g.map((z) => /^([\d,.]+) (km|min)$/.exec(z)).find(Boolean), dure = DUR.test(String((x.data as Ligne).sessionType)); if (dure) dures++;
+          km += dure ? 3300 / al : lu ? Number(lu[1].replace(",", ".")) * (lu[2] === "min" ? 60 / al : 1) : 0; }
+        if (km) t.workouts.unshift({ ...course(d, km), duration_seconds: km * al });
+        a(`${d}T19:00:00Z`); await passe(t); assert.doesNotMatch(JSON.stringify(t.notifications), /Tu viens de courir longtemps/, `plan suivi, ${sem}, ${d}`); }
+      assert.ok(dures >= 5, `${dures} séances dures en trois semaines`); }
+  });
 });
