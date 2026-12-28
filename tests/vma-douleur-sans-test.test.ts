@@ -107,7 +107,8 @@ await test("la règle commune des écrans : douleur active → pas de test ; san
   // L'état écrit par le coach suffit aussi (écrans qui ne relisent que lui).
   assert.equal(testVmaAEviterDe(ok, { data: { data: { douleurActive: true } }, error: null }), true, "l'état du coach « douleur active » est ignoré");
   // La lecture complète (lecturesSante) des écrans voit la douleur.
-  assert.equal(await testVmaAEviter(fauxClient({ notifications: [douleurDeclaree(3)] }), "u"), true, "la règle lue des écrans ne voit pas la douleur");
+  // À la date du scénario : au vrai jour, la douleur du 13/12 sort des 14 jours et le test rougissait seul le 28/12/2026.
+  assert.equal(await aLaDate(J, () => testVmaAEviter(fauxClient({ notifications: [douleurDeclaree(3)] }), "u")), true, "la règle lue des écrans ne voit pas la douleur");
 });
 
 /** Footings et un 10 km APRÈS la douleur déclarée : VMA estimée depuis les séances, aucun test. */
