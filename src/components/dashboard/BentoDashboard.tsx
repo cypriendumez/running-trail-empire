@@ -1024,7 +1024,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 10 km parfaitement préparé lisait 40 % d'endurance. La carte dit désormais
                 sur quoi elle compte — et quand elle n'a pas d'objectif, elle le dit aussi
                 au lieu de faire passer un repère générique pour la mesure de l'athlète. */}
-            <div className="mt-3 border-t border-zinc-100 pt-2.5 text-[11px] leading-relaxed text-zinc-500">
+            {/* Sur téléphone, les repères chiffrés de l'objectif se lisent dans la fiche (la carte y mène) ; l'invitation
+                à fixer un objectif, elle, reste visible partout (24/12/2026, « trop de texte »). */}
+            <div className={`mt-3 border-t border-zinc-100 pt-2.5 text-[11px] leading-relaxed text-zinc-500 ${forme.reference === "objectif" && forme.cibleLongueKm != null ? "hidden sm:block" : ""}`}>
               {forme.reference === "objectif" && forme.cibleLongueKm != null
                 ? (forme.cibleVolumeKm != null
                   ? t("dash.forme.ref", { l: forme.cibleLongueKm, v: forme.cibleVolumeKm })

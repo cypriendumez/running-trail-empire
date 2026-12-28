@@ -37,6 +37,7 @@ export const TITRES_PAGES = {
   anciennesGarmin: { fr: "Anciennes sorties Garmin", en: "Past Garmin runs", de: "Frühere Garmin-Läufe", es: "Salidas anteriores de Garmin", pt: "Corridas Garmin anteriores" },
   sync: { fr: "Sync Montre", en: "Watch Sync", de: "Uhr-Sync", es: "Sincronizar reloj", pt: "Sincronizar relógio" },
   ligues: { fr: "Ligues et badges", en: "Leagues and badges", de: "Ligen und Abzeichen", es: "Ligas e insignias", pt: "Ligas e medalhas" },
+  annee: { fr: "Ton année", en: "Your year", de: "Dein Jahr", es: "Tu año", pt: "O teu ano" },
   vitrine: { fr: "Vitrine", en: "Trophies", de: "Trophäen", es: "Vitrina", pt: "Vitrine" },
   survol: { fr: "Survol 3D", en: "3D Flyover", de: "3D-Überflug", es: "Vuelo 3D", pt: "Sobrevoo 3D" },
   segments: { fr: "Segments", en: "Segments", de: "Segmente", es: "Segmentos", pt: "Segmentos" },
