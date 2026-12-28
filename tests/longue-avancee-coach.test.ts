@@ -126,4 +126,23 @@ conclure(async () => {
     await autoCoachForUser(base(p, "Sortie longue"), { userId: "u", notify: false } as never);
     assert.equal(lignes(p), posees); assert.ok((p.error_logs ?? []).some((x) => /Sortie longue du jour illisible/.test(String(x.message))), "panne muette");
   });
+  await test("un test VMA redemandé ne tombe jamais le lendemain d'une sortie longue courue, prévue ou non, jour choisi ou non", async () => {
+    // [jour couru, km, minutes, jour voulu (en jours après), habitude dim→sam]. Le 27/12 est un dimanche, la sortie longue du plan.
+    const HAB = [18, 0, 10, 0, 10, 0, 8], GROS = [30, 0, 14, 12, 14, 0, 12];
+    const joue = async (X: string, km: number, voulu: number | null, sem: number[], jours: number[]) => {
+      const t = coureur(sem, true, [{ id: "d", user_id: "u", type: "test_vma_demande", created_at: `${decaleJour(X, -2)}T08:00:00Z`, data: { demandeLe: decaleJour(X, -2), ...(voulu ? { jourVoulu: decaleJour(X, voulu) } : {}) } }]);
+      t.workouts = []; for (let k = 1; k <= 84; k++) { const d = decaleJour(X, -k), q = sem[new Vraie(`${d}T12:00:00Z`).getUTCDay()]; if (q) t.workouts.push({ ...course(d, q), duration_seconds: q * 330 }); }
+      Object.assign(t.profiles[0], { available_days: jours, days_per_week: jours.length });
+      a(`${X}T07:00:00Z`); await passe(t); if (km) t.workouts.unshift({ ...course(X, km), duration_seconds: km * 330 }); a(`${X}T18:30:00Z`); await passe(t);
+      const J1 = decaleJour(X, 1); a(`${J1}T07:00:00Z`); await passe(t); const lendemain = types(t, J1);
+      a(`${decaleJour(X, 2)}T07:00:00Z`); await passe(t);
+      return { lendemain, tests: t.notifications.filter((x) => x.type === "coach_session" && (x.data as Ligne).sessionType === "Test").map((x) => String((x.data as Ligne).date)) };
+    };
+    for (const [X, km, voulu, sem, jours] of [[DIM, 20, 1, HAB, [0, 2, 4, 6]], ["2026-12-24", 29, 1, HAB, [0, 2, 4, 6]], ["2026-12-21", 29, null, GROS, [0, 2, 3, 4, 6]]] as [string, number, number | null, number[], number[]][]) {
+      const r = await joue(X, km, voulu, sem, jours); assert.ok(!r.lendemain.includes("Test"), `${km} km le ${X} : ${r.lendemain}`);
+      assert.ok(r.tests.length > 0, `${km} km le ${X} : le test est repoussé, pas perdu`);
+    }
+    // Contre-poids : rien couru la veille, le jour choisi est tenu.
+    assert.ok((await joue(DIM, 0, 1, HAB, [0, 2, 4, 6])).lendemain.includes("Test"), "jour choisi, sans sortie la veille");
+  });
 });

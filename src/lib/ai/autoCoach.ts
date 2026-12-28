@@ -607,7 +607,7 @@ export async function autoCoachForUser(
         const jours = ((testsPoses ?? []) as { data?: { date?: string } }[]).map((l) => String(l.data?.date ?? "").slice(0, 10));
         if (!jours.some((d) => d < from)) {
           // Le jour choisi par le coureur, s'il en a donné un (Profil, 21/12/2026).
-          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null, { jourVoulu: jourVouluDe(ligneDemande), joursBloques: ctx.joursBloques, pasAvant: testVmaPasAvant(ctx.testVmaDesLe, ctx.weekPlan.longueAvancee, today), sansEchange: ctx.consignes?.seancesMaxSemaine != null });
+          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null, { jourVoulu: jourVouluDe(ligneDemande), joursBloques: ctx.joursBloques, pasAvant: testVmaPasAvant(ctx.testVmaDesLe, ctx.weekPlan.longueAvancee, today), sansEchange: ctx.consignes?.seancesMaxSemaine != null, joursDurs: await joursDurs(admin, userId, today, ctx) });
           semaineAvecTest = place.semaine;
           testPose = place.date;
         }
