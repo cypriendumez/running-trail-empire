@@ -335,6 +335,42 @@ test("aucun lien d'une fiche ne pointe vers une page qui n'existe pas", () => {
   }
 });
 
+test("fiche Charge : reposé se dit « frais », jamais « pic de forme », comme sur l'accueil (28/12/2026)", () => {
+  // Au retour de quarante jours d'arrêt, la fiche annonçait « Pic de forme » quand l'accueil disait « Frais ».
+  const regulier = (repos: number) => Array.from({ length: 300 }, (_, i) => ({ date: jour(repos + i), tss: 80, type: "easy", duration_seconds: 4000 }));
+  const retour = [...Array.from({ length: 6 }, (_, i) => ({ date: jour(i), tss: 15, type: "easy", duration_seconds: 1800 })), ...regulier(45)];
+  const courseDans = (j: number) => ({ ...donnees().objectif!, raceDate: jour(-j) });
+  for (const lang of LANGUES) {
+    const t = TEXTES[lang].charge, d = T[lang] as Record<string, string>;
+    const lire = (charge: typeof retour, objectif: ReturnType<typeof courseDans> | null = null, plan: { race_date: string } | null = null) => {
+      const { tsb } = computeLoad(charge, AUJ), f = ficheIndicateur("charge", donnees({ lang, charge, objectif, plan }));
+      const allume = f.reperes!.lignes.filter((l) => l.actif);
+      return { tsb, mot: f.statut?.libelle, tons: [f.statut?.ton, f.composantes?.[2].ton, allume[0]?.ton], repere: allume.map((l) => l.libelle), verdict: f.verdict, conseils: f.conseils, valeur: f.valeur };
+    };
+    const vert = ["excellent", "excellent", "excellent"], ambre = ["moyen", "moyen", "moyen"], premier = [t.reperes[0][0]];
+    const r = lire(retour);
+    assert.ok(r.tsb >= 10 && r.tsb <= 25, `prémisse : fraîcheur ${r.tsb}`);
+    assert.deepEqual([r.mot, r.tons, r.repere, r.verdict, r.conseils], [d["tap.status.fresh"], vert, premier, t.verdictFrais(r.valeur), [t.conseilSuisPlan]], `${lang} : retour d'arrêt`);
+    // Neuf jours sans courir après des mois réguliers : la forme baisse, ce n'est pas le moment d'une séance clé.
+    const e = lire(regulier(9));
+    assert.ok(e.tsb > 25, `prémisse : fraîcheur ${e.tsb}`);
+    assert.deepEqual([e.mot, e.tons, e.repere, e.verdict, e.conseils], [d["tap.status.detraining"], ambre, premier, t.verdictTresFrais(e.valeur), [t.conseilSuisPlan]], `${lang} : très frais`);
+    // La même fraîcheur à quinze jours de la course préparée est un affûtage, que la date vienne de l'objectif ou du plan.
+    for (const a of [lire(regulier(9), courseDans(15)), lire(regulier(9), null, { race_date: jour(-15) })]) {
+      assert.deepEqual([a.mot, a.tons, a.conseils], [d["tap.status.optimal"], vert, [t.conseilFrais, t.conseilCourse]], `${lang} : affûtage`);
+      assert.equal(a.verdict, t.verdictFrais(a.valeur) + t.verdictCourse(15, "+10 / +25"));
+    }
+    // Trois semaines, pas une de plus.
+    assert.deepEqual([lire(regulier(9), courseDans(21)).mot, lire(regulier(9), courseDans(22)).mot], [d["tap.status.optimal"], d["tap.status.detraining"]], `${lang} : fenêtre d'affûtage`);
+    const avant = lire(regulier(9), courseDans(22));
+    assert.deepEqual([avant.verdict, avant.conseils], [t.verdictTresFrais(avant.valeur), [t.conseilSuisPlan]], `${lang} : l'affûtage commence trop tôt`);
+    // Objectif et plan datés autrement : l'objectif prime, comme sur l'accueil.
+    assert.equal(lire(regulier(9), courseDans(40), { race_date: jour(-15) }).mot, d["tap.status.detraining"], `${lang} : la date du plan prime sur l'objectif`);
+    assert.equal(t.reperes[0][0], d["tap.status.fresh"], `${lang} : le repère et l'état ne disent pas le même mot`);
+    assert.doesNotMatch(JSON.stringify([t, t.verdictFrais("+12"), t.verdictTresFrais("+30")]), /pic de forme|forme de pointe|peak form|formspitze|topform|pico de forma/i, `${lang} : « pic de forme » est revenu`);
+  }
+});
+
 test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le seuil du coach (22/12/2026)", () => {
   // Dès −10, « Surcharge — récupère » et « deux à trois jours faciles », alors que le coach garde ses séances jusqu'à −25.
   const avec = (tssDuJour: number) => Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i === 0 ? tssDuJour : 50, type: "easy", duration_seconds: 3000 }));
@@ -425,6 +461,7 @@ test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le s
     assert.ok(d["tap.status.heavy"] && d["tap.status.veryHigh"] && d["tap.status.recentHigh"], `états de la carte manquants en ${lang}`);
     // 22/12/2026 : la carte disait « Forme en hausse » (la forme baissait, seule la fraîcheur était positive).
     assert.equal(d["tap.status.rising"], t.montee, `${lang} : la carte et la page nomment la fraîcheur positive autrement`);
+    assert.equal(d["tap.status.balanced"], t.equilibre, `${lang} : la carte et la page nomment la charge équilibrée autrement`);
     assert.equal(d["tap.status.heavy"], t.pleine, `${lang} : la carte et la page nomment la pleine charge autrement`);
     assert.equal(d["tap.status.recentHigh"], t.recente);
     assert.equal(d["tap.status.veryHigh"], t.haute);
