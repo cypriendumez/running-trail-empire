@@ -17,7 +17,7 @@ import { computeDiscipline, etatPhysiologique, statsVfc, isQualityWorkout } from
 import { NOM_METRIQUE, ZONE_NORMALE_VFC, type MetriqueVfc } from "@/lib/health/vfc";
 import { computeForme, socleDesSeances, type VolumeLu } from "@/lib/dashboard/forme";
 import { computeLoad, type SeanceCharge } from "@/lib/dashboard/charge";
-import { enReprise, sansEtat } from "@/lib/dashboard/etatEntrainement";
+import { enReprise, etatEntrainement, sansEtat } from "@/lib/dashboard/etatEntrainement";
 import { ETAT_T } from "@/components/profile/etatEntrainementI18n";
 import { decaleJour } from "@/lib/streak/compute";
 import { computeHrZones } from "@/lib/dashboard/zones";
@@ -449,14 +449,17 @@ function charge(d: DonneesFiche): Fiche {
   if (attente) return { ...base, vide: (ETAT_T[L] ?? ETAT_T.fr)[attente] };
   // Mêmes seuils que la carte (TaperingWidget) et que le coach : `seuilsCharge.ts`.
   const niveau = niveauFraicheur(tsb);
-  // Le coach peut alléger sur le ratio bien avant −25 : ni « équilibrée » ni « normal en préparation » dans ce cas.
-  const recente = ratio.eleve && ratio.fiable;
-  const statut = recente && niveau !== "haute" ? { libelle: t.recente, ton: "moyen" as Ton } : ({
-    frais: { libelle: t.optimal, ton: "excellent" }, montee: { libelle: t.montee, ton: "bon" }, equilibre: { libelle: t.equilibre, ton: "moyen" },
-    pleine: { libelle: t.pleine, ton: "moyen" }, haute: { libelle: t.haute, ton: "alerte" },
-  } satisfies Record<typeof niveau, { libelle: string; ton: Ton }>)[niveau];
   const course = d.objectif?.raceDate ?? d.plan?.race_date ?? null;
   const jours = course ? joursEntre(d.aujourdhui, course) : null;
+  // Le coach peut alléger sur le ratio bien avant −25 : ni « équilibrée » ni « normal en préparation » dans ce cas.
+  const recente = ratio.eleve && ratio.fiable;
+  // Reposé n'est pas « en pic de forme », surtout au retour d'un arrêt : le mot et la couleur de l'accueil et du profil.
+  const etat = etatEntrainement({ tsb, ratio, joursAvantCourse: jours });
+  const erode = etat.cle === "tap.status.detraining";
+  const statut = recente && niveau !== "haute" ? { libelle: t.recente, ton: "moyen" as Ton } : ({
+    frais: { libelle: DICO[L][etat.cle], ton: erode ? "moyen" : "excellent" }, montee: { libelle: t.montee, ton: "bon" }, equilibre: { libelle: t.equilibre, ton: "moyen" },
+    pleine: { libelle: t.pleine, ton: "moyen" }, haute: { libelle: t.haute, ton: "alerte" },
+  } satisfies Record<typeof niveau, { libelle: string; ton: Ton }>)[niveau];
   const dates = history.map((_, i) => dateMini(L, decale(d.aujourdhui, -(history.length - 1 - i))));
   const affutage = jours != null && jours > 0 && jours <= 21;
   const conseils: string[] = [];
@@ -466,7 +469,7 @@ function charge(d: DonneesFiche): Fiche {
   // sous −25 pendant six semaines chez un nouvel inscrit régulier à qui il ne retire rien.
   const coachAllege = ratio.eleve || ratio.tsb < TSB_ALLEGE;
   if (coachAllege && (ratio.fiable || niveau === "haute")) conseils.push(sansQualite(d) ? t.conseilHauteSansQualite : t.conseilHaute);
-  else if (sansQualite(d) || coachAllege || niveau === "haute" || (tsb >= 0 && enReprise(d.charge, d.aujourdhui))) conseils.push(t.conseilSuisPlan);
+  else if (sansQualite(d) || coachAllege || niveau === "haute" || erode || (tsb >= 0 && enReprise(d.charge, d.aujourdhui))) conseils.push(t.conseilSuisPlan);
   else if (tsb >= 0) conseils.push(t.conseilFrais);
   // À trois semaines d'une course, une fraîcheur basse n'est plus « normale en préparation » : on allège.
   else if (!affutage) conseils.push(t.conseilConstruction);
@@ -474,7 +477,7 @@ function charge(d: DonneesFiche): Fiche {
   return {
     ...base,
     valeur: signe(L, Math.round(tsb)), statut,
-    verdict: t.verdict(signe(L, Math.round(tsb)), statut.libelle) + (affutage ? t.verdictCourse(jours, "+10 / +25") : ""),
+    verdict: (erode ? t.verdictTresFrais(signe(L, Math.round(tsb))) : niveau === "frais" ? t.verdictFrais(signe(L, Math.round(tsb))) : t.verdict(signe(L, Math.round(tsb)), statut.libelle)) + (affutage ? t.verdictCourse(jours, "+10 / +25") : ""),
     composantes: [
       { libelle: t.ctl, valeur: nb(L, Math.round(ctl)), ton: "neutre", detail: t.dCtl },
       { libelle: t.atl, valeur: nb(L, Math.round(atl)), ton: "neutre", detail: t.dAtl },
@@ -488,7 +491,7 @@ function charge(d: DonneesFiche): Fiche {
       ],
     },
     calcul: [t.cEwma, t.cTsb(nb(L, Math.round(ctl)), nb(L, Math.round(atl)), signe(L, Math.round(tsb))), ...(recente ? [t.cRatio(nb(L, ratio.valeur, 2))] : []), ...(estimees ? [t.cEstimees(estimees)] : [])],
-    reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["excellent", "bon", "moyen", "moyen", "alerte"], ["frais", "montee", "equilibre", "pleine", "haute"].indexOf(niveau)) },
+    reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, [erode ? "moyen" : "excellent", "bon", "moyen", "moyen", "alerte"], ["frais", "montee", "equilibre", "pleine", "haute"].indexOf(niveau)) },
     conseils,
     liens: [{ libelle: T.commun.voirPlan, href: "/dashboard/calendrier" }],
   };
