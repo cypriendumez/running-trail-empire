@@ -37,6 +37,9 @@ test("« affûtage optimal » seulement dans les 21 jours avant la course", () =
   assert.equal(cle(15, null), "tap.status.fresh");
   assert.equal(cle(36, 10), "tap.status.optimal", "très frais avant la course : affûtage, pas une forme qui s'érode");
   assert.equal(cle(36, 40), "tap.status.detraining");
+  // Le matin de la course, on disait « la forme s'érode » à un coureur bien affûté (28/12/2026).
+  assert.deepEqual(etatEntrainement({ tsb: 36, ratio: calme, joursAvantCourse: 0 }), { cle: "tap.status.fresh", ton: "vert" });
+  assert.deepEqual([cle(36, -1), cle(5, 0), cle(-5, 0), cle(-30, 0)], ["tap.status.detraining", "tap.status.rising", "tap.status.balanced", "tap.status.veryHigh"], "seul le jour même change, et seulement au-delà de +25");
 });
 
 test("un ratio élevé et fiable se dit avant la pleine charge, jamais après le rouge", () => {
@@ -63,7 +66,8 @@ test("le profil et l'accueil gardent les mêmes branches, dans le même ordre", 
     assert.ok(rangs.every((r) => r > 0), `${nom} : un état a disparu (${rangs.join(", ")})`);
     assert.deepEqual([...rangs].sort((a, b) => a - b), rangs, `${nom} : l'ordre des états a changé`);
   }
-  assert.match(accueil, /tsb > 25 && !isTaperingWindow/);
+  assert.match(accueil, /tsb > 25 && !isTaperingWindow && daysToRace !== 0 \?/);
+  assert.match(profil, /tsb > 25 && !enAffutage && o\.joursAvantCourse !== 0\)/);
   assert.match(accueil, /daysToRace <= 21 && daysToRace > 0/);
 });
 

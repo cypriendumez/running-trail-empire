@@ -42,12 +42,12 @@ export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidge
   //    tombait dès +10 de fraîcheur, quel que soit le calendrier : à +36, quinze jours sans courir
   //    et quarante jours avant la course, la carte félicitait d'un affûtage. Hors des 21 jours qui
   //    précèdent la course, +10 à +25 c'est « frais » ; au-delà de +25 (seuil « transition » de
-  //    Coggan/TrainingPeaks), la forme s'érode — on le dit, en orange.
+  //    Coggan/TrainingPeaks), la forme s'érode — on le dit, en orange. Sauf le jour de la course : « frais ».
   // Mêmes états que la page Charge (`fiches.ts`), avec les seuils du coach (`seuilsCharge.ts`) : le rouge
   // commence à −25, et un ratio ATL ÷ CTL élevé se dit avant, car le coach peut déjà alléger.
   const niveau = niveauFraicheur(tsb);
   const tsbStatus =
-    tsb > 25 && !isTaperingWindow ? { labelK: "tap.status.detraining", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
+    tsb > 25 && !isTaperingWindow && daysToRace !== 0 ? { labelK: "tap.status.detraining", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
     : tsb >= 10 ? { labelK: isTaperingWindow ? "tap.status.optimal" : "tap.status.fresh", color: "text-emerald-700", bar: "bg-emerald-500", dot: "bg-emerald-500" }
     : tsb >= 0 ? { labelK: "tap.status.rising", color: "text-emerald-700", bar: "bg-emerald-400", dot: "bg-emerald-400" }
     : niveau !== "haute" && ratio.eleve && ratio.fiable ? { labelK: "tap.status.recentHigh", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
