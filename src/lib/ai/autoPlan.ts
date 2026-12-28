@@ -14,6 +14,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { aLaSensation, etiquettesALaSensation, QUALITE_WHY_SENSATION } from "@/lib/coach/sensation";
 import type { AthleteContext, QualitySession } from "@/lib/ai/coachContext";
+import { allegerApresLongue } from "@/lib/coach/allegerApresLongue";
 import { coutQualiteKm, footingMinKm } from "@/lib/coach/coutSeance";
 import { heatAdvice, windAdvice } from "@/lib/weather/meteo";
 import { dureesMarcheCourse, MARCHE_ENCADRANTE_MIN } from "@/lib/coach/marcheCourse";
@@ -149,7 +150,19 @@ export function kmSortieLonguePosee(week: readonly PlanDay[]): number | null {
  * d'intensité, quoi qu'il ait été planifié.
  */
 export function buildWeekPlan(ctx: AthleteContext, today = new Date()): PlanDay[] {
-  return planALaSensation(ctx, buildWeekPlanBrut(ctx, today));
+  return planALaSensation(ctx, apresLongueDeclaree(ctx, buildWeekPlanBrut(ctx, today), today));
+}
+
+/**
+ * « C'ÉTAIT MA SORTIE LONGUE » (28/12/2026) : le plan FINI, allégé (lib/coach/allegerApresLongue). Sans réponse, le plan tel quel.
+ * Le coach le refait après ses ajustements. Les gardes, les consignes du kiné et le message d'une course C écartée repassent : un jour réécrit perdait leurs phrases.
+ */
+export function apresLongueDeclaree(ctx: AthleteContext, plan: PlanDay[], today: Date): PlanDay[] {
+  const n = ctx.weekPlan.longueAvancee;
+  if (n == null) return plan;
+  const debut = new Date(today); debut.setHours(0, 0, 0, 0);
+  const allege = allegerApresLongue(plan, { date: iso(addDays(debut, -n)), km: ctx.weekPlan.longueAvanceeKm ?? 0, allureFacile: ctx.allureCalcul ?? ctx.easyPace ?? null });
+  return avecCourseCEcartee(ctx, consignesSurPlan(ctx, allege, today), today);
 }
 
 /**

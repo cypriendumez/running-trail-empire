@@ -189,7 +189,10 @@ const midi = (jour: string) => new Date(`${jour}T12:00:00Z`);
     assert.match(coach, /nuitTropTard = ePrevue != null \|\| dure\(semaineMoteur\.filter\(\(d\) => d\.date === today\)\) >= avant;/);
     assert.match(coach, /const from = dayZeroFrozen \? decaleJour\(today, 1\) : today;/, "deux séances le jour 0 : une position dans le tableau ne vaut pas une date");
     assert.match(coach, /const longueLoinPosee = semaineMoteur\.some\(\(d\) => d\.type === "Sortie longue" && d\.date > decaleJour\(today, 2\)\);/);
-    assert.match(coach, /const dayZeroFrozen = eDone != null \|\| \(doneToday\?\.length \?\? 0\) > 0 \|\| nuitTropTard;/);
+    // Une seule exception au gel : la sortie longue déclarée faite la veille (ou ce « oui » annulé), sans aucune course aujourd'hui (28/12/2026).
+    assert.match(coach, /const dayZeroFrozen = eDone != null \|\| \(\(doneToday\?\.length \?\? 0\) > 0 && !longueACorriger\) \|\| nuitTropTard;/);
+    assert.match(coach, /let longueACorriger = false;\s*if \(\(ctx\.weekPlan\.longueAvancee === 1 \|\| ctx\.weekPlan\.longueRendue\) && !eDone && \(doneToday\?\.length \?\? 0\) > 0 && !\(ctx\.sortiesRecentes \?\? \[\]\)\.includes\(today\)\) \{/);
+    assert.equal((coach.match(/longueACorriger = /g) ?? []).length, 2, "la journée entamée se dégèle ailleurs");
     assert.match(sansCommentaires(readFileSync("src/lib/ai/coachContext.ts", "utf8")), /hrvUp: tendance\.sens === "hausse" && !vfcAigue/);
   });
 

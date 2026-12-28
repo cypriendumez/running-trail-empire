@@ -23,6 +23,8 @@ import { racePredictions, fmtPaceSec, fmtTime } from "@/lib/running/fitness";
 import { REMESURE_T, type ModeRemesure } from "@/lib/coach/remesureVma";
 import { TaperingWidget } from "@/components/dashboard/TaperingWidget";
 import { WeatherChip } from "@/components/dashboard/WeatherChip";
+import { LongueAvancee } from "@/components/dashboard/LongueAvancee";
+import type { EtatLongue } from "@/lib/coach/longueAvancee";
 import { SessionFeedback, type ChaussureGarage } from "@/components/dashboard/SessionFeedback";
 import type { SeanceRessenti } from "@/lib/dashboard/ressenti";
 import { ObjectiveCard, type Objective } from "@/components/dashboard/ObjectiveCard";
@@ -91,6 +93,8 @@ interface Props {
     date?: string | null;
     /** Séance proposée par IA et publiée par l'éditeur : la carte porte la mention. */
     ia?: boolean } | null;
+  /** « C'était ta sortie longue ? » : la question, ou la réponse à annuler (lib/coach/longueAvancee). */
+  longueAvancee?: EtatLongue | null;
   /** Séances récentes sans ressenti, et les paires du Garage (lib/dashboard/ressenti). */
   ressenti?: { seances: SeanceRessenti[]; chaussures: ChaussureGarage[] } | null;
   objective?: Objective | null;
@@ -239,7 +243,7 @@ import type { CleIndicateur } from "@/lib/indicateurs/types";
 /** Une distance, un dénivelé : une valeur absente, négative ou illisible compte pour 0. */
 const positif = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], volumeDemontreKm = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", effortDurExclu = true, loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, semaineCoupee = false, sansCourse = false, santeIllisible = false }: Props) {
+export function BentoDashboard({ longueAvancee = null, profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], volumeDemontreKm = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", effortDurExclu = true, loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, semaineCoupee = false, sansCourse = false, santeIllisible = false }: Props) {
   const { t, lang } = useT();
   // ⚠️ LES NOMBRES À LA LANGUE (06/11/2026). `toFixed` écrivait « 11.4 km/h » et « 15.0 km »
   // en allemand, espagnol, portugais et français, où la décimale est une virgule. Et
@@ -809,6 +813,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           de la séance (bannière sans coach, carte compacte, carte complète) les fait passer
           devant le ressenti, les alertes, la série et les sections. */}
       <div className="flex min-w-0 flex-col">
+
+      {/* Sortie longue courue un jour plus tôt : on le demande, sous la séance du jour */}
+      {longueAvancee && <LongueAvancee etat={longueAvancee} />}
 
       {/* Ressenti post-séance — demandé après la dernière séance */}
       {ressenti && <SessionFeedback seances={ressenti.seances} chaussures={ressenti.chaussures} />}

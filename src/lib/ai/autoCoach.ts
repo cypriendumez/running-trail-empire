@@ -13,7 +13,7 @@ import { lignesRetireesParDouleur, lignesRetireesParReprise } from "@/lib/coach/
 import { duretePrevue, ecartJours, porteeNuitTardive } from "@/lib/coach/recuperation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
-import { buildWeekPlan, kmSortieLonguePosee, consignesSurPlan, avecCourseCEcartee, planALaSensation, CONFIRMED_DAYS, type PlanDay } from "@/lib/ai/autoPlan";
+import { buildWeekPlan, apresLongueDeclaree, kmSortieLonguePosee, consignesSurPlan, avecCourseCEcartee, planALaSensation, CONFIRMED_DAYS, type PlanDay } from "@/lib/ai/autoPlan";
 import { TYPE_APTITUDE, lireAptitude, avisAttenduAvecProfil } from "@/lib/health/aptitude";
 import { effortMaximalInterdit, pilotageSensation } from "@/lib/health/effortMaximal";
 import { effetPose, estDurePosee, estQualitePrescrite, qualitesPosees } from "@/lib/coach/qualiteRecente";
@@ -44,7 +44,7 @@ import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/jo
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { estCoupureReseau } from "@/lib/intervals/limite";
 import { testVmaAttendLaReprise, testVmaAttendLaDouleur, testVmaAttendLeKine, testVmaAttendUneSortieLibre, testVmaAttendLaCourseAutour } from "@/lib/health/testVmaAEviter";
-import { TYPE_TEST_VMA_DEMANDE, jourDeLaDemande, jourVouluDe, demandeEnCours, placerTestVma, DURES, TEST_VMA_REFAIT, TEST_VMA_MONTRE } from "@/lib/coach/testVmaDemande";
+import { TYPE_TEST_VMA_DEMANDE, jourDeLaDemande, jourVouluDe, demandeEnCours, placerTestVma, testVmaPasAvant, DURES, TEST_VMA_REFAIT, TEST_VMA_MONTRE } from "@/lib/coach/testVmaDemande";
 
 type Admin = SupabaseClient;
 
@@ -449,7 +449,9 @@ export async function autoCoachForUser(
   const courseAuTest = !courseProche && testVmaAttendLaCourseAutour(ctx, jourCoureur, place?.jourTest);
   const absenceAuTest = place != null && place.jourTest > decaleJour(jourCoureur, 6);
   const sortiesKineAtteintes = testVmaAttendUneSortieLibre(ctx, jourCoureur);
-  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !testVmaAttendLeKine(ctx) && !ctx.testVmaDesLe && !sortiesKineAtteintes && !ctx.testVmaApresAbsence && !ctx.testVmaApresPremieresSeances && place && !absenceAuTest && !courseAuTest && !courseProche) {
+  // « C'était ma sortie longue » (28/12/2026) : ni le lendemain ni le surlendemain. Le coureur reçoit son plan, le test attend.
+  const longueAuTest = place != null && place.jourTest < (testVmaPasAvant(null, ctx.weekPlan.longueAvancee, jourCoureur) ?? "");
+  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !testVmaAttendLeKine(ctx) && !ctx.testVmaDesLe && !sortiesKineAtteintes && !ctx.testVmaApresAbsence && !ctx.testVmaApresPremieresSeances && place && !longueAuTest && !absenceAuTest && !courseAuTest && !courseProche) {
     return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet, jour: jourCoureur, joursBloques: ctx.joursBloques, place });
   }
 
@@ -503,7 +505,17 @@ export async function autoCoachForUser(
     nuitTropTard = ePrevue != null || dure(semaineMoteur.filter((d) => d.date === today)) >= avant;
   }
   const longueLoinPosee = semaineMoteur.some((d) => d.type === "Sortie longue" && d.date > decaleJour(today, 2));
-  const dayZeroFrozen = eDone != null || (doneToday?.length ?? 0) > 0 || nuitTropTard;
+  // LA SORTIE LONGUE DU JOUR, DÉCLARÉE FAITE LA VEILLE (28/12/2026) : une marche ou un vélo enregistré aujourd'hui gelait la journée, et la
+  // sortie longue y restait alors que l'accueil venait d'annoncer un jour plus facile. Sans course aujourd'hui, elle se remplace.
+  // Et l'inverse : « Annuler » la rend, sinon elle était perdue pendant que l'écran disait le plan à jour.
+  let longueACorriger = false;
+  if ((ctx.weekPlan.longueAvancee === 1 || ctx.weekPlan.longueRendue) && !eDone && (doneToday?.length ?? 0) > 0 && !(ctx.sortiesRecentes ?? []).includes(today)) {
+    const { data: posee, error: ePosee } = await admin.from("notifications").select("id").eq("user_id", userId).eq("type", "coach_session")
+      .eq("data->>date", today).eq("data->>sessionType", "Sortie longue").limit(1);
+    if (ePosee) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Sortie longue du jour illisible, laissée telle quelle : ${ePosee.code ?? "?"} ${causeStable(ePosee.message)}` });
+    else longueACorriger = (posee?.length ?? 0) > 0 !== !!ctx.weekPlan.longueRendue;
+  }
+  const dayZeroFrozen = eDone != null || ((doneToday?.length ?? 0) > 0 && !longueACorriger) || nuitTropTard;
   const from = dayZeroFrozen ? decaleJour(today, 1) : today; // par DATE : le jour 0 peut porter deux séances
 
   // ── LE PLAN DU MATIN (Premium et essai, 21/12/2026) ─────────────────────────
@@ -531,12 +543,14 @@ export async function autoCoachForUser(
     .eq("user_id", userId).eq("type", TYPE_AJUSTEMENTS).maybeSingle();
   if (eAjust) console.error("[coach-auto] ajustements illisibles, plan publié sans eux :", eAjust.message);
   const ajustementsEnregistres = ((ligneAjustements?.data ?? null) as { ajustements?: AjustementApplique[] } | null)?.ajustements ?? [];
-  const ajuste = appliquerAjustements(semaineMoteur, ajustementsEnregistres, {
+  const ajusteBrut = appliquerAjustements(semaineMoteur, ajustementsEnregistres, {
     from, qBudget: ctx.weekPlan.qBudget,
     // Les jours où il court vraiment : déclarés, moins ceux qu'il rate systématiquement.
     joursCourables: ctx.availability.days.filter((d) => !ctx.skippedWeekdays.includes(d)),
     warm: ctx.warmCool.warm, cool: ctx.warmCool.cool,
   });
+  // Après une sortie longue déclarée, « décaler » pouvait ramener une séance dure au surlendemain (28/12/2026).
+  const ajuste = { ...ajusteBrut, week: apresLongueDeclaree(ctx, ajusteBrut.week, jourPlan) };
   for (const e of ajuste.ecartes) console.warn("[coach-auto] ajustement écarté :", e.ajustement.action, e.ajustement.date, "—", e.motif);
   if (ligneAjustements?.id && ajuste.gardes.length !== ajustementsEnregistres.length) {
     const { error: eElague } = await admin.from("notifications").update({ data: { ajustements: ajuste.gardes } }).eq("id", ligneAjustements.id);
@@ -591,7 +605,7 @@ export async function autoCoachForUser(
         const jours = ((testsPoses ?? []) as { data?: { date?: string } }[]).map((l) => String(l.data?.date ?? "").slice(0, 10));
         if (!jours.some((d) => d < from)) {
           // Le jour choisi par le coureur, s'il en a donné un (Profil, 21/12/2026).
-          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null, { jourVoulu: jourVouluDe(ligneDemande), joursBloques: ctx.joursBloques, pasAvant: ctx.testVmaDesLe ?? null, sansEchange: ctx.consignes?.seancesMaxSemaine != null });
+          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null, { jourVoulu: jourVouluDe(ligneDemande), joursBloques: ctx.joursBloques, pasAvant: testVmaPasAvant(ctx.testVmaDesLe, ctx.weekPlan.longueAvancee, today), sansEchange: ctx.consignes?.seancesMaxSemaine != null });
           semaineAvecTest = place.semaine;
           testPose = place.date;
         }
@@ -974,7 +988,7 @@ export async function autoCoachForUser(
     ...(sortiesKineAtteintes && !testASaisir ? { sortiesKineAtteintes: true } : {}),
     // Et pendant une absence, tant que le retour demande une reprise (`testVmaAttendLAbsence`).
     // Et chez qui a déclaré ne pas courir, avant ses premières séances : le coach ne posait pas le test, l'accueil y invitait (26/12/2026).
-    ...(ctx.testVmaApresAbsence || ctx.testVmaApresPremieresSeances || (absenceAuTest && !testASaisir) ? { testApresAbsence: true } : {}),
+    ...(ctx.testVmaApresAbsence || ctx.testVmaApresPremieresSeances || longueAuTest || (absenceAuTest && !testASaisir) ? { testApresAbsence: true } : {}),
     advice: ctx.readiness.advice.slice(0, 400),
     qBudget: ctx.weekPlan.qBudget,
     // Le calendrier ne dit pas « il reprend dès que la fatigue redescend » : ce n'est pas la fatigue.
@@ -1038,7 +1052,7 @@ export async function autoCoachForUser(
     // Avec une douleur, après une longue course non prévue (48 km annoncés au-dessus de six jours de repos) ou sous la borne de `sautSortie`, la cible
     // affichée est ce que le plan pose, jamais plus.
     targetKm: cibleAffichee(week, { targetKm: ctx.volume.targetKm, douleur: !!ctx.effetsDouleur || !!ctx.recuperation?.nonPrevue || ctx.gardes?.course?.date === jourCoureur, retireParSautKm: ctx.volume.retireParSautKm, sortieMaxKm: ctx.volume.sortieMaxKm,
-      avantDepart: semaineCoupee,
+      avantDepart: semaineCoupee, allegee: ctx.weekPlan.longueAvancee != null,
       allureFacile: ctx.allureCalcul ?? ctx.easyPace ?? ctx.allureVecue ?? null, kmDure: coutQualiteKm(ctx.allureCalcul ?? ctx.easyPace, ctx.warmCool.warm, ctx.warmCool.cool) }),
     // Celle que le plan a posée : loin d'aujourd'hui, le sommeil et la VFC ne la raccourcissent pas.
     // Et sa distance se lit sur la séance posée : le plan peut l'arrêter plus court que le contexte (garde du footing).
