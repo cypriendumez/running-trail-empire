@@ -364,6 +364,14 @@ test("fiche Charge : reposé se dit « frais », jamais « pic de forme », comm
     assert.deepEqual([lire(regulier(9), courseDans(21)).mot, lire(regulier(9), courseDans(22)).mot], [d["tap.status.optimal"], d["tap.status.detraining"]], `${lang} : fenêtre d'affûtage`);
     const avant = lire(regulier(9), courseDans(22));
     assert.deepEqual([avant.verdict, avant.conseils], [t.verdictTresFrais(avant.valeur), [t.conseilSuisPlan]], `${lang} : l'affûtage commence trop tôt`);
+    // Le matin de la course : frais, en vert, sans « 0 jours » ni « baisse le volume », et le plan pour seul conseil.
+    for (const c of [regulier(9), Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i === 0 ? 110 : 80, type: "easy", duration_seconds: 4000 }))]) {
+      const j0 = lire(c, courseDans(0));
+      assert.deepEqual(j0.conseils, [t.conseilSuisPlan], `${lang} : conseil du matin de la course à ${j0.valeur}`);
+      if (j0.tsb > 25) assert.deepEqual([j0.mot, j0.tons, j0.verdict], [d["tap.status.fresh"], vert, t.verdictFrais(j0.valeur)], `${lang} : matin de la course`);
+      else assert.ok(j0.tsb < 0, `prémisse : fraîcheur ${j0.tsb}`);
+    }
+    assert.equal(lire(regulier(9), courseDans(1)).mot, d["tap.status.optimal"], `${lang} : la veille est encore un affûtage`);
     // Objectif et plan datés autrement : l'objectif prime, comme sur l'accueil.
     assert.equal(lire(regulier(9), courseDans(40), { race_date: jour(-15) }).mot, d["tap.status.detraining"], `${lang} : la date du plan prime sur l'objectif`);
     assert.equal(t.reperes[0][0], d["tap.status.fresh"], `${lang} : le repère et l'état ne disent pas le même mot`);

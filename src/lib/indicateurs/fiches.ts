@@ -469,7 +469,7 @@ function charge(d: DonneesFiche): Fiche {
   // sous −25 pendant six semaines chez un nouvel inscrit régulier à qui il ne retire rien.
   const coachAllege = ratio.eleve || ratio.tsb < TSB_ALLEGE;
   if (coachAllege && (ratio.fiable || niveau === "haute")) conseils.push(sansQualite(d) ? t.conseilHauteSansQualite : t.conseilHaute);
-  else if (sansQualite(d) || coachAllege || niveau === "haute" || erode || (tsb >= 0 && enReprise(d.charge, d.aujourdhui))) conseils.push(t.conseilSuisPlan);
+  else if (sansQualite(d) || coachAllege || niveau === "haute" || erode || jours === 0 || (tsb >= 0 && enReprise(d.charge, d.aujourdhui))) conseils.push(t.conseilSuisPlan);
   else if (tsb >= 0) conseils.push(t.conseilFrais);
   // À trois semaines d'une course, une fraîcheur basse n'est plus « normale en préparation » : on allège.
   else if (!affutage) conseils.push(t.conseilConstruction);

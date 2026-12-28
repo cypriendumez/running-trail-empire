@@ -103,7 +103,8 @@ export function etatEntrainement(o: {
   const { tsb, ratio } = o;
   const enAffutage = o.joursAvantCourse !== null && o.joursAvantCourse <= FENETRE_AFFUTAGE_JOURS && o.joursAvantCourse > 0;
   const niveau = niveauFraicheur(tsb);
-  if (tsb > 25 && !enAffutage) return { cle: "tap.status.detraining", ton: "ambre" };
+  // Le matin de la course, l'affûtage a fait son travail : « frais », jamais « la forme s'érode ».
+  if (tsb > 25 && !enAffutage && o.joursAvantCourse !== 0) return { cle: "tap.status.detraining", ton: "ambre" };
   if (tsb >= 10) return { cle: enAffutage ? "tap.status.optimal" : "tap.status.fresh", ton: "vert" };
   if (tsb >= 0) return { cle: "tap.status.rising", ton: "vert" };
   if (niveau !== "haute" && ratio.eleve && ratio.fiable) return { cle: "tap.status.recentHigh", ton: "ambre" };
