@@ -9,7 +9,7 @@ import type { AnalyseMemorisee } from "@/lib/dashboard/derniereAnalyse";
 import { BentoDashboard } from "@/components/dashboard/BentoDashboard";
 import { TYPE_APTITUDE } from "@/lib/health/aptitude";
 import { remesureSelonCadre } from "@/lib/coach/remesureVma";
-import { testVmaAEviterDe, avisMedicalEnAttenteDe, santeIllisibleDe, modeRemesureDe, effortDurExcluPour, lireConsignesKine } from "@/lib/health/testVmaAEviter";
+import { testVmaAEviterDe, testAttendLeReposDe, avisMedicalEnAttenteDe, santeIllisibleDe, modeRemesureDe, effortDurExcluPour, lireConsignesKine } from "@/lib/health/testVmaAEviter";
 import { lireDouleurActive } from "@/lib/health/douleurActive";
 import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
 import { InviteAvis } from "@/components/dashboard/InviteAvis";
@@ -354,7 +354,7 @@ export default async function DashboardPage() {
         la seule chose sur laquelle on agit en ouvrant l'application (Cyprien, 23/09/2026 :
         « quand j'ouvre l'application on voit toute la page verte »). On demande un avis
         APRÈS avoir rendu service, pas avant. */}
-    <TestVmaBanner measured={vmaMesuree || estFondateur || enMarcheCourse || sansTestVma} />
+    <TestVmaBanner measured={vmaMesuree || estFondateur || enMarcheCourse || sansTestVma} attend={testAttendLeReposDe(etatCoachRes)} />
     <BentoDashboard
       donneesIncompletes={donneesIncompletes}
       profile={stripProfileSecrets(profileRes.data)}

@@ -56,6 +56,9 @@ function base(t: Record<string, Ligne[]>, panne?: string) {
   } } as never;
 }
 const JOUR = aujourdhui(FUSEAU_DEFAUT);
+/** L'heure est FIXÉE au matin : après 14 h le coach ne pose plus le test le jour même (29/12/2026), ce fichier rougissait donc l'après-midi. */
+const VraieDate = Date, MATIN = VraieDate.parse(`${JOUR}T07:00:00Z`);
+globalThis.Date = class extends VraieDate { constructor(...x: unknown[]) { super(...((x.length ? x : [MATIN]) as [number])); } static now() { return MATIN; } } as DateConstructor;
 const J = (n: number) => decaleJour(JOUR, n);
 const PROFIL = { id: "u", preferred_language: "fr", full_name: "Camille", age: 32, gender: "male", weight_kg: 68, height_cm: 178, max_hr: 188, resting_hr: 50,
   days_per_week: 5, available_days: [0, 1, 2, 3, 4, 5, 6], health_conditions: [], injury_zones: [], health_declared: true, running_years: 8 };

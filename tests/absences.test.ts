@@ -284,9 +284,10 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
     assert.equal(testVmaAEviterDe({ data: [] }, { data: { data: zero.etat } }), true, "zéro km déclaré : le bandeau du test l'invite quand même");
     // Zéro kilomètre déclaré, mais six jours courus sur quatre semaines déjà lus (27/12/2026) : le test se posait et sa saisie restait cachée, sans fin.
     const dejaCouru = await joue([], -1, false, { km_semaine_declare: 0, km_semaine_declare_le: JOUR }); assert.deepEqual(dejaCouru.tests, [JOUR], "témoin : son passé lui ouvre le test");
-    assert.deepEqual(dejaCouru.etat, {}, "le passage du coach n'est pas noté, ou en dit trop (« at » retiendrait la replanification)");
+    assert.deepEqual(dejaCouru.etat, { premium: true, jourPlan: JOUR, fuseau: "Europe/Paris" }, "le passage du coach n'est pas noté, ou en dit trop (« at » retiendrait la replanification)");
     assert.equal(testVmaAEviterDe({ data: [] }, { data: { data: dejaCouru.etat } }, { data: { km_semaine_declare: 0 } }), false, "le test est au calendrier, sa saisie est cachée");
-    assert.equal((await joue([], -1)).etat, undefined, "sans cette réponse, rien ne change");
+    // Depuis le 29/12/2026, chacun a son état : la nuit reçue après le passage et la fatigue s'y lisent (`premier-test-fatigue`). Rien n'y cache le test.
+    const sansReponse = (await joue([], -1)).etat; assert.equal(sansReponse.at, undefined); assert.equal(testVmaAEviterDe({ data: [] }, { data: { data: sansReponse } }), false);
     // Un état déjà là n'est ni doublé ni vidé de sa mémoire.
     const memoire = [{ id: "e", user_id: "u", type: "auto_coach_state", data: { lastPlanEmailAt: "2026-01-01", testApresAbsence: true } }], garde = await joue(memoire, -1, false, { km_semaine_declare: 0, km_semaine_declare_le: JOUR });
     assert.deepEqual(garde.tests, [JOUR]); assert.equal(garde.etats, 1); assert.deepEqual([garde.etat.lastPlanEmailAt, garde.etat.testApresAbsence], ["2026-01-01", false]);

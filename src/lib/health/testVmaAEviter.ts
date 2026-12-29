@@ -290,7 +290,7 @@ export async function lireConsignesKine(sb: Lecteur, userId: string): Promise<Le
  * consignes du kiné « sans intensité » ou à durée bornée (comme `cadreDeSante`), ou une lecture en panne.
  * L'antécédent seul (avis médical déjà donné) n'y est PAS : il a ses propres règles (l'effort maximal interdit seul garde la sortie longue).
  * ⚠️ État du coach ABSENT sans erreur : ce n'est pas un cadre de santé. Un inscrit en bonne santé sans test VMA n'en a pas
- * encore (`prescrireTestVma` ne crée pas l'état (sauf à zéro km déclaré)) : le compter lui retirait tous ses conseils (double relecture, 23/12/2026).
+ * encore (premier passage du coach pas fait) : le compter lui retirait tous ses conseils (double relecture, 23/12/2026).
  */
 export function effortDurExcluPour(aptitude: Lecture, etatCoach: Lecture, douleur: LectureDouleur, consignes: Lecture, aujourdhui: string, profil: Lecture): boolean {
   // L'avis attendu se lit AUSSI au profil (hypertension, antécédent cardiaque ; `avisAttenduAvecProfil`) : sans lui, un coureur
@@ -326,6 +326,10 @@ export async function lecturesSante(sb: Lecteur, userId: string): Promise<[Lectu
     lireConsignesKine(sb, userId),
   ]) as Promise<[Lecture, Lecture, Lecture, LectureDouleur, Lecture]>;
 }
+
+/** Le test du départ attend-il un jour plus reposé ? (`fatigueDuTest`, écrit par le coach.) La saisie, elle, reste ouverte. */
+export const testAttendLeReposDe = (etatCoach: Lecture): boolean =>
+  (etatCoach.data as { data?: { testFatigue?: { actif?: unknown } | null } | null } | null)?.data?.testFatigue?.actif === true;
 
 /** La même règle, lectures comprises. */
 export async function testVmaAEviter(sb: Lecteur, userId: string, jour?: string): Promise<boolean> {

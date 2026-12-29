@@ -109,6 +109,8 @@ interface GhostRunnerProps {
   /** VMA inconnue, montre reliée et test permis (décidé côté serveur) : le bloc du test VMA à la
    *  place des allures de référence. Faux : rien à la place (pas de montre, ou test déconseillé). */
   proposerTestVma?: boolean;
+  /** Le coach a noté de la fatigue : le bandeau dit que le test attend. */
+  testAttend?: boolean;
 }
 
 interface Checkpoint {
@@ -166,7 +168,7 @@ export function nomLecture(l: { appareil: string | null; source: string | null }
   return l?.appareil?.trim() || l?.source?.trim() || "intervals.icu";
 }
 
-export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS_REFS, refsSaison = refsFc, cibleFiable = true, sensation: sensationPlan = false, sansChrono = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false, envoiMontre = true }: GhostRunnerProps) {
+export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS_REFS, refsSaison = refsFc, cibleFiable = true, sensation: sensationPlan = false, sansChrono = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false, testAttend = false, envoiMontre = true }: GhostRunnerProps) {
   // Les curseurs sont reliés à leur intitulé : sans cela un lecteur d'écran annonce
   // « curseur, 12 » sans dire de QUOI, et le libellé n'est pas cliquable.
   const cid = useId();
@@ -2341,7 +2343,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
             {/* Allures de référence — SEULEMENT sur une VMA mesurée (test, ou vraies séances).
                 Inconnue : le bloc du test si la montre est reliée et le test permis, sinon rien
                 (Cyprien, 29/11/2026). Le test se saisit ici même (`TestVmaBanner`, /api/vma). */}
-            {vma == null ? (proposerTestVma ? <div className="mb-6"><TestVmaBanner measured={false} /></div> : null) : (
+            {vma == null ? (proposerTestVma ? <div className="mb-6"><TestVmaBanner measured={false} attend={testAttend} /></div> : null) : (
             <div className="mb-6 rounded-2xl border border-zinc-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_18px_40px_-26px_rgba(16,24,40,0.2)]">
               <div className="mb-3.5 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-zinc-900">{d["ref.title"]}</h3>
