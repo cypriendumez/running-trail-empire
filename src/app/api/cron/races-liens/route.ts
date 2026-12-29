@@ -1,10 +1,11 @@
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
-import { UA_PACEVOBOT, siteExclu } from "@/lib/races/robot";
+import { lirePoliment } from "@/lib/races/lecturePolie";
+import { pageOfficielle } from "@/lib/races/veille";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { idEditeur } from "@/lib/compta/enregistrer";
-import { ETAT_VIDE, trancheAVerifier, appliquerResultats, urlsSignalees, type EtatLiens } from "@/lib/races/liens";
+import { ETAT_VIDE, trancheAVerifier, appliquerResultats, oublierNonSuivies, urlsSignalees, type EtatLiens } from "@/lib/races/liens";
 import { dateDeLaFiche, doitMettreAJour } from "@/lib/races/fiche";
 import { jourLocal } from "@/lib/streak/compute";
 
@@ -29,8 +30,15 @@ export const TYPE_ETAT = "races_liens";
  */
 const TAILLE_LOT = 120;
 const PAUSE_MS = 900;
+/**
+ * ⚠️ On s'arrête AVANT `maxDuration` (300 s) : coupée par Vercel, la route n'enregistrait pas son
+ * curseur et relisait la même tranche à chaque passage. Une lecture dure au plus 22 s (robots.txt
+ * 10 s, page 12 s), la dernière commence donc à 240 s au plus tard. La suite est lue au passage suivant.
+ */
+const BUDGET_MS = 240_000;
 
 export async function GET(req: Request) {
+  const debut = Date.now();
   const attendu = process.env.CRON_SECRET;
   if (!attendu || req.headers.get("authorization") !== `Bearer ${attendu}`) {
     return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
@@ -56,7 +64,9 @@ export async function GET(req: Request) {
       const u = String(r.registration_url ?? "");
       // Un site sur la liste d'opposition (lib/races/robot) n'est plus visité du tout —
       // finishers.com depuis la lecture de ses CGU (02/10/2026), jogging-plus.com aussi.
-      if (u && !vues.has(u) && !siteExclu(u)) { vues.add(u); urls.push(u); }
+      // 29/12/2026 : une plateforme d'inscription, un chronométreur ou un calendrier ne se lit
+      // JAMAIS ici (registre `ops/courses/SOURCES.md`). Seul le site de l'organisateur.
+      if (u && !vues.has(u) && pageOfficielle({ registration_url: u })) { vues.add(u); urls.push(u); }
     }
     if (data.length < 1000) break;
   }
@@ -69,11 +79,12 @@ export async function GET(req: Request) {
   const etat: EtatLiens = { ...ETAT_VIDE, ...((ligne?.data ?? {}) as Partial<EtatLiens>) };
 
   const aujourdhui = jourLocal();
-  const { tranche, suivant } = trancheAVerifier(urls, etat.curseur, TAILLE_LOT);
+  const { tranche } = trancheAVerifier(urls, etat.curseur, TAILLE_LOT);
   const resultats: { url: string; code: number }[] = [];
   let datesRafraichies = 0;
 
   for (const url of tranche) {
+    if (Date.now() - debut > BUDGET_MS) break;
     let code = 0;
     try {
       // ⚠️ GET ET NON HEAD, DEPUIS QUE CETTE VISITE SERT AUSSI À RAFRAÎCHIR LA DATE.
@@ -83,15 +94,12 @@ export async function GET(req: Request) {
       //    autorise l'exploration [⚠️ robots.txt seulement : ses CGU l'interdisent, il est sur la liste d'opposition depuis le 02/10/2026] et publie des données structurées. Comme on visite
       //    déjà ces pages pour contrôler le lien, on y lit la date au passage — une
       //    visite, deux bénéfices, et pas un octet de charge en plus pour la source.
-      const rep = await fetch(url, {
-        method: "GET", redirect: "follow", signal: AbortSignal.timeout(12000),
-        headers: {
-          // Un agent réaliste : une requête anonyme est refusée d'office, ce qui
-          // produirait des « indéterminé » à la chaîne et ne contrôlerait rien.
-          "User-Agent": UA_PACEVOBOT,
-          "Accept-Language": "fr-FR,fr;q=0.9",
-        },
+      // `lirePoliment` : PacevoBot déclaré, robots.txt respecté, liste d'opposition, y compris
+      // après une redirection. `null` = page à ne pas lire : code 0, indéterminé.
+      const rep = await lirePoliment(url, {
+        method: "GET", signal: AbortSignal.timeout(12000), headers: { "Accept-Language": "fr-FR,fr;q=0.9" },
       });
+      if (!rep) throw new Error("lecture refusée");
       code = rep.status;
       if (code >= 200 && code < 300) {
         const lue = dateDeLaFiche(await rep.text());
@@ -114,7 +122,9 @@ export async function GET(req: Request) {
     await new Promise((r) => setTimeout(r, PAUSE_MS));
   }
 
-  const nouvel = { ...appliquerResultats(etat, resultats), curseur: suivant };
+  // Le curseur avance de ce qui a été LU, pas de la tranche prévue.
+  const { suivant } = trancheAVerifier(urls, etat.curseur, resultats.length);
+  const nouvel = { ...oublierNonSuivies(appliquerResultats(etat, resultats), vues), curseur: resultats.length ? suivant : etat.curseur };
   const charge = {
     user_id: proprietaire, type: TYPE_ETAT,
     title: "Contrôle des liens d'inscription",

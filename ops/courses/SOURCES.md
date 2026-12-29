@@ -50,13 +50,13 @@ Pièces et synthèse hors dépôt : `sources-courses/annuaire-30-11/` (lots 1 à
 | Formulaire « Ajouter ma course » (organisateurs) | Voie de découverte propre : l'organisateur concède la réutilisation de ses données. Texte de CGU à écrire, GO de Cyprien. |
 | Recueils des actes administratifs des préfectures | Réutilisation en principe libre (CRPA L.321-1) mais données personnelles (L.322-2) ; aucun jeu ouvert de déclarations. |
 
-## 3. Refusées
+## 3. Refusées (toute ligne ajoutée ici s'ajoute aussi à `SITES_EXCLUS`, `src/lib/races/robot.ts` : sinon les robots continuent de lire le site)
 
 | Source | Clause ou raison (lue le 29/11/2026) |
 |---|---|
 | finishers.com | CGU en vigueur depuis le 27/10/2026 : art. 13.2 (droit du producteur sur le calendrier, dates, lieux, distances, dénivelés), 13.3 (opposition à la fouille de données), 13.4 (« sauf accord écrit préalable » : robots, collecte manuelle systématique, constitution d'un calendrier interdits), 13.5 (blocage et journaux de preuve). Permis : un lien simple vers une fiche (13.1). |
 | running.life (ex-jogging-plus.com) | Base d'un agrégateur, aucune licence écrite ; jogging-plus redirige vers running.life, souvent vers la page d'accueil du calendrier. |
-| Klikego, Njuko, Protiming, ATS-Sport, Le-Sportif, UTMB, Chronopuces, Yaka-Chrono, Timepulse, i-Run, Betrail, Jogging International, Trail Endurance Mag, FSGT | Conditions qui interdisent la reprise ou les robots (clauses citées dans le dossier de preuves). |
+| Klikego, Njuko, Protiming, ATS-Sport, Le-Sportif (lien interdit aussi), UTMB, Chronopuces, Yaka-Chrono, Timepulse, i-Run, Betrail, Jogging International, Trail Endurance Mag, FSGT | Conditions qui interdisent la reprise ou les robots (clauses citées dans le dossier de preuves). |
 | Kikourou, courseapied.net, 3wsport, RunTrail, Sporkrono, UFOLEP | Aucune licence écrite. |
 | Bases de la FFA (bases.athle.fr, calendrier) | `robots.txt` : `Disallow: /` ; aucun export ni API ouverts. |
 | ahotu, itra.run, ipitos, L'Équipe | Accès refusé au robot (403, 429) : non examinables, donc non utilisables. |

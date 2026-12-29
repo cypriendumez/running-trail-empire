@@ -22,10 +22,12 @@
  *   (lit `resultats-sites.jsonl` dans le même dossier que le cache)
  */
 import { UA_PACEVOBOT, siteExclu } from "../src/lib/races/robot";
+import { fetchSansOpposition } from "../src/lib/races/lecturePolie";
+import { reunirEditions } from "../src/lib/races/reunionEditions";
 import { readFileSync, existsSync, appendFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
-import { adressesEditions, pageTrouvee, editionSiteVerifiee, editionsDuSite, fusionEditions, memesEditions, reponseIncertaine, sansPagePartagee, type EditionResultats } from "../src/lib/races/editionsResultats";
+import { adressesEditions, pageTrouvee, editionSiteVerifiee, editionsDuSite, memesEditions, reponseIncertaine, sansPagePartagee, type EditionResultats } from "../src/lib/races/editionsResultats";
 import { nomCanonique } from "../src/lib/races/groupes";
 import { robotsAutorise } from "../src/lib/races/resultatsSite";
 
@@ -43,7 +45,7 @@ type LigneB = { verif: string; annee: number; ok: boolean; code?: number; finale
 
 async function ouvrir(url: string, lireCorps = false): Promise<{ code: number; finale: string; type: string; html: string | null }> {
   try {
-    const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "fr-FR" }, redirect: "follow", signal: AbortSignal.timeout(15000) });
+    const r = await fetchSansOpposition(url, { headers: { "User-Agent": UA, "Accept-Language": "fr-FR" }, signal: AbortSignal.timeout(15000) });
     const type = r.headers.get("content-type") ?? "";
     let html: string | null = null;
     if (lireCorps && r.ok && /html|xml/i.test(type)) html = (await r.text()).slice(0, 1_500_000);
@@ -173,7 +175,7 @@ async function main() {
   for (const l of lignes) {
     const deA = l.resultats_url ? A.get(l.resultats_url)?.editions ?? [] : [];
     const deB = l.site_officiel ? verifieesB(l.site_officiel) : [];
-    const editions = fusionEditions(deA, deB);
+    const editions = reunirEditions(deA, deB, l.resultats_editions);
     if (!editions.length) continue;
     const cle = JSON.stringify(editions);
     if (memesEditions(l.resultats_editions, editions)) { inchangees++; continue; }
