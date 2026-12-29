@@ -26,7 +26,7 @@ export function decodeEntitesUrl(u: string): string {
  * Sas Depart et DATAtourisme publient des liens vers lui : sans ce filtre, leur synchro
  * remettrait ceux que l'on vient de retirer.
  */
-const SITES_SANS_LIEN = /(^|\.)le-sportif\.(com|app)$/i;
+const SITES_SANS_LIEN = /(^|\.)le-?sportif\.(com|app)$/i;
 export function sansLienInterdit(url: string | null): string | null {
   if (!url) return null;
   try { return SITES_SANS_LIEN.test(new URL(decodeEntitesUrl(url.trim())).hostname) ? null : url; } catch { return url; }

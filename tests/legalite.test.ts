@@ -17,6 +17,7 @@ import { UA_PACEVOBOT, PAGE_ROBOT, SITES_EXCLUS, siteExclu } from "../src/lib/ra
 import { lienSortantPropre, lienClassementPropre } from "../src/lib/races/lienPropre";
 import { lignesSasDepart } from "../src/lib/races/sasdepartReleve";
 import { lignesDT } from "../src/lib/races/datatourisme";
+import { sansLienInterdit } from "../src/lib/races/lienPropre";
 import { reunirEditions } from "../src/lib/races/reunionEditions";
 import { oublierNonSuivies, urlsSignalees } from "../src/lib/races/liens";
 import { fetchSansOpposition, lirePoliment, RedirectionRefusee } from "../src/lib/races/lecturePolie";
@@ -353,7 +354,7 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     for (const u of ["https://www.klikego.com/inscription/x", "https://in.njuko.com/x", "https://www.protiming.fr/x", "https://ats-sport.com/x",
       "https://www.timepulse.fr/x", "https://www.chronopuces.fr/x", "https://yaka-chrono.com/x", "https://fr.milesrepublic.com/x",
       "https://www.i-run.fr/x", "https://raceup.org/x", "https://www.followmysport.com/x", "https://montblanc.utmb.world/x",
-      "https://le-sportif.app/x", "https://bases.athle.fr/x", "https://www.ufolep.org/x", "https://www.lequipe.fr/x", "https://www.kourse.fr/x", "https://ok-time.fr/x",
+      "https://le-sportif.app/x", "https://forms.registration4all.com/x", "https://bases.athle.fr/x", "https://www.ufolep.org/x", "https://www.lequipe.fr/x", "https://www.kourse.fr/x", "https://ok-time.fr/x",
       "https://www.trails-endurance.com/x", "https://www.ahotu.fr/x", "https://runtrail.fr/x", "https://sporkrono-inscriptions.fr/x", "https://pb-organisation.com/x", "https://gotiming.fr/x"]) {
       assert.equal(siteExclu(u), true, `${u} est refusé au registre mais reste lisible par les robots`);
     }
@@ -417,6 +418,12 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     assert.match(route, /oublierNonSuivies\(appliquerResultats\(etat, resultats\), vues\)/);
     assert.match(route, /if \(Date\.now\(\) - debut > BUDGET_MS\) break;/, "le passage n'a plus de budget de temps");
     assert.match(route, /trancheAVerifier\(urls, etat\.curseur, resultats\.length\)/, "le curseur avance plus loin que ce qui a été lu");
+  });
+
+  await t("lesportif.com (sans tiret) est un lien interdit, comme le-sportif.com", () => {
+    for (const u of ["http://lesportif.com/", "https://www.lesportif.com/x", "https://www.le-sportif.com/x", "https://le-sportif.app/x"]) assert.equal(sansLienInterdit(u), null, `${u} reviendrait à la prochaine synchro`);
+    assert.equal(sansLienInterdit("https://www.monsportif.com/x"), "https://www.monsportif.com/x");
+    assert.equal(sansLienInterdit("https://forms.registration4all.com/x"), "https://forms.registration4all.com/x", "un lien d'inscription permis est perdu");
   });
 
   await t("les flux d'actualités et les classements suivent la liste d'opposition", () => {
