@@ -163,6 +163,54 @@ test("un test déjà posé garde sa date tant qu'elle porte la séance VMA, sino
   assert.equal(placerTestVma(deuxVma, j(0), SANS_COURSE, TEST_VMA_REFAIT, j(2)).date, j(1), "le jour gardé est un footing : la VMA du mardi");
 });
 
+test("le Profil dit les vraies raisons d'attente, et ne promet plus « la séance VMA, le même effort », dans les cinq langues", () => {
+  const p = code("src/components/profile/TestVmaALaDemande.tsx"), champ = (c: string) => [...p.matchAll(new RegExp(`\\b${c}: "([^"]+)"`, "g"))].map((m) => m[1]);
+  const intro = champ("intro"), attente = champ("enAttente"); assert.equal(intro.length, 5); assert.equal(attente.length, 5);
+  for (const x of intro) { assert.match(x, /séance dure|hard sessions|harten Einheit|sesión dura|sessão dura/); assert.doesNotMatch(x, /même effort|same effort|dieselbe Belastung|mismo esfuerzo|mesmo esforço/); }
+  for (const x of attente) { assert.match(x, /sortie longue|long run|langen Lauf|tirada larga|treino longo/); assert.match(x, /séance dure|hard session|harten Einheit|sesión dura|sessão dura/); }
+});
+
+test("un test ANNONCÉ garde son jour quand le moteur y met maintenant un seuil : il prend sa place, jamais en plus", () => {
+  // 28/12/2026 : test annoncé la veille, « Seuil » le matin (36 fois en simulation chez un coureur à 31 km par semaine, VMA 14).
+  const S = (o: Record<number, string>) => [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, o[n] ?? "Endurance"));
+  const pose = (s: PlanDay[], le: string | null, ctx: object = {}, o: object = {}, from = j(0)) => placerTestVma(s, from, { ...SANS_COURSE, ...ctx }, TEST_VMA_REFAIT, le, o);
+  const types = (r: { semaine: PlanDay[] }) => r.semaine.map((d) => d.type);
+  for (const dure of ["Seuil", "Spécifique"]) {
+    const r = pose(S({ 1: dure, 5: "Sortie longue" }), j(1));
+    assert.equal(r.date, j(1), dure);
+    assert.deepEqual(types(r), ["Endurance", "Test", "Endurance", "Endurance", "Endurance", "Sortie longue", "Endurance"], `${dure} : remplacé, rien d'autre ne bouge`);
+    // Encore une VMA dans la semaine : le test va sur elle, comme avant, et le seuil ne bouge pas. Un échange posait le seuil complet
+    // d'un autre jour à la place de la « VMA (allégée) » d'un matin de fatigue (relecture du 29/12/2026).
+    for (const sansEchange of [false, true]) {
+      const e = pose(S({ 1: dure, 3: "VMA", 5: "Sortie longue" }), j(1), {}, { sansEchange });
+      assert.deepEqual(types(e), ["Endurance", dure, "Endurance", "Test", "Endurance", "Sortie longue", "Endurance"], `${dure}, sansEchange ${sansEchange}`);
+    }
+    // Matin de fatigue : le coach a raccourci la séance, le test n'y met pas 6 min à fond.
+    const fatigue = S({ 1: dure }).map((d) => (d.type === dure ? { ...d, title: `${d.title} (allégée)` } : d));
+    const f = pose(fatigue, j(1)); assert.equal(f.date, null, `${dure} allégé`); assert.deepEqual(f.semaine, fatigue);
+  }
+  assert.equal(pose(S({ 1: "Seuil" }), j(1), {}, { joursBloques: [j(1)] }).date, null, "jour bloqué par le coureur");
+  assert.equal(pose(S({ 0: "Seuil" }), j(0)).date, j(0), "le matin même");
+  assert.equal(pose(S({ 1: "Seuil" }), j(1), {}, { jourVoulu: j(1) }).date, j(1), "au jour qu'il avait choisi");
+  assert.equal(pose(S({ 6: "Seuil" }), j(6)).date, j(6), "le dernier jour affiché");
+  // Une VMA d'un jour déjà passé (avant `from`) ne compte plus : elle n'est plus à échanger.
+  assert.equal(pose(S({ 0: "VMA", 3: "Seuil" }), j(3), {}, {}, j(1)).date, j(3), "VMA du jour gelé");
+  // Jamais annoncé : la demande attend une VMA, comme avant.
+  assert.equal(pose(S({ 1: "Seuil" }), null).date, null, "pas encore annoncé");
+  assert.equal(pose(S({ 1: "Seuil" }), null, {}, { jourVoulu: j(1) }).date, null, "jour choisi mais jamais annoncé");
+  assert.equal(pose(S({ 2: "Seuil" }), j(1)).date, null, "le seuil est un autre jour : pas un jour dur de plus");
+  assert.equal(pose(S({ 1: "Seuil", 4: "VMA" }), j(1), {}, { jourVoulu: j(4) }).date, j(4), "il a choisi un autre jour depuis");
+  // Les mêmes interdits que partout.
+  assert.equal(pose(S({ 1: "Seuil" }), j(1), { prochaineCourse: { date: j(11) } }).date, null, "course à dix jours");
+  assert.equal(pose(S({ 1: "Seuil" }), j(1), { recuperation: {} }).date, null, "récupération d'une course");
+  assert.equal(pose(S({ 1: "Seuil" }), j(1), {}, { joursDurs: new Set([j(0)]) }).date, null, "lendemain d'un jour dur couru");
+  assert.equal(pose(S({ 0: "Sortie longue", 1: "Seuil" }), j(1)).date, null, "lendemain d'une sortie longue prévue");
+  assert.equal(pose(S({ 1: "Seuil", 2: "Sortie longue" }), j(1)).date, null, "veille d'une sortie longue");
+  assert.equal(pose(S({ 1: "Seuil" }), j(1), {}, { pasAvant: j(3) }).date, null, "consignes du kiné finies depuis peu, ou sortie longue déclarée");
+  assert.equal(pose([...S({}).filter((d) => d.date !== j(1)), jourPlan(1, "Seuil", { moment: "matin" }), jourPlan(1, "Seuil", { moment: "soir" })], j(1)).date, null, "double seuil");
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) assert.doesNotMatch(TEST_VMA_REFAIT[l].why, /VMA de la semaine|VO2max session|VMA-Einheit|sesión de VMA|sessão de VMA/, `${l} : il peut remplacer un seuil`);
+});
+
 test("une course proche ne bloque pas la DEMANDE (seulement le jour du test) ; la santé, si", () => {
   // Cas réel du 21/12/2026 : objectif 5 km le 19/12, le Profil cachait le bouton jusqu'au 23/12 et le coureur
   // voyait un bloc sans bouton. La course n'interdit que le JOUR du test (`placerTestVma`, testé plus haut).

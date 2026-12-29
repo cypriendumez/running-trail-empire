@@ -16,7 +16,7 @@ import { LanguageProvider } from "../src/lib/i18n/LanguageProvider";
 import { LongueAvancee } from "../src/components/dashboard/LongueAvancee";
 import { testVmaPasAvant } from "../src/lib/coach/testVmaDemande";
 import { buildWeekPlan } from "../src/lib/ai/autoPlan";
-import { TYPE_LONGUE_AVANCEE, etatLongueAvancee, joursDepuisLongueAvancee, kmParJour, lireLongueAvancee, questionLongue, seancesDuPlan, type EtatLongue } from "../src/lib/coach/longueAvancee";
+import { TYPE_LONGUE_AVANCEE, couruParJour, etatLongueAvancee, joursDepuisLongueAvancee, kmParJour, lireLongueAvancee, questionLongue, seancesDuPlan, type EtatLongue } from "../src/lib/coach/longueAvancee";
 import { allegerApresLongue } from "../src/lib/coach/allegerApresLongue";
 import { PLAN_T } from "../src/lib/ai/planI18n";
 import { TITRE_KINE } from "../src/lib/coach/consignesPlan";
@@ -245,6 +245,28 @@ conclure(async () => {
     assert.equal(kmParJour([{ date: S, sport: "run", distance_km: 8 }, { date: `${S}T08:00:00`, sport: "run", distance_km: 12 }, { date: S, sport: "bike", distance_km: 60 }], (s) => s === "run")(S), 12, "le vélo ne compte pas");
   });
 
+  await test("un « non » cliqué par erreur s'annule tant que la question se poserait encore, puis s'éteint", () => {
+    const reponse = { date: S, longue: false, prevueLe: D }, e = (o: Partial<Parameters<typeof etatLongueAvancee>[0]> = {}) => etatLongueAvancee({ today: D, kmLe: km({ [S]: 12 }), prescriptions: posees, reponse, ...o });
+    for (const today of [S, D]) assert.deepEqual(e({ today }), { etat: "gardee", date: S, prevueLe: D });
+    assert.equal(e({ today: "2027-03-22" }), null, "le lendemain de la sortie longue");
+    assert.equal(e({ kmLe: km({ [S]: 12, [D]: 12 }) }), null, "sortie longue courue : plus rien à annuler");
+    assert.equal(e({ prescriptions: [P(D, "Endurance", 9)] }), null, "plus de sortie longue au plan");
+    assert.equal(e({ reponse: { ...reponse, annulee: true } })?.etat, "question", "un « oui » repris repose la question");
+    assert.equal(e({ reponse: { date: "2027-03-13", longue: false, prevueLe: "2027-03-14" } })?.etat, "question", "le « non » d'une autre semaine ne cache pas la question");
+  });
+
+  await test("une course à 0 km le jour prévu : ni question sans effet, ni mise à jour annoncée qui ne vient pas", () => {
+    const seances = [{ date: S, sport: "run", distance_km: 12 }, { date: D, sport: "run", distance_km: 0 }, { date: S, sport: "bike", distance_km: 40 }], run = (s: unknown) => s === "run";
+    const couruLe = couruParJour(seances, run), kmLe = kmParJour(seances, run), o = { today: D, kmLe, couruLe, prescriptions: posees };
+    assert.equal(couruLe(D), true); assert.equal(couruParJour([{ date: D, sport: "bike" }], run)(D), false, "un vélo ne compte pas");
+    assert.equal(etatLongueAvancee({ ...o, reponse: null }), null); assert.equal(etatLongueAvancee({ ...o, couruLe: undefined, reponse: null })?.etat, "question", "précondition");
+    const reponse = { date: S, longue: true, prevueLe: D };
+    assert.deepEqual(etatLongueAvancee({ ...o, reponse }), { etat: "notee", date: S, prevueLe: D, retiree: false, courue: true });
+    assert.deepEqual(etatLongueAvancee({ ...o, couruLe: couruParJour(seances.slice(0, 1), run), reponse }), { etat: "notee", date: S, prevueLe: D, retiree: false });
+    // Le soir même, la course d'aujourd'hui EST la sortie déclarée : la question se pose.
+    assert.equal(etatLongueAvancee({ ...o, today: S, couruLe: couruParJour(seances.slice(0, 1), run), reponse: null })?.etat, "question");
+  });
+
   /** Une base en mémoire : chaque écriture s'y voit, chaque opération peut tomber en panne. */
   function base(tables: Record<string, L[]>, panne?: (table: string, op: string) => boolean) {
     const admin = { from(t: string) {
@@ -282,6 +304,14 @@ conclure(async () => {
     assert.equal(plans.length, 3, "deux « oui » et une annulation refont le plan");
     assert.equal((await rep(S, true)).status, 409, "plus de question après un « non »");
     const neuf = depart(); await rep(S, false, neuf); assert.equal(plans.length, 3, "un premier « non » ne refait rien");
+    // « Non » par erreur : « Annuler » l'efface sans refaire le plan, la question revient, et le « oui » passe.
+    const non = () => neuf.notifications.filter((x) => x.user_id === "u" && x.type === TYPE_LONGUE_AVANCEE).map((x) => x.data);
+    assert.deepEqual(await rep(S, false, neuf), { status: 200, corps: { ok: true } }, "« Non » en double clic"); assert.deepEqual(non(), [{ date: S, longue: false, prevueLe: D }]);
+    assert.deepEqual(await rep(S, null, neuf), { status: 200, corps: { ok: true } }); assert.deepEqual(non(), []); assert.equal(plans.length, 3, "annuler un « non » ne refait rien");
+    assert.ok(neuf.notifications.some((x) => x.user_id === "v" && x.type === TYPE_LONGUE_AVANCEE), "la réponse d'un autre coureur reste");
+    assert.equal((await rep(S, null, neuf)).status, 409, "plus rien à annuler"); assert.equal((await rep(S, true, neuf)).status, 200); assert.equal(plans.length, 4);
+    // Une course à 0 km le jour prévu : la question ne se pose plus, le serveur refuse aussi.
+    const zero = depart(); zero.workouts.push({ user_id: "u", date: D, sport: "run", distance_km: 0 }); assert.equal((await rep(S, true, zero)).status, 409);
     assert.ok(tables.notifications.some((x) => x.user_id === "v" && x.type === TYPE_LONGUE_AVANCEE), "la réponse d'un autre coureur reste");
   });
 
@@ -297,6 +327,12 @@ conclure(async () => {
     const annuler = (panne?: (a: string, b: string) => boolean) => repondreLongue(base(t, panne), { userId: "u", today: D, date: S, longue: null }, deps);
     assert.equal((await annuler((_, b) => b === "modifier")).status, 500); assert.ok(t.notifications.some((x) => x.user_id === "u" && x.type === TYPE_LONGUE_AVANCEE && (x.data as L).longue === true));
     assert.equal((await annuler((_, b) => b === "ecrire" || b === "retirer")).status, 200, "annuler tient en une écriture : il ne peut pas s'arrêter à moitié");
+  });
+
+  await test("« Annuler » un « non » en panne : erreur dite, le « non » reste", async () => {
+    const t = depart(); t.notifications.unshift({ user_id: "u", type: TYPE_LONGUE_AVANCEE, data: { date: S, longue: false, prevueLe: D } });
+    const r = await repondreLongue(base(t, (a, b) => a === "notifications" && b === "retirer"), { userId: "u", today: D, date: S, longue: null }, { replanifier: (async () => ({ processed: true })) as never });
+    assert.equal(r.status, 500); assert.equal(r.corps.code, "enregistrement"); assert.ok(t.notifications.some((x) => x.user_id === "u" && x.type === TYPE_LONGUE_AVANCEE));
   });
 
   await test("la route lit l'identifiant dans la session et le jour du coureur ; l'accueil reçoit l'état calculé", () => {
@@ -315,12 +351,12 @@ conclure(async () => {
     assert.match(coach, /avantDepart: semaineCoupee, allegee: ctx\.weekPlan\.longueAvancee != null \|\| week !== semaineAvecTest,/, "le volume annoncé dépasse ce que la semaine allégée porte");
     assert.match(coach, /const ajuste = \{ \.\.\.ajusteBrut, week: apresLongueDeclaree\(ctx, ajusteBrut\.week, jourPlan\) \};/, "« décaler » et « échanger » repassent par l'allégement");
     const carte = code("src/components/dashboard/LongueAvancee.tsx");
-    assert.match(carte, /reponse === "annuler"\) toast\.success\(j\.replanifie === true \? t\.annulee : t\.plusTard\)/, "plan pas refait : l'écran le dit");
+    assert.match(carte, /etat\.etat === "notee" && reponse === "annuler"\) toast\.success\(j\.replanifie === true \? t\.annulee : t\.plusTard\)/, "plan pas refait : l'écran le dit");
     assert.match(carte, /const longue = reponse === "annuler" \? null : reponse === "oui";/); assert.match(carte, /body: JSON\.stringify\(\{ date: etat\.date, longue \}\)/);
     assert.match(carte, /if \(r\.status === 409\) toast\(t\.perimee\)/, "question périmée : l'écran le dit");
     assert.match(carte, /if \(r\.status !== 409 && \(!r\.ok \|\| !j\?\.ok\)\) \{ setErreur\(messageApi\(j, lang, t\.erreur\)\); return; \}/);
     assert.equal((carte.match(/\{erreur && <p role="alert"/g) ?? []).length, 2, "l'erreur se lit dans les deux états");
-    assert.match(accueil, /etatLongueAvancee\(\{\s*today: streakToday, kmLe: kmParJour\([\s\S]*?prescriptions: seancesDuPlan\(streakPlanRes\.data\),\s*reponse: lireLongueAvancee\(\(\(longueRes\.data/);
+    assert.match(accueil, /etatLongueAvancee\(\{\s*today: streakToday, kmLe: kmParJour\([\s\S]*?couruLe: couruParJour\([\s\S]*?prescriptions: seancesDuPlan\(streakPlanRes\.data\),\s*reponse: lireLongueAvancee\(\(\(longueRes\.data/);
     assert.match(carte, /t\.plusTard\);\n\s*relire\(\(\) => router\.refresh\(\)\);\n/, "l'accueil est relu après chaque réponse"); assert.match(carte, /finally \{ setEnvoi\(null\); \}/, "les boutons se débloquent"); assert.equal((carte.match(/disabled=\{occupe\}/g) ?? []).length, 3, "les trois boutons attendent la relecture");
   });
 
@@ -336,8 +372,11 @@ conclure(async () => {
     for (const [lang, km, samedi] of [["fr", "11,9", "samedi"], ["en", "11.9", "Saturday"], ["de", "11,9", "Samstag"], ["es", "11,9", "sábado"], ["pt", "11,9", "no sábado"]]) {
       const q = rendu(lang, { etat: "question", date: S, km: 11.9, prevueLe: D }), n = rendu(lang, { etat: "notee", date: S, prevueLe: D, retiree: true }), a = rendu(lang, { etat: "notee", date: S, prevueLe: D, retiree: false });
       assert.ok(q.includes(`${km} km`) && q.includes(samedi) && n.includes(samedi), `${lang} : ${q}`); assert.notEqual(n, a);
-      for (const x of [q, n, a]) { assert.doesNotMatch(x, /[{}]|undefined/); vus.add(x); }
+      const g = rendu(lang, { etat: "gardee", date: S, prevueLe: D }), c = rendu(lang, { etat: "notee", date: S, prevueLe: D, retiree: false, courue: true });
+      assert.ok(n.startsWith(c.split("|").filter(Boolean)[0]) || n.includes(c.split("|").filter(Boolean)[0]), `${lang} : ${c}`); assert.ok(c.length < a.length, `${lang} : aucune mise à jour annoncée`);
+      const annuler = n.split("|").filter(Boolean).pop()!; assert.ok(g.includes(annuler) && c.includes(annuler), `${lang} : « Annuler » absent`);
+      for (const x of [q, n, a, g, c]) { assert.doesNotMatch(x, /[{}]|undefined/); vus.add(x); }
     }
-    assert.equal(vus.size, 15, "une langue retombe sur une autre");
+    assert.equal(vus.size, 25, "une langue retombe sur une autre");
   });
 });

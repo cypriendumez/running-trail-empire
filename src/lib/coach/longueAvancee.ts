@@ -38,12 +38,12 @@ export function joursDepuisLongueAvancee(r: LongueAvancee | null, today: string,
  * encore courue, elle en vaut au moins 80 %, et elle dépasse de plus de 10 % ce que le plan posait ce jour-là.
  * `prescriptions` : une seule ligne par jour et par moment, la plus récente (`seancesDuPlan`).
  */
-export function questionLongue(o: { today: string; kmLe: (jour: string) => number; prescriptions: (PrescriptionJour & { date?: unknown })[]; reponse: LongueAvancee | null }): QuestionLongue | null {
+export function questionLongue(o: { today: string; kmLe: (jour: string) => number; /** Une course enregistrée ce jour-là, même à 0 km (tapis, distance perdue). Absent : lu sur les kilomètres. */ couruLe?: (jour: string) => boolean; prescriptions: (PrescriptionJour & { date?: unknown })[]; reponse: LongueAvancee | null }): QuestionLongue | null {
   const du = (jour: string) => o.prescriptions.filter((p) => String(p.date ?? "").slice(0, 10) === jour);
   const estLongue = (p: PrescriptionJour) => /^sortie longue$/i.test(String(p.sessionType ?? ""));
   for (const date of [o.today, decaleJour(o.today, -1)]) {
     const prevueLe = decaleJour(date, 1), km = o.kmLe(date);
-    if (!(km > 0) || (o.reponse?.date === date && !o.reponse.annulee) || o.kmLe(prevueLe) > 0) continue;
+    if (!(km > 0) || (o.reponse?.date === date && !o.reponse.annulee) || o.kmLe(prevueLe) > 0 || o.couruLe?.(prevueLe)) continue;
     if (du(date).some((p) => estLongue(p) || /^course$/i.test(String(p.sessionType ?? "")))) continue;
     const prevueKm = Math.max(0, ...du(prevueLe).filter(estLongue).map((p) => kmPrevu(p) ?? 0));
     const poseKm = Math.max(0, ...du(date).map((p) => kmPrevu(p) ?? 0));
@@ -52,15 +52,20 @@ export function questionLongue(o: { today: string; kmLe: (jour: string) => numbe
   return null;
 }
 
-/** Ce que l'accueil montre : la question, ou la réponse « oui » encore d'actualité (avec « Annuler »), ou rien. */
-export type EtatLongue = { etat: "question"; date: string; km: number; prevueLe: string } | { etat: "notee"; date: string; prevueLe: string; retiree: boolean };
+/**
+ * Ce que l'accueil montre : la question, ou la réponse encore d'actualité (avec « Annuler »), ou rien.
+ * · `gardee` (28/12/2026) : un « non » cliqué par erreur était définitif. Il s'annule tant que la question se poserait encore.
+ * · `courue` : une course est déjà enregistrée le jour prévu, même à 0 km. Le coach ne change plus cette journée : l'écran n'annonce rien.
+ */
+export type EtatLongue = { etat: "question"; date: string; km: number; prevueLe: string } | { etat: "notee"; date: string; prevueLe: string; retiree: boolean; courue?: true } | { etat: "gardee"; date: string; prevueLe: string };
 
 export function etatLongueAvancee(o: Parameters<typeof questionLongue>[0]): EtatLongue | null {
   const r = o.reponse;
   if (r?.longue && r.prevueLe >= o.today && joursDepuisLongueAvancee(r, o.today, o.kmLe) != null) {
     const encorePosee = o.prescriptions.some((p) => String(p.date ?? "").slice(0, 10) === r.prevueLe && /^sortie longue$/i.test(String(p.sessionType ?? "")));
-    return { etat: "notee", date: r.date, prevueLe: r.prevueLe, retiree: !encorePosee };
+    return { etat: "notee", date: r.date, prevueLe: r.prevueLe, retiree: !encorePosee, ...(o.kmLe(r.prevueLe) > 0 || o.couruLe?.(r.prevueLe) ? { courue: true as const } : {}) };
   }
+  if (r && !r.longue && !r.annulee && questionLongue({ ...o, reponse: null })?.date === r.date) return { etat: "gardee", date: r.date, prevueLe: r.prevueLe };
   const q = questionLongue(o);
   return q && { etat: "question", date: q.date, km: q.km, prevueLe: q.prevueLe };
 }
@@ -68,6 +73,10 @@ export function etatLongueAvancee(o: Parameters<typeof questionLongue>[0]): Etat
 /** La plus longue sortie de COURSE d'un jour, en kilomètres (0 sans course) : la même lecture que le coach. */
 export const kmParJour = (seances: { date?: unknown; sport?: string | null; distance_km?: number | null }[], estCourse: (sport: string | null | undefined) => boolean) =>
   (jour: string) => Math.max(0, ...seances.filter((s) => estCourse(s.sport) && String(s.date ?? "").slice(0, 10) === jour).map((s) => Number(s.distance_km) || 0));
+
+/** Une course enregistrée ce jour-là, quelle que soit sa distance : la même lecture que le coach (`sortiesRecentes`). */
+export const couruParJour = (seances: { date?: unknown; sport?: string | null }[], estCourse: (sport: string | null | undefined) => boolean) =>
+  (jour: string) => seances.some((s) => estCourse(s.sport) && String(s.date ?? "").slice(0, 10) === jour);
 
 /** Les séances du plan, une par créneau, la plus récente. `lignes` : `coach_session`, triées par `created_at` DÉCROISSANT. */
 export const seancesDuPlan = (lignes: unknown): PrescriptionJour[] =>

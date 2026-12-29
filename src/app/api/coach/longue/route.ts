@@ -10,7 +10,7 @@ import { aujourdhui, fuseauOuDefaut } from "@/lib/time/fuseau";
 //  « C'ÉTAIT TA SORTIE LONGUE ? » — 27/12/2026, `lib/coach/longueAvancee`.
 //
 //  POST { date, longue } : la réponse est enregistrée (une ligne par compte), puis le plan est rebâti. « Annuler » envoie
-//  `longue: null` et retire la réponse. Le navigateur n'envoie que sa réponse : la question est RECALCULÉE ici, et une date qui n'en a pas est
+//  `longue: null` et retire la réponse, « oui » ou « non ». Le navigateur n'envoie que sa réponse : la question est RECALCULÉE ici, et une date qui n'en a pas est
 //  refusée (409). Un « non » ne change pas le plan : il n'est pas rebâti.
 // ─────────────────────────────────────────────────────────────────────
 export async function POST(req: Request) {

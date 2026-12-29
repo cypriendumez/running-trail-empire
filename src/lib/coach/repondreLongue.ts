@@ -2,7 +2,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
-import { TYPE_LONGUE_AVANCEE, etatLongueAvancee, kmParJour, lireLongueAvancee, seancesDuPlan } from "@/lib/coach/longueAvancee";
+import { TYPE_LONGUE_AVANCEE, couruParJour, etatLongueAvancee, kmParJour, lireLongueAvancee, seancesDuPlan } from "@/lib/coach/longueAvancee";
 import { isRun } from "@/lib/intervals/sport";
 import { decaleJour } from "@/lib/streak/compute";
 
@@ -24,12 +24,22 @@ export async function repondreLongue(admin: SupabaseClient, o: { userId: string;
   if (panne) return echec("Question de la sortie longue illisible", panne);
 
   const etat = etatLongueAvancee({
-    today, kmLe: kmParJour((seances.data ?? []) as Parameters<typeof kmParJour>[0], isRun),
+    today, kmLe: kmParJour((seances.data ?? []) as Parameters<typeof kmParJour>[0], isRun), couruLe: couruParJour((seances.data ?? []) as Parameters<typeof couruParJour>[0], isRun),
     prescriptions: seancesDuPlan(prescrites.data),
     reponse: lireLongueAvancee(((reponses.data ?? []) as { data?: unknown }[])[0]?.data),
   });
-  // « Annuler » ne vaut que pour un « oui » enregistré, « non » que pour une question ; un « oui » répété (double clic) passe.
-  if (!etat || etat.date !== o.date || (etat.etat === "question" ? o.longue === null : o.longue === false)) return { status: 409, corps: { error: "question_passee" } };
+  // « Annuler » ne vaut que pour une réponse enregistrée ; la même réponse répétée (double clic) passe, la réponse contraire non.
+  const refusee = etat?.etat === "question" ? null : etat?.etat === "gardee";
+  if (!etat || etat.date !== o.date || o.longue === refusee) return { status: 409, corps: { error: "question_passee" } };
+
+  if (etat.etat === "gardee") {
+    // « Non » annulé : la réponse s'efface et la question revient. Le « non » n'avait rien changé au plan, il n'est pas rebâti.
+    if (o.longue === null) {
+      const { error } = await admin.from("notifications").delete().eq("user_id", o.userId).eq("type", TYPE_LONGUE_AVANCEE);
+      if (error) return echec("Annulation du « non » sur la sortie longue non enregistrée", error);
+    }
+    return { status: 200, corps: { ok: true } };
+  }
 
   if (o.longue === null) {
     // « Annuler » garde une trace, en UNE écriture : le jour prévu déjà entamé (une marche), le coach doit savoir qu'il rend la sortie
