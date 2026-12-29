@@ -89,9 +89,18 @@ const REFAIRE: Record<string, Partial<(typeof T)[string]>> = {
   pt: { eyebrow: "Novo teste", titre: "Introduz o teu teste de VAM", intro: "Correste o teu teste de 6 min? Introduz a tua distância: a tua VAM, ritmos e nível são atualizados.", valider: "Atualizar a minha VAM", merci: "Guardado: os teus ritmos estão atualizados." },
 };
 
-export function TestVmaBanner({ measured, refaire = false }: { measured: boolean; refaire?: boolean }) {
+/** De la fatigue (29/12/2026) : le coach repousse le test. Vrai aussi le soir d'une bonne nuit, et quand le test est déjà à demain. */
+const ATTEND: Record<string, Partial<(typeof T)[string]>> = {
+  fr: { titre: "Ton test VMA attend un peu", intro: "Pour être juste, ce test se court reposé, sans fatigue. Ton coach te le propose dès que tu es en forme. Tu l'as déjà fait\u00a0? Entre ta distance ci-dessous." },
+  en: { titre: "Your vVO2max test can wait", intro: "To be accurate, this test needs fresh legs and no fatigue. Your coach suggests it as soon as you're in good shape. Already done it? Enter your distance below." },
+  de: { titre: "Dein vVO2max-Test wartet noch", intro: "Damit er stimmt, läufst du diesen Test ausgeruht, ohne Müdigkeit. Dein Coach schlägt ihn dir vor, sobald du fit bist. Schon gemacht? Trag deine Distanz unten ein." },
+  es: { titre: "Tu test de VAM puede esperar", intro: "Para que sea fiable, este test se corre descansado, sin fatiga. Tu entrenador te lo propone en cuanto estés en forma. ¿Ya lo has hecho? Introduce tu distancia abajo." },
+  pt: { titre: "O teu teste de VAM pode esperar", intro: "Para ser fiável, este teste corre-se descansado, sem fadiga. O teu treinador propõe-to assim que estiveres em forma. Já o fizeste? Insere a tua distância abaixo." },
+};
+
+export function TestVmaBanner({ measured, refaire = false, attend = false }: { measured: boolean; refaire?: boolean; attend?: boolean }) {
   const { lang } = useT();
-  const t = { ...(T[lang] ?? T.fr), ...(refaire ? REFAIRE[lang] ?? REFAIRE.fr : {}) };
+  const t = { ...(T[lang] ?? T.fr), ...(refaire ? REFAIRE[lang] ?? REFAIRE.fr : attend ? ATTEND[lang] ?? ATTEND.fr : {}) };
   const router = useRouter();
   // « 16,5 » comme « 16.5 » : `parseFloat` s'arrête à la virgule (16,5 → 16).
   const nombre = (v: string) => parseFloat(String(v).replace(",", "."));

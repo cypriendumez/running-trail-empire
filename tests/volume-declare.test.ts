@@ -222,7 +222,7 @@ async function main() {
     for (const o of [{ profil: { peut_courir_30min: false } }, { notifs: () => [{ id: "a", user_id: "u", type: TYPE_APTITUDE, created_at: `${DEPARTS[0]}T08:00:00Z`, data: { oui: ["maladieConnue"], date: DEPARTS[0], avisMedecin: null } }] }] as Partial<Cas>[]) assert.ok(!JSON.stringify((await plan({ inscrit: DEPARTS[0], jour: 20, km: 0, testLe: -10, ...o })).ctx.readiness.reasonsAll).includes(PREMIERES_SEANCES_T.fr), JSON.stringify(o));
     const cooper = (x: { ctx: unknown }) => /propose-lui un test simple/.test((x.ctx as { text: string }).text);
     assert.equal(cooper(p), false, "le coach propose un test à fond à qui ne court plus"); assert.equal(cooper(await plan({ inscrit: DEPARTS[0], km: 60, vma: false })), true);
-    assert.match(readFileSync("src/lib/ai/autoCoach.ts", "utf8"), /if \(testVmaDu [^\n]*&& !ctx\.testVmaApresPremieresSeances && place/);
+    assert.match(readFileSync("src/lib/ai/autoCoach.ts", "utf8"), /if \(testVmaDu [^\n]*&& !ctx\.testVmaApresPremieresSeances && !fatigueQuiDure && place/);
   });
   await test("aucune marche aux échéances : petit volume, J13 à J30 sans séance, J50 à J64 en courant ce qu'il a dit", async () => {
     for (const inscrit of DEPARTS) for (const km of [0, 8]) for (const jour of [13, 14, 15, 16, 21, 28, 29, 30, 56, 57]) { const p = await plan({ inscrit, jour, km, profil: { days_per_week: 3 } }); entre(p.km, 5, 9, `${km} km, rien vu, J${jour}`); assert.ok(poses(p.semaine) <= 9, `J${jour} : ${poses(p.semaine)} km posés`); }

@@ -131,7 +131,7 @@ const dures = (p: PlanDay[]) => p.filter((d) => /^(VMA|Seuil|Spécifique|Côtes)
     }
     const src = code("src/lib/ai/autoCoach.ts");
     assert.match(src, /placerTestVma\([^;]*joursBloques: ctx\.joursBloques/); assert.match(src, /return prescrireTestVma\([^;]*joursBloques: ctx\.joursBloques/);
-    assert.match(src, /while \(ctx\.joursBloques\?\.includes\(jourTest\) \|\| dures\.has\(decaleJour\(jourTest, -1\)\)\) jourTest = decaleJour\(jourTest, 1\)/);
+    assert.match(src, /const saute = \(d: string\) => dures\.has\(decaleJour\(d, -1\)\) \|\| \(o\.sauteAujourdhui && d === jour\);\s*while \(ctx\.joursBloques\?\.includes\(jourTest\) \|\| saute\(jourTest\)\) jourTest = decaleJour\(jourTest, 1\)/);
   });
   await test("sans objectif : « footings » enlève toute vitesse et le dit, « vitesse » en garde une au plus", async () => {
     const rien = await contexte(), f = await contexte([veut("footings")]), v = await contexte([veut("vitesse")]);

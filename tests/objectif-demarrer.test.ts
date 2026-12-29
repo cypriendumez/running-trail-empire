@@ -212,10 +212,19 @@ async function main() {
     assert.ok(venir.includes(`${AUJ} Seuil du jour`), `la séance du jour, déjà courue, est effacée par le test : ${venir.join(" | ")}`);
     assert.ok(!venir.some((l) => /Ancien/.test(l)), `l'ancien plan survit à côté du test : ${venir.join(" | ")}`);
     assert.equal(pose.planReconstruit, true);
-    // Contre-épreuve : rien de couru aujourd'hui → le test est posé aujourd'hui.
-    const libre = sansVma(false);
-    await setRaceObjective(fauxClient(libre), U, OBJECTIF, { autoCoach: autoCoachForUser });
-    assert.deepEqual(testsVma(libre), [AUJ], "sans séance du jour, le test n'est plus posé aujourd'hui : la sonde ne prouve rien");
+    // Contre-épreuve : rien de couru aujourd'hui → le test est posé aujourd'hui le matin ; après 14 h, la séance prévue reste et il est à demain
+    // (29/12/2026). L'heure est FIXÉE : lue sur la machine, elle rendait ce test rouge l'après-midi seulement.
+    const VraieDate = Date;
+    for (const [heure, attendu] of [["08", AUJ], ["17", decale(1)]] as const) {
+      const fixe = VraieDate.parse(`${AUJ}T${heure}:00:00Z`);
+      globalThis.Date = class extends VraieDate { constructor(...x: unknown[]) { super(...((x.length ? x : [fixe]) as [number])); } static now() { return fixe; } } as DateConstructor;
+      try {
+        const libre = sansVma(false);
+        await setRaceObjective(fauxClient(libre), U, OBJECTIF, { autoCoach: autoCoachForUser });
+        assert.deepEqual(testsVma(libre), [attendu], `à ${heure} h, sans séance courue : test au mauvais jour, la sonde ne prouve rien`);
+        assert.equal(titresAVenir(libre).includes(`${AUJ} Seuil du jour`), heure === "17", `à ${heure} h : séance du jour`);
+      } finally { globalThis.Date = VraieDate; }
+    }
   });
 
   await test("sans VMA, écriture du test REFUSÉE : le plan précédent est remis, l'échec journalisé, l'écran le dit (succesSansPlan)", async () => {
