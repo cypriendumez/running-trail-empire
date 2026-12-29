@@ -74,6 +74,14 @@ export type TexteTest = { title: string; detail: string; why: string; tags: stri
  * semaine ne change donc pas. Il faut un jour simple (Endurance, Récup ou Repos), sans séance dure la veille ni le
  * lendemain, et les mêmes règles de course. Le jour ne convient pas : le test suit la séance VMA, jamais AVANT le
  * jour choisi. Jour choisi au-delà de la semaine : pas de test cette semaine.
+ *
+ * UN TEST ANNONCÉ NE CÈDE PLUS SA PLACE AU SEUIL DU MATIN (28/12/2026). Chez un coureur à la limite de volume pour sa VMA (31 km par semaine, VMA 14), une seule
+ * nuit faisait passer la séance dure de la semaine de VMA à seuil (facteur limitant, coachContext) : test annoncé la veille, seuil le
+ * matin, 36 fois en simulation, même en suivant son plan. Au jour déjà posé, et si la semaine n'a plus de VMA, le test prend donc la
+ * place du seuil ou de la séance spécifique de ce jour-là. Jamais une séance dure de plus, ni un jour dur de plus. Deux limites
+ * (relectures du 29/12/2026) : pas à la place d'une séance « (allégée) » (4 h 30 de sommeil : le coach raccourcit le seuil, le test
+ * mettait 6 min à fond) ; et le seuil parti à un autre jour, le test attend. Le jour annoncé peut donc encore bouger : s'il reste une
+ * VMA plus loin dans la semaine, le test va sur elle.
  */
 export function placerTestVma(
   semaine: readonly PlanDay[], from: string,
@@ -122,7 +130,7 @@ export function placerTestVma(
   // Sur un jour simple, hors du jour de la séance VMA : rend le jour de la VMA échangée, ou null.
   // ⚠️ TOUJOURS UNE VMA CÉDÉE (avis @HeadCoach, 21/12/2026) : un test « gardé sur place » sans séance VMA à remplacer
   // s'ajoutait à la qualité choisie par le moteur (semaine allégée, seuil à la place…). Pas de VMA : pas de test,
-  // la demande attend. Le test peut alors changer de jour, jamais s'ajouter à la charge.
+  // la demande attend (sauf au jour déjà annoncé, `surLeSeuil`). Le test peut alors changer de jour, jamais s'ajouter à la charge.
   const ailleurs = (date: string): string | null => {
     if (sansEchange || joursBloques.includes(date)) return null;
     if (!["Endurance", "Récup", "Repos"].includes(seul(date)?.type ?? "") || !pasDeCourse(date)) return null;
@@ -137,9 +145,14 @@ export function placerTestVma(
     if (decale(date, 1) !== vma && du(decale(date, 1)).some((d) => DURES.has(d.type))) return null;
     return vma;
   };
-  const essai = (date: string | null): { date: string; vma: string | null } | null => {
+  // Le test annoncé, au jour où le moteur met maintenant un seuil et plus aucune VMA dans la semaine : il prend sa place.
+  // L'allègement ne se lit que dans le titre français, canonique (autoPlan, étape 7).
+  const surLeSeuil = (date: string) => ["Seuil", "Spécifique"].includes(seul(date)?.type ?? "") && !/ \(allégée\)$/.test(seul(date)?.title ?? "")
+    && !semaine.some((d) => d.type === "VMA" && d.date >= from) && !joursBloques.includes(date) && pasDeCourse(date)
+    && !veilleDure(date) && !du(decale(date, 1)).some((d) => DURES.has(d.type));
+  const essai = (date: string | null, dejaAnnonce = false): { date: string; vma: string | null } | null => {
     if (!date) return null;
-    if (surLaVma(date)) return { date, vma: null };
+    if (surLaVma(date) || (dejaAnnonce && surLeSeuil(date))) return { date, vma: null };
     const vma = ailleurs(date);
     return vma ? { date, vma } : null;
   };
@@ -148,7 +161,7 @@ export function placerTestVma(
   const plancher = jourVoulu && jourVoulu > permis ? jourVoulu : permis;
   // Le jour choisi d'abord (le coureur peut l'avoir changé), puis le jour déjà posé, puis la séance VMA.
   const choix = (jourVoulu && jourVoulu >= permis ? essai(jourVoulu) : null)
-    ?? essai(dejaPoseLe && dejaPoseLe >= plancher ? dejaPoseLe : null)
+    ?? essai(dejaPoseLe && dejaPoseLe >= plancher ? dejaPoseLe : null, true)
     ?? (() => { const d = dates.find((x) => x >= plancher && surLaVma(x)); return d ? { date: d, vma: null } : null; })();
   if (!choix) return { semaine: [...semaine], date: null };
   const { date, vma } = choix;
@@ -230,31 +243,31 @@ export const TEST_VMA_REFAIT: { fr: TexteTest } & Record<"en" | "de" | "es" | "p
   fr: {
     title: "Test VMA (6 min)",
     detail: "Échauffe-toi 15 min en footing facile, termine par 3 accélérations progressives. Puis cours 6 min À FOND (l'allure la plus rapide que tu tiens), sur du plat : une piste est idéale. Retour au calme 10 min. Arrête-toi si une douleur apparaît, en cas de malaise ou de douleur dans la poitrine, et consulte un médecin. Relève la distance des 6 min et saisis-la dans ton Profil : elle met ta VMA à jour.",
-    why: "Tu as demandé à refaire ton test VMA. Il prend la place de ta séance VMA de la semaine : c'est le même effort.",
+    why: "Tu as demandé à refaire ton test VMA. Il prend la place d'une séance dure de ta semaine : tu n'en fais pas une de plus.",
     tags: ["Test", "VMA", "Qualité"],
   },
   en: {
     title: "vVO2max test (6 min)",
     detail: "Warm up 15 min easy, finish with 3 progressive strides. Then run 6 min ALL OUT (the fastest pace you can hold), on flat ground: a track is ideal. Cool down 10 min. Stop if pain appears, if you feel unwell or have chest pain, and see a doctor. Note the distance of the 6 min and enter it in your Profile: it updates your vVO2max.",
-    why: "You asked to redo your vVO2max test. It takes the place of this week's VO2max session: it's the same effort.",
+    why: "You asked to redo your vVO2max test. It takes the place of one of this week's hard sessions: it isn't an extra one.",
     tags: ["Test", "vVO2max", "Quality"],
   },
   de: {
     title: "VMA-Test (6 Min)",
     detail: "15 Min locker einlaufen, zum Schluss 3 Steigerungsläufe. Dann 6 Min VOLL (schnellstes haltbares Tempo), flach: eine Bahn ist ideal. 10 Min auslaufen. Hör auf, wenn Schmerzen auftreten, bei Unwohlsein oder Brustschmerzen, und geh zum Arzt. Notiere die Distanz der 6 Min und trag sie in deinem Profil ein: Sie aktualisiert deine VMA.",
-    why: "Du wolltest deinen VMA-Test wiederholen. Er ersetzt die VMA-Einheit dieser Woche: Es ist dieselbe Belastung.",
+    why: "Du wolltest deinen VMA-Test wiederholen. Er ersetzt eine harte Einheit dieser Woche: Es kommt keine dazu.",
     tags: ["Test", "VMA", "Qualität"],
   },
   es: {
     title: "Test de VMA (6 min)",
     detail: "Calienta 15 min suave y termina con 3 aceleraciones progresivas. Luego corre 6 min A TOPE (el ritmo más rápido que aguantes), en llano: una pista es ideal. Vuelta a la calma 10 min. Para si aparece dolor, si te encuentras mal o tienes dolor en el pecho, y consulta a un médico. Anota la distancia de los 6 min e introdúcela en tu Perfil: actualiza tu VMA.",
-    why: "Pediste repetir tu test de VMA. Sustituye a la sesión de VMA de la semana: es el mismo esfuerzo.",
+    why: "Pediste repetir tu test de VMA. Sustituye a una sesión dura de la semana: no se añade ninguna.",
     tags: ["Test", "VMA", "Calidad"],
   },
   pt: {
     title: "Teste de VMA (6 min)",
     detail: "Aquece 15 min leve e termina com 3 acelerações progressivas. Depois corre 6 min NO MÁXIMO (o ritmo mais rápido que aguentas), em plano: uma pista é ideal. Volta à calma 10 min. Para se surgir dor, se te sentires mal ou com dor no peito, e consulta um médico. Regista a distância dos 6 min e introdu-la no teu Perfil: atualiza a tua VMA.",
-    why: "Pediste para repetir o teu teste de VMA. Substitui a sessão de VMA da semana: é o mesmo esforço.",
+    why: "Pediste para repetir o teu teste de VMA. Substitui uma sessão dura da semana: não acrescenta nenhuma.",
     tags: ["Test", "VMA", "Qualidade"],
   },
 };

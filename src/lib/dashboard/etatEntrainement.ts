@@ -94,6 +94,9 @@ export function enReprise(seances: readonly { date: string }[], aujourdhui: stri
 /** Jours avant la course en dessous desquels une fraîcheur haute est un affûtage, pas un simple repos. */
 export const FENETRE_AFFUTAGE_JOURS = 21;
 
+/** De trois semaines avant la course au jour J compris : le plan décide seul, aucun écran ne donne sa dose ni un effort à fond (28/12/2026). */
+export const courseEnVue = (jours: number | null | undefined): boolean => jours != null && jours >= 0 && jours <= FENETRE_AFFUTAGE_JOURS;
+
 export function etatEntrainement(o: {
   tsb: number;
   ratio: Pick<RatioCoach, "eleve" | "fiable">;

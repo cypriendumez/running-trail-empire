@@ -23,7 +23,7 @@ import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { validerRecordDeclare, type RecordDeclare } from "@/lib/dashboard/records";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
-import { TYPE_LONGUE_AVANCEE, etatLongueAvancee, kmParJour, lireLongueAvancee, seancesDuPlan } from "@/lib/coach/longueAvancee";
+import { TYPE_LONGUE_AVANCEE, couruParJour, etatLongueAvancee, kmParJour, lireLongueAvancee, seancesDuPlan } from "@/lib/coach/longueAvancee";
 import { isRun } from "@/lib/intervals/sport";
 import { seancesSansRessenti } from "@/lib/dashboard/ressenti";
 import { chargePourLaCarte } from "@/lib/dashboard/charge";
@@ -240,7 +240,7 @@ export default async function DashboardPage() {
   // qu'une question à laquelle il a déjà répondu.
   if (longueRes.error) console.error("[accueil] réponse sur la sortie longue illisible :", longueRes.error.message);
   const longueAvancee = longueRes.error || workoutsRes.error || streakPlanRes.error ? null : etatLongueAvancee({
-    today: streakToday, kmLe: kmParJour((workoutsRes.data ?? []) as Parameters<typeof kmParJour>[0], isRun),
+    today: streakToday, kmLe: kmParJour((workoutsRes.data ?? []) as Parameters<typeof kmParJour>[0], isRun), couruLe: couruParJour((workoutsRes.data ?? []) as Parameters<typeof couruParJour>[0], isRun),
     prescriptions: seancesDuPlan(streakPlanRes.data),
     reponse: lireLongueAvancee(((longueRes.data ?? []) as { data?: unknown }[])[0]?.data),
   });

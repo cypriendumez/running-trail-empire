@@ -178,4 +178,39 @@ conclure(async () => {
         a(`${d}T19:00:00Z`); await passe(t); assert.doesNotMatch(JSON.stringify(t.notifications), /Tu viens de courir longtemps/, `plan suivi, ${sem}, ${d}`); }
       assert.ok(dures >= 5, `${dures} séances dures en trois semaines`); }
   });
+
+  await test("un test VMA redemandé et annoncé la veille est toujours là le matin, quand la séance dure de la semaine devient un seuil", async () => {
+    // 28/12/2026 : 31 km par semaine pour une VMA de 14, juste à la limite. La nuit, « le volume » devient son facteur limitant et la VMA
+    // de la semaine passe au seuil : test annoncé le lundi, « Seuil » le mardi matin, sans qu'il ait rien fait de travers.
+    const LUNDI = "2026-12-21", MARDI = "2026-12-22", t = coureur([0, 0, 0, 0, 0, 0, 0], true, []);
+    const semaine = [12.4, 0, 6.2, 0, 6.2, 0, 6.2];
+    for (let k = 1; k <= 84; k++) { const d = decaleJour(LUNDI, -k), km = semaine[new Vraie(`${d}T12:00:00Z`).getUTCDay()]; if (km) t.workouts.push(course(d, km)); }
+    Object.assign(t.performance_baselines[0], { tested_at: "2026-11-20" }); Object.assign(t.profiles[0], { days_per_week: 4, created_at: "2026-12-10T08:00:00Z" });
+    t.sleep_data = Array.from({ length: 30 }, (_, k) => ({ user_id: "u", date: decaleJour(MARDI, -k), total_sleep_min: 450, sleep_score: 84 }));
+    const sans = structuredClone(t);
+    t.notifications.push({ id: "dem", user_id: "u", type: "test_vma_demande", created_at: `${LUNDI}T04:00:00Z`, data: { demandeLe: LUNDI, jourVoulu: null } });
+    for (const x of [sans, t]) { a(`${LUNDI}T05:00:00Z`); await passe(x); }
+    assert.deepEqual([types(sans, MARDI), types(t, MARDI)], [["VMA"], ["Test"]], "précondition : VMA prévue, test annoncé à sa place");
+    for (const x of [sans, t]) { a(`${MARDI}T05:00:00Z`); await passe(x); }
+    assert.deepEqual(types(sans, MARDI), ["Seuil"], "précondition : la nuit a changé la VMA en seuil");
+    assert.deepEqual(types(t, MARDI), ["Test"], "le test annoncé la veille a disparu");
+    const dures = (x: Record<string, Ligne[]>) => x.notifications.filter((l) => l.type === "coach_session" && /^(VMA|Seuil|Spécifique|Test)$/.test(String((l.data as Ligne).sessionType))).length;
+    assert.equal(dures(t), dures(sans), "une séance dure de plus");
+  });
+
+  await test("test annoncé la veille, puis une nuit de 4 h 30 : le seuil raccourci du matin reste, pas de 6 min à fond ; après une bonne nuit, le test", async () => {
+    const LUNDI = "2026-12-21", MARDI = "2026-12-22";
+    for (const [min, score, attendu] of [[270, 45, "Seuil"], [450, 84, "Test"]] as const) {
+      const t = coureur([0, 0, 0, 0, 0, 0, 0], true, [{ id: "dem", user_id: "u", type: "test_vma_demande", created_at: `${LUNDI}T04:00:00Z`, data: { demandeLe: LUNDI, jourVoulu: null } }]);
+      const semaine = [12.4, 0, 6.2, 0, 6.2, 0, 6.2];
+      for (let k = 1; k <= 84; k++) { const d = decaleJour(LUNDI, -k), km = semaine[new Vraie(`${d}T12:00:00Z`).getUTCDay()]; if (km) t.workouts.push(course(d, km)); }
+      // Essai en cours : sans lui, le coach ne lit pas le sommeil et le cas ne se produit pas.
+      Object.assign(t.performance_baselines[0], { tested_at: "2026-11-20" }); Object.assign(t.profiles[0], { days_per_week: 4, created_at: "2026-12-19T08:00:00Z" });
+      t.sleep_data = Array.from({ length: 30 }, (_, k) => ({ user_id: "u", date: decaleJour(LUNDI, -k), total_sleep_min: 450, sleep_score: 84 }));
+      a(`${LUNDI}T05:00:00Z`); await passe(t); assert.deepEqual(types(t, MARDI), ["Test"], "précondition : test annoncé");
+      t.sleep_data.unshift({ user_id: "u", date: MARDI, total_sleep_min: min, sleep_score: score });
+      a(`${MARDI}T08:00:00Z`); await passe(t); assert.deepEqual(types(t, MARDI), [attendu], `nuit de ${min} min`);
+      if (attendu === "Seuil") assert.match(JSON.stringify(t.notifications.filter((x) => x.type === "coach_session" && (x.data as Ligne).date === MARDI)), /\(allégée\)/);
+    }
+  });
 });

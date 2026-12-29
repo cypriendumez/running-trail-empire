@@ -214,7 +214,7 @@ test("Score de forme : le premier conseil vise le point faible que le verdict d�
   // équilibré » en conseil. Deux profils, deux points faibles différents.
   const t = TEXTES.fr.forme;
   const parAxe: Record<string, (c: string) => boolean> = {
-    [t.endurance]: (c) => c === t.conseilEnduranceAffutage || /sortie longue/i.test(c),
+    [t.endurance]: (c) => /sortie longue/i.test(c),
     [t.vitesse]: (c) => c === t.conseilVitesse,
     [t.recuperation]: (c) => c === t.conseilRecuperation,
     [t.regularite]: (c) => c === t.conseilRegularite,
@@ -357,7 +357,7 @@ test("fiche Charge : reposé se dit « frais », jamais « pic de forme », comm
     assert.deepEqual([e.mot, e.tons, e.repere, e.verdict, e.conseils], [d["tap.status.detraining"], ambre, premier, t.verdictTresFrais(e.valeur), [t.conseilSuisPlan]], `${lang} : très frais`);
     // La même fraîcheur à quinze jours de la course préparée est un affûtage, que la date vienne de l'objectif ou du plan.
     for (const a of [lire(regulier(9), courseDans(15)), lire(regulier(9), null, { race_date: jour(-15) })]) {
-      assert.deepEqual([a.mot, a.tons, a.conseils], [d["tap.status.optimal"], vert, [t.conseilFrais, t.conseilCourse]], `${lang} : affûtage`);
+      assert.deepEqual([a.mot, a.tons, a.conseils], [d["tap.status.optimal"], vert, [t.conseilSuisPlan]], `${lang} : affûtage`);
       assert.equal(a.verdict, t.verdictFrais(a.valeur) + t.verdictCourse(15, "+10 / +25"));
     }
     // Trois semaines, pas une de plus.
@@ -382,10 +382,10 @@ test("fiche Charge : reposé se dit « frais », jamais « pic de forme », comm
     }
     const veille = lire(regulier(9), courseDans(1));
     assert.deepEqual([veille.mot, veille.tons, veille.conseils], [d["tap.status.optimal"], vert, [t.conseilSuisPlan]], `${lang} : la veille est encore un affûtage`);
-    // L'avant-veille garde le compte des jours et le conseil d'affûtage.
+    // L'avant-veille garde le compte des jours.
     const j2 = lire(regulier(9), courseDans(2));
     assert.ok(/ 2 /.test(j2.verdict), `${lang} : avant-veille : ${j2.verdict}`);
-    assert.deepEqual(j2.conseils, [t.conseilFrais, t.conseilCourse], `${lang} : conseils de l'avant-veille`);
+    assert.deepEqual(j2.conseils, [t.conseilSuisPlan], `${lang} : conseils de l'avant-veille`);
     // Objectif et plan datés autrement : l'objectif prime, comme sur l'accueil.
     assert.equal(lire(regulier(9), courseDans(40), { race_date: jour(-15) }).mot, d["tap.status.detraining"], `${lang} : la date du plan prime sur l'objectif`);
     assert.equal(t.reperes[0][0], d["tap.status.fresh"], `${lang} : le repère et l'état ne disent pas le même mot`);
@@ -428,10 +428,10 @@ test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le s
     for (const tss of [0, 92, 201]) assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(tss), qualiteExclue: true })).conseils, [t.conseilSuisPlan], `${lang} : charge du jour ${tss}`);
     // À dix jours d'une course, une fraîcheur basse n'est plus « normale en préparation ».
     const objectif = { ...donnees().objectif!, raceDate: jour(-10) };
-    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(201), objectif })).conseils, [t.conseilCourse]);
-    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(302), objectif })).conseils, [t.conseilHaute, t.conseilCourse]);
+    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(201), objectif })).conseils, [t.conseilSuisPlan]);
+    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(302), objectif })).conseils, [t.conseilHauteSansQualite]);
     // La veille et le matin de la course, le message de charge élevée reste, seul.
-    for (const j of [0, 1]) assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(302), objectif: { ...objectif, raceDate: jour(-j) } })).conseils, [t.conseilHaute], `${lang} : charge élevée à J-${j}`);
+    for (const j of [0, 1]) assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(302), objectif: { ...objectif, raceDate: jour(-j) } })).conseils, [t.conseilHauteSansQualite], `${lang} : charge élevée à J-${j}`);
     // Du fond, et la fraîcheur seule passe le seuil : le ratio ne doit pas être nécessaire.
     const entraine = Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i < 7 ? 135 : 80, type: "easy", duration_seconds: 3000 }));
     const e = computeLoad(entraine, AUJ);
@@ -541,6 +541,43 @@ test("charge : à l'approche d'une course, la page n'affirme pas que le plan est
     const charge = Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i === 0 ? tss : 50, type: "easy", duration_seconds: 3000 }));
     const f = ficheIndicateur("charge", donnees({ lang, charge, objectif, qualiteExclue: lu({ qBudget: 2, courseProche: true }) }));
     assert.doesNotMatch(f.conseils.join(" "), /séance|session|einheit|sesi[oó]n|sess(?:ão|ões)|facile|easy|locker|suave|leve/i, `${lang} : ${f.conseils}`);
+  }
+});
+
+test("trois semaines avant la course, un seul conseil sur TOUTES les fiches : le plan (28/12/2026)", () => {
+  // « Séance clé » et « baisse le volume » ensemble, « −40 à 60 % » pour un 10 km, « augmente de 10 % » à J-5, un test à fond à J-15 :
+  // chaque fiche donnait sa dose. Les fiches viennent de la liste source, et seuls les conseils cités ici restent permis.
+  const sources = [{ type: "seances", date: jour(5), km: 25, jusquAu: jour(-60) }, { type: "seances", date: jour(5), km: 25, jusquAu: jour(-60), efforts: 2 },
+    { type: "test", date: jour(20) }, { type: "courbe" }, { type: "vo2max" }, { type: "estimee" }, { type: "avantReprise", date: jour(60), km: 10 }, null] as DonneesFiche["vma"]["source"][];
+  const profils: Partial<DonneesFiche>[] = [...sources.map((source) => ({ vma: { vma: 17.5, source } })), { vma: { vma: 11, source: null } },
+    { vma: { vma: 17.5, source: { type: "courbe" } }, testVmaExclu: true, qualiteExclue: true },
+    { serie: Array.from({ length: 14 }, (_, i) => ({ date: jour(i), verdict: i % 3 ? "rompu" : "tenu" })) as never }, // régularité en point faible
+    { charge: Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: 50, type: "easy", duration_seconds: 3000 })) as never }, // charge stable
+    { charge: Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i < 7 ? 25 : 50, type: "easy", duration_seconds: 3000 })) as never }, // charge en baisse
+    // Qui suit son plan d'affûtage : une séance dure sur deux ; puis tout en footing ; l'endurance en point faible.
+    ...[true, false].map((dures) => { const s = [1, 3, 6, 9].map((n, i) => seance(n, 8, dures && i % 2 === 0 ? { type: "interval", hr_zone_seconds: [300, 300, 600, 1200, 600] } : { hr_zone_seconds: [1800, 600, 0, 0, 0] })); return { seances: s, historique: s }; })];
+  for (const lang of LANGUES) {
+    const t = TEXTES[lang], plan = t.charge.conseilSuisPlan, debut = (f: (x: string) => string) => f("§").split("§")[0];
+    const permis = [plan, t.charge.conseilHauteSansQualite, t.objectif.conseilAmbitieux, t.objectif.conseilNutrition, t.forme.conseilRecuperation, t.forme.conseilEquilibre,
+      t.vfc.conseilNormale, t.vfc.conseilSous, t.vfc.conseilAncienne, t.vfc.conseilSdnn, t.vfc.conseilGeneral, t.volume.conseilHausse, t.zones.conseilDur,
+      t.discipline.conseilRecup, t.discipline.conseilAssiduite,
+      t.acwr.conseilVigilance, t.acwr.conseilRisque, t.acwr.conseilPeuLisible];
+    const ok = (c: string) => permis.includes(c) || ((c.startsWith(debut(t.vitesse.conseilFigeSansEffort)) || c.startsWith(debut(t.vitesse.conseilFige2SansEffort))));
+    const interdits = (j: number, parLePlan: boolean, km = 42.195) => profils.flatMap((p, n) => INDICATEURS.flatMap((cle) => {
+      const f = ficheIndicateur(cle, donnees({ lang, ...p, objectif: parLePlan ? null : { ...donnees().objectif!, distanceKm: km, raceDate: jour(-j) }, plan: parLePlan ? { race_date: jour(-j) } : null }));
+      if (cle === "vitesse" && j >= 0 && j <= 21) assert.ok(!textes(f).includes(t.vitesse.srcAvantReprise("§", "§").split("§").pop()!.split(":").pop()!), `${lang}, J-${j} : « à confirmer par un effort à fond »`);
+      if (cle === "zones" && j >= 0 && j <= 21) assert.ok(f.statut?.libelle !== t.zones.tropFacile && !textes(f).includes(t.zones.cRegle) === (f.statut === undefined), `${lang}, J-${j} : « pas assez d'intensité » en affûtage`);
+      if (!f.vide && j >= 0 && j <= 21) assert.ok(f.conseils.length >= 1, `${lang}, ${cle}, J-${j}, profil ${n} : fiche sans aucun conseil`);
+      return f.conseils.filter((c) => !ok(c)).map((c) => `${cle}, profil ${n} : ${c}`);
+    }));
+    for (const parLePlan of [false, true]) {
+      for (const j of [0, 1, 2, 9, 15, 21]) for (const km of parLePlan ? [42.195] : [5, 21.1, 42.195]) assert.deepEqual(interdits(j, parLePlan, km), [], `${lang}, J-${j}, ${km} km`);
+      // Hors de la fenêtre, rien ne change : chaque fiche corrigée redonne ses conseils, la course passée ne compte plus.
+      const loin = interdits(22, parLePlan);
+      for (const c of [t.vitesse.conseilTest, t.vitesse.conseilRetest, t.vitesse.conseilProgres, t.discipline.conseilPrecisionDur, t.zones.conseilFacile, t.forme.conseilRegularite, t.acwr.conseilOptimal, t.acwr.conseilSous, t.volume.conseilRampe])
+        assert.ok(loin.some((x) => x.endsWith(c)), `${lang} : prémisse, « ${c.slice(0, 50)}… » n'est jamais dit à J-22`);
+      if (parLePlan) assert.ok(interdits(-3, true).length > 10, `${lang} : une course passée compte encore comme proche`);
+    }
   }
 });
 
