@@ -354,7 +354,7 @@ export default async function DashboardPage() {
         la seule chose sur laquelle on agit en ouvrant l'application (Cyprien, 23/09/2026 :
         « quand j'ouvre l'application on voit toute la page verte »). On demande un avis
         APRÈS avoir rendu service, pas avant. */}
-    <TestVmaBanner measured={vmaMesuree || estFondateur || enMarcheCourse || sansTestVma} attend={testAttendLeReposDe(etatCoachRes)} />
+    <TestVmaBanner measured={vmaMesuree || estFondateur || enMarcheCourse || sansTestVma} attend={testAttendLeReposDe(etatCoachRes, streakToday)} />
     <BentoDashboard
       donneesIncompletes={donneesIncompletes}
       profile={stripProfileSecrets(profileRes.data)}

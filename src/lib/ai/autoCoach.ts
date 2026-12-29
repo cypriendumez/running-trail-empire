@@ -62,6 +62,20 @@ const TEST_VMA = {
   pt: { title: "Teste de VMA (6 min)", subtitle: "Aquece 15 min leve, depois corre 6 min NO MÁXIMO (o ritmo mais rápido que aguentas), em plano — uma pista é ideal. Volta à calma 10 min. Regista a distância dos 6 min: dá a tua VMA e desbloqueia o teu plano.", why: "A tua VMA calibra TODOS os teus ritmos, zonas e o coaching. Uma sessão, e tudo se ajusta a ti. Até ser medida, nenhuma outra sessão é prescrita.", tags: ["Test", "VMA"] },
 } as const;
 
+/**
+ * EN ATTENDANT LE TEST (29/12/2026) : quand le test est repoussé (fatigue du jour, lendemain d'une séance dure), les jours d'ici là
+ * restaient VIDES au calendrier, sans explication. ⚠️ Du repos, JAMAIS un footing proposé (relecture du 30/12/2026) : couru un peu vite, il
+ * compte comme une séance dure et repousse le test au lendemain, chaque jour ; et une nuit rouge reçue après 5 h ne réécrit pas la ligne.
+ * Ni « demain » ni date dans le texte : le test peut encore bouger.
+ */
+const EN_ATTENDANT_TEST = {
+  fr: { title: "Repos", subtitle: "Repos, pour retrouver de bonnes jambes.", why: "Le test VMA se court reposé. Ton coach te le garde pour un jour où tu es en forme.", tags: ["Repos"] },
+  en: { title: "Rest", subtitle: "Rest, to get your legs fresh again.", why: "The vVO2max test needs fresh legs. Your coach is saving it for a day when you're in good shape.", tags: ["Rest"] },
+  de: { title: "Ruhe", subtitle: "Ruhe, damit deine Beine wieder frisch werden.", why: "Den vVO2max-Test läufst du ausgeruht. Dein Coach hebt ihn für einen Tag auf, an dem du fit bist.", tags: ["Ruhe"] },
+  es: { title: "Descanso", subtitle: "Descanso, para recuperar las piernas.", why: "El test de VAM se corre descansado. Tu entrenador te lo guarda para un día en que estés en forma.", tags: ["Descanso"] },
+  pt: { title: "Descanso", subtitle: "Descanso, para recuperares as pernas.", why: "O teste de VAM corre-se descansado. O teu treinador guarda-o para um dia em que estejas em forma.", tags: ["Descanso"] },
+} as const;
+
 /** Fenêtre retirée de la montre à la fin de l'essai : le plan envoie au plus ses jours confirmés, dans 7 jours. */
 export const JOURS_RETRAIT_MONTRE = 13;
 
@@ -192,8 +206,10 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
   // La même séance test, reposée chaque jour à la date du jour, ne réannonce rien : on
   // la compare à la DERNIÈRE séance écrite, quelle que soit sa date (comparer jour à jour
   // verrait un plan « nouveau » chaque matin). Déjà annoncée et lue → réécrite lue.
-  const { data: derniere, error: eAvant } = await admin.from("notifications").select("title, body, read, data")
-    .eq("user_id", userId).eq("type", "coach_session").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  // Les lignes « en attendant le test » ne comptent pas : écrites après lui, elles le feraient passer pour nouveau chaque matin.
+  const { data: dernieres, error: eAvant } = await admin.from("notifications").select("title, body, read, data")
+    .eq("user_id", userId).eq("type", "coach_session").order("created_at", { ascending: false }).limit(12);
+  const derniere = (dernieres ?? []).find((l) => (l.data as { attenteTest?: boolean } | null)?.attenteTest !== true);
   const lue = !eAvant && derniere != null && (derniere.data as { testVma?: boolean } | null)?.testVma === true
     && derniere.read === true && derniere.title === T.title.slice(0, 80) && derniere.body === T.subtitle.slice(0, 200);
   // Le jour du test et le premier jour qu'il peut toucher : décidés une seule fois, avant d'entrer ici (`placeDuTest`).
@@ -208,7 +224,9 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
   }
   // Le lendemain d'une séance dure (ou le jour de fatigue) garde la séance que le plan y avait mise, sauf un test, une autre séance dure, ou si le coureur a bloqué ce jour.
   const dateDe = (l: { data: unknown }) => String((l.data as { date?: string } | null)?.date ?? "").slice(0, 10);
+  // Une ligne « en attendant le test » n'est pas une séance du plan : elle se réécrit à chaque passage.
   const garde = premierJourSaute && !opts.joursBloques?.includes(libreDes)
+    && (lignesLues ?? []).some((l) => dateDe(l) === libreDes && (l.data as { attenteTest?: boolean } | null)?.attenteTest !== true)
     && !(lignesLues ?? []).some((l) => dateDe(l) === libreDes && ((prevueDure(l) && !(dureGardee && libreDes === today)) || (l.data as { sessionType?: string } | null)?.sessionType === "Test"));
   const depuis = garde ? decaleJour(libreDes, 1) : libreDes;
   const lignesAvant = (lignesLues ?? []).filter((l) => dateDe(l) >= depuis);
@@ -248,6 +266,19 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
     return { processed: false, reason: error.message };
   }
 
+  // Aucun jour vide avant le test : une ligne de repos là où le plan n'a rien laissé. Un jour bloqué par le coureur reste le sien. Écrite lue :
+  // elle ne s'annonce pas.
+  const vides: string[] = [];
+  for (let d = depuis; d < jourTest; d = decaleJour(d, 1)) if (!opts.joursBloques?.includes(d)) vides.push(d);
+  if (vides.length) {
+    const { title, ...fr } = EN_ATTENDANT_TEST.fr;
+    const { error: eRepos } = await admin.from("notifications").insert(vides.map((date) => ({
+      user_id: userId, type: "coach_session", title, body: fr.subtitle, read: true,
+      data: { from: "coach-auto", date, sessionType: "Repos", ...fr, feel: "", confirmed: true, attenteTest: true, i18n: { en: EN_ATTENDANT_TEST.en, de: EN_ATTENDANT_TEST.de, es: EN_ATTENDANT_TEST.es, pt: EN_ATTENDANT_TEST.pt } },
+    })));
+    if (eRepos) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA posé, jours d'attente laissés vides : ${eRepos.code ?? "?"} ${causeStable(eRepos.message)}` });
+  }
+
   // ⚠️ LE TEST EST POSÉ : L'ÉTAT NE DIT PLUS « À ÉVITER » (22/12/2026). Ce chemin ne réécrit pas `auto_coach_state` : le
   // drapeau d'un passage précédent (absence, reprise, douleur, course) y restait, les écrans cachaient la saisie du test
   // pourtant au calendrier, et sans VMA enregistrée, plus aucun passage ne venait l'effacer.
@@ -263,9 +294,11 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
     const nuit = await nuitDuJour(admin, userId, today);
     nuitAttendue = !nuit.error && !nuit.recue;
   }
-  const duTest = { premium: opts.premium, jourPlan: today, fuseau: opts.fuseau, ...(nuitAttendue ? { nuitAttendue: today } : {}), ...(opts.fatigue ? { testFatigue: opts.fatigue } : {}) };
+  const duTest = { premium: opts.premium, jourPlan: today, fuseau: opts.fuseau, ...(nuitAttendue ? { nuitAttendue: today } : {}), ...(opts.fatigue ? { testFatigue: opts.fatigue } : {}),
+    // Posé un autre jour, QUELLE QUE SOIT la raison (une activité du jour faisait oublier la séance dure de la veille) : le bandeau dit que le test attend, au lieu de « fais-le quand tu veux ».
+    ...(jourTest > today ? { testPoseLe: jourTest } : {}) };
   if (!eEtat && donnees) {
-    const gardees = Object.fromEntries(Object.entries(donnees).filter(([c]) => !(DU_PLAN_EFFACE as readonly string[]).includes(c) && c !== "nuitAttendue" && c !== "testFatigue"));
+    const gardees = Object.fromEntries(Object.entries(donnees).filter(([c]) => !(DU_PLAN_EFFACE as readonly string[]).includes(c) && c !== "nuitAttendue" && c !== "testFatigue" && c !== "testPoseLe"));
     const { error: eEfface } = await admin.from("notifications").update({ data: { ...gardees, testApresAbsence: false, repriseArret: null, douleurActive: false, courseProche: false, sortiesKineAtteintes: false, ...duTest } }).eq("id", (etat as { id: string }).id).eq("user_id", userId);
     if (eEfface) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA posé, mais l'état du coach le cache encore : ${eEfface.code ?? "?"} ${causeStable(eEfface.message)}` });
   }
