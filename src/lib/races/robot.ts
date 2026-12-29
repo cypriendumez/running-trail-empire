@@ -52,6 +52,8 @@ export const SITES_EXCLUS: readonly string[] = [
   // Un LIEN vers ces sites reste permis (c'est là qu'on s'inscrit), sauf Le-Sportif ; c'est la
   // lecture qui est interdite.
   "lesportif.com", "le-sportif.app",
+  // Plateforme d'inscription sans accord écrit : jamais lue, le lien reste permis.
+  "registration4all.com",
   // Refus écrits reçus le 30/11/2026.
   "raceup.org", "followmysport.com",
   // Conditions qui interdisent la reprise ou les robots (registre, section 3).
