@@ -195,6 +195,8 @@ export function porteeNuitTardive(heure: number): "libre" | "plus_facile" | "dem
 /** Le coût d'une séance, pour dire si une autre est plus facile. Type inconnu : comme un footing. */
 export function duretePrevue(s: { type?: string | null; title?: string | null }): number {
   const t = String(s.type ?? "");
+  // Le test VMA (« 6 min à fond ») comptait comme un footing : la nuit courte reçue après 14 h le laissait en place (29/12/2026).
+  if (/^Test$/i.test(t)) return 4;
   if (/VMA|Seuil|Spécifique|Sortie longue|Course/i.test(t)) return /\(allégée\)\s*$/.test(String(s.title ?? "")) ? 3 : 4;
   if (/Repos|Renfo/i.test(t)) return 0;
   return /Récup/i.test(t) ? 1 : 2;

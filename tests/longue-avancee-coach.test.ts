@@ -213,4 +213,23 @@ conclure(async () => {
       if (attendu === "Seuil") assert.match(JSON.stringify(t.notifications.filter((x) => x.type === "coach_session" && (x.data as Ligne).date === MARDI)), /\(allégée\)/);
     }
   });
+
+  await test("nuit de 4 h 30, coureur au-dessus de la limite de volume : la VMA raccourcie reste, pas de 6 min à fond, que la nuit arrive à 8 h ou à 15 h", async () => {
+    // 29/12/2026 : 40 km par semaine, la séance dure reste une VMA ; le test la remplaçait malgré « (allégée) ». Et la nuit reçue après
+    // 14 h ne changeait rien : le test y comptait comme un footing.
+    const LUNDI = "2026-12-21", MARDI = "2026-12-22";
+    for (const heure of ["08", "15"]) for (const [min, score, attendu] of [[270, 45, "VMA"], [450, 84, "Test"]] as const) {
+      const t = coureur([0, 0, 0, 0, 0, 0, 0], true, [{ id: "dem", user_id: "u", type: "test_vma_demande", created_at: `${LUNDI}T04:00:00Z`, data: { demandeLe: LUNDI, jourVoulu: null } }]);
+      const semaine = [16.1, 0, 8.1, 0, 8.1, 0, 8.1];
+      for (let k = 1; k <= 84; k++) { const d = decaleJour(LUNDI, -k), km = semaine[new Vraie(`${d}T12:00:00Z`).getUTCDay()]; if (km) t.workouts.push(course(d, km)); }
+      Object.assign(t.performance_baselines[0], { tested_at: "2026-11-20" }); Object.assign(t.profiles[0], { days_per_week: 4, created_at: "2026-12-19T08:00:00Z" });
+      t.sleep_data = Array.from({ length: 30 }, (_, k) => ({ user_id: "u", date: decaleJour(LUNDI, -k), total_sleep_min: 450, sleep_score: 84 }));
+      a(`${LUNDI}T05:00:00Z`); await passe(t);
+      a(`${MARDI}T05:00:00Z`); await passe(t); assert.deepEqual(types(t, MARDI), ["Test"], "précondition : test au calendrier ce matin, nuit pas encore reçue");
+      t.sleep_data.unshift({ user_id: "u", date: MARDI, total_sleep_min: min, sleep_score: score });
+      a(`${MARDI}T${heure}:00:00Z`); await autoCoachForUser(base(t), { userId: "u", notify: false, parLaNuit: true } as never);
+      assert.deepEqual(types(t, MARDI), [attendu], `nuit de ${min} min reçue à ${heure} h`);
+      if (attendu === "VMA") assert.match(JSON.stringify(t.notifications.filter((x) => x.type === "coach_session" && (x.data as Ligne).date === MARDI)), /\(allégée\)/);
+    }
+  });
 });

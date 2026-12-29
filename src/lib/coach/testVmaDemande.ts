@@ -82,6 +82,12 @@ export type TexteTest = { title: string; detail: string; why: string; tags: stri
  * (relectures du 29/12/2026) : pas à la place d'une séance « (allégée) » (4 h 30 de sommeil : le coach raccourcit le seuil, le test
  * mettait 6 min à fond) ; et le seuil parti à un autre jour, le test attend. Le jour annoncé peut donc encore bouger : s'il reste une
  * VMA plus loin dans la semaine, le test va sur elle.
+ *
+ * LE JOUR OÙ LE COACH ALLÈGE, PAS D'EFFORT À FOND (29/12/2026, accord de Cyprien). Après 4 h 30 de sommeil, la « Séance VMA (allégée) » du
+ * matin devenait « 6 min à fond ». Le test se lit donc comme toute séance dure : ni aujourd'hui sous un feu orange, un feu rouge ou un
+ * bilan du matin mauvais, quelle que soit la séance prévue (le jour choisi par le coureur porte souvent un footing), ni à la place d'une
+ * VMA raccourcie, où qu'elle soit. La VMA raccourcie pour le SEUL jour d'aujourd'hui s'échange encore avec un test
+ * prévu plus tard : elle devient le footing. Pas celle que toute la semaine raccourcit (étiquette « Allégée », autoPlan, étape 4).
  */
 export function placerTestVma(
   semaine: readonly PlanDay[], from: string,
@@ -90,6 +96,8 @@ export function placerTestVma(
     qualiteRecente?: { jours?: readonly string[] } | null;
     /** Jours depuis la dernière séance dure réellement courue (0 = aujourd'hui). */
     lastHardDaysAgo?: number | null;
+    /** Le feu et le bilan d'AUJOURD'HUI, premier jour de la semaine bâtie (autoPlan, étape 7). */
+    readiness?: { level: string } | null; bilanMatin?: { allege?: boolean } | null;
   },
   textes: { fr: TexteTest } & Partial<Record<"en" | "de" | "es" | "pt", TexteTest>>,
   /** Le jour où le test est DÉJÀ posé (plan publié) : gardé s'il convient encore. */
@@ -110,7 +118,10 @@ export function placerTestVma(
   // ⚠️ NI AU LENDEMAIN D'UNE SORTIE LONGUE COURUE (28/12/2026) : sortie longue le dimanche, lundi choisi, et « 6 min à fond » le lundi.
   // `qualiteRecente` et `lastHardDaysAgo` ne la voient pas (courue facile) ; le test du départ, lui, la lisait déjà.
   const lendemainDur = (date: string) => joursDurs?.has(decale(date, -1)) === true;
-  const surLaVma = (date: string) => seul(date)?.type === "VMA" && pasDeCourse(date) && !lendemainDur(date);
+  // Un allègement ne se lit que dans le titre français, canonique (autoPlan, étapes 4 et 7).
+  const raccourcie = (date: string) => / \(allégée\)$/.test(seul(date)?.title ?? "");
+  const jourAllege = (date: string) => date === dates[0] && (["orange", "rouge"].includes(course?.readiness?.level ?? "") || !!course?.bilanMatin?.allege);
+  const surLaVma = (date: string) => seul(date)?.type === "VMA" && !raccourcie(date) && !jourAllege(date) && pasDeCourse(date) && !lendemainDur(date);
   const dernier = dates[dates.length - 1] ?? "";
   // ⚠️ LA VEILLE HORS DE LA SEMAINE (relectures du 21/12/2026) : le jour choisi arrive au premier jour de la semaine
   // bâtie, sa veille est passée et n'y figure plus. Elle se lit dans l'historique : qualité faite ou due ce jour-là,
@@ -132,12 +143,12 @@ export function placerTestVma(
   // s'ajoutait à la qualité choisie par le moteur (semaine allégée, seuil à la place…). Pas de VMA : pas de test,
   // la demande attend (sauf au jour déjà annoncé, `surLeSeuil`). Le test peut alors changer de jour, jamais s'ajouter à la charge.
   const ailleurs = (date: string): string | null => {
-    if (sansEchange || joursBloques.includes(date)) return null;
+    if (sansEchange || joursBloques.includes(date) || jourAllege(date)) return null;
     if (!["Endurance", "Récup", "Repos"].includes(seul(date)?.type ?? "") || !pasDeCourse(date)) return null;
     // Le dernier jour de la semaine : son lendemain n'est pas encore bâti, on ne le voit pas.
     if (date === dernier) return null;
     // La séance VMA la plus proche (à égalité, la plus tôt) : celle que le moteur a prévue pour ce moment-là.
-    const vma = dates.filter((d) => d !== date && seul(d)?.type === "VMA")
+    const vma = dates.filter((d) => d !== date && seul(d)?.type === "VMA" && (!raccourcie(d) || (d === dates[0] && !seul(d)?.tags.includes("Allégée"))))
       .sort((a, b) => Math.abs(ecart(a, date)) - Math.abs(ecart(b, date)) || (a < b ? -1 : 1))[0] ?? null;
     // Pas de VMA : rend null plus bas.
     // Ni la veille ni le lendemain : une séance dure (la VMA déplacée ne compte plus, elle devient le jour simple).
@@ -146,8 +157,7 @@ export function placerTestVma(
     return vma;
   };
   // Le test annoncé, au jour où le moteur met maintenant un seuil et plus aucune VMA dans la semaine : il prend sa place.
-  // L'allègement ne se lit que dans le titre français, canonique (autoPlan, étape 7).
-  const surLeSeuil = (date: string) => ["Seuil", "Spécifique"].includes(seul(date)?.type ?? "") && !/ \(allégée\)$/.test(seul(date)?.title ?? "")
+  const surLeSeuil = (date: string) => ["Seuil", "Spécifique"].includes(seul(date)?.type ?? "") && !raccourcie(date) && !jourAllege(date)
     && !semaine.some((d) => d.type === "VMA" && d.date >= from) && !joursBloques.includes(date) && pasDeCourse(date)
     && !veilleDure(date) && !du(decale(date, 1)).some((d) => DURES.has(d.type));
   const essai = (date: string | null, dejaAnnonce = false): { date: string; vma: string | null } | null => {
