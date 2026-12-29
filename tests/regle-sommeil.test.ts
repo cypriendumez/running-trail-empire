@@ -77,6 +77,8 @@ const midi = (jour: string) => new Date(`${jour}T12:00:00Z`);
     assert.deepEqual([0, 13, 14, 19, 20, 23].map(porteeNuitTardive), ["libre", "libre", "plus_facile", "plus_facile", "demain", "demain"]);
     const d = (type: string, title = "x") => duretePrevue({ type, title });
     assert.ok(d("VMA") > d("VMA", "VMA courte (allégée)") && d("VMA", "VMA (allégée)") > d("Endurance") && d("Endurance") > d("Récup") && d("Récup") > d("Repos"));
+    // Le test VMA, « 6 min à fond », coûte une séance dure : compté comme un footing, il restait après une nuit courte reçue à 15 h (29/12/2026).
+    assert.equal(d("Test"), d("VMA"), "le test VMA pèse comme une VMA");
   });
   const Q = { level: "confirme" as const, goal: "10k" as const, phase: "DÉVELOPPEMENT", noHistory: false, pains: [] as string[], hrvDown: false, hrvUp: false, badNight: false,
     acr: 1, tsb: 0, rpeHigh: false, rpeAvg: null, hardTimePct: null, fadeSec: null, plateau: false, noMaxEffort: false, runYears: 8, weightLossMaxQuality: null,

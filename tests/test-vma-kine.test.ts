@@ -322,6 +322,8 @@ void (async () => {
     assert.match(code("src/components/dashboard/BentoDashboard.tsx"), /\(remesureVma === "effort-test" \? t\("dash\.vma\.confirmer"\) : REMESURE_T/);
     const p = code("src/components/profile/TestVmaALaDemande.tsx"), mot = /kiné|physio|Physiotherapie|fisio/;
     for (const cle of ["aide", "enAttente", "nonRetenu"]) { const l = [...p.matchAll(new RegExp(`\\b${cle}: "([^"]+)"`, "g"))].map((m) => m[1]); assert.equal(l.length, 5, cle); for (const x of l) assert.match(x, mot, `${cle} : ${x}`); }
+    // Et la fatigue, qui déplace le test même quand le jour choisi porte un simple footing, jamais « allégé » (29/12/2026).
+    for (const cle of ["aide", "enAttente", "nonRetenu"]) for (const m of p.matchAll(new RegExp(`\\b${cle}: "([^"]+)"`, "g"))) { assert.match(m[1], /fatigue|Müdigkeit|fatiga|fadiga/, `${cle}, fatigue : ${m[1]}`); assert.match(m[1], /allégée|eased|reduziert|aligerada|aliviada/, `${cle}, séance allégée : ${m[1]}`); }
   });
 
   await test("écran des consignes : avant de les retirer, le coureur lit comment garder la semaine sans test, dans les cinq langues", () => {

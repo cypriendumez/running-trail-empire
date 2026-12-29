@@ -113,6 +113,34 @@ test("un footing PRÉVU et suivi, à 20 % près, n'est jamais une longue sortie 
   assert.equal(lu(16, 91, { sessionType: "Endurance", tags: [] }), 1, "prévu sans distance ni durée : rien n'est supposé");
 });
 
+test("le jour où le coach allège, pas de « 6 min à fond » : ni à la place d'une VMA raccourcie, ni sur le jour choisi", () => {
+  // Constaté en rejouant 4 h 30 de sommeil : « Séance VMA (allégée) » du matin remplacée par le test (29/12/2026).
+  const plan = (vma: number, o: Partial<PlanDay> = {}): PlanDay[] => [0, 1, 2, 3, 4, 5, 6].map((n) => (n === vma ? jourPlan(n, "VMA", o) : jourPlan(n, n % 2 ? "Repos" : "Endurance")));
+  const pose = (s: PlanDay[], ctx: object, deja: string | null = null, o: object = {}) => placerTestVma(s, j(0), { ...SANS_COURSE, ...ctx }, TEST_VMA_REFAIT, deja, o).date;
+  const feu = (level: string) => ({ readiness: { level } });
+  // Témoins : la même semaine, feu vert ou jaune, porte bien le test.
+  for (const f of ["vert", "jaune"]) assert.equal(pose(plan(0), feu(f), j(0)), j(0), `feu ${f}`);
+  assert.equal(pose(plan(0), { bilanMatin: { allege: false } }, j(0)), j(0), "bilan du matin correct");
+  // La VMA raccourcie, d'aujourd'hui ou de plus tard dans la semaine : jamais remplacée.
+  const courte = { title: "Séance VMA (allégée)" };
+  for (const n of [0, 3]) for (const deja of [null, j(n)]) assert.equal(pose(plan(n, courte), {}, deja), null, `VMA raccourcie à J+${n}`);
+  // Le jour même sous feu orange, rouge ou mauvais bilan : pas de test, même sur un titre sans mention.
+  for (const c of [feu("orange"), feu("rouge"), { bilanMatin: { allege: true } }]) {
+    assert.equal(pose(plan(0), c, j(0)), null, `VMA du jour, ${JSON.stringify(c)}`);
+    assert.equal(pose([0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n ? "Repos" : "Seuil")), c, j(0)), null, `seuil du jour, ${JSON.stringify(c)}`);
+    // Un jour simple choisi par le coureur : le test attend la VMA de la semaine.
+    assert.equal(pose(plan(4), c, j(0), { jourVoulu: j(0) }), j(4), `jour choisi, ${JSON.stringify(c)}`);
+    // Le feu d'aujourd'hui ne dit rien des jours suivants.
+    assert.equal(pose(plan(4), c, j(4)), j(4), `test de J+4, ${JSON.stringify(c)}`);
+  }
+  assert.equal(pose(plan(4), {}, j(0), { jourVoulu: j(0) }), j(0), "témoin : le jour choisi, sans fatigue");
+  // VMA raccourcie ce matin seulement, test choisi plus tard : elle devient le footing, le test garde son jour.
+  assert.equal(pose(plan(0, courte), feu("orange"), j(4), { jourVoulu: j(4) }), j(4), "échange avec la VMA raccourcie du jour");
+  // Raccourcie pour toute la semaine (étiquette), ou un autre jour : le test ne la prend pas.
+  assert.equal(pose(plan(0, { ...courte, tags: ["VMA", "Qualité", "Allégée"] }), feu("orange"), j(4), { jourVoulu: j(4) }), null, "semaine allégée");
+  assert.equal(pose(plan(2, courte), {}, j(4), { jourVoulu: j(4) }), null, "VMA raccourcie d'un autre jour");
+});
+
 test("le lendemain seul : la séance dure devient un footing facile, un double seuil n'en laisse qu'un, rien d'autre ne bouge", () => {
   const plan = [jourPlan(0, "Repos"), jourPlan(1, "Seuil", { moment: "matin" }), jourPlan(1, "Seuil", { moment: "soir" }), jourPlan(2, "VMA"), jourPlan(3, "Sortie longue")];
   const o = { date: j(0), km: 0, allureFacile: "6'00", lendemainSeul: true }, r = allegerApresLongue(plan, o);
