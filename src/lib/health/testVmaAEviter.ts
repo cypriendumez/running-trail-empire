@@ -327,9 +327,12 @@ export async function lecturesSante(sb: Lecteur, userId: string): Promise<[Lectu
   ]) as Promise<[Lecture, Lecture, Lecture, LectureDouleur, Lecture]>;
 }
 
-/** Le test du départ attend-il un jour plus reposé ? (`fatigueDuTest`, écrit par le coach.) La saisie, elle, reste ouverte. */
-export const testAttendLeReposDe = (etatCoach: Lecture): boolean =>
-  (etatCoach.data as { data?: { testFatigue?: { actif?: unknown } | null } | null } | null)?.data?.testFatigue?.actif === true;
+/** Le test du départ attend-il un jour plus reposé ? Fatigue (`fatigueDuTest`), ou test posé un jour encore à venir pour le
+ *  coureur (`testPoseLe`), écrits par le coach. La saisie, elle, reste ouverte. */
+export const testAttendLeReposDe = (etatCoach: Lecture, jour: string): boolean => {
+  const d = (etatCoach.data as { data?: { testFatigue?: { actif?: unknown } | null; testPoseLe?: unknown } | null } | null)?.data;
+  return d?.testFatigue?.actif === true || (typeof d?.testPoseLe === "string" && d.testPoseLe > jour);
+};
 
 /** La même règle, lectures comprises. */
 export async function testVmaAEviter(sb: Lecteur, userId: string, jour?: string): Promise<boolean> {

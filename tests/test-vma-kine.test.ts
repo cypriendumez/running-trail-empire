@@ -281,7 +281,7 @@ void (async () => {
     assert.deepEqual(tests(await jour([huit, pose(J(0), "Test")], [sortie(J(0))])).filter((d) => d > JOUR), [J(1)]);
     assert.deepEqual(tests(await jour([huit, pose(J(-1), "Test")], [sortie(J(-1))])).filter((d) => d >= JOUR), [JOUR]);
     // La séance du jour n'est pas gardée si elle est dure elle aussi, ni si le coureur a bloqué ce jour.
-    for (const type of ["VMA", "Seuil", "Sortie longue"]) { const t = await jour([huit, pose(J(-1), "VMA"), pose(J(0), type)], [sortie(J(-1))]); assert.deepEqual(types(t, JOUR), [], `${type} gardée au lendemain d'une VMA`); assert.deepEqual(tests(t), [J(1)]); }
+    for (const type of ["VMA", "Seuil", "Sortie longue"]) { const t = await jour([huit, pose(J(-1), "VMA"), pose(J(0), type)], [sortie(J(-1))]); assert.deepEqual(types(t, JOUR), ["Repos"], `${type} gardée au lendemain d'une VMA`); assert.deepEqual(tests(t), [J(1)]); }
     { const b = { id: "b", user_id: "u", type: "jour_bloque", created_at: `${J(-1)}T08:00:00Z`, data: { date: JOUR } }, t = await jour([huit, b, pose(J(-1), "VMA"), pose(J(0), "Endurance")], [sortie(J(-1))]); assert.deepEqual(types(t, JOUR), [], "séance gardée un jour bloqué"); assert.deepEqual(tests(t), [J(1)]); }
     // Sortie longue faite SANS plan, facile à la fréquence cardiaque : un nouveau venu, ou bien plus que son habitude.
     const minutes = (date: string, min: number) => ({ ...sortie(date), duration_seconds: min * 60, distance_km: min / 6.5 });

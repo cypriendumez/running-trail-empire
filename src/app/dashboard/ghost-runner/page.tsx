@@ -192,7 +192,7 @@ export default async function GhostRunnerPage() {
     if (proposerTestVma) {
       const etatCoach = await supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", "auto_coach_state").maybeSingle();
       if (etatCoach.error) console.error("[ghost-runner] état du coach illisible :", etatCoach.error.message);
-      testAttend = testAttendLeReposDe(etatCoach);
+      testAttend = testAttendLeReposDe(etatCoach, jourCoureur);
     }
   }
 
