@@ -13,6 +13,7 @@
  * qui ressemble à une marche, au moins une distance lisible ≥ 4 km) : peu de courses,
  * mais de vraies courses. Mieux vaut en manquer que d'afficher une randonnée.
  */
+import { sansLienInterdit } from "./lienPropre";
 import { estChrono, typeDe } from "./majFinishers";
 import { departementDuCodePostal, type Departement } from "./departements";
 import { motsDistinctifs } from "./resultatsSite";
@@ -113,7 +114,7 @@ export function evenementOuvert(r: Record<string, string>): { nom: string; commu
   const nom = String(r.Nom_du_POI ?? "").trim();
   const commune = String(r.Code_postal_et_commune ?? "").split("|")[0].split("#")[1]?.trim() ?? "";
   const site = String(r.Contacts_du_POI ?? "").match(/https?:\/\/[^\s#|<>"]+/)?.[0] ?? null;
-  return nom && commune && site ? { nom, commune, site } : null;
+  return nom && commune && site && sansLienInterdit(site) ? { nom, commune, site } : null;
 }
 
 /** Les lignes à insérer — une par distance — marquées comme venant de DATAtourisme. */
@@ -125,9 +126,9 @@ export function lignesDT(e: EvenementDT, maintenant: string): Record<string, unk
       name: e.nom, city: e.commune, department: e.departement.nom, region: e.departement.region,
       date: e.date, distance_km: km, type, elevation_gain_m: null,
       difficulty: /trail|ultra/.test(type) ? "blue" : "green", terrain: [], time_limits: [],
-      registration_url: e.site, organization: "DATAtourisme", description: null,
+      registration_url: sansLienInterdit(e.site), organization: "DATAtourisme", description: null,
       latitude: e.lat, longitude: e.lon, is_itra_certified: false, itra_points: null,
-      site_officiel: e.site, source_id: `dt:${e.uri}:${km}`, source_maj_at: maintenant,
+      site_officiel: sansLienInterdit(e.site), source_id: `dt:${e.uri}:${km}`, source_maj_at: maintenant,
       // Date publiée par l'office de tourisme pour CETTE édition : ni estimée, ni confirmée par nous.
       date_confirmee: null,
     };

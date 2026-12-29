@@ -14,9 +14,15 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { UA_PACEVOBOT, PAGE_ROBOT, SITES_EXCLUS, siteExclu } from "../src/lib/races/robot";
+import { lienSortantPropre, lienClassementPropre } from "../src/lib/races/lienPropre";
+import { lignesSasDepart } from "../src/lib/races/sasdepartReleve";
+import { lignesDT } from "../src/lib/races/datatourisme";
+import { reunirEditions } from "../src/lib/races/reunionEditions";
+import { oublierNonSuivies, urlsSignalees } from "../src/lib/races/liens";
+import { fetchSansOpposition, lirePoliment, RedirectionRefusee } from "../src/lib/races/lecturePolie";
 import { pageOfficielle } from "../src/lib/races/veille";
 import { robotsAutorise } from "../src/lib/races/resultatsSite";
-import { lectureAutorisee, lirePoliment } from "../scripts/acces-poli";
+import { lectureAutorisee } from "../scripts/acces-poli";
 import { TEXTES_ROBOT, ROBOTS_TXT_REFUS } from "../src/app/robot/textes";
 import { RETENTION, AGE_MAX_JOURS } from "../src/lib/sauvegarde/privee";
 import { LEGAL } from "../src/app/legalI18n";
@@ -343,6 +349,87 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     assert.ok(suite.indexOf("req.json()") > g2 - post, "l'import lit sa demande avant le contrôle d'opposition");
   });
 
+  await t("un site refusé au registre n'est lu par aucun robot (29/12/2026)", async () => {
+    for (const u of ["https://www.klikego.com/inscription/x", "https://in.njuko.com/x", "https://www.protiming.fr/x", "https://ats-sport.com/x",
+      "https://www.timepulse.fr/x", "https://www.chronopuces.fr/x", "https://yaka-chrono.com/x", "https://fr.milesrepublic.com/x",
+      "https://www.i-run.fr/x", "https://raceup.org/x", "https://www.followmysport.com/x", "https://montblanc.utmb.world/x",
+      "https://le-sportif.app/x", "https://bases.athle.fr/x", "https://www.ufolep.org/x", "https://www.lequipe.fr/x", "https://www.kourse.fr/x", "https://ok-time.fr/x",
+      "https://www.trails-endurance.com/x", "https://www.ahotu.fr/x", "https://runtrail.fr/x", "https://sporkrono-inscriptions.fr/x", "https://pb-organisation.com/x", "https://gotiming.fr/x"]) {
+      assert.equal(siteExclu(u), true, `${u} est refusé au registre mais reste lisible par les robots`);
+    }
+    // Les accords écrits restent lisibles.
+    for (const u of ["https://nextrun.fr/events/x", "https://chronometrage.com/events/x", "https://sasdepart.fr/calendrier", "https://www.ikinoa.com/x", "https://www.topchrono.run/x"]) {
+      assert.equal(siteExclu(u), false, `${u} a donné son accord et ne serait plus lu`);
+    }
+    const liens = code("src/app/api/cron/races-liens/route.ts");
+    assert.match(liens, /pageOfficielle\(\{ registration_url: u \}\)\) \{ vues\.add\(u\); urls\.push\(u\); \}/, "le contrôle des liens ouvre de nouveau les plateformes");
+    assert.match(liens, /await lirePoliment\(url,/, "le contrôle des liens ne respecte plus robots.txt");
+    assert.ok(!/await fetch\(/.test(liens), "le contrôle des liens lit une page sans passer par l'accès poli");
+  });
+
+  await t("aucune synchro ne remet un lien vers le-sportif.com", () => {
+    const interdit = "https://www.le-sportif.com/calendrier/1/x/", permis = "https://www.klikego.com/inscription/x";
+    assert.equal(lienSortantPropre(interdit), null);
+    assert.equal(lienClassementPropre(interdit), null);
+    const sas = (lien: string) => lignesSasDepart("departement-59", { slug: "x", nom: "X", ville: "Lille", date: "2027-05-01", estimee: false, kms: [10], dplus: null, trail: false, lien, chemin: "x" }, "2026-12-29")[0];
+    assert.equal(sas(interdit).registration_url, null);
+    assert.equal(sas(interdit).inscription_url, null);
+    assert.equal(sas(permis).registration_url, permis, "un lien permis a été retiré");
+    const dt = (site: string) => lignesDT({ nom: "X", commune: "Lille", departement: { nom: "Nord", region: "Hauts-de-France" }, date: "2027-05-01", kms: [10], site, lat: 50, lon: 3, uri: "u" } as unknown as Parameters<typeof lignesDT>[0], "2026-12-29")[0];
+    assert.equal(dt(interdit).registration_url, null);
+    assert.equal(dt(interdit).site_officiel, null);
+    assert.equal(dt(permis).registration_url, permis);
+  });
+
+  await t("une redirection vers un site opposé, ou fermé aux robots, s'arrête avant de l'ouvrir", async () => {
+    const vrai = globalThis.fetch; const appels: string[] = [];
+    globalThis.fetch = (async (u: string) => {
+      const a = String(u); appels.push(a);
+      if (a === "https://ferme-aux-robots.fr/robots.txt") return new Response("User-agent: *\nDisallow: /");
+      if (a.endsWith("/robots.txt")) return new Response("", { status: 404 });
+      if (a === "https://organisateur-a.fr/") return new Response(null, { status: 302, headers: { location: "https://www.le-sportif.com/calendrier/1" } });
+      if (a === "https://organisateur-b.fr/") return new Response(null, { status: 302, headers: { location: "https://ferme-aux-robots.fr/x" } });
+      if (a === "https://organisateur-c.fr/") return new Response(null, { status: 301, headers: { location: Buffer.from("/résultats", "utf8").toString("latin1") } });
+      return new Response("ok");
+    }) as typeof fetch;
+    try {
+      await assert.rejects(fetchSansOpposition("https://organisateur-a.fr/"), RedirectionRefusee);
+      assert.equal(await lirePoliment("https://organisateur-a.fr/"), null, "lirePoliment suit une redirection vers un site opposé");
+      assert.equal(await lirePoliment("https://organisateur-b.fr/", { redirect: "follow" }), null, "robots.txt ignoré après une redirection");
+      assert.ok(!appels.some((a) => a.includes("le-sportif")), "le site opposé a été visité après la redirection");
+      assert.ok(!appels.includes("https://ferme-aux-robots.fr/x"), "une page interdite par robots.txt a été ouverte");
+      assert.equal((await lirePoliment("https://organisateur-c.fr/"))?.status, 200);
+      assert.ok(appels.includes("https://organisateur-c.fr/r%C3%A9sultats"), "l'accent brut d'une redirection est déformé : la page vivante répondrait 404");
+    } finally { globalThis.fetch = vrai; }
+    for (const f of ["scripts/verifier-liens-courses.ts", "scripts/resultats-sites.ts", "scripts/resultats-editions.ts", "scripts/audit-editions.ts", "scripts/veille-courses.ts", "src/lib/races/veilleCourse.ts"]) {
+      assert.match(code(f), /await fetchSansOpposition\(/, `${f} ne passe plus par le suivi contrôlé`);
+      // Les seuls `fetch` directs permis lisent robots.txt ou servent au client Supabase.
+      const directs = (code(f).match(/(?<![\w.])fetch\([^\n]*/g) ?? []).filter((l) => !/robots\.txt/.test(l) && !/^fetch\(u, \{ \.\.\.o/.test(l));
+      assert.deepEqual(directs, [], `${f} lit une page sans contrôle`);
+    }
+  });
+
+  await t("contrôle des liens : rien ne reste mort à tort, et le passage finit avant la coupure", () => {
+    const mort = { code: 404, echecs: 4, at: "2026-12-28" };
+    const etat = { curseur: 0, verifiees: 9, at: "", morts: { "https://ats-sport.com/x": mort, "https://www.couvron.fr/x": mort } };
+    assert.deepEqual(urlsSignalees(oublierNonSuivies(etat, new Set(["https://www.couvron.fr/x"]))), ["https://www.couvron.fr/x"]);
+    const route = code("src/app/api/cron/races-liens/route.ts");
+    assert.match(route, /oublierNonSuivies\(appliquerResultats\(etat, resultats\), vues\)/);
+    assert.match(route, /if \(Date\.now\(\) - debut > BUDGET_MS\) break;/, "le passage n'a plus de budget de temps");
+    assert.match(route, /trancheAVerifier\(urls, etat\.curseur, resultats\.length\)/, "le curseur avance plus loin que ce qui a été lu");
+  });
+
+  await t("les flux d'actualités et les classements suivent la liste d'opposition", () => {
+    const flux = [...code("src/lib/news/actualites.ts").matchAll(/\{ url: "([^"]+)", source:/g)].map((m) => m[1]);
+    assert.ok(flux.length >= 8, "les flux ne sont plus trouvés par ce test");
+    assert.deepEqual(flux.filter((u) => siteExclu(u)), [], "un flux d'un site opposé est encore lu");
+    assert.match(code("scripts/resultats-editions.ts"), /const editions = reunirEditions\(deA, deB, l\.resultats_editions\);/);
+    const le = (annee: number) => ({ annee, url: `https://www.le-sportif.com/resultats/${annee}` });
+    const kl = { annee: 2024, url: "https://www.klikego.com/resultats/2024" }, org = { annee: 2025, url: "https://www.letraildubuis.fr/2025" };
+    assert.deepEqual(reunirEditions([], [le(2024), org], [kl, le(2023)]), [org, kl], "un lien interdit revient, ou un classement connu est perdu");
+    assert.deepEqual(reunirEditions([le(2024)], [], [{ annee: 2022, url: "https://www.letraildubuis.fr/2022" }]), [], "un site qu'on lit toujours garde un lien qu'il ne donne plus");
+  });
+
   await t("047 : la réserve est fermée au public et rien n'est retiré sans copie complète", () => {
     const sql = lire("supabase/migrations/047_races_reserve.sql").replace(/^\s*--.*$/gm, "");
     assert.match(sql, /alter table public\.races_reserve enable row level security;/, "la réserve n'a plus la RLS");
@@ -371,7 +458,11 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
   });
 
   await t("le contrôle des liens (3×/jour) ne visite plus un site opposé", () => {
-    assert.match(code("src/app/api/cron/races-liens/route.ts"), /if \(u && !vues\.has\(u\) && !siteExclu\(u\)\) \{ vues\.add\(u\); urls\.push\(u\); \}/);
+    // Depuis le 29/12/2026, la porte est `pageOfficielle`, qui consulte la liste d'opposition.
+    assert.match(code("src/app/api/cron/races-liens/route.ts"), /if \(u && !vues\.has\(u\) && pageOfficielle\(\{ registration_url: u \}\)\)/);
+    assert.equal(pageOfficielle({ registration_url: "https://www.le-sportif.com/calendrier/1/x/" }), null);
+    assert.equal(pageOfficielle({ registration_url: "https://www.klikego.com/inscription/x" }), null);
+    assert.equal(pageOfficielle({ registration_url: "https://www.letraildubuis.fr/" }), "https://www.letraildubuis.fr/");
   });
 
   await t("plus aucun commentaire n'affirme que finishers « autorise l'exploration » sans réserve", () => {

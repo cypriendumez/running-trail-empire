@@ -18,6 +18,7 @@
  *   npx tsx --env-file=.env.local scripts/audit-editions.ts <rapport.json> [--ecrire]
  */
 import { UA_PACEVOBOT, siteExclu } from "../src/lib/races/robot";
+import { fetchSansOpposition } from "../src/lib/races/lecturePolie";
 import { writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
@@ -93,7 +94,7 @@ async function main() {
         }
         let code = 0, finale = u.toString(), type = "", html: string | null = null;
         try {
-          const r = await fetch(u.toString(), { headers: { "User-Agent": UA, "Accept-Language": "fr-FR" }, redirect: "follow", signal: AbortSignal.timeout(20000) });
+          const r = await fetchSansOpposition(u.toString(), { headers: { "User-Agent": UA, "Accept-Language": "fr-FR" }, signal: AbortSignal.timeout(20000) });
           code = r.status; finale = r.url || e.url; type = r.headers.get("content-type") ?? "";
           if (r.ok && /html|xml/i.test(type)) html = (await r.text()).slice(0, 1_500_000); else { try { await r.body?.cancel(); } catch { /* */ } }
         } catch { code = 0; }

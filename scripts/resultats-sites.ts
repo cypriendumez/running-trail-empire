@@ -18,6 +18,7 @@
  * course, et le workflow hebdomadaire doit le voir.
  */
 import { UA_PACEVOBOT, siteExclu } from "../src/lib/races/robot";
+import { fetchSansOpposition } from "../src/lib/races/lecturePolie";
 import { readFileSync, existsSync, appendFileSync } from "node:fs";
 import { lienResultats, liensResultatsParAnnee, pageArchivesResultats, robotsAutorise, type LienResultats } from "../src/lib/races/resultatsSite";
 import { fusionEditions } from "../src/lib/races/editionsResultats";
@@ -51,7 +52,7 @@ export function dejaLu(l: LigneSite, maintenant: number, joursMax = Infinity): b
 
 async function lire(url: string, ms = 12000): Promise<{ code: number; texte: string | null; type: string }> {
   try {
-    const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "fr-FR" }, redirect: "follow", signal: AbortSignal.timeout(ms) });
+    const r = await fetchSansOpposition(url, { headers: { "User-Agent": UA, "Accept-Language": "fr-FR" }, signal: AbortSignal.timeout(ms) });
     const type = r.headers.get("content-type") ?? "";
     const texte = r.ok ? (await r.text()).slice(0, 2_000_000) : null;
     return { code: r.status, texte, type };
@@ -103,8 +104,8 @@ async function main() {
   const robots = new Map<string, Promise<string | null | "inconnu">>();
   const occupes = new Set<string>();
   const robotsDe = (origine: string) => {
-    if (!robots.has(origine)) robots.set(origine, lire(`${origine}/robots.txt`, 8000).then((r) =>
-      r.code === 200 && r.texte != null ? r.texte : r.code === 404 || r.code === 410 ? null : "inconnu"));
+    if (!robots.has(origine)) robots.set(origine, fetch(`${origine}/robots.txt`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(8000) })
+      .then(async (r) => (r.status === 200 ? await r.text() : r.status === 404 || r.status === 410 ? null : "inconnu")).catch(() => "inconnu" as const));
     return robots.get(origine)!;
   };
   let n = 0, trouves = 0;

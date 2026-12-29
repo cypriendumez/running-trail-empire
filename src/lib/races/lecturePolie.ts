@@ -40,10 +40,47 @@ export async function lectureAutorisee(url: string): Promise<boolean> {
   return (await etatLecture(url)) === "oui";
 }
 
+/** La page, ou celle vers laquelle elle renvoie, ne doit pas être lue : on s'arrête avant d'y aller. */
+export class RedirectionRefusee extends Error {}
+
+/**
+ * L'adresse d'une redirection. ⚠️ Certains serveurs envoient des accents BRUTS (UTF-8) dans
+ * l'en-tête `Location`, que `fetch` rend octet par octet : sans ce redécodage, « /résultats »
+ * devient « /rÃ©sultats », la page répond 404, et un lien vivant est retiré comme mort.
+ */
+export function cibleRedirection(location: string, base: string): string {
+  const brut = /[\u0080-\u00ff]/.test(location) && !/[^\u0000-\u00ff]/.test(location);
+  let l = location;
+  if (brut) { try { l = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(location, (c) => c.charCodeAt(0))); } catch { /* vrai latin-1 : gardé tel quel */ } }
+  return new URL(l, base).toString();
+}
+
+const REDIRECTIONS_MAX = 8;
+
+/**
+ * `fetch` qui suit les redirections UNE À UNE et contrôle CHAQUE adresse avant de l'ouvrir :
+ * liste d'opposition, puis robots.txt (29/12/2026). Lève `RedirectionRefusee` sinon. Avec `redirect: "follow"`, le site d'un organisateur qui renvoie
+ * vers sa page chez un site opposé le faisait visiter malgré la liste.
+ */
+export async function fetchSansOpposition(url: string, init: RequestInit = {}): Promise<Response> {
+  let cible = url;
+  for (let n = 0; n <= REDIRECTIONS_MAX; n++) {
+    if (!(await lectureAutorisee(cible))) throw new RedirectionRefusee(`lecture refusée : ${cible}`);
+    const r = await fetch(cible, { ...init, redirect: "manual" });
+    const vers = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+    if (!vers) return r;
+    try { await r.body?.cancel(); } catch { /* corps déjà lu */ }
+    cible = cibleRedirection(vers, cible);
+  }
+  throw new Error(`trop de redirections : ${url}`);
+}
+
 /** `fetch`, en s'identifiant, seulement si la page peut être lue ; sinon `null`. */
 export async function lirePoliment(url: string, init: RequestInit = {}): Promise<Response | null> {
   if (!(await lectureAutorisee(url))) return null;
   const entetes = new Headers(init.headers);
   entetes.set("User-Agent", UA_PACEVOBOT);
-  return fetch(url, { ...init, headers: entetes });
+  if (init.redirect && init.redirect !== "follow") return fetch(url, { ...init, headers: entetes });
+  try { return await fetchSansOpposition(url, { ...init, headers: entetes }); }
+  catch (e) { if (e instanceof RedirectionRefusee) return null; throw e; }
 }

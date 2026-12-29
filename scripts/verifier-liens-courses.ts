@@ -13,6 +13,7 @@
  *   npx tsx --env-file=.env.local scripts/verifier-liens-courses.ts <rapport.json> [--ecrire]
  */
 import { UA_PACEVOBOT, siteExclu } from "../src/lib/races/robot";
+import { fetchSansOpposition } from "../src/lib/races/lecturePolie";
 import { writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { verdictDe, type Verdict } from "../src/lib/races/liens";
@@ -33,7 +34,7 @@ async function code(url: string): Promise<number> {
   // Opposition (lib/races/robot) : 0, « inconnu » — jamais compté comme un lien mort.
   if (siteExclu(url)) return 0;
   try {
-    const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "fr-FR" }, redirect: "follow", signal: AbortSignal.timeout(15000) });
+    const r = await fetchSansOpposition(url, { headers: { "User-Agent": UA, "Accept-Language": "fr-FR" }, signal: AbortSignal.timeout(15000) });
     try { await r.body?.cancel(); } catch { /* corps déjà lu */ }
     return r.status;
   } catch { return 0; }

@@ -21,6 +21,17 @@ export function decodeEntitesUrl(u: string): string {
   return s;
 }
 
+/**
+ * Sites vers lesquels Pacevo ne met AUCUN lien (29/12/2026) : demande de l’éditeur de Le-Sportif.com.
+ * Sas Depart et DATAtourisme publient des liens vers lui : sans ce filtre, leur synchro
+ * remettrait ceux que l'on vient de retirer.
+ */
+const SITES_SANS_LIEN = /(^|\.)le-sportif\.(com|app)$/i;
+export function sansLienInterdit(url: string | null): string | null {
+  if (!url) return null;
+  try { return SITES_SANS_LIEN.test(new URL(decodeEntitesUrl(url.trim())).hostname) ? null : url; } catch { return url; }
+}
+
 /** Boutons de partage : ils mènent à un formulaire de publication, jamais à un classement. */
 const PARTAGE = /(^|\.)(linkedin\.com|twitter\.com|x\.com|wa\.me|whatsapp\.com|t\.me|reddit\.com|pinterest\.[a-z.]+)$/i;
 /** Sites éditoriaux tiers : un résumé du podium n'est pas le classement. */
@@ -37,7 +48,7 @@ const VALEUR_SEXE = /^(f|m|h|w|x|female|male|femme|femmes|homme|hommes|women|men
  * jamais un bouton de partage. Sans les corrections propres aux classements.
  */
 export function lienSortantPropre(url: unknown): string | null {
-  if (typeof url !== "string") return null;
+  if (typeof url !== "string" || !sansLienInterdit(url)) return null;
   let u: URL;
   try { u = new URL(decodeEntitesUrl(url.trim())); } catch { return null; }
   if (!/^https?:$/.test(u.protocol)) return null;
@@ -47,7 +58,7 @@ export function lienSortantPropre(url: unknown): string | null {
 }
 
 export function lienClassementPropre(url: unknown): string | null {
-  if (typeof url !== "string") return null;
+  if (typeof url !== "string" || !sansLienInterdit(url)) return null;
   let u: URL;
   try { u = new URL(decodeEntitesUrl(url.trim())); } catch { return null; }
   if (!/^https?:$/.test(u.protocol)) return null;

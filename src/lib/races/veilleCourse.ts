@@ -13,6 +13,7 @@
  * Serveur uniquement (client de service).
  */
 import { UA_PACEVOBOT } from "./robot";
+import { fetchSansOpposition } from "./lecturePolie";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pageOfficielle, lirePage, deciderVeille, type CourseVeillee } from "./veille";
 import { robotsAutorise } from "./resultatsSite";
@@ -61,7 +62,7 @@ export async function veillerCourse(id: string): Promise<Record<string, unknown>
   if (!robotsAutorise(rb, u.pathname + u.search)) { await marquer({}); return {}; }
   let code = 0, html = "";
   try {
-    const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "fr-FR" }, redirect: "follow", signal: AbortSignal.timeout(8000) });
+    const r = await fetchSansOpposition(url, { headers: { "User-Agent": UA, "Accept-Language": "fr-FR" }, signal: AbortSignal.timeout(8000) });
     code = r.status;
     if (r.ok && /html/i.test(r.headers.get("content-type") ?? "")) html = (await r.text()).slice(0, 1_500_000); else { try { await r.body?.cancel(); } catch { /* */ } }
   } catch { code = 0; }

@@ -9,6 +9,7 @@
  *   - « date estimée » chez eux → `date_confirmee = false` chez nous ;
  *   - nom, ville, date, distances : faits de l'épreuve ; jamais leurs textes, photos ni logo.
  */
+import { sansLienInterdit } from "./lienPropre";
 import { departementDe } from "./departements";
 import { typeDe } from "./majFinishers";
 
@@ -130,7 +131,7 @@ export function lignesSasDepart(page: string, c: CourseSasDepart, maintenant: st
   return c.kms.map((km) => ({
     name: propre(c.nom), type: typeDe(c.trail ? "trail" : null, km), city: propre(c.ville),
     department: dep.nom, region: dep.region, date: c.date, date_confirmee: !c.estimee, distance_km: km,
-    elevation_gain_m: c.dplus, organization: null, registration_url: c.lien, inscription_url: c.lien,
+    elevation_gain_m: c.dplus, organization: null, registration_url: sansLienInterdit(c.lien), inscription_url: sansLienInterdit(c.lien),
     source_id: `sasdepart:${c.chemin}:${km}`, source_maj_at: maintenant, source_createur: "Sas Depart",
     source_date_maj: maintenant.slice(0, 10),
   }));

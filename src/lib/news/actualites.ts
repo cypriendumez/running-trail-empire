@@ -42,7 +42,6 @@ const FEEDS: Feed[] = [
   // — Francophones —
   { url: "https://www.lepape-info.com/feed/", source: "Lepape Info", domain: "lepape-info.com", cats: ["all", "running", "marathon", "gear", "conseils"], langue: "fr" },
   { url: "https://u-run.fr/feed", source: "U-Run", domain: "u-run.fr", cats: ["all", "running", "trail", "marathon", "conseils"], langue: "fr" },
-  { url: "https://www.jogging-international.net/feed", source: "Jogging International", domain: "jogging-international.net", cats: ["all", "running", "marathon", "conseils"], langue: "fr" },
   { url: "https://running-addict.fr/feed/", source: "Running Addict", domain: "running-addict.fr", cats: ["all", "running", "gear", "conseils"], langue: "fr" },
   // Ajoutés le 10/11/2026 : leur flux donne le LIEN DIRECT de l'article (Google News ne
   // donne qu'une redirection que son robots.txt interdit d'ouvrir), et leurs pages
