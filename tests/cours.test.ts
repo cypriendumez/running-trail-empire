@@ -53,7 +53,13 @@ const FR = getCoursContent("fr");
   });
 
   await test("chaque chapitre, dans chaque langue, a un objectif, 2-3 erreurs classiques et une action vers une route qui existe", () => {
-    const routes = (href: string) => existsSync(`src/app${href}/page.tsx`);
+    // « ?onglet=… » n'est accepté que si le Profil connaît cet onglet : sinon le lien ouvre ailleurs.
+    const profil = readFileSync("src/components/profile/ProfileSettings.tsx", "utf8").match(/const ONGLET_ADRESSE[^{]*\{([^}]*)\}/)?.[1] ?? "";
+    const routes = (href: string) => {
+      const [chemin, params] = href.split("?");
+      if (params && !(chemin === "/dashboard/profile" && profil.includes(`"${params.replace(/^onglet=/, "")}"`))) return false;
+      return existsSync(`src/app${chemin}/page.tsx`);
+    };
     for (const lg of LANGUES) {
       for (const ch of getCoursContent(lg).chapters) {
         assert.ok(ch.objectif && ch.objectif.length > 30, `${lg}/${ch.id} : objectif manquant ou trop court`);

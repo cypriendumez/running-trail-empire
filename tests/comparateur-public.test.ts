@@ -28,6 +28,7 @@ import { caracteristiques, connues, nomComplet, titrePage, descriptionPage, vois
 const mes = <T,>(valeur: T) => ({ valeur, vu: "2026-12-30" });
 const FICTIFS = [
   { slug: "essai-route-1", marque: "Essai", nom: "Route 1", terrain: "route", poidsG: mes(250), dropMm: mes(8), plaqueCarbone: mes(true), sources: [] },
+  { slug: "essai-trail-2", marque: "Essai", nom: "Trail 2", terrain: "trail", poidsG: mes(320), dropMm: mes(6), plaqueCarbone: mes(false), sources: [] },
   { slug: "essai-trail-1", marque: "Essai", nom: "Trail 1", terrain: "trail", poidsG: mes(300), dropMm: mes(4), plaqueCarbone: mes(false), sources: [] },
 ] as unknown as typeof FICHIER;
 const CATALOGUE = CATALOGUE_PUBLIC ? FICHIER : FICTIFS;
@@ -174,8 +175,8 @@ console.log("\nLES MODÈLES PROCHES");
 
 test("un modèle n'est jamais son propre voisin, et reste sur son terrain", () => {
   const m = CATALOGUE.find((x) => x.terrain === "trail")!;
-  const v = voisins(m);
-  if (CATALOGUE_PUBLIC) assert.ok(v.length > 0, "aucun voisin : la fiche devient une impasse");
+  const v = voisins(m, 6, CATALOGUE);
+  assert.ok(v.length > 0, "aucun voisin : la fiche devient une impasse");
   assert.ok(!v.some((x) => x.slug === m.slug), "le modèle se propose lui-même");
   assert.ok(v.every((x) => x.terrain === m.terrain), "une chaussure de route proposée à côté d'une trail");
 });

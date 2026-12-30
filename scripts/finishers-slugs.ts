@@ -27,7 +27,9 @@ const UA = UA_PACEVOBOT;
 
 /**
  * L'ancienne liste de départ n'est plus dans le dépôt public (30/12/2026) : ces adresses viennent
- * d'un site qui n'a pas donné d'accord. Après un accord ÉCRIT, la redonner ici, hors de git.
+ * d'un site qui n'a pas donné d'accord. Après un accord ÉCRIT, la
+ * fournir AVANT de retirer le site de la liste d'opposition (elle n'est pas sur le runner GitHub),
+ * sinon ce script s'arrête en erreur.
  */
 export const AMORCE_VUS = "data/finishers-vus.txt.gz";
 

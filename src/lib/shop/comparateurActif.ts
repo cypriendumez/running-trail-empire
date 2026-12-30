@@ -35,8 +35,9 @@ export const COMPARATEUR_ACTIF: boolean = false;
  * d'accord écrit. `src/data/gear/chaussures.json` est donc vide, `/chaussures` et ses fiches
  * répondent 404, et rien n'y mène plus (pied de page, sitemap, aide).
  *
- * Pour le rouvrir : remplir le fichier UNIQUEMENT depuis les catalogues officiels des marchands
- * partenaires (`npm run gear:flux`) ou les fiches des fabricants, puis passer à `true`.
+ * Pour le rouvrir : recréer les fiches UNIQUEMENT depuis les flux officiels des marchands
+ * partenaires ou avec l'accord écrit des fabricants (cet outil reste à écrire : `gear:flux`
+ * importe des PRIX pour des fiches existantes, il n'en crée aucune), puis passer à `true`.
  * `tests/comparateur-masque.test.ts` impose que le drapeau et le fichier disent la même chose.
  */
 export const CATALOGUE_PUBLIC: boolean = false;

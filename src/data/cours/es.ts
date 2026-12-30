@@ -251,7 +251,7 @@ export const EXTRAS_ES: Record<string, { objectif: string; erreurs: string[]; ac
   materiel: {
     objectif: "Elegir una zapatilla por comodidad y uso, rotar dos pares y saber cuándo un par está acabado.",
     erreurs: ["Comprar la zapatilla de un élite o de un anuncio en vez de la que te va bien.", "Cambiar de drop bruscamente.", "Correr 1 000 km con un par muerto porque «parece que está bien»."],
-    action: { text: "El comparador clasifica los modelos por uso y comodidad; tu garaje sigue el kilometraje de cada par.", href: "/dashboard/shop", label: "Comparar zapatillas" },
+    action: { text: "Tu garaje, en el Perfil, sigue el kilometraje de cada par y te avisa cuando toca cambiarlo.", href: "/dashboard/profile?onglet=garage", label: "Abrir mi garaje" },
   },
   blessures: {
     objectif: "Distinguir un dolor normal de una señal de alerta, y saber qué hacer en las 48 h siguientes.",

@@ -928,8 +928,9 @@ test("une date affichée n'est pas au format machine", () => {
 test("une étiquette venue des DONNÉES se traduit aussi", () => {
   // ⚠️ « Neutre » s'affichait tel quel sur la fiche d'un athlète allemand. Le contrôle
   // d'i18n ne pouvait rien voir : la chaîne ne vient pas du code, elle vient de la
-  // source. Les seules valeurs présentes au catalogue sont vérifiées ci-dessous.
-  const vues = [...new Set(CATALOGUE.map((m) => m.foulee).filter(Boolean))] as string[];
+  // source. Les valeurs du catalogue sont vérifiées ci-dessous, avec les trois connues :
+  // sans elles, un catalogue vide (30/12/2026) ferait tourner la boucle sur rien.
+  const vues = [...new Set(["Neutre", "Renforcée", "Modérée", ...CATALOGUE.map((m) => m.foulee).filter(Boolean)])] as string[];
   for (const v of vues)
     for (const lang of ["fr", "en", "de", "es", "pt"] as const) {
       const t = texteFoulee(lang, v);

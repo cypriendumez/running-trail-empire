@@ -251,7 +251,7 @@ export const EXTRAS_EN: Record<string, { objectif: string; erreurs: string[]; ac
   materiel: {
     objectif: "Choose a shoe for comfort and use, rotate two pairs, and know when a pair is done.",
     erreurs: ["Buying an elite's or an ad's shoe rather than the one that fits you.", "Switching drop abruptly.", "Running 1,000 km on a dead pair because it \"looks fine\"."],
-    action: { text: "The comparator ranks models by use and comfort; your garage tracks each pair's mileage.", href: "/dashboard/shop", label: "Compare shoes" },
+    action: { text: "Your garage, in your Profile, tracks each pair's mileage and tells you when to replace it.", href: "/dashboard/profile?onglet=garage", label: "Open my garage" },
   },
   blessures: {
     objectif: "Tell a normal ache from a warning sign, and know what to do in the following 48 h.",

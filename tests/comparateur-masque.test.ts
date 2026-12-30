@@ -20,6 +20,7 @@ import { readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { COMPARATEUR_ACTIF, CATALOGUE_PUBLIC } from "../src/lib/shop/comparateurActif";
 import { NAV_GROUPES, resteMobile } from "../src/components/layout/navigation";
+import { siteExclu } from "../src/lib/races/robot";
 import { HELP_PAGES } from "../src/data/helpKb";
 import { LANDING } from "../src/components/landing/landingI18n";
 
@@ -150,12 +151,21 @@ test("catalogue retiré ⇒ 404 sur les pages, et plus rien n'y mène", () => {
   assert.match(code("src/app/sitemap.ts"), /\(CATALOGUE_PUBLIC \? CATALOGUE : \[\]\)\.map/, "le sitemap déclare des fiches retirées");
   const garde = code(FICHE).indexOf('if (!COMPARATEUR_ACTIF && !CATALOGUE_PUBLIC) redirect("/dashboard");');
   assert.ok(garde > 0 && garde < code(FICHE).indexOf("if (!m) notFound();"), "un ancien lien de fiche ne mène plus au tableau de bord");
+  // Aucune leçon ne promet un comparateur fermé (vu en relecture le 30/12/2026, cinq langues).
+  if (!COMPARATEUR_ACTIF) for (const l of ["fr", "en", "de", "es", "pt"])
+    assert.ok(!/href: "\/(dashboard\/shop|chaussures)/.test(code(`src/data/cours/${l}.ts`)), `cours ${l} : une leçon mène au comparateur ou au catalogue fermé`);
   if (!CATALOGUE_PUBLIC) {
     const pages = HELP_PAGES.filter((p) => p.path.startsWith("/chaussures"));
     assert.equal(pages.length, 2, "l'aide ne connaît plus les deux pages retirées");
     for (const p of pages) assert.match(p.what, /^RETIRÉE? POUR L'INSTANT/, `${p.path} : l'aide présente comme ouverte une page retirée`);
     assert.ok(!HELP_PAGES.some((p) => /catalogue public \/chaussures/.test(p.how + p.what)), "l'aide renvoie encore vers le catalogue retiré");
   }
+});
+
+test("les sites relevés sans accord ne sont plus lus par nos robots", () => {
+  for (const s of ["www.i-run.fr", "runrepeat.com", "www.runningwarehouse.eu", "www.runningwarehouse.com"])
+    assert.equal(siteExclu(`https://${s}/x`), true, `${s} n'est plus sur la liste d'opposition`);
+  assert.match(code("scripts/collecte-specs.ts"), /principal\(\): Promise<void> \{\s*if \(!CATALOGUE_PUBLIC\) \{[^}]*return; \}/, "la collecte par recherche repart, catalogue retiré");
 });
 
 console.log(`\n${passed} test(s) du comparateur masqué passé(s), ${fails.length} échec(s)`);
