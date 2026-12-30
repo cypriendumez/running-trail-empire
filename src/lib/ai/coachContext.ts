@@ -91,7 +91,7 @@ import { absencesDe, dateAbsence, jourDeRecourse, jourDeRetour, joursDeLAbsence,
 import { joursDeCourse as fixerJoursDeCourse } from "@/lib/coach/joursDeCourse";
 import { choixSansObjectif, datesBloquees, departAVenir, joursLibres, partDesJoursLibres, TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
 import type { PausesSeance } from "@/lib/activities/pauses";
-import { DECALAGE_TOLERE_JOURS, estQualitePrescrite, qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
+import { DECALAGE_TOLERE_JOURS, estQualitePrescrite, joursTenus, qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
 import { phaseDeSemaine, specifiqueEnTete, semainesAffutage, partAffutage, allegementDuBloc } from "@/lib/coach/phase";
 import { lireSeancesVma, derniereBlessureDeclaree, derniereBlessureNonGuerie } from "@/lib/dashboard/seancesVma";
 
@@ -1673,14 +1673,16 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // calcul en millisecondes retenait en journée. La nuit, il gardait un jour de plus, et une seule
   // prescription manquée de plus suffit à retirer un jour de la semaine du plan (16/11/2026).
   const dansLaFenetre = (d: string, jours: number) => (ecartJours(todayStr, d) ?? Infinity) < jours;
-  const pastPrescribed = coachSessions.filter(c => c.date && c.date <= todayStr && dansLaFenetre(c.date, 14) && actifAutour(c.date));
+  // Repos et Renfo sont exclus des DEUX comptes : ils n'apparaissent pas dans les courses enregistrées,
+  // ils sembleraient donc « ratés » à chaque fois.
+  // ⚠️ Le taux sur 14 jours les comptait encore (30/12/2026) : un coureur qui respectait ses jours de repos passait sous
+  // la moitié, « la RÉGULARITÉ » masquait son vrai facteur limitant ; et courir un jour de repos cachait une séance manquée.
+  const runnable = (t?: string) => !/repos|rest|renfo|muscu|gainage|ppg/i.test(t || "");
+  const pastPrescribed = coachSessions.filter(c => c.date && c.date <= todayStr && dansLaFenetre(c.date, 14) && runnable(c.sessionType) && actifAutour(c.date));
   // ── JOURS SYSTÉMATIQUEMENT RATÉS (boucle d'adhérence) ──
   // Un plan qu'on ne suit pas ne sert à rien. Si un jour de la semaine est prescrit
   // encore et encore sans jamais être couru, ce n'est pas de la paresse : c'est que
   // ce jour-là ne marche pas dans sa vie. On arrête de s'obstiner.
-  // Repos et Renfo sont exclus : ils n'apparaissent pas dans les activités enregistrées,
-  // ils sembleraient donc « ratés » à chaque fois.
-  const runnable = (t?: string) => !/repos|rest|renfo|muscu|gainage|ppg/i.test(t || "");
   const wdStat = new Map<number, { p: number; d: number }>();
   for (const c of coachSessions) {
     if (!c.date || c.date > todayStr || !dansLaFenetre(c.date, 28)) continue;
@@ -1713,11 +1715,20 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
 
   // Taux d'adhérence exploitable par le code, et sa formulation lisible. Ils étaient
   // confondus dans une seule chaîne : impossible d'en tirer une décision.
-  const adherenceDone = pastPrescribed.filter(honoree).length;
-  const adherenceRate = pastPrescribed.length ? adherenceDone / pastPrescribed.length : null;
-  const adherence = pastPrescribed.length
-    ? `${adherenceDone}/${pastPrescribed.length} séances prescrites réalisées (14 j)`
-    : "pas de plan prescrit récent";
+  // ⚠️ UNE SÉANCE DÉPLACÉE D'UN OU DEUX JOURS EST FAITE, comme dans `qualiteRecente` : une sortie n'honore
+  // qu'une prescription (`joursTenus`). Deux séances prévues le même jour comptent pour un jour. Au jour exact, un coureur décalé d'un jour était à 0/4 en courant 10 jours sur 14.
+  // ⚠️ LA SÉANCE DU JOUR N'EST PAS MANQUÉE TANT QUE LA JOURNÉE N'EST PAS FINIE : elle ne compte que si elle est faite.
+  const dues = pastPrescribed.filter((c) => c.date !== todayStr || honoree(c));
+  // Du vélo demandé et remplacé ce jour-là par une course se compte avec les courses.
+  const enVelo = (c: { date?: string; sessionType?: string }) => { const j = String(c.date).slice(0, 10); return /v[ée]lo/i.test(c.sessionType ?? "") && (joursAVelo.has(j) || !doneDates.has(j)); };
+  const joursDus = (velo: boolean) => [...new Set(dues.filter((c) => enVelo(c) === velo).map((c) => String(c.date).slice(0, 10)))];
+  const veloDus = joursDus(true), courseDus = joursDus(false);
+  const adherenceDue = veloDus.length + courseDus.length;
+  const adherenceDone = joursTenus(veloDus, [...joursAVelo]) + joursTenus(courseDus, [...doneDates]);
+  const adherenceRate = adherenceDue ? adherenceDone / adherenceDue : null;
+  const adherence = adherenceDue
+    ? `${adherenceDone}/${adherenceDue} séances prescrites réalisées (14 j)`
+    : "pas de séance à courir prescrite récemment";
 
   // ── STRUCTURE CIBLE DE LA SEMAINE — squelette DÉTERMINISTE (l'IA l'habille) ──────
   // Anti « tout en EF » : un objectif chrono impose une dose de qualité spécifique
@@ -2554,7 +2565,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const limiters: { key: string; severity: number; label: string; action: string }[] = [];
 
   // 1. RÉGULARITÉ — avant toute physiologie. Un plan non suivi ne produit rien.
-  if (skippedWeekdays.length >= 2 || (adherenceRate != null && pastPrescribed.length >= 4 && adherenceRate < 0.5)) {
+  // Trois séances à courir suffisent (c'était quatre LIGNES, repos compris) : une seule sortie en 14 jours passait inaperçue.
+  if (skippedWeekdays.length >= 2 || (adherenceRate != null && adherenceDue >= 3 && adherenceRate < 0.5)) {
     limiters.push({ key: "regularite", severity: 100,
       label: "la RÉGULARITÉ, pas la physiologie",
       action: "réduis le nombre de séances jusqu'à ce qu'il les tienne TOUTES pendant trois semaines. Un plan suivi à 60 % vaut moins qu'un plan deux fois plus léger suivi à 100 %." });

@@ -15,6 +15,7 @@ process.env.TZ = "UTC";   // le fuseau des fonctions Vercel — AVANT toute date
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildWeekPlan } from "../src/lib/ai/autoPlan";
+import { joursTenus } from "../src/lib/coach/qualiteRecente";
 import { buildAthleteContext, type AthleteContext } from "../src/lib/ai/coachContext";
 import { instantDuJour, aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
 
@@ -76,12 +77,12 @@ const jourMoins = (jour: string, n: number) => { const d = new Date(`${jour}T12:
  * `riche` : VFC quotidienne, nuits enregistrées jusqu'à avant-hier (la dernière mauvaise), et des
  *   prescriptions passées calées sur les BORNES des fenêtres de 14 et 28 jours. Repos les jours n ≡ 0
  *   et n ≡ 3 (mod 7) au lieu de 3 et 6 : les prescriptions manquées tombent sur des jours sans sortie.
- *   - 14 j (adhérence) : faites à 2 et 4 j, manquées à 3 et 10 j, soit 2/4 = 50 %, pas « < 50 % » ;
- *     une de plus à 14 j (2/5) déclencherait le facteur limitant « régularité ».
+ *   - 14 j (adhérence) : prescriptions à 2, 3, 4 et 10 j, et une à 14 j, hors fenêtre (la borne elle-même est tenue par
+ *     « prescriptions passées ») ;
  *   - 28 j (jours ratés) : le même jour de la semaine manqué à 14 et 21 j (2 fois, pas « ≥ 3 ») ;
  *     un 3e à 28 j retirerait ce jour du plan.
  */
-type Options = { dureVeille?: boolean; objectif?: boolean; qualiteIlYa?: number; nuitCourteIlYa?: number; riche?: boolean; manquees?: number[]; montee?: boolean };
+type Options = { dureVeille?: boolean; objectif?: boolean; qualiteIlYa?: number; nuitCourteIlYa?: number; riche?: boolean; manquees?: number[]; montee?: boolean; posees?: [number, string][] };
 function tables(jourCoureur: string, o: Options = {}): Record<string, Ligne[]> {
   const repos = o.riche ? [0, 3] : [3, 6];
   const manquees = o.manquees ?? [];
@@ -104,6 +105,7 @@ function tables(jourCoureur: string, o: Options = {}): Record<string, Ligne[]> {
       ...(o.objectif === false ? [] : [{ user_id: "u", type: "race_objective", data: { race: "10 km A", raceDate: "2026-11-21", distanceKm: 10, targetTime: "42'00", targetSeconds: 2520, targetPace: "4'12/km" } }]),
       ...(o.riche ? [2, 3, 4, 10, 14, 21, 28].map(prescription) : []),
       ...manquees.map(prescription),
+      ...(o.posees ?? []).map(([age, type]) => ({ user_id: "u", type: "coach_session", data: { date: jourMoins(jourCoureur, age), sessionType: type } })),
     ],
   };
 }
@@ -208,10 +210,58 @@ async function main() {
       const rates = await lecture(instant, JOUR_COUREUR, { objectif: false, manquees: [13, 20, 27] });
       assert.deepEqual(rates.ctx.skippedWeekdays, [jourSemaine(13)],
         `${instant} : manqué à 13, 20 et 27 j, ce jour de la semaine n'est pas retiré (${JSON.stringify(rates.ctx.skippedWeekdays)})`);
-      // 14 j : manquées à 3, 6, 10 et 13 jours, soit 0 sur 4 : facteur « régularité ».
-      const adherence = await lecture(instant, JOUR_COUREUR, { objectif: false, manquees: [3, 6, 10, 13] });
-      assert.ok(adherence.ctx.text.includes("RÉGULARITÉ, pas la physiologie"),
-        `${instant} : 4 prescriptions manquées sur 14 jours (dont une à 13 j) ne déclenchent pas le facteur « régularité »`);
+      // 14 j : la prescription d'il y a 13 jours compte, celle d'il y a 14 jours non. (Le test exigeait ici « irrégulier »
+      // d'un coureur sorti 9 jours sur 14, chaque fois à un jour de la séance prévue : c'était le faux verdict du 30/12/2026.)
+      for (const [ages, total] of [[[3, 6, 10, 13], 4], [[3, 6, 10, 14], 3]] as const) {
+        const { ctx } = await lecture(instant, JOUR_COUREUR, { objectif: false, manquees: [...ages] });
+        assert.ok(ctx.text.includes(`${total}/${total} séances prescrites réalisées (14 j)`), `${instant} : prescriptions à ${ages} jours, ${total} attendues dans la fenêtre`);
+      }
+    }
+  });
+
+  // ── LE REPOS RESPECTÉ N'EST PAS UNE SÉANCE MANQUÉE (30/12/2026) ──
+  // `courus` et `velo` : les jours (en âge) où il est sorti ; `posees` : ce que le coach avait écrit.
+  const adherenceDe = async (posees: [number, string][], courus: number[], velo: number[] = []) => {
+    const tb = tables(JOUR_COUREUR, { objectif: false, posees });
+    const modele = tb.workouts[0];
+    tb.workouts = [...courus.map((n) => ({ ...modele, date: jourMoins(JOUR_COUREUR, n) })), ...velo.map((n) => ({ ...modele, sport: "bike", date: jourMoins(JOUR_COUREUR, n) })),
+      ...tb.workouts.filter((w) => String(w.date) < jourMoins(JOUR_COUREUR, 16))];
+    const ctx = await aLInstant("2026-11-18T08:00:00Z", () => buildAthleteContext(fauxClient(tb), "u")) as AthleteContext;
+    return { ligne: /Adhérence au plan prescrit : (\S+)/.exec(ctx.text)?.[1] ?? "", irregulier: ctx.text.includes("RÉGULARITÉ, pas la physiologie") };
+  };
+  const jours = (type: string, ...ages: number[]) => ages.map((j): [number, string] => [j, type]);
+  const cas: [string, [number, string][], number[], number[], string, boolean][] = [
+    ["Repos respectés (3 sorties par semaine, toutes faites)", [...jours("Endurance", 1, 3, 5, 8, 10, 12), ...jours("Repos", 2, 4, 6, 7, 9, 11, 13)], [1, 3, 5, 8, 10, 12], [], "6/6", false],
+    ["Renfo respecté", [...jours("Endurance", 1, 3, 5, 8, 10, 12), ...jours("Renfo", 2, 4, 6, 7, 9, 11, 13)], [1, 3, 5, 8, 10, 12], [], "6/6", false],
+    ["séances faites la veille du jour prévu : faites", [...jours("Endurance", 3, 6, 10, 13), ...jours("Repos", 2, 5, 9, 12)], [4, 7, 11, 14], [], "4/4", false],
+    ["séances faites deux jours avant : faites", jours("Endurance", 4, 8, 12), [6, 10, 14], [], "3/3", false],
+    ["la sortie la plus proche n'est pas toujours la bonne", jours("Endurance", 2, 3, 5), [5, 6, 9], [], "2/3", false],
+    ["toutes faites le lendemain", jours("Endurance", 2, 4, 5, 9, 11, 12), [1, 3, 4, 8, 10, 11], [], "6/6", false],
+    ["deux séances le même jour comptent un jour", [...jours("Endurance", 2, 5, 8), ...jours("Seuil", 2, 5, 8)], [2, 5, 8], [], "3/3", false],
+    ["une sortie n'honore qu'UNE séance", jours("Endurance", 3, 4, 5, 6), [5], [], "1/4", true],
+    ["à trois jours d'écart, ce n'est plus la séance", jours("Endurance", 1, 7, 8), [4, 11], [], "0/3", true],
+    ["une seule sortie en 14 jours, trois séances prévues : irrégulier", [...jours("Endurance", 5, 7, 9), ...jours("Repos", 4, 6, 8, 10)], [7], [], "1/3", true],
+    ["deux séances prévues seulement : trop peu pour conclure", jours("Endurance", 4, 10), [7], [], "0/2", false],
+    ["la séance du jour, pas encore courue, n'est pas manquée", jours("Endurance", 0, 3, 5, 9, 11), [3, 9], [], "2/4", false],
+    ["la séance du jour, courue, compte", jours("Endurance", 0, 3, 5), [0, 3, 5], [], "3/3", false],
+    ["le vélo demandé se fait à vélo, à deux jours près", [...jours("Vélo", 2, 9), ...jours("Endurance", 5, 8)], [5, 8], [4, 11], "4/4", false],
+    ["le vélo demandé, remplacé ce jour-là par une course", [...jours("Vélo", 2), ...jours("Endurance", 5)], [2, 5], [], "2/2", false],
+    ["une sortie à vélo n'honore pas une course", jours("Endurance", 3, 4, 5), [5], [3, 4], "1/3", true],
+  ];
+  for (const [nom, posees, courus, velo, ligne, irregulier] of cas) await test(`régularité : ${nom}`, async () => {
+    const a = await adherenceDe(posees, courus, velo);
+    assert.deepEqual(a, { ligne, irregulier });
+  });
+
+  await test("joursTenus : le maximum possible, vérifié sur tous les cas de 7 jours", () => {
+    const J7 = Array.from({ length: 7 }, (_, i) => `2026-11-0${i + 1}`);
+    const choix = (m: number) => J7.filter((_, i) => m & (1 << i)).reverse();
+    const max = (p: string[], f: string[]): number => !p.length ? 0
+      : Math.max(max(p.slice(1), f), ...f.filter((x) => Math.abs(Number(x.slice(8)) - Number(p[0].slice(8))) <= 2).map((x) => 1 + max(p.slice(1), f.filter((y) => y !== x))));
+    for (let a = 0; a < 128; a++) for (let b = 0; b < 128; b += 1) {
+      const p = choix(a), f = choix(b);
+      if (p.length > 4 || f.length > 4) continue;
+      assert.equal(joursTenus(p, f), max(p, f), `prévu ${p}, couru ${f}`);
     }
   });
 

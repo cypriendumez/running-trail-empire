@@ -58,6 +58,23 @@ const t12 = (d: string) => Date.parse(`${d.slice(0, 10)}T12:00:00Z`);
 /** Jours écoulés de `d` à `aujourdhui` (positif dans le passé). */
 const ilYa = (d: string, aujourdhui: string) => Math.round((t12(aujourdhui) - t12(d)) / 86400000);
 
+/**
+ * Combien de jours prévus ont été faits, à `tolerance` jours près, une sortie n'en honorant qu'un.
+ * Du plus ancien au plus récent, chaque jour prend la plus ancienne sortie encore libre : c'est le MAXIMUM possible.
+ * ⚠️ Prendre la sortie la plus PROCHE (`qualitesHonorees`) en perdait : prévu à 5, 3 et 2 jours, couru à 9, 6 et 5,
+ * une séance comptée au lieu de deux, et le coureur dit irrégulier (30/12/2026, deux relecteurs).
+ */
+export function joursTenus(prevus: readonly string[], sorties: readonly string[], tolerance = DECALAGE_TOLERE_JOURS): number {
+  const tries = (l: readonly string[]) => [...new Set(l.map((d) => d.slice(0, 10)))].sort().map((d) => t12(d) / 86400000);
+  const libres = tries(sorties);
+  let i = 0, n = 0;
+  for (const p of tries(prevus)) {
+    while (i < libres.length && libres[i] < p - tolerance) i++;
+    if (i < libres.length && libres[i] <= p + tolerance) { n++; i++; }
+  }
+  return n;
+}
+
 export type QualiteRecente = {
   /** Jours (AAAA-MM-JJ) où une qualité a eu lieu ou était due, du plus ancien au plus récent. */
   jours: string[];
