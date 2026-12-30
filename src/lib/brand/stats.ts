@@ -11,12 +11,6 @@
  *  · parcours → `data/parcours_certifies.json` contient 15 708 entrées (39 000 au
  *               29/11/2026, après l'import national et les sources de @Cartographe) ;
  *  · plan     → `buildWeekPlan` pose 7 jours de plan glissant ;
- *  · modèles  → `src/data/gear/chaussures.json` compte ~309 chaussures, toutes avec
- *               leur code-barres. ⚠️ Ce chiffre a REMPLACÉ « 10 min de replanification »,
- *               qui annonçait la cadence DEMANDÉE au planificateur GitHub et non celle
- *               obtenue : mesuré le 02/09/2026 sur leur API, un passage toutes les
- *               ~100 minutes. Un fichier de planification n'est pas une preuve
- *               d'exécution — c'est `total_count` des runs qui l'est.
  *
  * ⚠️ N'ajouter ici QUE ce qui se recompte par une requête ou une lecture de fichier.
  * Une note moyenne, un nombre d'utilisateurs ou un taux de satisfaction n'y ont leur
@@ -42,21 +36,6 @@ export const CHIFFRES = {
   parcours: "39 000",
   /** Horizon du plan glissant produit par `buildWeekPlan`. */
   plan: "7 j",
-  /**
-   * ⚠️ CE CHIFFRE ÉTAIT « 10 min » ET IL ÉTAIT FAUX DEUX FOIS. Il annonçait la cadence
-   * DEMANDÉE au planificateur GitHub, jamais celle obtenue : mesuré le 02/09/2026, un
-   * passage toutes les ~100 minutes. Et depuis que la demande est passée à deux par
-   * heure, même la valeur affichée ne correspondait plus au fichier.
-   *
-   * Ce qui est vrai et se vérifie, c'est le CATALOGUE du comparateur d'équipement :
-   * `src/data/gear/chaussures.json` contient ~309 modèles, tous avec leur code-barres.
-   * On annonce donc un chiffre recomptable, arrondi vers le bas.
-   *
-   * (La réactivité réelle du coach ne se mesure pas en minutes de cron : elle vient des
-   * alertes d'intervals.icu — athlètes reliés par OAuth, `/api/webhooks/intervals`, qui
-   * ne lisait pas leur format avant le 16/10/2026 — et du sondage de l'onglet ouvert.)
-   */
-  modeles: "300+",
   /** Marques de montres reliées : les pastilles de l'accueil (`SYNC`), recomptées par `tests/chiffres.test.ts`. */
   montres: "8",
   /** Chapitres de l'onglet Cours (`data/cours`), recomptés par `tests/accueil-fonctions.test.ts`. */

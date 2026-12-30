@@ -31,6 +31,7 @@ if (fs.existsSync(".env.local")) {
 import { generateContent } from "../src/lib/ai/gemini";
 import { dansLesBornes, coherenceStackDrop, sourceValide, type Modele } from "../src/lib/shop/modele";
 import { prendreVerrou } from "../src/lib/shop/verrou";
+import { CATALOGUE_PUBLIC } from "../src/lib/shop/comparateurActif";
 
 const SORTIE = path.join(process.cwd(), "src/data/gear/chaussures.json");
 
@@ -182,6 +183,8 @@ export async function collecter(m: { slug: string; marque: string; nom: string; 
 }
 
 async function principal(): Promise<void> {
+  // Catalogue retiré (30/12/2026) : aucune fiche ne se reconstitue depuis les sites des autres.
+  if (!CATALOGUE_PUBLIC) { console.log("catalogue retiré : aucune collecte"); return; }
   prendreVerrou("collecte-specs");
   const filtre = process.argv[2]?.toLowerCase();
   const deja: Record<string, Modele> = fs.existsSync(SORTIE) ? JSON.parse(fs.readFileSync(SORTIE, "utf8")) : {};

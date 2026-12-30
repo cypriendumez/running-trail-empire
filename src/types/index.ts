@@ -388,28 +388,6 @@ export interface TeamChallenge {
   gpx_url: string;
 }
 
-// ─── Shopping ────────────────────────────────────────────────────────────────
-
-export interface ShoeProduct {
-  id: string;
-  brand: string;
-  model: string;
-  version: string;
-  price: number;
-  image_url: string;
-  url: string;
-  retailer: "i-run" | "alltricks" | "lepape" | "ekosport" | "decathlon";
-  in_stock: boolean;
-  drop_mm: number;
-  stack_mm: number;
-  weight_g: number;
-  terrain: "road" | "trail" | "mixed";
-  cushioning: "minimal" | "moderate" | "maximal";
-  compatibility_score?: number;
-  bio_compatibility_reasons?: string[];
-  last_checked: string;
-}
-
 // ─── Trail & Maps ─────────────────────────────────────────────────────────────
 
 export interface TrailRoute {

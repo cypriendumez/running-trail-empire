@@ -8,6 +8,7 @@ import { jourFrance } from "@/lib/races/jourFrance";
 import { DATE_INCONNUE, slugCourse, type CoursePublique } from "@/lib/races/publique";
 import { ARTICLES } from "@/app/blog/articles";
 import { CATALOGUE } from "@/lib/shop/catalogue";
+import { CATALOGUE_PUBLIC } from "@/lib/shop/comparateurActif";
 import { regionCanonique } from "@/lib/races/libelles";
 
 /**
@@ -176,7 +177,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // moteur de recherche, alors qu'elles répondent à « drop de la Clifton 10 » et qu'elles
   // ne coûtent rien à servir. Le catalogue est un FICHIER : cette liste ne peut pas
   // échouer, contrairement aux courses qui dépendent de la base.
-  const chaussures = CATALOGUE.map((m) => ({
+  // Catalogue retiré (30/12/2026) : ni l'index ni les fiches tant que `CATALOGUE_PUBLIC` est faux.
+  const chaussures = (CATALOGUE_PUBLIC ? CATALOGUE : []).map((m) => ({
     url: `${BASE}/chaussures/${m.slug}`,
     changeFrequency: "monthly" as const,
     priority: 0.6,
@@ -185,7 +187,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     ...fixes,
     { url: `${BASE}/courses`, changeFrequency: "daily" as const, priority: 0.9 },
-    { url: `${BASE}/chaussures`, changeFrequency: "weekly" as const, priority: 0.8 },
+    ...(CATALOGUE_PUBLIC ? [{ url: `${BASE}/chaussures`, changeFrequency: "weekly" as const, priority: 0.8 }] : []),
     ...regions,
     ...courses,
     ...chaussures,

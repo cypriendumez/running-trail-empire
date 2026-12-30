@@ -19,8 +19,19 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
-import { CATALOGUE, parSlug } from "../src/lib/shop/catalogue";
+import { CATALOGUE as FICHIER, parSlug } from "../src/lib/shop/catalogue";
+import { CATALOGUE_PUBLIC } from "../src/lib/shop/comparateurActif";
 import { caracteristiques, connues, nomComplet, titrePage, descriptionPage, voisins } from "../src/lib/shop/publique";
+
+// Le catalogue a été retiré le 30/12/2026 : les fonctions se prouvent alors sur deux modèles
+// INVENTÉS, jamais sur les anciennes fiches.
+const mes = <T,>(valeur: T) => ({ valeur, vu: "2026-12-30" });
+const FICTIFS = [
+  { slug: "essai-route-1", marque: "Essai", nom: "Route 1", terrain: "route", poidsG: mes(250), dropMm: mes(8), plaqueCarbone: mes(true), sources: [] },
+  { slug: "essai-trail-2", marque: "Essai", nom: "Trail 2", terrain: "trail", poidsG: mes(320), dropMm: mes(6), plaqueCarbone: mes(false), sources: [] },
+  { slug: "essai-trail-1", marque: "Essai", nom: "Trail 1", terrain: "trail", poidsG: mes(300), dropMm: mes(4), plaqueCarbone: mes(false), sources: [] },
+] as unknown as typeof FICHIER;
+const CATALOGUE = CATALOGUE_PUBLIC ? FICHIER : FICTIFS;
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -136,18 +147,18 @@ test("la description ne cite que des chiffres que le modèle possède", () => {
 });
 
 test("chaque modèle du catalogue a bien une page", () => {
-  assert.ok(CATALOGUE.length >= 300, `${CATALOGUE.length} modèles : le catalogue a fondu`);
+  if (CATALOGUE_PUBLIC) assert.ok(FICHIER.length > 0, "catalogue rouvert mais vide");
   const src = codeOf(FICHE);
   assert.match(src, /export function generateStaticParams/, "les pages ne sont plus énumérées : rien à indexer");
   assert.match(src, /CATALOGUE\.map\(\(m\) => \(\{ slug: m\.slug \}\)\)/, "l'énumération ne suit plus le catalogue");
-  for (const m of CATALOGUE.slice(0, 5)) assert.ok(parSlug(m.slug), `${m.slug} introuvable par son slug`);
+  for (const m of FICHIER.slice(0, 5)) assert.ok(parSlug(m.slug), `${m.slug} introuvable par son slug`);
 });
 
 test("le sitemap déclare l'index ET les fiches", () => {
   // Sans cela, elles restent invisibles : un sitemap est le seul endroit où un moteur
   // apprend l'existence de 309 pages qui ne sont liées nulle part ailleurs.
   const src = codeOf("src/app/sitemap.ts");
-  assert.match(src, /CATALOGUE\.map\(\(m\) => \(\{\s*url: `\$\{BASE\}\/chaussures\/\$\{m\.slug\}`/,
+  assert.match(src, /\(CATALOGUE_PUBLIC \? CATALOGUE : \[\]\)\.map\(\(m\) => \(\{\s*url: `\$\{BASE\}\/chaussures\/\$\{m\.slug\}`/,
     "les fiches ne sont plus dans le sitemap");
   assert.match(src, /\$\{BASE\}\/chaussures`/, "l'index n'est plus dans le sitemap");
   assert.match(src, /\.\.\.chaussures,/, "la liste est construite mais jamais servie");
@@ -164,7 +175,7 @@ console.log("\nLES MODÈLES PROCHES");
 
 test("un modèle n'est jamais son propre voisin, et reste sur son terrain", () => {
   const m = CATALOGUE.find((x) => x.terrain === "trail")!;
-  const v = voisins(m);
+  const v = voisins(m, 6, CATALOGUE);
   assert.ok(v.length > 0, "aucun voisin : la fiche devient une impasse");
   assert.ok(!v.some((x) => x.slug === m.slug), "le modèle se propose lui-même");
   assert.ok(v.every((x) => x.terrain === m.terrain), "une chaussure de route proposée à côté d'une trail");

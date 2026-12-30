@@ -24,8 +24,6 @@ export type TableSauvegardee = {
 export const SAUVEGARDABLES: TableSauvegardee[] = [
   { nom: "races", ordre: "id",
     raison: "Catalogue public de courses françaises, déjà lisible par tous (RLS en lecture publique). Irremplaçable : les sources de collecte ne sont plus accessibles." },
-  { nom: "product_offers", ordre: "id",
-    raison: "Offres du comparateur d'équipement, déjà lisibles par tous. Reconstructibles, mais au prix d'une nouvelle collecte." },
 ];
 
 /**

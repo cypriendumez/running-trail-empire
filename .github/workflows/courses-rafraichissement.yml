@@ -92,7 +92,7 @@ jobs:
           if [ -n "$run_id" ] && gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name etat-courses --dir "$ETAT"; then
             echo "État repris de l'exécution $run_id :"; ls -la "$ETAT"
           else
-            echo "::notice::Aucun état précédent — amorce : plan du site du 28/09/2026 (scripts/amorces)."
+            echo "::notice::Aucun état précédent — rien à reprendre."
           fi
 
       - name: Choisir les fiches à relire

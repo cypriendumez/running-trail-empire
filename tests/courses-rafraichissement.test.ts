@@ -7,9 +7,10 @@
  * l'application) et ce qui l'empêche d'oublier des courses (état d'une semaine à l'autre,
  * fiches à revoir, amorce).
  */
+import { execSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
-import { gzipSync, gunzipSync } from "node:zlib";
+import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { seuil, depassement } from "../scripts/garde-fous";
 import { slugsARelire, slugsDuPlan, AMORCE_VUS } from "../scripts/finishers-slugs";
 import { dejaLu, type LigneSite } from "../scripts/resultats-sites";
@@ -67,13 +68,14 @@ test("le plan du site se lit en clair comme compressé, sans les autres adresses
   assert.deepEqual(slugsDuPlan(gzipSync(Buffer.from(xml))), ["marathon-de-paris", "trail-x"]);
 });
 
-test("l'amorce des déjà-vus existe et couvre le plan lu en entier le 28/09/2026", () => {
-  // Sans elle, le premier passage relirait ~7 000 fiches étrangères ou hors course à pied.
-  assert.ok(existsSync(AMORCE_VUS), `${AMORCE_VUS} manque`);
-  const n = gunzipSync(readFileSync(AMORCE_VUS)).toString("utf8").split("\n").filter(Boolean).length;
-  assert.ok(n >= 12_000, `amorce de ${n} slugs seulement`);
+test("la liste d'adresses finishers n'est plus publiée, et son absence arrête la collecte", () => {
+  // Le dépôt est public : 12 027 adresses relevées sans accord n'ont rien à y faire (30/12/2026).
+  const suivis = execSync("git ls-files", { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\n");
+  assert.ok(suivis.length > 100, "la liste des fichiers suivis est vide : le contrôle ne prouve rien");
+  assert.deepEqual(suivis.filter((f) => f === AMORCE_VUS || /finishers-vus|jp-dates|finishers-dates|finishers-catalog/.test(f)), []);
   const src = code("scripts/finishers-slugs.ts");
-  assert.ok(/amorce \? gunzipSync\(readFileSync\(AMORCE_VUS\)\)/.test(src), "l'amorce n'est plus lue quand l'état manque");
+  const garde = src.indexOf("if (amorce && !existsSync(AMORCE_VUS)) throw new Error(");
+  assert.ok(garde > 0 && garde < src.indexOf("gunzipSync(readFileSync(AMORCE_VUS))"), "sans la liste, tout le plan du site serait relu");
 });
 
 test("un site relu : le passager se retente, le durable attend, le vieux se relit", () => {

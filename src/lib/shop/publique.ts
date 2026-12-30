@@ -102,10 +102,10 @@ export function descriptionPage(m: Modele, lang = "fr"): string {
 }
 
 /** Modèles proches, pour que la page mène ailleurs qu'à une impasse. */
-export function voisins(m: Modele, n = 6): Modele[] {
+export function voisins(m: Modele, n = 6, liste: Modele[] = CATALOGUE): Modele[] {
   const poids = (x: Modele) => x.poidsG?.valeur ?? null;
   const p = poids(m);
-  return CATALOGUE
+  return liste
     .filter((x) => x.slug !== m.slug && x.terrain === m.terrain)
     .sort((a, b) => {
       // À terrain égal, on rapproche par le poids quand il est connu des deux côtés ;
