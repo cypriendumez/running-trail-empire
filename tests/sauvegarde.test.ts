@@ -42,6 +42,8 @@ test("une table inconnue n'est PAS sauvegardée par défaut", () => {
     assert.equal(estSauvegardable(inconnue), false, `« ${String(inconnue)} » sort sans autorisation`);
   }
   assert.equal(estSauvegardable("races"), true);
+  // Archive publique : les offres marchandes n'y ont pas leur place (30/12/2026).
+  assert.equal(estSauvegardable("product_offers"), false, "les offres marchandes repartent dans l'archive publique");
   assert.equal(estSauvegardable("RACES"), true, "la casse ne doit pas contourner l'autorisation");
 });
 
@@ -60,23 +62,23 @@ test("une archive tronquée est refusée, pas servie comme valide", () => {
   // de lignes et l'empreinte le révèlent — le fichier, lui, s'ouvre parfaitement.
   const bonne: Manifeste = {
     faite: "2026-09-03T13:00:00.000Z",
-    lignes: { races: 17131, product_offers: 268 },
-    empreintes: { races: "aaa", product_offers: "bbb" },
+    lignes: { races: 17131 },
+    empreintes: { races: "aaa" },
   };
-  const vraies = (t: string) => (t === "races" ? "aaa" : "bbb");
+  const vraies = () => "aaa";
   assert.equal(verifierManifeste(bonne, vraies).ok, true);
 
   // Contenu différent de l'empreinte annoncée.
-  assert.equal(verifierManifeste(bonne, (t) => (t === "races" ? "AUTRE" : "bbb")).ok, false);
+  assert.equal(verifierManifeste(bonne, () => "AUTRE").ok, false);
   // Fichier absent.
-  assert.equal(verifierManifeste(bonne, (t) => (t === "races" ? null : "bbb")).ok, false);
+  assert.equal(verifierManifeste(bonne, () => null).ok, false);
   // Zéro ligne annoncée : une table vide n'est pas une sauvegarde.
-  assert.equal(verifierManifeste({ ...bonne, lignes: { races: 0, product_offers: 268 } }, vraies).ok, false);
+  assert.equal(verifierManifeste({ ...bonne, lignes: { races: 0 } }, vraies).ok, false);
   // Manifeste absent ou sans date.
   assert.equal(verifierManifeste(null, vraies).ok, false);
   assert.equal(verifierManifeste({ ...bonne, faite: "" }, vraies).ok, false);
   // Une table autorisée mais absente du manifeste doit être signalée.
-  assert.equal(verifierManifeste({ ...bonne, lignes: { races: 17131 } }, vraies).ok, false);
+  assert.equal(verifierManifeste({ ...bonne, lignes: {} }, vraies).ok, false);
 });
 
 test("l'export pagine et se compare au compte réel de la base", () => {

@@ -110,6 +110,7 @@ test("le pied de page garde les DEUX seules portes d'entrée internes", () => {
   // Épingler la syntaxe ferait rougir ce test à la première refonte du pied de page, ce
   // qui est exactement la façon dont un garde-fou finit par être désactivé.
   const footer = readFileSync("src/components/layout/SiteFooter.tsx", "utf8");
+  // `/chaussures` : gardé par `CATALOGUE_PUBLIC` depuis le 30/12/2026 (tests/comparateur-masque).
   for (const chemin of ["/courses", "/chaussures"]) {
     assert.ok(new RegExp(`["']${chemin}["']`).test(footer),
       `le pied de page ne pointe plus vers ${chemin} : les pages publiques redeviennent orphelines pour Google`);

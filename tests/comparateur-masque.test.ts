@@ -11,15 +11,14 @@
  * ET on retire ce fichier de la chaîne `test` de package.json.
  *
  * ⚠️ CE QUI RESTE, VOLONTAIREMENT, ET QUE CE TEST NE DOIT PAS FAIRE DISPARAÎTRE :
- *  - le catalogue public `/chaussures` et ses fiches : caractéristiques sourcées, AUCUN prix
- *    marchand ni lien d'enseigne, 300 pages indexées. Il reste au sitemap et au pied de page
- *    (`tests/liens.test.ts` l'impose). Seul le prix public conseillé y est masqué.
+ *  - le CODE du catalogue public `/chaussures`. Ses fiches, elles, sont retirées depuis le
+ *    30/12/2026 (`CATALOGUE_PUBLIC`) : voir la section « LE CATALOGUE RETIRÉ » plus bas.
  *  - le garage (paires, kilométrage, usure) : il n'affiche aucun prix.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
-import { COMPARATEUR_ACTIF } from "../src/lib/shop/comparateurActif";
+import { COMPARATEUR_ACTIF, CATALOGUE_PUBLIC } from "../src/lib/shop/comparateurActif";
 import { NAV_GROUPES, resteMobile } from "../src/components/layout/navigation";
 import { HELP_PAGES } from "../src/data/helpKb";
 import { LANDING } from "../src/components/landing/landingI18n";
@@ -69,7 +68,7 @@ test("drapeau éteint ⇒ /dashboard/shop et sa fiche redirigent AVANT toute lec
   // Une redirection, pas un 404 : un ancien lien (favori, cours, e-mail) mène au catalogue
   // public, mêmes modèles, sans prix. Elle doit précéder la session et la lecture des offres.
   const page = code(PAGE);
-  const garde = page.indexOf('if (!COMPARATEUR_ACTIF) redirect("/chaussures");');
+  const garde = page.indexOf('if (!COMPARATEUR_ACTIF) redirect(CATALOGUE_PUBLIC ? "/chaussures" : "/dashboard");');
   assert.ok(garde > 0, "/dashboard/shop ne redirige plus quand le comparateur est éteint");
   assert.ok(garde < page.indexOf("createClient()") && garde < page.indexOf("offresParEan("), "la redirection arrive après la lecture des offres");
   const fiche = code(FICHE);
@@ -99,7 +98,7 @@ test("sitemap sans les pages du comparateur de prix (le catalogue sans prix y re
   assert.ok(urls.length > 3, `${urls.length} adresses lues dans le sitemap : la lecture ne prouve rien`);
   const fautives = urls.filter((u) => /shop|offre|prix|promo|comparateur/i.test(u));
   assert.deepEqual(fautives, [], `pages du comparateur de prix au sitemap : ${fautives.join(", ")}`);
-  assert.match(src, /\$\{BASE\}\/chaussures`/, "le catalogue public (sans prix) a quitté le sitemap : ce n'était pas demandé");
+  assert.match(src, /\(CATALOGUE_PUBLIC \? \[\{ url: `\$\{BASE\}\/chaussures`/, "l'index du catalogue n'est plus gardé par CATALOGUE_PUBLIC");
 });
 
 test("fiche publique : ni prix conseillé, ni promesse du verdict du comparateur éteint", () => {
@@ -133,8 +132,30 @@ test("aide : l'assistant ne renvoie plus vers un menu qui n'existe pas", () => {
     assert.ok(!/Barre latérale|Depuis le Comparateur/.test(p.how ?? ""), `${p.path} : chemin de clics vers une page éteinte`);
     assert.match(p.what, /RETIRÉE? POUR L'INSTANT/, `${p.path} : l'aide ne dit pas que la page est retirée`);
   }
-  const fiche = HELP_PAGES.find((p) => p.path === "/chaussures/[slug]")!;
-  assert.ok(!/prix public conseillé/.test(fiche.what), "l'aide annonce un prix masqué sur la fiche publique");
+  const fiche = HELP_PAGES.find((p) => p.path === "/chaussures/[slug]");
+  if (fiche) assert.ok(!/prix public conseillé/.test(fiche.what), "l'aide annonce un prix masqué sur la fiche publique");
+});
+
+console.log("\nLE CATALOGUE RETIRÉ");
+
+test("le drapeau et le fichier disent la même chose", () => {
+  const n = Object.keys(JSON.parse(readFileSync("src/data/gear/chaussures.json", "utf8"))).length;
+  assert.equal(n > 0, CATALOGUE_PUBLIC, `CATALOGUE_PUBLIC = ${CATALOGUE_PUBLIC}, mais le fichier compte ${n} fiche(s)`);
+});
+
+test("catalogue retiré ⇒ 404 sur les pages, et plus rien n'y mène", () => {
+  assert.match(code(PUB_INDEX), /if \(!CATALOGUE_PUBLIC\) notFound\(\);/, "/chaussures ne répond plus 404");
+  assert.match(code(PUB_FICHE), /if \(!CATALOGUE_PUBLIC \|\| !m\) notFound\(\);/, "une fiche retirée ne répond plus 404");
+  assert.match(code("src/components/layout/SiteFooter.tsx"), /\(CATALOGUE_PUBLIC \? \[\{ href: "\/chaussures"/, "le pied de page mène à une page retirée");
+  assert.match(code("src/app/sitemap.ts"), /\(CATALOGUE_PUBLIC \? CATALOGUE : \[\]\)\.map/, "le sitemap déclare des fiches retirées");
+  const garde = code(FICHE).indexOf('if (!COMPARATEUR_ACTIF && !CATALOGUE_PUBLIC) redirect("/dashboard");');
+  assert.ok(garde > 0 && garde < code(FICHE).indexOf("if (!m) notFound();"), "un ancien lien de fiche ne mène plus au tableau de bord");
+  if (!CATALOGUE_PUBLIC) {
+    const pages = HELP_PAGES.filter((p) => p.path.startsWith("/chaussures"));
+    assert.equal(pages.length, 2, "l'aide ne connaît plus les deux pages retirées");
+    for (const p of pages) assert.match(p.what, /^RETIRÉE? POUR L'INSTANT/, `${p.path} : l'aide présente comme ouverte une page retirée`);
+    assert.ok(!HELP_PAGES.some((p) => /catalogue public \/chaussures/.test(p.how + p.what)), "l'aide renvoie encore vers le catalogue retiré");
+  }
 });
 
 console.log(`\n${passed} test(s) du comparateur masqué passé(s), ${fails.length} échec(s)`);

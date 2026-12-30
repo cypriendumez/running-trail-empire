@@ -69,8 +69,8 @@ export function lignesUtilisables(
 }
 
 /** Les codes-barres que la boutique sait afficher : la fiche retrouve ses prix par `ean`. */
-export function eansDuCatalogue(): Set<string> {
-  return new Set(Object.values(catalogue as Record<string, { ean?: string }>)
+export function eansDuCatalogue(fiches: Record<string, { ean?: string }> = catalogue as Record<string, { ean?: string }>): Set<string> {
+  return new Set(Object.values(fiches)
     .map((m) => m.ean).filter((e): e is string => Boolean(e)));
 }
 

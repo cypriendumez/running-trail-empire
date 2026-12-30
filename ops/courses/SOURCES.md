@@ -33,11 +33,12 @@ Pièces et synthèse hors dépôt : `sources-courses/annuaire-30-11/` (lots 1 à
   nom et lieu pris chez l'organisateur, mention par fiche, veille de la licence.
 - **HelloAsso** : programme partenaire API (accord à négocier, logo obligatoire) ; pas de licence.
 - **Accord écrit nécessaire** (licence absente ou interdiction écrite) : Kourse, RunningMap, Calendrier du Sportif,
-  RaceUp, World's Marathons, FollowMySport, Adeorun, Dossario, Active.com, Sports'N Connect, Ledossard, Sport-Up, Ikinoa,
-  On s'inscrit, Engage-Sports, Ok-Time, TickRace, Chrono-Start, Chronométrage.com, Chronoteam, Sportinnovation,
-  Chrono Consult, Timing Zone, NextRun, Normandie Course à Pied, Breizh Chrono (+ Klikego), Espace Compétition, Chronopale,
+  RaceUp, World's Marathons, FollowMySport, Adeorun, Dossario, Active.com, Sports'N Connect, Ledossard, Sport-Up,
+  On s'inscrit, Engage-Sports, Ok-Time, Chrono-Start, Chronoteam, Sportinnovation,
+  Chrono Consult, Timing Zone, Normandie Course à Pied, Breizh Chrono (+ Klikego), Espace Compétition, Chronopale,
   L-Chrono, Logicourse, KMS, Sportips, Pyrénées Chrono, RunChrono, Chrono33, PB Organisation, Sport PRO Réunion,
-  TopChrono, ligues et comités FFA, Ligue des Pays de la Loire.
+  ligues et comités FFA, Ligue des Pays de la Loire.
+  (Accord écrit reçu depuis : Sas Depart, Ikinoa, Top Chrono, TickRace, Chronométrage.com, NextRun.)
 - **Hors sujet ou illisibles** : BPMoov, Genialp, Yanoo, ChronoCompétition, topchrono.biz ; GoTiming et Oxybol (défi
   anti-robot, non contourné).
 

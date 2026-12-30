@@ -52,6 +52,8 @@ export const SITES_EXCLUS: readonly string[] = [
   // Un LIEN vers ces sites reste permis (c'est là qu'on s'inscrit), sauf Le-Sportif ; c'est la
   // lecture qui est interdite.
   "lesportif.com", "le-sportif.app",
+  // 30/12/2026 — sites de chaussures lus sans accord écrit pour l'ancien catalogue : par prudence.
+  "runrepeat.com", "runningwarehouse.eu", "runningwarehouse.com",
   // Plateforme d'inscription sans accord écrit : jamais lue, le lien reste permis.
   "registration4all.com",
   // Refus écrits reçus le 30/11/2026.

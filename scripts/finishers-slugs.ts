@@ -25,7 +25,11 @@ import { createClient } from "@supabase/supabase-js";
 // L'identité déclarée de PacevoBot, en un seul endroit (lib/races/robot → pacevo.fr/robot).
 const UA = UA_PACEVOBOT;
 
-export const AMORCE_VUS = "scripts/amorces/finishers-vus-2026-09-28.txt.gz";
+/**
+ * L'ancienne liste de départ n'est plus dans le dépôt public (30/12/2026) : ces adresses viennent
+ * d'un site qui n'a pas donné d'accord. Après un accord ÉCRIT, la redonner ici, hors de git.
+ */
+export const AMORCE_VUS = "data/finishers-vus.txt.gz";
 
 /** Les connues d'abord (ce qu'on rafraîchit), puis les nouvelles et celles à revoir — sans doublon. */
 export function slugsARelire(plan: string[], connus: string[], vus: Set<string>, aRevoir: string[] = []): string[] {
@@ -66,6 +70,7 @@ async function main() {
     if (!data || data.length < 1000) break;
   }
   const amorce = !(fichierVus && existsSync(fichierVus));
+  if (amorce && !existsSync(AMORCE_VUS)) throw new Error(`${AMORCE_VUS} manque : sans lui, tout le plan du site serait relu`);
   const vus = new Set(lignes(amorce ? gunzipSync(readFileSync(AMORCE_VUS)).toString("utf8") : readFileSync(fichierVus, "utf8")));
   const aRevoir = fichierARevoir && existsSync(fichierARevoir) ? lignes(readFileSync(fichierARevoir, "utf8")) : [];
   const liste = slugsARelire(plan, [...connus], vus, aRevoir);

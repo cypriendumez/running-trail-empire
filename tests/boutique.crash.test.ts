@@ -30,6 +30,7 @@ import { normaliser as normaliserCatalogue, richesse } from "../scripts/normalis
 import { utilisables } from "../scripts/import-offres";
 import { lignesUtilisables, rapportFlux, eansDuCatalogue, lireArguments } from "../scripts/import-flux";
 import { mesureDeSection, pageCorrespond, dropIncoherent, variantesSlug, DROP_MESURE_MAX_MM, DROP_MESURE_MIN_MM } from "../scripts/collecte-runrepeat";
+import { CATALOGUE_PUBLIC } from "../src/lib/shop/comparateurActif";
 import { parseFeed, normalizeFeed } from "../src/lib/shop/affiliateFeed";
 
 let passed = 0; const fails: string[] = [];
@@ -49,6 +50,12 @@ const modele = (p: Partial<Modele> = {}): Modele => ({
   slug: "x", marque: "Marque", nom: "Modèle", annee: 2025, terrain: "route", sources: ["exemple.fr"], ...p,
 });
 const mes = <T,>(v: T) => ({ valeur: v, vu: "2026-09-02" });
+/** Fiches INVENTÉES : le catalogue est vide depuis le 30/12/2026, le mécanisme reste à prouver. */
+const FICTIFS: Modele[] = [
+  modele({ slug: "essai-un", marque: "Essai", nom: "Modèle Un", dropMm: mes(8), ean: "2000000000011" }),
+  modele({ slug: "essai-deux", marque: "Essai", nom: "Modèle Deux", dropMm: mes(4), ean: "2000000000028" }),
+];
+const EANS_FICTIFS = () => eansDuCatalogue(Object.fromEntries(FICTIFS.map((m) => [m.slug, m])));
 
 console.log("\nCATALOGUE — aucune valeur sans source ni hors du possible");
 
@@ -304,9 +311,7 @@ test("un vrai flux d'affiliation produit des offres exploitables", () => {
   assert.equal(offres[0].price, 129.99);
   assert.equal(offres[1].inStock, false, "une rupture de stock est devenue une disponibilité");
   assert.ok(offres.every((o) => o.url.startsWith("http")), "une offre sans lien marchand n'est pas une offre");
-  // Le code-barres du flux doit correspondre à ceux du catalogue, sinon rien ne se recoupe.
-  assert.ok(CATALOGUE.some((m) => m.ean === offres[0].ean),
-    "aucun modèle du catalogue ne porte ce code-barres : le rapprochement flux ↔ fiche ne marcherait pas");
+  // Le rapprochement par code-barres se prouve plus bas (« un flux qui ne correspond à rien »).
 });
 
 console.log("\nFILTRES ET TRI — l'inconnu n'est pas une valeur");
@@ -963,14 +968,15 @@ test("le garage écrit bien les cotes, sinon l'avertissement de drop ne sert à 
 });
 
 test("le catalogue réduit garde ce qu'il faut et rien de plus", () => {
-  const l = indexLeger();
-  assert.equal(l.length, CATALOGUE.length);
+  assert.equal(indexLeger().length, CATALOGUE.length, "par défaut, l'index ne suit plus le catalogue");
+  const l = indexLeger(FICTIFS);
+  assert.equal(l.length, FICTIFS.length);
   const m = l.find((x) => x.dropMm != null)!;
   assert.ok(m && m.marque && m.nom && m.terrain, "une entrée réduite est incomplète");
   assert.equal((m as unknown as { sources?: unknown }).sources, undefined,
     "les sources partent dans le paquet JavaScript de la page Profil pour rien");
   // La recherche doit tolérer casse et accents : c'est ce que l'athlète tape.
-  const ref = CATALOGUE.find((x) => x.dropMm)!;
+  const ref = FICTIFS.find((x) => x.dropMm)!;
   assert.ok(trouver(l, ref.marque.toUpperCase(), ref.nom.toLowerCase()), "le modèle n'est pas retrouvé");
   assert.equal(trouver(l, "Marque inexistante", "Modèle inexistant"), undefined);
 });
@@ -1185,7 +1191,7 @@ test("une hauteur mesurée est signalée comme telle", () => {
     assert.ok(SHOP[lang]["shop.mesuree"], `note de méthode absente en ${lang}`);
   // Et le catalogue contient bien les deux provenances : la note n'est pas décorative.
   const mesurees = CATALOGUE.filter((m) => m.stackTalonMm && m.sources.includes("runrepeat.com")).length;
-  assert.ok(mesurees > 0, "aucune hauteur mesurée : la note ne s'afficherait jamais");
+  if (CATALOGUE_PUBLIC) assert.ok(mesurees > 0, "aucune hauteur mesurée : la note ne s'afficherait jamais");
 });
 
 test("l'import d'un flux ne retient que ce qui pourra s'afficher", () => {
@@ -1219,8 +1225,8 @@ test("un flux qui ne correspond à rien est reconnu comme tel", () => {
   // s'importe sans une seule erreur, remplit la table… et ne change pas un pixel de la
   // page. Sans ce décompte, l'échec ressemble trait pour trait à une réussite : on
   // chercherait la panne dans l'affichage alors que rien ne correspondait.
-  const eans = eansDuCatalogue();
-  assert.ok(eans.size >= 100, `le catalogue n'expose que ${eans.size} codes-barres`);
+  const eans = EANS_FICTIFS();
+  assert.equal(eans.size, FICTIFS.length, "les codes-barres des fiches ne sont pas tous exposés");
   const eanConnu = [...eans][0]!;
 
   const ligne = (ean: string, prix: number) => ({
@@ -1274,7 +1280,7 @@ test("un drapeau ne peut pas être pris pour l'adresse du flux", () => {
 test("les deux formats de flux réels arrivent jusqu'à l'affichage", () => {
   // Répétition générale : le jour où un programme d'affiliation accepte, c'est l'un de ces
   // deux formats qui arrivera. Les colonnes sont celles des plateformes, pas des inventions.
-  const eans = eansDuCatalogue();
+  const eans = EANS_FICTIFS();
   const [e1, e2] = [...eans];
 
   const awin = [
@@ -1306,9 +1312,10 @@ test("les deux formats de flux réels arrivent jusqu'à l'affichage", () => {
   }
 });
 
-test("le catalogue existe et n'est pas vide", () => {
+test("le catalogue existe, et n'est vide que s'il est retiré", () => {
   assert.ok(existsSync("src/data/gear/chaussures.json"));
-  assert.ok(CATALOGUE.length >= 50, `catalogue trop maigre : ${CATALOGUE.length} modèles`);
+  if (CATALOGUE_PUBLIC) assert.ok(CATALOGUE.length >= 50, `catalogue trop maigre : ${CATALOGUE.length} modèles`);
+  else assert.equal(CATALOGUE.length, 0, "des fiches sont revenues alors que le catalogue est retiré");
 });
 
 console.log(`\n${passed} crash-test(s) de la boutique passé(s), ${fails.length} échec(s)`);

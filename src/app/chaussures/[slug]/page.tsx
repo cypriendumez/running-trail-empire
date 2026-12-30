@@ -5,7 +5,7 @@ import { CATALOGUE, parSlug } from "@/lib/shop/catalogue";
 import { caracteristiques, nomComplet, titrePage, descriptionPage, voisins, connues } from "@/lib/shop/publique";
 import { getPublicLang } from "@/lib/i18n/serverLang";
 import { texteGear } from "../gearI18n";
-import { COMPARATEUR_ACTIF } from "@/lib/shop/comparateurActif";
+import { COMPARATEUR_ACTIF, CATALOGUE_PUBLIC } from "@/lib/shop/comparateurActif";
 
 /**
  * LA FICHE PUBLIQUE D'UN MODÈLE.
@@ -27,7 +27,7 @@ import { COMPARATEUR_ACTIF } from "@/lib/shop/comparateurActif";
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return CATALOGUE.map((m) => ({ slug: m.slug }));
+  return CATALOGUE_PUBLIC ? CATALOGUE.map((m) => ({ slug: m.slug })) : [];
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -44,7 +44,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function FichePublique({ params }: { params: Promise<{ slug: string }> }) {
   const m = parSlug((await params).slug);
-  if (!m) notFound();
+  if (!CATALOGUE_PUBLIC || !m) notFound();
   const lang = await getPublicLang();
   const t = (k: string, p?: Record<string, string | number>) => texteGear(lang, k, p);
 

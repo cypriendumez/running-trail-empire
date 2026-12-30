@@ -14,6 +14,7 @@
  * catalogue, lui, le connaît.
  */
 import { CATALOGUE } from "./catalogue";
+import type { Modele } from "./modele";
 
 export type ModeleLeger = {
   marque: string;
@@ -25,8 +26,8 @@ export type ModeleLeger = {
   dureeVieKm?: number;
 };
 
-export function indexLeger(): ModeleLeger[] {
-  return CATALOGUE.map((m) => ({
+export function indexLeger(liste: Modele[] = CATALOGUE): ModeleLeger[] {
+  return liste.map((m) => ({
     marque: m.marque,
     nom: m.nom,
     dropMm: m.dropMm?.valeur,

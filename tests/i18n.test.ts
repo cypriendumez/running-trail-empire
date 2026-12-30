@@ -129,13 +129,6 @@ const HORS_TRADUCTION: Record<string, string> = {
   // la domine n'y était pas : un lecteur d'écran recevait une description fausse.
   "Pacevo — « Pace Your Evolution » : VFC au réveil, sommeil, fréquence cardiaque, dénivelé, charge":
     "texte alternatif de la même image de partage — il DÉCRIT l'image, il ne vend pas le produit",
-  // ⚠️ Ce n'était PAS un fragment mais la chaîne entière, « 14 000+ courses · 15 700
-  // parcours », recopiée à la main alors que le commentaire du fichier prétendait tenir
-  // les chiffres du bandeau de la landing. Elle lit maintenant `CHIFFRES`
-  // (lib/brand/stats) : les nombres ne peuvent plus dériver, seuls les mots restent ici.
-  // 30/11/2026 : plus aucun nombre de courses (calendrier réduit aux sources légales) ;
-  // l'image dit désormais « parcours · chaussures ».
-  "parcours ·": "libellé du gabarit de l'image de partage ; les nombres viennent de CHIFFRES",
   "Tracé © les contributeurs OpenStreetMap (ODbL)": "mention légale ÉCRITE DANS LE FICHIER GPX exporté, pas à l'écran — la licence ODbL impose l'attribution, la traduire l'affaiblirait",
 };
 

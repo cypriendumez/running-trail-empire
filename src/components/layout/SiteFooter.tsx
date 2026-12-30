@@ -9,6 +9,7 @@ import { NewsletterSignup } from "@/components/NewsletterSignup";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { CHROME, LIEN_RESILIATION } from "@/components/layout/chromeI18n";
 import { StoreBadges } from "@/components/layout/StoreBadges";
+import { CATALOGUE_PUBLIC } from "@/lib/shop/comparateurActif";
 import { SocialLinks } from "@/components/brand/SocialLinks";
 
 /**
@@ -52,7 +53,8 @@ export function SiteFooter({ newsletter = true }: { newsletter?: boolean }) {
       liens: [
         { href: "/blog", label: c.nav.blog },
         { href: "/courses", label: f.races },
-        { href: "/chaussures", label: f.shoes },
+        // Retiré avec le catalogue (30/12/2026) : le lien revient avec `CATALOGUE_PUBLIC`.
+        ...(CATALOGUE_PUBLIC ? [{ href: "/chaussures", label: f.shoes }] : []),
         { href: "/methode", label: f.method },
       ],
     },

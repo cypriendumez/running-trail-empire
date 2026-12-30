@@ -1,13 +1,9 @@
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ShoppingBag, Zap, AlertTriangle, Star } from "lucide-react-native";
+import { AlertTriangle } from "lucide-react-native";
 
-const PRODUCTS = [
-  { id: "1", brand: "Nike", model: "Vaporfly 3", price: 249.99, retailer: "i-Run", score: 94, terrain: "Route", weight: 195, drop: 8, inStock: true },
-  { id: "2", brand: "Hoka", model: "Speedgoat 6", price: 169.99, retailer: "Alltricks", score: 88, terrain: "Trail", weight: 320, drop: 4, inStock: true },
-  { id: "3", brand: "Salomon", model: "Ultra Glide 2", price: 149.99, retailer: "Lepape", score: 82, terrain: "Trail", weight: 290, drop: 8, inStock: true },
-  { id: "4", brand: "Brooks", model: "Ghost 16", price: 139.99, retailer: "i-Run", score: 71, terrain: "Route", weight: 268, drop: 12, inStock: false },
-];
+// Aucun produit ni prix ici : ceux qui s'y trouvaient étaient inventés et attribués à de vraies
+// enseignes (retirés le 30/12/2026). Rien ne revient sans le flux officiel d'un marchand partenaire.
 
 const SHOES_GARAGE = [
   { name: "Hoka Speedgoat 5", km: 412, maxKm: 600 },
@@ -18,8 +14,8 @@ export default function ShopScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-        <Text style={styles.title}>Shopping Hub</Text>
-        <Text style={styles.subtitle}>Score Bio-Compatibilité · Comparateur prix</Text>
+        <Text style={styles.title}>Équipement</Text>
+        <Text style={styles.subtitle}>Mes chaussures</Text>
 
         {/* Garage */}
         <View style={styles.section}>
@@ -47,32 +43,6 @@ export default function ShopScreen() {
           })}
         </View>
 
-        {/* Products */}
-        <Text style={styles.sectionLabel}>CHAUSSURES RECOMMANDÉES</Text>
-        {PRODUCTS.map(p => (
-          <TouchableOpacity key={p.id} style={styles.productCard} activeOpacity={0.7}>
-            <View style={styles.productIcon}>
-              <ShoppingBag size={20} color="#D4D4D8" />
-            </View>
-            <View style={styles.productInfo}>
-              <View style={styles.productHeader}>
-                <Text style={styles.productName}>{p.brand} {p.model}</Text>
-                <Text style={styles.productPrice}>{p.price.toFixed(0)}€</Text>
-              </View>
-              <View style={styles.productMeta}>
-                <Text style={styles.metaChip}>{p.terrain}</Text>
-                <Text style={styles.metaChip}>Drop {p.drop}mm</Text>
-                <Text style={styles.metaChip}>{p.weight}g</Text>
-                <Text style={styles.retailer}>{p.retailer}</Text>
-              </View>
-              {!p.inStock && <Text style={styles.outOfStock}>Rupture de stock</Text>}
-            </View>
-            <View style={[styles.scoreCircle, { borderColor: p.score >= 90 ? "#22c55e" : p.score >= 75 ? "#f59e0b" : "#A1A1AA" }]}>
-              <Text style={[styles.scoreVal, { color: p.score >= 90 ? "#22c55e" : p.score >= 75 ? "#f59e0b" : "#A1A1AA" }]}>{p.score}</Text>
-              <Text style={styles.scoreLabel}>IA</Text>
-            </View>
-          </TouchableOpacity>
-        ))}
         <View style={{ height: 20 }} />
       </ScrollView>
     </SafeAreaView>
