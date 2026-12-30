@@ -154,6 +154,12 @@ test("catalogue retiré ⇒ 404 sur les pages, et plus rien n'y mène", () => {
   // Aucune leçon ne promet un comparateur fermé (vu en relecture le 30/12/2026, cinq langues).
   if (!COMPARATEUR_ACTIF) for (const l of ["fr", "en", "de", "es", "pt"])
     assert.ok(!/href: "\/(dashboard\/shop|chaussures)/.test(code(`src/data/cours/${l}.ts`)), `cours ${l} : une leçon mène au comparateur ou au catalogue fermé`);
+  // Ni les CGU : leur section « Le service » annonçait un comparateur de produits (cinq langues).
+  if (!COMPARATEUR_ACTIF) {
+    const legal = code("src/app/legalI18n.ts");
+    for (const t of ["enregistrement GPS et comparateur", "product comparator", "Produktvergleich", "comparador de productos", "comparador de produtos"])
+      assert.ok(!legal.includes(t), `les CGU promettent encore un comparateur fermé (« ${t} »)`);
+  }
   if (!CATALOGUE_PUBLIC) {
     const pages = HELP_PAGES.filter((p) => p.path.startsWith("/chaussures"));
     assert.equal(pages.length, 2, "l'aide ne connaît plus les deux pages retirées");
