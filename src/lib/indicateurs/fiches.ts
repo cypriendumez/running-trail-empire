@@ -500,7 +500,7 @@ function charge(d: DonneesFiche): Fiche {
         { libelle: t.atl, couleur: "#ea580c", points: history.map((h, i) => ({ date: dates[i], valeur: Math.round(h.atl * 10) / 10 })) },
       ],
     },
-    calcul: [t.cEwma, t.cTsb(nb(L, Math.round(ctl)), nb(L, Math.round(atl)), signe(L, Math.round(tsb))), ...(recente ? [t.cRatio(nb(L, ratio.valeur, 2))] : []), ...(estimees ? [t.cEstimees(estimees)] : [])],
+    calcul: [t.cEwma, t.cTsb(nb(L, Math.round(ctl * 10) / 10, 1), nb(L, Math.round(atl * 10) / 10, 1), signe(L, (Math.round(ctl * 10) - Math.round(atl * 10)) / 10, 1)), ...(recente ? [t.cRatio(nb(L, ratio.valeur, 2))] : []), ...(estimees ? [t.cEstimees(estimees)] : [])],
     reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, [erode ? "moyen" : "excellent", "bon", "moyen", "moyen", "alerte"], ["frais", "montee", "equilibre", "pleine", "haute"].indexOf(niveau)) },
     conseils,
     liens: [{ libelle: T.commun.voirPlan, href: "/dashboard/calendrier" }],

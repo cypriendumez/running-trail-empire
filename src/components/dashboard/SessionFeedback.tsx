@@ -174,7 +174,7 @@ export function SessionFeedback({ seances, chaussures }: { seances: SeanceRessen
       <div className="space-y-4 p-5">
         {/* Ressenti d'effort 0-10 (RPE) avec explication de chaque niveau */}
         <div>
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-2 flex items-center justify-between gap-3">
             <span className="text-sm font-semibold text-zinc-700">{t("fb.rpe")}</span>
             <span className="text-xs text-zinc-500">{t("fb.rpeHint")}</span>
           </div>

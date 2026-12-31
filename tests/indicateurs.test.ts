@@ -15,6 +15,7 @@ import { T } from "../src/lib/i18n/translations";
 import { RATIO_ALLEGE, TSB_ALLEGE, TSB_EQUILIBRE, niveauFraicheur } from "../src/lib/coach/seuilsCharge";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { INDICATEURS, estIndicateur, type CleIndicateur, type Fiche } from "../src/lib/indicateurs/types";
 import { ficheIndicateur, titresIndicateurs, ecartTemps, type DonneesFiche } from "../src/lib/indicateurs/fiches";
 import { TEXTES } from "../src/lib/indicateurs/textes";
@@ -579,6 +580,47 @@ test("trois semaines avant la course, un seul conseil sur TOUTES les fiches : le
       if (parLePlan) assert.ok(interdits(-3, true).length > 10, `${lang} : une course passée compte encore comme proche`);
     }
   }
+});
+
+// Vu en préparant les captures du store (31/12/2026) : « TSB = CTL − ATL = 24 − 28 = −3 », chaque nombre étant arrondi seul.
+test("charge : la soustraction écrite à l'écran tombe juste, dans les 5 langues", () => {
+  let piege = 0, vus = 0;
+  for (let k = 0; k < 40; k++) {
+    const charge = Array.from({ length: 90 }, (_, i) => ({ date: jour(i * 2), tss: 40 + ((i * 7 + k * 11) % 50), type: "easy", duration_seconds: 3000 }));
+    const { ctl, atl, tsb } = computeLoad(charge, AUJ);
+    if (Math.round(ctl) - Math.round(atl) !== Math.round(tsb)) piege++;
+    for (const lang of LANGUES) {
+      const f = ficheIndicateur("charge", donnees({ lang, charge }));
+      const ligne = f.calcul.find((c) => c.startsWith("TSB = "));
+      const m = ligne?.match(/= (\d+[.,]\d) − (\d+[.,]\d) = ([+−]?)(\d+[.,]\d)\.$/);
+      assert.ok(m, `${lang} : ligne illisible « ${ligne} »`);
+      const n = (x: string) => Math.round(Number(x.replace(",", ".")) * 10);
+      assert.equal(n(m[1]) - n(m[2]), (m[3] === "−" ? -1 : 1) * n(m[4]), `${lang} : « ${ligne} »`);
+      assert.equal(n(m[1]), Math.round(ctl * 10), `${lang} : la forme écrite n'est pas celle calculée`);
+      vus++;
+    }
+  }
+  assert.ok(piege > 0, "prémisse : aucun cas où les arrondis entiers se contredisent");
+  assert.equal(vus, 200);
+});
+
+// « 32 sesiónes », « 32 sessãoões » : le pluriel collé au singulier garde un accent ou une syllabe de trop.
+test("pluriels espagnols et portugais : sesiones, sessões, jamais sesiónes ni sessãoões", () => {
+  for (const [lang, un, deux] of [["es", "1 sesión ", "2 sesiones "], ["pt", "1 sessão ", "2 sessões "]] as const) {
+    const t = TEXTES[lang], phrases = (n: number) => [t.commun.seances(n, 28), t.discipline.dPrecision(n, 9, "50"), t.discipline.dPrecisionPeu(n), t.charge.cEstimees(n), t.zones.cMesure(n, 0)];
+    for (const p of phrases(1)) assert.ok(p.includes(un.trim()) && !p.includes(deux.trim()), `${lang} : « ${p} »`);
+    for (const p of phrases(2)) assert.ok(p.includes(deux.trim()), `${lang} : « ${p} »`);
+  }
+  // Partout ailleurs (e-mails compris) : aucun suffixe collé derrière un mot en -ón ou en -ão (un mot séparé, « recuperación de … », est permis).
+  const lus = execFileSync("git", ["ls-files", "src"], { encoding: "utf8" }).split("\n").filter((f) => /\.tsx?$/.test(f) && existsSync(f));
+  assert.ok(lus.length > 500, `${lus.length} fichiers lus : le balayage ne prouve rien`);
+  const fautifs = lus.filter((f) => /(ón|ão)\$\{[^}]*\?\s*["'`][a-zõ]/.test(code(f)));
+  assert.deepEqual(fautifs, []);
+});
+
+test("ressenti : le libellé et son aide gardent un espace entre eux (collés en allemand)", () => {
+  const ligne = code("src/components/dashboard/SessionFeedback.tsx").match(/<div className="([^"]*)">\s*<span[^>]*>\{t\("fb\.rpe"\)\}/);
+  assert.match(ligne?.[1] ?? "", /\bgap-\d/);
 });
 
 console.log(`\n${ok} test(s) des indicateurs passé(s), ${ko} échec(s)`);
