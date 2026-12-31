@@ -386,6 +386,13 @@ async function main() {
     // Deux séances le même jour ne pèsent pas double dans le choix du décalage.
     assert.deepEqual(rate(["2026-11-07", "2026-11-07", "2026-11-10", "2026-11-13"], ["2026-11-08", "2026-11-09", "2026-11-12"]), ["2026-11-10", "2026-11-13"]);
   });
+  await test("VMA prévue hier et pas encore faite : le vrai coach n'en pose pas une autre aujourd'hui", async () => {
+    const durs = async (posees: [number, string][]) => (await lecture("2026-11-18T08:00:00Z", JOUR_COUREUR, { objectif: false, posees }))
+      .plan.filter((d) => ["VMA", "Seuil", "Spécifique"].includes(d.type)).map((d) => d.date);
+    assert.equal((await durs([]))[0], JOUR_COUREUR, "précondition : sans elle, il y a une séance dure aujourd'hui");
+    const apres = await durs([[1, "VMA"]]);
+    assert.ok(apres.length > 0 && apres[0] > JOUR_COUREUR, `séances dures : ${apres.join(", ")}`);
+  });
   await test("une mauvaise nuit d'avant-hier ne pèse pas plus à 0 h 30 qu'à 9 h sur le niveau de forme", async () => {
     const hier = await lecture("2026-11-18T08:00:00Z", JOUR_COUREUR, { nuitCourteIlYa: 1 });
     const n = await lecture(INSTANT, JOUR_COUREUR, { nuitCourteIlYa: 2 });
