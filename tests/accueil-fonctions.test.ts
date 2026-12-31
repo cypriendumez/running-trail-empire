@@ -125,7 +125,12 @@ test("article « quelle application » : envoi sur la montre dit Premium, marque
   for (const l of compte) {
     // Garmin en direct envoie aussi sommeil et VFC : jamais « n'envoie que les séances ».
     assert.doesNotMatch(l, /n'envoie que|only sends|sendet deine Uhr nur|solo envía|só envia/, l); assert.equal(l.match(/intervals\.icu/g)?.length, 2, `la solution (passer par intervals.icu) manque : ${l}`);
-    assert.match(l, /GPS/, l); assert.match(l, /\b(IA|AI|KI)\b/, l); }
+    assert.match(l, /GPS/, l); assert.match(l, /\b(IA|AI|KI)\b/, l);
+    // Hammerhead se relie aussi en direct (31/12/2026), pour le vélo seulement.
+    assert.match(l, /Hammerhead[^.]*(vélo|rides|Radfahrten|bici)[^.]* 30 [^.]*GPS/, l);
+    // Il reprend 30 jours (`JOURS_LUS`) : « rien d'avant la liaison » ne vaut que pour Garmin et Polar.
+    assert.match(l, /(Garmin ou Polar en direct|Garmin or Polar connected directly|Garmin oder Polar direkt|Garmin o Polar conectados|Garmin ou o Polar ligados)/, l); }
+  assert.match(nu("src/lib/hammerhead/synchro.ts"), /JOURS_LUS = 30\b/);
   for (const l of envoi) {
     assert.match(l, /Apple Watch[^.]*Intervals Companion/, l); assert.match(l, /intervals\.icu/, "la trace GPS n'arrive que par intervals.icu");
     assert.ok(l.indexOf("Premium") > 0 && l.indexOf("Premium") < l.indexOf("Garmin"), l);
