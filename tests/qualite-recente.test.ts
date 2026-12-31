@@ -158,6 +158,49 @@ test("budget 2 respecté sur n'importe quels sept jours, passé compris", () => 
   assert.ok(q.length <= 2, `${q.length} qualités en 7 jours : ${q.join(", ")}`);
 });
 
+/**
+ * DEUX SÉANCES DURES D'AFFILÉE (31/12/2026) : VMA prévue mardi, pas encore faite mercredi matin, une autre posée le mercredi.
+ * Le coureur qui décale d'un jour courait les deux, mercredi et jeudi. Seule la dernière séance COURUE espaçait la suivante.
+ */
+const DUR = ["Seuil", "VMA"];
+const deuxDures = () => { const w = ctx().weekPlan; return { ...w, qBudget: 2, quality: [w.quality[0], w.quality[0]] }; };
+/** Les indices des séances dures du plan de lundi, avec ces séances dures prévues et courues (jours relatifs à lundi). */
+function dursDuPlan(prevues: number[], courues: number[] = [], over: Partial<AthleteContext> = {}): number[] {
+  const j = (n: number) => iso(jourPlus(LUNDI, n));
+  return buildWeekPlan(ctx({ weekPlan: deuxDures(), lastHardDaysAgo: courues.length ? -Math.max(...courues) : null,
+    qualiteRecente: qualiteRecente(prevues.map((n) => seuil(j(n))), courues.map(j), j(0)), ...over }), LUNDI)
+    .flatMap((d, i) => DUR.includes(d.type) ? [i] : []);
+}
+
+test("séance dure prévue hier et pas encore faite : aucune aujourd'hui, la suivante deux jours après elle", () => {
+  assert.equal(dursDuPlan([])[0], 0, "précondition : sans elle, le plan pose une séance dure aujourd'hui");
+  assert.equal(dursDuPlan([-1])[0], 1);
+  assert.equal(dursDuPlan([-1], [], { hardGapHours: 72 })[0], 2, "l'écart demandé au coureur vaut aussi pour elle");
+  const trois = { ...deuxDures(), qBudget: 3 }; trois.quality = [...trois.quality, trois.quality[0]];
+  const gros = { weekPlan: trois, volume: { ...ctx().volume, weekKm: 90, avg4wkKm: 88, targetKm: 90 } };
+  assert.deepEqual([dursDuPlan([], [], gros)[0], dursDuPlan([-5, -1], [], gros)[0]], [0, 1], "deux manquées : la plus récente compte");
+});
+
+test("contre-poids : manquée depuis deux jours ou plus, ou courue la veille du jour dit, elle ne retarde rien de plus", () => {
+  for (const n of [-2, -3, -5]) assert.equal(dursDuPlan([n])[0], 0, `prévue il y a ${-n} jours`);
+  // Prévue hier, courue avant-hier : elle est faite, et c'est la sortie d'avant-hier qui espace.
+  assert.equal(dursDuPlan([-1], [-2])[0], 0);
+  assert.equal(dursDuPlan([-1]).length, 1, "budget de deux : l'autre séance dure de la semaine reste");
+});
+
+for (const [quand, recul] of [["le lendemain", 1], ["deux jours après", 2]] as const) test(`il court toujours ${quand} : jamais deux séances dures deux jours de suite`, () => {
+  const prevues: number[] = [], courues: number[] = [];
+  for (let k = 0; k < 42; k++) {
+    const jour = jourPlus(LUNDI, k), j = (n: number) => iso(jourPlus(LUNDI, n));
+    const plan = buildWeekPlan(ctx({ weekPlan: deuxDures(), lastHardDaysAgo: courues.length ? k - courues.at(-1)! : null,
+      qualiteRecente: qualiteRecente(prevues.map((n) => seuil(j(n))), courues.map(j), j(k)) }), jour);
+    if (DUR.includes(plan[0].type)) prevues.push(k);
+    if (prevues.includes(k - recul)) courues.push(k);
+  }
+  assert.ok(courues.length >= 7, `la règle ne doit pas vider les semaines : ${courues.length} séances dures en six semaines`);
+  assert.deepEqual(courues.filter((n) => courues.includes(n + 1)), []);
+});
+
 console.log("\n=== PHASE : UNE SEULE VÉRITÉ ===\n");
 
 test("la phase se lit sur le nombre de semaines restantes", () => {

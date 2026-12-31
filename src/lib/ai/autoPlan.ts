@@ -988,6 +988,10 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     Math.round((Date.parse(`${jour.slice(0, 10)}T12:00:00Z`) - Date.parse(`${iso(dates[0])}T12:00:00Z`)) / 86400000);
   const qualitePassee = (ctx.qualiteRecente?.jours ?? []).map(indiceDe).filter((i) => Number.isFinite(i) && i <= 0);
   const qualitePosee: number[] = [];
+  // UNE SÉANCE DURE MANQUÉE ESPACE LA SUIVANTE COMME SI ELLE AVAIT ÉTÉ COURUE (31/12/2026). Seule la dernière COURUE comptait :
+  // VMA prévue mardi, pas encore faite mercredi matin, et le plan en posait une autre le mercredi. Le coureur qui décale d'un jour
+  // courait les deux d'affilée, mercredi et jeudi.
+  placed.push(...(ctx.qualiteRecente?.manquees ?? []).map(indiceDe));
   // Un jour à 30 °C n'est pas un jour de qualité s'il existe une alternative plus fraîche
   // dans la fenêtre : on ne sacrifie pas une séance clé à la canicule.
   const tempOf = (i: number) => ctx.forecast.find((x) => x.date === iso(dates[i]))?.tempMax ?? null;
