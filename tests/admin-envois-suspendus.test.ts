@@ -9,6 +9,10 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
+import { _figerJourCoupure } from "../src/lib/intervals/auth";
+
+// Clé de démonstration « k » : refusée depuis le 31/12/2026, elle se juge donc la veille (le test rougissait seul ce jour-là).
+_figerJourCoupure("2026-12-30");
 
 // Aucun accès à la base : rien de ce fichier ne doit s'écrire en vrai.
 for (const k of ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY"]) delete process.env[k];

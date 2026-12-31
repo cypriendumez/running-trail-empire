@@ -4,6 +4,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { retirerSeancesCoachDesJours } from "../src/lib/watch/intervals";
+import { _figerJourCoupure } from "../src/lib/intervals/auth";
+
+// Clé de démonstration « k » : refusée depuis le 31/12/2026, elle se juge donc la veille (le test rougissait seul ce jour-là).
+_figerJourCoupure("2026-12-30");
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, f: () => Promise<void> | void) {

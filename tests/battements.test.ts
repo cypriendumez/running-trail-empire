@@ -13,8 +13,12 @@ import { ciblesFcPour, fcDesFootings, lireFootingsFc, lireSaison, positionDe, av
 import { avecFcMaxMontre, etapeCardio, fenetreValide, plageEnPctMax, referencesAthlete, referencesFc } from "../src/lib/coach/fcCible";
 import { bornesZone, cibleGuidee, ecartCible, footingsComptes } from "../src/lib/coach/zonesFc";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
+import { _figerJourCoupure } from "../src/lib/intervals/auth";
 import { lireFcMaxMontre } from "../src/lib/watch/intervals";
 import { GX, fillG } from "../src/components/ghost-runner/ghostI18n";
+
+// Clé de démonstration « Basic » : refusée depuis le 31/12/2026, elle se juge donc la veille (le test rougissait seul ce jour-là).
+_figerJourCoupure("2026-12-30");
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {

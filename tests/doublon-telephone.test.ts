@@ -10,6 +10,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { tempsCommun, joursVoisins, memeSortie, debutTelephone, debutActivite, reserveTelephone, sansVides } from "../src/lib/enregistrer/dejaMontre";
+import { _figerJourCoupure } from "../src/lib/intervals/auth";
+
+// Clé de démonstration « k » : refusée depuis le 31/12/2026, elle se juge donc la veille (le test rougissait seul ce jour-là).
+_figerJourCoupure("2026-12-30");
 
 type Ligne = Record<string, unknown>;
 let passed = 0; const fails: string[] = [];

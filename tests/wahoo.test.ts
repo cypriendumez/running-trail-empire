@@ -20,6 +20,10 @@ import { aGarder, ligneSeance, type SeanceWahoo } from "../src/lib/wahoo/seances
 import { accesValable, effacementsWahoo, listerSeances, passageWahoo, synchroniserWahoo, traiterAlerte, type LiaisonWahoo } from "../src/lib/wahoo/synchro";
 import { CorpsWahoo, messageLecture, type StatutWahoo } from "../src/components/wahoo/CarteWahoo";
 import { WAHOO_I18N } from "../src/components/wahoo/wahooI18n";
+import { _figerJourCoupure } from "../src/lib/intervals/auth";
+
+// Clé de démonstration « k » : refusée depuis le 31/12/2026, elle se juge donc la veille (le test rougissait seul ce jour-là).
+_figerJourCoupure("2026-12-30");
 
 const ROOT = join(import.meta.dirname, "..");
 let passed = 0; const fails: string[] = [];

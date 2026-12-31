@@ -25,6 +25,10 @@ import { marquerARecaler, traiterAlertes } from "../src/lib/garmin/alertes";
 import { rangerSante } from "../src/lib/garmin/rangerSante";
 import { aAccordIA, champsAccordIA, champsConsentement, champsGarminDirect, etatAccordIA } from "../src/lib/auth/consentement";
 import { makeMatcher } from "../src/lib/intervals/workoutRow";
+import { _figerJourCoupure } from "../src/lib/intervals/auth";
+
+// Clé de démonstration « k » : refusée depuis le 31/12/2026, elle se juge donc la veille (le test rougissait seul ce jour-là).
+_figerJourCoupure("2026-12-30");
 
 const ROOT = join(import.meta.dirname, "..");
 let passed = 0; const fails: string[] = [];
