@@ -15,7 +15,7 @@ process.env.TZ = "UTC";   // le fuseau des fonctions Vercel — AVANT toute date
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildWeekPlan } from "../src/lib/ai/autoPlan";
-import { joursTenus } from "../src/lib/coach/qualiteRecente";
+import { joursDeplaces, joursTenus } from "../src/lib/coach/qualiteRecente";
 import { buildAthleteContext, type AthleteContext } from "../src/lib/ai/coachContext";
 import { instantDuJour, aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
 
@@ -265,6 +265,127 @@ async function main() {
     }
   });
 
+  // ── DÉCALER N'EST PAS RATER (30/12/2026) ──
+  // Trois séances par semaine sur 28 jours, à 2, 4 et 6 jours (lundi, samedi, jeudi). `faire` dit quand chacune est courue.
+  const LUNDI = 1, JEUDI = 4, SAMEDI = 6;
+  const decale = async (o: { faire: (n: number) => number | null; dispo?: number[]; types?: (n: number) => string[]; velo?: (n: number) => number | null; ages?: number[]; semaines?: number }) => {
+    const PREVUES = [0, 7, 14, 21, 28, 35].slice(0, o.semaines ?? 4).flatMap((s) => (o.ages ?? [2, 4, 6]).map((n) => n + s));
+    const tb = tables(JOUR_COUREUR, { objectif: false, posees: [
+      ...PREVUES.flatMap((n) => (o.types?.(n) ?? ["Endurance"]).map((x): [number, string] => [n, x])),
+      // Le vrai plan écrit aussi une ligne « Repos » chaque jour sans séance.
+      ...Array.from({ length: 28 }, (_, k) => k + 1).filter((n) => !PREVUES.includes(n)).map((n): [number, string] => [n, "Repos"])] });
+    Object.assign(tb.profiles[0], { days_per_week: o.ages?.length ?? 3, available_days: o.dispo ?? [0, 1, 2, 3, 4, 5, 6] });
+    const sorties = (f: (n: number) => number | null) => PREVUES.map(f).filter((n): n is number => n != null), modele = tb.workouts[0];
+    tb.workouts = [...[...sorties(o.faire), 30, 32, 34, 37, 39, 41, 44, 46, 48].map((n) => ({ ...modele, date: jourMoins(JOUR_COUREUR, n) })),
+      ...(o.velo ? sorties(o.velo) : []).map((n) => ({ ...modele, sport: "bike", date: jourMoins(JOUR_COUREUR, n) }))];
+    return aLInstant("2026-11-18T08:00:00Z", async () => {
+      const ctx = await buildAthleteContext(fauxClient(tb), "u"), plan = buildWeekPlan(ctx, instantDuJour(ctx.jour0 ?? ""));
+      return { retires: [...ctx.skippedWeekdays].sort(), irregulier: ctx.text.includes("RÉGULARITÉ, pas la physiologie"),
+        sorties: new Set(plan.filter((d) => !/repos|renfo/i.test(d.type)).map((d) => d.date)).size };
+    });
+  };
+  const DECLARES = [LUNDI, JEUDI, SAMEDI], estSamedi = (n: number) => n % 7 === 4;
+  await test("décalé : toujours le lendemain, libre toute la semaine : le plan glisse vers ses vrais jours, sans « irrégulier »", async () => {
+    assert.deepEqual(await decale({ faire: (n) => n - 1 }), { retires: [LUNDI, JEUDI], irregulier: false, sorties: 3 }, "les deux premiers jours décalés de la semaine, toujours les mêmes d'un matin à l'autre");
+  });
+  for (const [quand, d] of [["le lendemain", -1], ["la veille", 1]] as const) await test(`décalé : toujours ${quand}, trois jours déclarés : il garde ses trois sorties`, async () => {
+    assert.deepEqual(await decale({ faire: (n) => n + d, dispo: DECLARES }), { retires: [], irregulier: false, sorties: 3 });
+  });
+  await test("décalé : quatre jours déclarés pour trois sorties : un seul jour est retiré", async () => {
+    const r = await decale({ faire: (n) => n - 1, dispo: [...DECLARES, 0] });
+    assert.deepEqual({ ...r, retires: r.retires.length }, { retires: 1, irregulier: false, sorties: 3 });
+  });
+  await test("contre-poids : un jour vraiment boudé est retiré, même avec trois jours déclarés", async () => {
+    assert.deepEqual(await decale({ faire: (n) => estSamedi(n) ? null : n, dispo: DECLARES }), { retires: [SAMEDI], irregulier: false, sorties: 2 });
+  });
+  await test("contre-poids : deux jours boudés sur cinq restent un manque de régularité, même à 60 % de séances faites", async () => {
+    // Vendredi et samedi d'affilée (4 et 5 jours), sans sortie en plus autour.
+    const r = await decale({ ages: [1, 2, 4, 5, 6], faire: (n) => [4, 5].includes(n % 7) ? null : n });
+    assert.deepEqual([r.retires, r.irregulier], [[5, SAMEDI], true]);
+  });
+  await test("deux jours décalés ne cachent pas un troisième, vraiment boudé ; jamais plus de deux jours retirés", async () => {
+    const r = await decale({ faire: (n) => n % 7 === 6 ? null : n - 1 });
+    assert.equal(r.retires.length, 2);
+    assert.ok(r.retires.includes(JEUDI), `le jeudi boudé n'est pas retiré (${r.retires})`);
+  });
+  // Samedi, dimanche, lundi (4, 3 et 2 jours).
+  const BLOC = { ages: [2, 3, 4], dispo: [SAMEDI, 0, LUNDI] };
+  await test("contre-poids : dans trois jours qui se suivent, le samedi boudé est retiré", async () => {
+    assert.deepEqual((await decale({ ...BLOC, faire: (n) => estSamedi(n) ? null : n })).retires, [SAMEDI]);
+  });
+  await test("contre-poids : le samedi boudé reste retiré quand il court le mardi à la place", async () => {
+    assert.deepEqual((await decale({ faire: (n) => estSamedi(n) ? n - 3 : n, dispo: DECLARES })).retires, [SAMEDI]);
+  });
+  await test("contre-poids : un jeudi jamais couru reste retiré à cinq séances, malgré les sorties d'avant les 28 jours", async () => {
+    const r = await decale({ semaines: 6, ages: [0, 1, 3, 5, 6], dispo: [2, 3, JEUDI, 5, 0], faire: (n) => n === 0 || n % 7 === 6 ? null : n });
+    assert.deepEqual(r.retires, [JEUDI]);
+  });
+  await test("trois jours boudés : deux retirés, pas trois", async () => {
+    const r = await decale({ ages: [1, 2, 4, 5, 6], faire: (n) => [2, 4, 6].includes(n % 7) ? null : n });
+    assert.deepEqual([r.retires.length, r.irregulier], [2, true]);
+  });
+  await test("la séance d'aujourd'hui, pas encore courue, ne fait pas d'un jour décalé un jour raté", async () => {
+    // Le mercredi : prévu il y a 14 jours (couru le lendemain), il y a 7 jours (manqué) et ce matin ;
+    // un repos il y a 21 jours et une séance manquée il y a 28 jours n'y changent rien.
+    const r = await decale({ ages: [0, 2, 4], dispo: [3, LUNDI, SAMEDI], semaines: 5, types: (n) => n === 21 ? ["Repos"] : ["Endurance"], faire: (n) => n === 14 ? 13 : n % 7 === 0 ? null : n });
+    assert.deepEqual(r.retires, []);
+  });
+  await test("du vélo demandé et remplacé par une course est raté", async () => {
+    const r = await decale({ faire: (n) => estSamedi(n) ? n - 1 : n, dispo: DECLARES, types: (n) => [estSamedi(n) ? "Vélo" : "Endurance"] });
+    assert.deepEqual(r.retires, [SAMEDI]);
+  });
+  // Trois jeudis manqués sur quatre : assez de séances perdues pour que chaque samedi soit jugé sur ses propres sorties.
+  const jeudiPerdu = (n: number) => [6, 13, 20].includes(n);
+  await test("la moitié des séances d'un jour courues à côté : décalé ; une sur quatre : raté", async () => {
+    const samedis = (faits: number[]) => decale({ faire: (n) => estSamedi(n) ? (faits.includes(n) ? n - 1 : null) : jeudiPerdu(n) ? null : n, dispo: DECLARES });
+    assert.deepEqual((await samedis([4, 18])).retires, []);
+    assert.deepEqual((await samedis([4])).retires, [SAMEDI]);
+  });
+  await test("un samedi manqué qui portait deux séances ne compte qu'une fois", async () => {
+    const r = await decale({ faire: (n) => estSamedi(n) ? ([4, 18].includes(n) ? n - 1 : null) : jeudiPerdu(n) ? null : n, dispo: DECLARES, types: (n) => n === 11 ? ["Endurance", "Seuil"] : ["Endurance"] });
+    assert.deepEqual(r.retires, []);
+  });
+  await test("du vélo demandé et fait le lendemain à vélo est décalé ; une course demandée et remplacée par du vélo est ratée", async () => {
+    const velo = (type: string) => decale({ faire: (n) => estSamedi(n) || jeudiPerdu(n) ? null : n, velo: (n) => estSamedi(n) ? n - 1 : null, dispo: DECLARES, types: (n) => [estSamedi(n) ? type : "Endurance"] });
+    assert.deepEqual((await velo("Vélo")).retires, []);
+    assert.deepEqual((await velo("Endurance")).retires, [SAMEDI]);
+  });
+  // Sorties le vendredi et le dimanche : « toujours la veille, jeudi boudé » et « toujours le lendemain, lundi boudé » sont les MÊMES
+  // sorties. Rien ne les distingue : à égalité, le lendemain est retenu et le lundi est retiré. Deux séances restent, comme il en fait.
+  for (const [nom, boude, jour] of [["samedi", 4, SAMEDI], ["lundi", 2, LUNDI], ["jeudi", 6, JEUDI]] as const) for (const [quand, d] of [["la veille", 1], ["le lendemain", -1]] as const)
+    await test(`contre-poids : toujours ${quand}, sauf le ${nom} qu'il boude : un seul jour est retiré`, async () => {
+      const r = await decale({ faire: (n) => n % 7 === boude ? null : n + d, dispo: DECLARES });
+      assert.deepEqual(r, { retires: [d === 1 && jour === JEUDI ? LUNDI : jour], irregulier: false, sorties: 2 });
+    });
+  await test("la course d'aujourd'hui, prévue, n'excuse pas un lundi boudé : le jugement ne change pas dans la journée", async () => {
+    // Lundi boudé, sauf un, couru le mercredi (il y a 7 jours) ; seul le mercredi d'aujourd'hui porte une séance. S'il excusait le
+    // lundi d'avant-hier, deux lundis sur quatre passeraient pour décalés dès la course du matin.
+    const matin = (faite: boolean) => decale({ ages: [0, 2, 4], dispo: [LUNDI, 3, SAMEDI], types: (n) => n % 7 === 0 && n > 0 ? [] : ["Endurance"],
+      faire: (n) => n === 0 ? (faite ? 0 : null) : n === 9 ? 7 : n % 7 === 2 || n % 7 === 0 ? null : n });
+    assert.deepEqual([(await matin(false)).retires, (await matin(true)).retires], [[LUNDI], [LUNDI]]);
+  });
+  await test("un jeudi prévu à vélo et couru à pied n'excuse pas le samedi boudé", async () => {
+    const r = await decale({ dispo: DECLARES, types: (n) => [n % 7 === 6 ? "Vélo" : "Endurance"], faire: (n) => estSamedi(n) ? null : n });
+    assert.deepEqual(r.retires, [SAMEDI]);
+  });
+  await test("une semaine d'arrêt ne compte pas dans le jugement", async () => {
+    // Le mercredi : manqué il y a 7 jours, couru le lendemain il y a 14 jours ; il y a 21 jours, aucune sortie à trois jours près.
+    const r = await decale({ ages: [0, 2, 4], dispo: [3, LUNDI, SAMEDI], faire: (n) => n === 14 ? 13 : n % 7 === 0 || [18, 23].includes(n) ? null : n });
+    assert.deepEqual(r.retires, []);
+  });
+  await test("des séances faites au jour dit ne décident pas du décalage : samedi couru le dimanche, plus un footing libre le mercredi", async () => {
+    const r = await decale({ ages: [0, 2, 4, 6], dispo: DECLARES, types: (n) => n % 7 === 0 ? [] : ["Endurance"], faire: (n) => estSamedi(n) ? n - 1 : n });
+    assert.deepEqual(r.retires, []);
+  });
+  await test("joursDeplaces : un seul décalage, et une sortie faite un jour prévu n'excuse rien", () => {
+    const rate = (jours: string[], faits: string[], prevus = jours) => joursDeplaces(jours.map((jour) => ({ jour, faits: new Set(faits) })), new Set(prevus));
+    assert.deepEqual(rate(["2026-11-07", "2026-11-09", "2026-11-12"], ["2026-11-08", "2026-11-11"]), ["2026-11-09", "2026-11-12"]);
+    assert.deepEqual(rate(["2026-11-02"], ["2026-11-03"], ["2026-11-02", "2026-11-03"]), []);
+    assert.deepEqual([rate(["2026-11-05"], ["2026-11-07"]), rate(["2026-11-05"], ["2026-11-03"])], [["2026-11-05"], ["2026-11-05"]]);
+    assert.deepEqual([rate(["2026-11-05"], ["2026-11-08"]), rate(["2026-11-05"], ["2026-11-02"])], [[], []]);
+    // Deux séances le même jour ne pèsent pas double dans le choix du décalage.
+    assert.deepEqual(rate(["2026-11-07", "2026-11-07", "2026-11-10", "2026-11-13"], ["2026-11-08", "2026-11-09", "2026-11-12"]), ["2026-11-10", "2026-11-13"]);
+  });
   await test("une mauvaise nuit d'avant-hier ne pèse pas plus à 0 h 30 qu'à 9 h sur le niveau de forme", async () => {
     const hier = await lecture("2026-11-18T08:00:00Z", JOUR_COUREUR, { nuitCourteIlYa: 1 });
     const n = await lecture(INSTANT, JOUR_COUREUR, { nuitCourteIlYa: 2 });

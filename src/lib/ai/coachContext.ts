@@ -91,7 +91,7 @@ import { absencesDe, dateAbsence, jourDeRecourse, jourDeRetour, joursDeLAbsence,
 import { joursDeCourse as fixerJoursDeCourse } from "@/lib/coach/joursDeCourse";
 import { choixSansObjectif, datesBloquees, departAVenir, joursLibres, partDesJoursLibres, TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
 import type { PausesSeance } from "@/lib/activities/pauses";
-import { DECALAGE_TOLERE_JOURS, estQualitePrescrite, joursTenus, qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
+import { DECALAGE_TOLERE_JOURS, estQualitePrescrite, joursDeplaces, joursTenus, qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
 import { phaseDeSemaine, specifiqueEnTete, semainesAffutage, partAffutage, allegementDuBloc } from "@/lib/coach/phase";
 import { lireSeancesVma, derniereBlessureDeclaree, derniereBlessureNonGuerie } from "@/lib/dashboard/seancesVma";
 
@@ -1692,7 +1692,25 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     s.p++; if (honoree(c)) s.d++;
     wdStat.set(wd, s);
   }
-  const skippedWeekdays = [...wdStat.entries()].filter(([, s]) => s.p >= 3 && s.d === 0).map(([wd]) => wd).slice(0, 2);
+  const jamaisCourus = [...wdStat.entries()].filter(([, s]) => s.p >= 3 && s.d === 0).map(([wd]) => wd);
+  // ⚠️ DÉCALER N'EST PAS RATER (30/12/2026). Qui court toujours le lendemain ne court « jamais » le jour dit : il était classé
+  // irrégulier en faisant toutes ses séances. Un jour est DÉCALÉ si au moins la moitié de ses séances ont été courues un autre jour,
+  // selon son décalage habituel (deux jours au plus). La séance d'aujourd'hui peut encore être courue : elle ne compte pas.
+  // Il reste un jour qui ne lui va pas : voir `skippedWeekdays`, plus bas.
+  // LIMITE CONNUE : prévu lundi, mardi, mercredi et couru le lendemain, la séance du lundi tombe un mardi, jour prévu lui aussi, et le
+  // lundi passe pour raté. ⚠️ Compter toutes les séances ensemble réglait ce cas mais ne voyait plus un samedi boudé dès qu'il courait
+  // un autre jour.
+  const jourPrevuDe = (c: { date?: string | null }) => String(c.date).slice(0, 10);
+  const passees = coachSessions.filter((c) => c.date && c.date < todayStr && dansLaFenetre(c.date, 28) && runnable(c.sessionType) && actifAutour(c.date));
+  const deplaces = new Set(joursDeplaces(
+    passees.filter((c) => !honoree(c)).map((c) => ({ jour: jourPrevuDe(c), faits: /v[ée]lo/i.test(c.sessionType ?? "") ? joursAVelo : doneDates })),
+    new Set(coachSessions.filter((c) => c.date && runnable(c.sessionType)).map(jourPrevuDe))));
+  const joursDecales = jamaisCourus.filter((wd) => {
+    const prevus = [...new Set(passees.map(jourPrevuDe))].filter((d) => new Date(d + "T00:00:00").getDay() === wd);
+    return prevus.filter((d) => deplaces.has(d)).length * 2 >= prevus.length;
+  }).sort((a, b) => a - b);
+  // Deux au plus, et les ratés d'abord : deux jours décalés ne cachent pas un jour boudé.
+  const joursRates = jamaisCourus.filter((wd) => !joursDecales.includes(wd)).slice(0, 2);
 
   // ── DERNIÈRE SÉANCE DURE RÉELLEMENT EFFECTUÉE ──
   // `workouts` est trié du plus récent au plus ancien : le premier match est le bon.
@@ -2566,7 +2584,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
 
   // 1. RÉGULARITÉ — avant toute physiologie. Un plan non suivi ne produit rien.
   // Trois séances à courir suffisent (c'était quatre LIGNES, repos compris) : une seule sortie en 14 jours passait inaperçue.
-  if (skippedWeekdays.length >= 2 || (adherenceRate != null && adherenceDue >= 3 && adherenceRate < 0.5)) {
+  if (joursRates.length >= 2 || (adherenceRate != null && adherenceDue >= 3 && adherenceRate < 0.5)) {
     limiters.push({ key: "regularite", severity: 100,
       label: "la RÉGULARITÉ, pas la physiologie",
       action: "réduis le nombre de séances jusqu'à ce qu'il les tienne TOUTES pendant trois semaines. Un plan suivi à 60 % vaut moins qu'un plan deux fois plus léger suivi à 100 %." });
@@ -2817,6 +2835,10 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     ? (p.available_days as unknown[]).map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6)
     : [0, 1, 2, 3, 4, 5, 6];
   const joursDuPlan = joursLibres(availDays, joursBloques, todayStr);
+  // LES JOURS RETIRÉS DU PLAN. Un jour raté l'est toujours. Un jour DÉCALÉ ne l'est que s'il reste assez de jours déclarés pour
+  // toutes ses sorties : le plan glisse alors vers ses vrais jours. Sinon il tombait de trois sorties à une (30/12/2026).
+  const skippedWeekdays = [...joursRates];
+  for (const wd of joursDecales) if (skippedWeekdays.length < 2 && availDays.filter((d) => d !== wd && !skippedWeekdays.includes(d)).length >= availDaysPerWeek) skippedWeekdays.push(wd);
   const partBloquee = partDesJoursLibres(availDaysPerWeek, availDays.length, joursDuPlan.length);
   // ⚠️ LA SORTIE LONGUE DOIT LAISSER TENIR LA SEMAINE (22/12/2026, `partLongueSelonSorties`) : à trois sorties, 25 % ne
   // laissaient placer que 68 % des kilomètres visés, et le volume fondait de lui-même. Jamais plus de 10 % au-dessus de la

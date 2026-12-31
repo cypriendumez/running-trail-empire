@@ -1,3 +1,4 @@
+import { decaleJour } from "@/lib/streak/compute";
 /**
  * LA QUALITÉ DES SEPT DERNIERS JOURS — ce que le plan doit se rappeler chaque matin.
  *
@@ -73,6 +74,26 @@ export function joursTenus(prevus: readonly string[], sorties: readonly string[]
     if (i < libres.length && libres[i] <= p + tolerance) { n++; i++; }
   }
   return n;
+}
+
+/** Les décalages possibles, dans l'ordre de préférence à égalité. */
+const DECALAGES = [1, -1, 2, -2] as const;
+
+/**
+ * Les séances manquées au jour dit et courues ailleurs, selon UN SEUL décalage : celui qui en explique le plus.
+ * ⚠️ Les associer une à une au plus tôt se trompait de jour : prévu samedi, lundi et jeudi, couru la veille sauf le samedi, la
+ * sortie du dimanche excusait le samedi boudé et le jeudi passait pour raté (relecteur, 30/12/2026).
+ * @param manquees séances non courues au jour dit, avec les jours où ce sport a été fait
+ * @param prevus   tous les jours qui portaient une séance : une sortie faite ces jours-là n'excuse aucune autre séance
+ */
+export function joursDeplaces(manquees: readonly { jour: string; faits: ReadonlySet<string> }[], prevus: ReadonlySet<string>): string[] {
+  let mieux: string[] = [];
+  for (const k of DECALAGES) {
+    const la = manquees.filter((m) => { const d = decaleJour(m.jour, k); return m.faits.has(d) && !prevus.has(d); }).map((m) => m.jour);
+    const jours = [...new Set(la)];
+    if (jours.length > mieux.length) mieux = jours;
+  }
+  return mieux;
 }
 
 export type QualiteRecente = {
