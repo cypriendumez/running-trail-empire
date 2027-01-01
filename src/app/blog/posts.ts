@@ -102,6 +102,15 @@ export const POSTS = [
   // format servi (600×450) et regardée ce jour-là : ni personne ni marque. Inscrite dans
   // AUDITEES. La photo du désert est retournée, libre, dans la réserve.
   { id: 18, key: "p18", cat: "HEALTH", img: "/img/unsplash/photo-1521510535750-13af4de027e4?w=600&h=450&fit=crop&q=80", featured: false },
+  // Ajouté le 01/01/2027 par la routine bimensuelle (sujet « seuil lactique »). Photo prise
+  // dans la RÉSERVE (`src/app/blog/reservePhotos.ts`), PREMIÈRE entrée encore libre : le CDN
+  // d'images d'Unsplash répond depuis le conteneur, mais son API de recherche reste
+  // injoignable — impossible d'y DÉCOUVRIR un identifiant inédit à auditer. Retéléchargée au
+  // format servi (600×450) et regardée le 01/01/2027 : piste de sable dans un désert, rocher
+  // au loin, soleil voilé — ni personne ni marque. Déjà dans AUDITEES.
+  // ⚠️ Ses thèmes (« chaleur », « soleil », « ultra ») ne collent pas au sujet ; les autres
+  // entrées libres sont toutes nocturnes, ce qui collerait moins encore.
+  { id: 19, key: "p19", cat: "AI", img: "/img/unsplash/photo-1544034287-c9c09e0341a1?w=600&h=450&fit=crop&q=80", featured: false },
 ];
 
 /** Largeur servie aux moteurs et aux réseaux ; 1200 px est le minimum conseillé par Google. */

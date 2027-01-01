@@ -1478,6 +1478,113 @@ export const ARTICLES: Article[] = [
       },
     ],
   },
+  // ══════════════════════════════════════════════════════════════════════════
+  {
+    slug: "seuil-lactique-sans-jargon",
+    cle: "p19",
+    maj: "1er janvier 2027",
+    chapo:
+      "« Seuil » est le mot le plus employé et le moins défini de l'entraînement : sous ce nom unique, la littérature mesure plusieurs choses qui ne se superposent pas. Voici ce que chacune dit, pourquoi le plan s'en sert quand même, et l'endroit précis où les études refusent de trancher.",
+    avertissement:
+      "Un test de seuil mené jusqu'à l'épuisement, en laboratoire comme sur le terrain, est un effort maximal. Cet article n'est ni un outil de diagnostic ni un substitut à un avis médical : si tu reprends après une interruption, si tu prends un traitement, ou si un effort intense t'a déjà donné une douleur thoracique, un malaise ou un essoufflement anormal, parles-en à un médecin avant de passer un test.",
+    blocs: [
+      {
+        h: "Le seuil, en une phrase",
+        p: [
+          "Quand tu cours, tes muscles produisent du lactate en permanence, et ton organisme en élimine. Tant que les deux s'équilibrent, sa concentration dans le sang reste stable et tu tiens. Au-delà d'une certaine intensité, l'équilibre se rompt : le lactate s'accumule, et le compte à rebours commence.",
+          "Le « seuil » désigne cette frontière : la plus rapide des allures que tu peux tenir en régime stable — pas la plus rapide tout court. C'est l'allure d'une partie des séances de qualité de ton plan.",
+          "Le problème commence quand on veut mettre un chiffre dessus.",
+        ],
+      },
+      {
+        h: "Un mot, plusieurs mesures, et elles ne se superposent pas",
+        p: [
+          "La méta-analyse de Galán-Rioja et ses collègues (2020), neuf études et 104 participants, a comparé la puissance critique — redéfinie comme l'étalon de cette frontière — aux autres « seuils » tenus pour ses synonymes : lactate maximal en état stable (MLSS), seuils ventilatoires (VT1 et VT2), point de compensation respiratoire (RCP).",
+          "La corrélation d'ensemble est bonne : r = 0,73. Dans le détail, la puissance critique corrèle à 0,80 avec le RCP, à 0,77 avec le MLSS et à 0,76 avec le VT1 — mais à 0,39 seulement avec le VT2, sans atteindre la significativité.",
+          "Or corréler n'est pas coïncider, et la même analyse chiffre l'écart : le VT1 sous-estime la puissance critique de 30 %, le MLSS de 11 %, tandis que le RCP la surestime de 6 % et le VT2 de 21 %. Ses auteurs concluent qu'aucun de ces seuils ne devrait être tenu pour synonyme de la puissance critique.",
+        ],
+      },
+      {
+        h: "Même la mesure de référence dépend du protocole",
+        p: [
+          "La méta-régression bayésienne de Borszcz et ses collègues (2024) a repris la question sur 36 études retenues parmi 455. Sa conclusion gêne davantage : un protocole MLSS classique et une puissance critique calculée sur des efforts de 2 à 15 minutes ne décrivent pas des intensités équivalentes.",
+          "Ce qui déplace l'écart, ce sont des choix de protocole : la durée retenue pour juger de l'état stable, la variation de lactate acceptée, les pauses, le plus long effort prédictif, le modèle mathématique, la discipline sportive. Les auteurs rappellent que les deux méthodes ont leurs limites propres.",
+          "Retiens-en ceci : quand un test, une montre ou une appli t'annonce « ton seuil est à 4'15 », la bonne question n'est pas « est-ce juste ? » mais « mesuré comment ? ».",
+        ],
+      },
+      {
+        h: "Pourquoi l'entraînement y revient quand même",
+        p: [
+          "Si la définition flotte, à quoi bon viser le seuil ? Parce que la répartition des intensités reste la question que tout plan tranche. La méta-analyse en réseau bayésienne de Li et ses collègues (2026) a comparé les grands modèles sur deux résultats : la VO2max et le contre-la-montre.",
+          "Son premier enseignement est négatif : comparé au polarisé, aucun autre modèle ne montre d'avantage net, tous les intervalles de crédibilité à 95 % franchissant zéro.",
+          "Son classement bayésien donne tout de même une indication : l'entraînement au seuil ressort comme le plus probablement optimal pour la VO2max (probabilité d'être premier 65,4 %, SUCRA 84,8 %), et les intervalles de haute intensité pour le contre-la-montre (53,9 %, SUCRA 81,5 %). Une indication, pas une preuve.",
+        ],
+      },
+      {
+        h: "Polarisé contre seuil : un débat plus étroit qu'il n'en a l'air",
+        p: [
+          "Ce débat a une histoire. La méta-analyse d'essais randomisés de Rosenblat et ses collègues (2019), qui n'a réuni dans son calcul que trois des quatre études retenues, sur des athlètes entraînés depuis plus de deux ans, mesure un effet modéré en faveur du polarisé contre le modèle au seuil sur le contre-la-montre : taille d'effet -0,66 (IC 95 % : -1,17 à -0,15).",
+          "La revue plus large de Silva Oliveira et ses collègues (2024) — 17 études, 437 participants — nuance. Le polarisé sort devant sur la VO2peak (taille d'effet 0,24 ; IC 95 % : 0,01 à 0,48), mais seulement dans les protocoles de moins de 12 semaines (0,40) et chez les athlètes très entraînés (0,46).",
+          "Sur tout le reste, aucune différence nette n'apparaît : contre-la-montre, taille d'effet -0,01 (-0,28 à 0,25) ; vitesse ou puissance au second seuil, 0,04 (-0,21 à 0,29). Les deux revues ne comparent d'ailleurs pas la même chose : Rosenblat oppose polarisé et seuil, Silva Oliveira oppose le polarisé à l'ensemble des autres répartitions.",
+        ],
+      },
+      {
+        h: "Ce que les études ne montrent pas",
+        p: [
+          "Le seuil passe souvent pour LE déterminant de l'endurance. L'étude de Johansen et ses collègues (2025), sur 292 athlètes de course, de cyclisme et de ski de fond (212 hommes, 80 femmes), complique l'idée.",
+          "Le seuil lactique exprimé en pourcentage de la VO2peak ne diffère pas d'un niveau à l'autre : 78,9 % chez les 71 athlètes d'élite, 79,9 % chez les 158 de niveau national, 80,3 % chez les 63 de niveau régional. La VO2peak, elle, sépare nettement les groupes : 71,1, 65,5 et 58,1 ml/kg/min.",
+          "Attention à ce que cela dit exactement : ce qui ne sépare pas les niveaux, c'est le seuil RAPPORTÉ à la VO2peak, et le résumé ne mesure aucune allure au seuil. Pour ses auteurs, ce résultat remet en question l'idée que ce pourcentage soit l'un des déterminants primaires — et confirme la VO2peak comme prédicteur majeur.",
+        ],
+      },
+      {
+        h: "Ce que Pacevo fait du seuil",
+        p: [
+          "Le plan n'invente pas ton seuil : pour ses allures, il applique un ordre de priorité. Un test de lactate saisi à la main passe devant tout — la date, puis pour chaque seuil une allure et, si tu l'as, une fréquence cardiaque ; le formulaire étiquette le seuil 1 « aérobie, ~2 mmol/L » et le seuil 2 « anaérobie, ~4 mmol/L ».",
+          "Ce test expire : passé 180 jours il ne pilote plus rien, et le coach revient à la vitesse critique calculée par intervals.icu sur tes efforts — que le plan gratuit, lui, ne lit pas. À défaut des deux, il retombe sur 86 % de ta VMA : un pourcentage, pas une mesure — et c'est la limite du repli.",
+          "Deux conséquences dans ton plan. Une partie des séances de seuil se court 8 s/km plus LENTEMENT que le seuil — les variantes sous-seuil, pensées pour être répétables ; d'autres, comme 2×10 min, se courent au seuil lui-même. Et si ta vitesse critique tombe sous 86 % de ta VMA (l'application en attend 88 à 92 %), le seuil devient candidat au rang de facteur limitant — retenu seulement si rien de plus grave ne passe devant : régularité, endurance aérobie, discipline des footings, exécution des séances.",
+        ],
+      },
+      {
+        h: "Ce que tu peux en faire dès cette semaine",
+        p: [
+          "Arrête de chercher ton seuil au chiffre près : les deux synthèses qui comparent des mesures, Galán-Rioja et Borszcz, montrent qu'il dépend de la méthode. Cherche plutôt une allure de travail répétable : c'est le repère qu'applique le plan à ses blocs sous-seuil, pas un résultat d'étude.",
+          "Garde aussi l'ordre des choses en tête : le seuil est une frontière que tu déplaces, pas le seul chiffre qui décide de ta course.",
+        ],
+      },
+    ],
+    sources: [
+      {
+        label:
+          "Galán-Rioja MÁ et al. Relative Proximity of Critical Power and Metabolic/Ventilatory Thresholds: Systematic Review and Meta-Analysis. Sports Med, 2020",
+        url: "https://pubmed.ncbi.nlm.nih.gov/32613479/",
+      },
+      {
+        label:
+          "Borszcz FK et al. Agreement Between Maximal Lactate Steady State and Critical Power in Different Sports: A Systematic Review and Bayesian's Meta-Regression. J Strength Cond Res, 2024",
+        url: "https://pubmed.ncbi.nlm.nih.gov/38781475/",
+      },
+      {
+        label:
+          "Li H et al. Effects of Different Training-Intensity Distribution Models on Maximal Oxygen Uptake and Time-Trial Performance in Endurance Athletes: A Bayesian Network Meta-Analysis. J Strength Cond Res, 2026",
+        url: "https://pubmed.ncbi.nlm.nih.gov/42171506/",
+      },
+      {
+        label:
+          "Rosenblat MA et al. Polarized vs. Threshold Training Intensity Distribution on Endurance Sport Performance: A Systematic Review and Meta-Analysis of Randomized Controlled Trials. J Strength Cond Res, 2019",
+        url: "https://pubmed.ncbi.nlm.nih.gov/29863593/",
+      },
+      {
+        label:
+          "Silva Oliveira P et al. Comparison of Polarized Versus Other Types of Endurance Training Intensity Distribution on Athletes' Endurance Performance: A Systematic Review with Meta-analysis. Sports Med, 2024",
+        url: "https://pubmed.ncbi.nlm.nih.gov/38717713/",
+      },
+      {
+        label:
+          "Johansen JM et al. Elite Aerobic Endurance Performance: Is It Really Related to Lactate Threshold Expressed Relative to Peak Oxygen Uptake? Int J Sports Physiol Perform, 2025",
+        url: "https://pubmed.ncbi.nlm.nih.gov/40239962/",
+      },
+    ],
+  },
 ];
 
 /** Clé d'article → slug, pour que l'index sache quelles cartes sont cliquables. */

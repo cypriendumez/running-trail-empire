@@ -36,6 +36,77 @@ export type TraductionArticle = {
 /** langue → slug → texte traduit. Partiel : ce qui manque retombe sur le français. */
 export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticle>>> = {
   en: {
+    "seuil-lactique-sans-jargon": {
+      chapo:
+        "\"Threshold\" is the most used and least defined word in training: under that single name, the literature measures several things that do not line up. Here is what each one says, why the plan uses it anyway, and the exact place where the studies refuse to settle the matter.",
+      avertissement:
+        "A threshold test taken to exhaustion, in a lab or in the field, is a maximal effort. This article is neither a diagnostic tool nor a substitute for medical advice: if you are coming back after a break, if you are on medication, or if intense effort has already given you chest pain, faintness or abnormal breathlessness, talk to a doctor before taking a test.",
+      blocs: [
+        {
+          h: "The threshold, in one sentence",
+          p: [
+            "When you run, your muscles produce lactate continuously and your body clears it continuously. As long as the two balance out, its concentration in your blood stays stable and you hold on. Above a certain intensity the balance breaks: lactate builds up, and the countdown starts.",
+            "The \"threshold\" is that boundary. It is the fastest pace you can hold in a steady state — not the fastest pace you can hold, full stop. Hence its interest: it is the pace of some of your plan's quality sessions.",
+            "The trouble starts when you try to put a number on it.",
+          ],
+        },
+        {
+          h: "One word, several measurements, and they do not line up",
+          p: [
+            "The meta-analysis by Galán-Rioja and colleagues (2020), pooling nine studies and 104 participants, compared critical power — redefined as the reference marker for that boundary — with the other \"thresholds\" routinely treated as its synonyms: maximal lactate steady state (MLSS), the ventilatory thresholds (VT1 and VT2), and the respiratory compensation point (RCP).",
+            "The overall correlation is good: r = 0.73. In detail, critical power correlates at 0.80 with RCP, 0.77 with MLSS and 0.76 with VT1 — but only 0.39 with VT2, without reaching significance.",
+            "Correlating is not coinciding, and the same analysis quantifies the gap: VT1 underestimates critical power by 30%, MLSS by 11%, while RCP overestimates it by 6% and VT2 by 21%. Its authors conclude that none of these thresholds should be considered synonymous with critical power.",
+          ],
+        },
+        {
+          h: "Even the reference measurement depends on the protocol",
+          p: [
+            "The Bayesian meta-regression by Borszcz and colleagues (2024) revisited the question across 36 studies selected from 455. Its conclusion is more awkward still: a traditional MLSS protocol and a critical power derived from 2- to 15-minute trials do not describe equivalent exercise intensities.",
+            "What shifts the gap are protocol choices: the time frame used to judge the steady state, the accepted lactate variation, the pauses, the duration of the longest predictive trial, the model fitting. The authors point out that both methods have their own inherent limitations.",
+            "Take this from it: when a test, a watch or an app tells you \"your threshold is 4:15\", the right question is not \"is that right?\" but \"measured how?\".",
+          ],
+        },
+        {
+          h: "Why training keeps coming back to it anyway",
+          p: [
+            "If the definition is this loose, why aim at the threshold at all? Because how intensity is distributed remains the question every plan settles. The Bayesian network meta-analysis by Li and colleagues (2026) compared the main distribution models on two outcomes: VO2max and time-trial performance.",
+            "Its first finding is a negative one: compared with polarized training, no other model shows a definite advantage, since all 95% credible intervals crossed zero.",
+            "Its Bayesian ranking does give an indication: lactate-threshold training comes out as the model most likely to be optimal for VO2max (rank-1 probability 65.4%, SUCRA 84.8%), and high-intensity interval training for the time trial (53.9%, SUCRA 81.5%). An indication, not a proof.",
+          ],
+        },
+        {
+          h: "Polarized versus threshold: a narrower argument than it sounds",
+          p: [
+            "The argument has a history. The meta-analysis of randomised trials by Rosenblat and colleagues (2019), which pooled only three of the four studies it retained, all in athletes with more than two years of training, measures a moderate effect favouring the polarized model over the threshold model on time-trial performance: effect size -0.66 (95% CI: -1.17 to -0.15).",
+            "The broader review by Silva Oliveira and colleagues (2024) — 17 studies, 437 participants — qualifies that. Polarized comes out ahead on VO2peak (effect size 0.24; 95% CI: 0.01 to 0.48), but only in interventions shorter than 12 weeks (0.40) and in highly trained athletes (0.46).",
+            "On everything else no clear difference emerges: time trial, effect size -0.01 (-0.28 to 0.25); speed or power at the second threshold, 0.04 (-0.21 to 0.29). The two reviews are not comparing the same thing either: Rosenblat sets polarized against threshold, Silva Oliveira sets polarized against all other distributions.",
+          ],
+        },
+        {
+          h: "What the studies do not show",
+          p: [
+            "The threshold is often presented as THE determinant of endurance. The study by Johansen and colleagues (2025), carried out on 292 running, cycling and cross-country skiing athletes (212 men, 80 women), complicates that idea.",
+            "Lactate threshold expressed as a percentage of VO2peak does not differ between levels: 78.9% in the 71 elite athletes, 79.9% in the 158 national-level athletes, 80.3% in the 63 regional-level athletes. VO2peak, by contrast, clearly separates the groups: 71.1, 65.5 and 58.1 ml/kg/min.",
+            "Mind what that says exactly: what fails to separate the levels is the threshold RELATIVE to VO2peak, and the abstract measures no pace at threshold at all. For the authors, this challenges the view of that percentage as one of the primary determinants — and confirms VO2peak as a primary predictor.",
+          ],
+        },
+        {
+          h: "What Pacevo does with the threshold",
+          p: [
+            "The plan does not invent your threshold: for its paces, it applies an order of priority. A lactate test entered by hand comes before everything else — you enter the date, then for each threshold a pace and, if you have it, a heart rate; the form labels threshold 1 \"aerobic, ~2 mmol/L\" and threshold 2 \"anaerobic, ~4 mmol/L\".",
+            "That test expires. Beyond 180 days it no longer drives anything, and the coach falls back on the critical speed computed by intervals.icu from your actual efforts — which the free plan does not read. Failing both, it falls back on 86% of your maximal aerobic speed: a percentage, not a measurement — and that is the limit of this fallback.",
+            "Two consequences visible in your plan. Some threshold sessions are run 8 s/km SLOWER than threshold — the sub-threshold variants, designed to be repeatable; others, such as 2×10 min, are run at threshold itself. And if your critical speed drops below 86% of your maximal aerobic speed (the app expects 88 to 92%), the threshold becomes a candidate to be your limiting factor — retained only if nothing more serious comes first: consistency, aerobic endurance, easy-run discipline, session execution.",
+          ],
+        },
+        {
+          h: "What you can do with this from this week on",
+          p: [
+            "Stop hunting for your threshold to the nearest second: the two reviews that compare measurements, Galán-Rioja and Borszcz, show that it depends on how you measure it. Look instead for a repeatable working pace: that is the cue the plan applies to its sub-threshold blocks, not a study result.",
+            "Keep the order of things in mind too. The threshold is a boundary you move, not the only number that decides your race.",
+          ],
+        },
+      ],
+    },
     "courir-dans-le-froid-et-la-nuit": {
       chapo:
         "Over a marathon, air temperature weighs more than any other climatic parameter, and it is above the optimum that speeds fall and withdrawal rates rise. The cold side, it does not describe. What it does document in winter lies elsewhere: your airways, and, once darkness falls, being recognised by a driver.",
