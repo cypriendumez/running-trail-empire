@@ -95,6 +95,13 @@ test("une course finie quitte l'écran verrouillé, et une appli fermée l'avoue
   assert.match(nu(`${IOS}/CourseEcran/CourseEcran.swift`), /contexte\.isStale \? contexte\.attributes\.texteSansNouvelles/);
 });
 
+test("écran atténué : le temps envoyé par l'appli, pas le chrono d'iOS (jusqu'à 4 minutes de trop)", () => {
+  const ecran = nu(`${IOS}/CourseEcran/CourseEcran.swift`);
+  const chrono = ecran.slice(ecran.indexOf("struct Chrono: View"), ecran.indexOf("struct Chiffre<"));
+  assert.match(chrono, /@Environment\(\\\.isLuminanceReduced\) private var attenue/);
+  assert.match(chrono, /if fige \|\| etat\.enPause \|\| attenue \{\s*Text\(Self\.texte\(etat\.secondes\)\)\s*\} else \{\s*Text\(timerInterval:/);
+});
+
 test("le projet Xcode construit l'extension, l'embarque, et le droit d'afficher est déclaré", () => {
   const pbx = readFileSync(`${IOS}/App.xcodeproj/project.pbxproj`, "utf8");
   assert.match(pbx, /productType = "com\.apple\.product-type\.app-extension"/);

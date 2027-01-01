@@ -13,12 +13,15 @@ struct CourseEcranBundle: WidgetBundle {
 private let vert = Color(red: 0.29, green: 0.87, blue: 0.50)
 
 /// Le chrono : iOS le fait avancer seul ; figé en pause, ou sans nouvelles de l'appli.
+/// Écran atténué (toujours activé) : iOS n'en montre que les minutes, et jusqu'à 4 de trop (essai sur
+/// simulateur, 01/01/2027). On y écrit donc le temps envoyé par l'appli, rafraîchi comme la distance.
 private struct Chrono: View {
+    @Environment(\.isLuminanceReduced) private var attenue
     let etat: CourseAttributes.ContentState
     let fige: Bool
 
     var body: some View {
-        if fige || etat.enPause {
+        if fige || etat.enPause || attenue {
             Text(Self.texte(etat.secondes))
         } else {
             Text(timerInterval: etat.debut...etat.debut.addingTimeInterval(12 * 3600), countsDown: false)
