@@ -12,6 +12,7 @@ import { FileAttenteCourses } from "@/components/courses/FileAttenteCourses";
 import { MedicalDisclaimer } from "@/components/layout/MedicalDisclaimer";
 import { AutoSync } from "@/components/AutoSync";
 import { AutoSyncPolar } from "@/components/polar/AutoSyncPolar";
+import { AutoSyncAppleSante } from "@/components/appleSante/AutoSyncAppleSante";
 import { ReprendreInvitation } from "@/components/social/ReprendreInvitation";
 import { MessageNotifier } from "@/components/messages/MessageNotifier";
 import { SupportBubble } from "@/components/support/SupportBubble";
@@ -103,6 +104,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <TirerPourActualiser />
         <AutoSync />
         <AutoSyncPolar />
+        <AutoSyncAppleSante moi={user.id} />
         {/* Un QR code scanné avant l'inscription : ouvre le profil de celui qui a invité. */}
         <ReprendreInvitation moi={user.id} />
         {/* Un onglet resté ouvert pendant une mise en ligne passe à la nouvelle version. */}

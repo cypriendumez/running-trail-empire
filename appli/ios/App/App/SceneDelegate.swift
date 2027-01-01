@@ -14,6 +14,7 @@ class FenetrePacevo: CAPBridgeViewController {
         webView?.allowsBackForwardNavigationGestures = true
         // Module écrit dans l'appli (hors npm) : Capacitor ne le découvre pas, il s'enregistre ici.
         bridge?.registerPluginInstance(CourseEnDirect())
+        bridge?.registerPluginInstance(AppleSante())
     }
 }
 

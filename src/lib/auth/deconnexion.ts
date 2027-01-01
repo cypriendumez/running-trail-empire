@@ -2,6 +2,7 @@ import { CLE_CARTE_GARDEE } from "@/lib/carte/carteHorsLigne";
 import { CLE_EN_COURS, CLE_ATTENTE, oublierCoursesEnMemoire } from "@/lib/courses/horsLigne";
 import { CLE_POSITION_CARTE } from "@/lib/carte/dernierePosition";
 import { CLE_GARDE } from "@/lib/pwa/pagesGardees";
+import { compteSupprimeAppleSante } from "@/lib/natif/appleSante";
 import { effacerParcoursLocaux } from "@/lib/carte/parcoursLocaux";
 
 /**
@@ -51,6 +52,7 @@ export async function deconnexion(options: { compteSupprime?: boolean } = {}): P
     if (!compteDisparu && idCompte) compteDisparu = await compteDisparuSelonServeur(sb.auth);
     await sb.auth.signOut();
   } catch { /* la session est peut-être déjà morte */ }
+  if (compteDisparu && idCompte) compteSupprimeAppleSante(idCompte);
   if (compteDisparu) { try { effacerParcoursLocaux(idCompte); } catch { /* stockage refusé */ } }
   oublierCoursesEnMemoire();
   try { localStorage.removeItem(CLE_EN_COURS); localStorage.removeItem(CLE_ATTENTE); } catch { /* stockage refusé */ }

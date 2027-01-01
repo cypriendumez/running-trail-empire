@@ -144,6 +144,7 @@ GRATUIT, SANS LIMITE DE DURÉE
 • Ton historique, tes records, tes séries et tes trophées.
 • La carte et des dizaines de milliers de parcours en France, pour la course, le trail et la randonnée.
 • L'enregistrement de tes sorties au GPS, avec la durée, la distance et l'allure en direct sur l'écran verrouillé.
+• La lecture de tes séances dans Apple Santé, si tu le choisis.
 
 AVEC L'ABONNEMENT PREMIUM
 • Le plan adaptatif : il lit tes séances réelles, ta fréquence cardiaque, ta charge et ton sommeil, et se recalcule après chaque sortie, avec une notification quand le nouveau plan est prêt.
@@ -220,6 +221,7 @@ FREE, WITH NO TIME LIMIT
 • Your history, your personal bests, your streaks and your trophies.
 • The map and tens of thousands of routes in France, for running, trail running and hiking.
 • GPS recording of your runs, with time, distance and pace live on the Lock Screen.
+• Reading your workouts from Apple Health, if you choose.
 
 WITH THE PREMIUM SUBSCRIPTION
 • The adaptive plan: it reads your actual sessions, your heart rate, your training load and your sleep, and recalculates after every run, with a notification when the new plan is ready.
@@ -275,6 +277,7 @@ KOSTENLOS, OHNE ZEITLIMIT
 • Dein Verlauf, deine Bestzeiten, deine Serien und deine Trophäen.
 • Die Karte und Zehntausende Strecken in Frankreich, für Laufen, Trailrunning und Wandern.
 • GPS-Aufzeichnung deiner Läufe, mit Zeit, Distanz und Tempo live auf dem Sperrbildschirm.
+• Das Lesen deiner Trainings aus Apple Health, wenn du möchtest.
 
 MIT DEM PREMIUM-ABO
 • Der adaptive Plan: Er liest deine tatsächlichen Einheiten, deine Herzfrequenz, deine Belastung und deinen Schlaf und berechnet sich nach jedem Lauf neu, mit einer Mitteilung, sobald der neue Plan bereit ist.
@@ -330,6 +333,7 @@ GRATIS, SIN LÍMITE DE TIEMPO
 • Tu historial, tus récords, tus rachas y tus trofeos.
 • El mapa y decenas de miles de rutas en Francia, para correr, hacer trail y senderismo.
 • La grabación de tus salidas por GPS, con el tiempo, la distancia y el ritmo en directo en la pantalla bloqueada.
+• La lectura de tus entrenamientos en Apple Salud, si tú quieres.
 
 CON LA SUSCRIPCIÓN PREMIUM
 • El plan adaptativo: lee tus sesiones reales, tu frecuencia cardiaca, tu carga y tu sueño, y se recalcula después de cada salida, con una notificación cuando el nuevo plan está listo.
@@ -385,6 +389,7 @@ GRÁTIS, SEM LIMITE DE TEMPO
 • O teu histórico, os teus recordes, as tuas séries e os teus troféus.
 • O mapa e dezenas de milhares de percursos em França, para corrida, trail e caminhada.
 • O registo dos teus treinos por GPS, com o tempo, a distância e o ritmo em direto no ecrã bloqueado.
+• A leitura dos teus treinos no Apple Saúde, se quiseres.
 
 COM A SUBSCRIÇÃO PREMIUM
 • O plano adaptativo: lê os teus treinos reais, a tua frequência cardíaca, a tua carga e o teu sono, e recalcula-se depois de cada treino, com uma notificação quando o novo plano está pronto.
@@ -584,8 +589,8 @@ d'audience est faite maison, sans cookie.
 |---|---|---|---|
 | Coordonnées : nom | Prénom ou pseudo du compte | oui | Fonctionnement de l'app |
 | Coordonnées : adresse e-mail | Compte ; lettre et annonces de Pacevo à qui s'y inscrit | oui | Fonctionnement de l'app et Publicité ou marketing du développeur |
-| Santé et forme : santé | FC de repos et max, VFC, sommeil, poids et pesées, bilan du matin (fatigue, jambes, stress), douleurs déclarées et leur évolution, consignes du kiné et note santé, questionnaire d'aptitude ; **phase du cycle menstruel** si la synchro du cycle est activée (`is_female_cycle_sync`) ; **objectifs du mode poids** s'il est activé (poids visé, calories et protéines calculées) | oui | Fonctionnement de l'app et Personnalisation du produit |
-| Santé et forme : forme | Séances (distance, durée, allure, dénivelé, cadence, puissance), ressenti après une séance, tests de lactate saisis | oui | Fonctionnement de l'app et Personnalisation du produit |
+| Santé et forme : santé | FC de repos et max, FC moyenne et max d'une séance (dont celles lues dans Apple Santé), VFC, sommeil, poids et pesées, bilan du matin (fatigue, jambes, stress), douleurs déclarées et leur évolution, consignes du kiné et note santé, questionnaire d'aptitude ; **phase du cycle menstruel** si la synchro du cycle est activée (`is_female_cycle_sync`) ; **objectifs du mode poids** s'il est activé (poids visé, calories et protéines calculées) | oui | Fonctionnement de l'app et Personnalisation du produit |
+| Santé et forme : forme | Séances (distance, durée, allure, dénivelé, cadence, puissance), dont celles lues dans Apple Santé si le coureur le relie, ressenti après une séance, tests de lactate saisis | oui | Fonctionnement de l'app et Personnalisation du produit |
 | Position : position précise | Tracé GPS d'une sortie enregistrée au téléphone (y compris écran verrouillé, avec la seule autorisation « Pendant l'utilisation ») ; point de départ de la dernière sortie importée, gardé au profil pour la météo du plan et les courses « autour de moi » ; **suivi en direct** si le coureur le partage : sa position part en temps réel, par Supabase Realtime, à **toute personne qui a le lien** (le canal ne la garde pas et se ferme à l'arrêt du partage) | oui | Fonctionnement de l'app et Personnalisation du produit |
 | Position : position approximative | (1) Position arrondie au centième de degré (environ 1 km) envoyée pour la météo (`/api/meteo`, puis MET Norway) et pour trier les parcours (`/api/parcours?near=`), non conservée par Pacevo ; et, par le serveur, à l'API Géo de l'État pour le nom de la commune. La mesure d'audience (et son pays déduit de l'adresse IP) ne tourne pas dans l'appli depuis le 22/12/2026 | oui | Fonctionnement de l'app et Personnalisation du produit |
 | Informations sensibles | Antécédents déclarés au questionnaire d'aptitude (cardiaques, grossesse, mort subite dans la famille) | oui | Fonctionnement de l'app et Personnalisation du produit |
@@ -706,7 +711,7 @@ HEALTH AND AI
 Not a medical device; no diagnosis, no promise to prevent injury. The plan is computed by fixed rules, without AI. Health data processing needs a required, unticked consent. AI texts (session analysis, weekly review, advice, chat) use Google Gemini only after a separate, optional consent ("AI-written texts", Settings > Account) that names Gemini; without it no personal data is sent. They are labelled and can be reported. Health data is never used for ads or to train AI.
 
 EXTERNAL SERVICES
-Supabase, Vercel, RevenueCat, Apple (APNs), Google Gemini (with consent), intervals.icu (watch data), Resend (e-mail), MET Norway (weather), IGN and OpenStreetMap-based maps, Cloudflare Turnstile (anti-bot). Full list: pacevo.fr/confidentialite. No HealthKit.
+Supabase, Vercel, RevenueCat, Apple (APNs), Google Gemini (with consent), intervals.icu (watch data), Resend (e-mail), MET Norway (weather), IGN and OpenStreetMap-based maps, Cloudflare Turnstile (anti-bot). Full list: pacevo.fr/confidentialite. HealthKit, read only: "Link Apple Health" (watch page) reads workouts and heart rate to adapt the plan.
 
 FIRST LAUNCH
 A new account without a measured vVO2max first gets one session: a 6-minute test. On Home, the "First step" card: enter the distance run in 6 minutes (metres), or "I already know my vVO2max", then "Unlock my plan".

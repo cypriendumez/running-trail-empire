@@ -1,6 +1,8 @@
 package fr.pacevo.app;
 
 import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.widget.TextView;
@@ -27,6 +29,14 @@ import com.getcapacitor.BridgeActivity;
  * `appli-android.yml` échoue si une version de Capacitor en apporte une nouvelle.
  */
 public class MainActivity extends BridgeActivity {
+
+    @Override
+    protected void onCreate(Bundle etat) {
+        // Un module écrit dans l'appli (pas livré par npm) s'inscrit avant la création du pont.
+        // Health Connect n'existe pas avant Android 9 : sa bibliothèque n'y est même pas chargée.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) registerPlugin(HealthConnect.class);
+        super.onCreate(etat);
+    }
 
     @Override
     protected void load() {

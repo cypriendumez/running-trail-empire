@@ -16,6 +16,10 @@ import { LienAnciennesGarmin } from "@/components/garmin/AnciennesGarmin";
 import { GARMIN_I18N } from "@/components/garmin/garminI18n";
 import { CarteHammerhead, type EtatHammerhead } from "@/components/hammerhead/CarteHammerhead";
 import { HAMMERHEAD_I18N } from "@/components/hammerhead/hammerheadI18n";
+import { APPLE_SANTE_I18N } from "@/components/appleSante/appleSanteI18n";
+import { HEALTH_CONNECT_I18N } from "@/components/appleSante/healthConnectI18n";
+import type { Carnet } from "@/lib/natif/appleSante";
+import { CarteAppleSante } from "@/components/appleSante/CarteAppleSante";
 import { CarteWahoo, type EtatWahoo } from "@/components/wahoo/CarteWahoo";
 import { WAHOO_I18N } from "@/components/wahoo/wahooI18n";
 import { EVENEMENT_SYNCHRO, demanderPremierImport } from "@/lib/intervals/premierImport";
@@ -137,6 +141,9 @@ export default function SyncPage() {
   // Hammerhead et Wahoo : surtout des compteurs de vélo. Reliés, ils se disent, mais la carte « relie ta montre » reste.
   const [hammerhead, setHammerhead] = useState<EtatHammerhead | null>(null);
   const [wahoo, setWahoo] = useState<EtatWahoo | null>(null);
+  // Apple Santé (appli iPhone) ou Health Connect (appli Android) : relié, la carte « autorise Intervals.icu » se replie.
+  const [carnet, setCarnet] = useState<Carnet | null>(null);
+  const appleSante = carnet !== null;
   const [syncing, setSyncing] = useState(false);
   const [syncProgress, setSyncProgress] = useState(0); // 0-100
   const [syncResult, setSyncResult] = useState<SyncStats | null>(null);
@@ -363,6 +370,8 @@ export default function SyncPage() {
   // Ce que dit la pastille. Autorisé sans séance : « Pacevo est autorisé », pas « en attente de ta sortie » (c'est
   // la montre qu'il reste à relier, pas une sortie à faire).
   const pastille = reliee === null ? (liaisonIllisible ? "illisible" : "verif") : configured === true && seanceRecue ? "reliee" : garmin === "reliee" ? "garmin" : polar === "reliee" ? "polar" : garmin === "coupee" ? "coupee" : configured === true ? "autorise" : hammerhead === "reliee" ? "hammerhead" : wahoo === "reliee" ? "wahoo" : hammerhead === "coupee" || wahoo === "coupee" ? "coupee" : "nonReliee";
+  // Relié par le téléphone seul : à dire ici aussi, sinon la page dit « relié » et « non reliée » à la fois.
+  const appleVue = appleSante && pastille === "nonReliee";
   // La période, « Synchroniser » et les onglets ne s'affichent que s'ils servent : une barre grisée et
   // trois onglets vides sous la carte noyaient le seul geste à faire. Quelqu'un qui a déjà des données
   // (GPX importé, montre détachée) les garde, MÊME hors de la période affichée : `ancien` regarde les deux ans que
@@ -509,16 +518,16 @@ export default function SyncPage() {
               n'était pas encore reliée, et « Non configuré » s'affichait en rouge à qui avait seulement remis à plus
               tard. « Montre reliée » ne se dit que si une séance est arrivée, ou par Polar en direct. */}
           <div className={`flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium ${
-            reliee !== null && montreVue ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-zinc-200 bg-zinc-50 text-zinc-600"
+            (reliee !== null && montreVue) || appleVue ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-zinc-200 bg-zinc-50 text-zinc-600"
           }`}>
             {reliee === null ? (liaisonIllisible ? <AlertCircle aria-hidden="true" className="h-4 w-4" /> : <RefreshCw aria-hidden="true" className="h-4 w-4 animate-spin" />)
-              : <span aria-hidden="true" className={`h-2 w-2 rounded-full ${montreVue ? "bg-emerald-500" : "bg-zinc-400"}`} />}
+              : <span aria-hidden="true" className={`h-2 w-2 rounded-full ${montreVue || appleVue ? "bg-emerald-500" : "bg-zinc-400"}`} />}
             {pastille === "illisible" ? d["st.illisible"] : pastille === "verif" ? d["st.checking"]
               : pastille === "garmin" ? (GARMIN_I18N[lang] ?? GARMIN_I18N.fr).reliee
               : pastille === "polar" ? (POLAR_I18N[lang] ?? POLAR_I18N.fr).reliee
               : pastille === "hammerhead" ? (HAMMERHEAD_I18N[lang] ?? HAMMERHEAD_I18N.fr).reliee
               : pastille === "wahoo" ? (WAHOO_I18N[lang] ?? WAHOO_I18N.fr).reliee
-              : pastille === "reliee" ? e["st.reliee"] : pastille === "autorise" ? e["st.autorise"] : pastille === "coupee" ? e["st.coupee"] : e["st.nonReliee"]}
+              : pastille === "reliee" ? e["st.reliee"] : pastille === "autorise" ? e["st.autorise"] : pastille === "coupee" ? e["st.coupee"] : appleVue ? (carnet === "healthConnect" ? HEALTH_CONNECT_I18N[lang] ?? HEALTH_CONNECT_I18N.fr : APPLE_SANTE_I18N[lang] ?? APPLE_SANTE_I18N.fr).reliee : e["st.nonReliee"]}
           </div>
         </div>
 
@@ -609,6 +618,8 @@ export default function SyncPage() {
           </div>
         </div>
 
+        {configured === false && <CarteAppleSante lang={lang} onReliee={setCarnet} />}
+
         {/* Garmin en direct n'envoie rien d'avant la liaison (26/12/2026) : le raccourci est là, avant comme après avoir relié.
             Relié à Intervals.icu, l'historique arrive par lui : on ne propose pas un second chemin. */}
         {configured === false && <LienAnciennesGarmin lang={lang} />}
@@ -618,7 +629,7 @@ export default function SyncPage() {
             au-dessus du bouton que ces deux textes désignent. ── */}
         {aAutoriser && (
           <CarteAutoriser lang={lang} bouton={oauth} indispo={d["oa.indispo"]}
-            replie={oauth && garmin === "libre" && !retourOAuth && !credsIllisibles && !existingCreds?.detacheeLe && !existingCreds?.coupee} sansEnvoi={sansEnvoi}>
+            replie={oauth && (garmin === "libre" || appleSante) && !retourOAuth && !credsIllisibles && !existingCreds?.detacheeLe && !existingCreds?.coupee} memeAppli={appleSante} sansEnvoi={sansEnvoi}>
             {credsIllisibles && <p role="alert" className="mb-4 mt-3 max-w-prose rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{e["err.creds"]}</p>}
             {avisLiaison}
           </CarteAutoriser>
@@ -783,7 +794,7 @@ export default function SyncPage() {
               <div className="flex flex-col items-center rounded-2xl border border-zinc-200 bg-white px-4 py-12 text-center">
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-zinc-50 ring-1 ring-zinc-100"><Activity aria-hidden="true" className="h-7 w-7 text-zinc-300" /></div>
                 {/* « Synchronise pour importer tes données » était faux tant que la montre n'est pas reliée. */}
-                <p className="mt-3 text-sm text-zinc-500">{(aAutoriser || carteMontre) && !aDesDonnees ? d["act.emptyNoWatch"] : d["act.empty"]}</p>
+                <p className="mt-3 text-sm text-zinc-500">{(aAutoriser || carteMontre) && !appleSante && !aDesDonnees ? d["act.emptyNoWatch"] : d["act.empty"]}</p>
               </div>
             ) : (
               <>
