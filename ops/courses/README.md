@@ -73,6 +73,13 @@ précise à poser, et le passage continue.
   `gh run download <id> --name audit-courses --dir /tmp/audit`. Pas d'artefact de moins de 8 jours = la tâche du
   mardi a échoué : lis son journal (`gh run view <id> --log-failed`), écris la cause exacte en tête du
   compte-rendu, et ne travaille que sur les étapes 3 à 5.
+- **Artefact illisible depuis le cloud** (constaté le 14/12/2026 : `gh run download` passe par un stockage
+  `*.blob.core.windows.net` que le réseau de la routine refuse) : les compteurs de l'audit se lisent dans le
+  journal de la tâche (`gh api repos/<dépôt>/actions/jobs/<id>/logs`, étapes `courses-audit-complet` et
+  `courses-corriger`) ; une ligne précise (identifiant, valeurs AVANT) se relit sur le catalogue PUBLIC de Pacevo
+  (`https://pacevo.fr/api/races/list`, courses à venir, lecture seule). Sans le rapport, les 20 opérations
+  appliquées ne se contrôlent pas : le dire, ne rien simuler. Lire aussi ce que l'import DATAtourisme a
+  INSÉRÉ (liste dans le journal) : un nom ou une commune abîmés s'y voient.
 - **Réseau** : sonde `geo.api.gouv.fr`, `data.geopf.fr`, `www.data.gouv.fr`, `query.wikidata.org`. Un domaine
   refusé par l'environnement cloud n'est pas une panne de la source : nomme-le dans le compte-rendu.
 
@@ -88,7 +95,7 @@ précise à poser, et le passage continue.
 ### 2. Relire les constats, un par un
 Pour chaque constat (`geo.homonyme_ambigu`, `geo.source_autre_departement`, `geo.outremer_douteux`,
 `geo.hors_commune`, `distance.a_verifier`, `distance.a_relire`, `distance.semi_absent`,
-`doublon.sans_date_nom_voisin`) : cherche la réponse à la SOURCE PRIMAIRE (site de l'organisateur, page de la
+`doublon.sans_date_nom_voisin`, `texte.illisible`) : cherche la réponse à la SOURCE PRIMAIRE (site de l'organisateur, page de la
 commune, Wikidata, Géoplateforme IGN pour un lieu-dit). Recherche web permise ; jamais une plateforme refusée
 comme preuve. Une réponse trouvée = une opération dans le fichier de la semaine ; pas de réponse = la ligne reste
 et va au journal (« non tranché, pourquoi »).

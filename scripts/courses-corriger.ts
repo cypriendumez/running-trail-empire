@@ -106,7 +106,7 @@ const egal = (a: unknown, b: unknown) => a === b || (a != null && b != null && t
     }));
     res.forEach((x, j) => {
       if (x.error) { ko++; journal.push(`modif ${lot[j].id} : ${x.error.message}`); }
-      else if (x.count === 0) ecartees.push(`${lot[j].id} : changée entre la lecture et l'écriture, non touchée`);
+      else if (x.count === 0) { const e = `${lot[j].id} : changée entre la lecture et l'écriture, non touchée`; ecartees.push(e); console.log("  écartée", e); }
       else ok++;
     });
   }
@@ -117,6 +117,12 @@ const egal = (a: unknown, b: unknown) => a === b || (a != null && b != null && t
   }
   writeFileSync(`${fichier}.applique-${Date.now()}.json`, JSON.stringify({ retraits, modifs, ecartees, journal }, null, 1));
   console.log(`modifiées : ${ok}, retirées : ${retires}, erreurs : ${ko}`);
+  // Une opération retenue mais NON écrite se voit dans le résumé de la tâche, pas seulement dans un
+  // fichier `*.applique-*.json` qu'aucun artefact n'emporte (relecture du 14/12/2026). Les écartées
+  // AVANT l'écriture n'y comptent pas : un fichier déjà appliqué est rejoué chaque mardi et sa garde
+  // `avant` l'écarte normalement (elles sont listées plus haut).
+  if (ok < modifs.length || retires < retraits.length)
+    console.log(`::warning::${fichier} : ${modifs.length - ok} modification(s) et ${retraits.length - retires} retrait(s) retenus mais non écrits`);
   for (const j of journal.slice(0, 10)) console.error(j);
   if (ko) process.exit(1);
 })().catch((e) => { console.error(e?.message ?? e); process.exit(1); });
