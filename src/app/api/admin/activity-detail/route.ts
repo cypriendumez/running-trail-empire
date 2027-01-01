@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
+import { refusLectureSante } from "@/lib/admin/lectureSante";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
 
@@ -24,6 +25,9 @@ export async function POST(req: Request) {
   if (!user_id || !date) return NextResponse.json({ error: "user_id et date requis" }, { status: 400 });
 
   const admin = createAdminClient();
+  // L'accord du coureur, avant d'aller chercher sa séance chez intervals.icu (lib/admin/lectureSante).
+  const refus = await refusLectureSante(admin, user_id, "/api/admin/activity-detail");
+  if (refus) return refus;
   const { data: p } = await admin.from("profiles").select("intervals_athlete_id, intervals_api_key").eq("id", user_id).single();
   // ⚠️ AUCUN REPLI SUR LES VARIABLES D'ENVIRONNEMENT — voir `lib/intervals/identifiants`.
   // Le `|| process.env.INTERVALS_ICU_*` qui était ici donnait le compte de l'ÉDITEUR à

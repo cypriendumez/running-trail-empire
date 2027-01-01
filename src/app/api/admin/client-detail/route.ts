@@ -5,6 +5,7 @@ import { getEffectiveVma } from "@/lib/ai/coachContext";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
+import { refusLectureSante } from "@/lib/admin/lectureSante";
 import { COLONNES_VFC, serieVfc } from "@/lib/health/vfc";
 
 
@@ -18,6 +19,9 @@ export async function POST(req: Request) {
   if (!user_id) return NextResponse.json({ error: "user_id requis" }, { status: 400 });
 
   const admin = createAdminClient();
+  // L'accord du coureur, avant toute lecture de ses données (lib/admin/lectureSante).
+  const refus = await refusLectureSante(admin, user_id, "/api/admin/client-detail");
+  if (refus) return refus;
   const [profile, workouts, hrv, sleep, baseline, plan, vma] = await Promise.all([
     admin.from("profiles").select("full_name,age,weight_kg,height_cm,gender,league,discipline_score,subscription_tier").eq("id", user_id).single(),
     admin.from("workouts").select("title,type,date,distance_km,elevation_gain_m,duration_seconds,avg_hr,max_hr,avg_pace_min_km,avg_cadence_spm,training_effect").eq("user_id", user_id).gte("date", new Date(Date.now() - 60 * 86400000).toISOString().split("T")[0]).order("date", { ascending: false }).limit(120),
