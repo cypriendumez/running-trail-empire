@@ -23,7 +23,8 @@ const r = {
 };
 console.log(JSON.stringify(r, null, 2));
 const refus = [];
-if (r.erreurs.length) refus.push("erreur GPS");
+// Témoin : iOS coupe la position une fois derrière (« refus ») : c'est l'effet cherché.
+if (lignes.some((l) => l.genre === "erreur" && !(mode === "temoin" && l.raison === "refus" && l.recu > debut))) refus.push("erreur GPS");
 if (r.pointsAvant < 5) refus.push("le GPS n'a pas démarré au premier plan : essai non concluant");
 if (mode === "temoin") {
   if (r.trouMaxPointsS < duree * 0.8) refus.push("le témoin reçoit encore des points derrière : ce simulateur ne suspend pas l'appli, l'essai « vrai » ne prouve rien");

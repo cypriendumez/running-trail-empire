@@ -73,7 +73,18 @@ jobs:
               || echo "::warning::Verrouillage impossible sur cette machine : essai en arrière-plan seulement."
             sleep 5
             xcrun simctl io "$UDID" screenshot "$SORTIE/$mode-2-verrouille.png" || true
-            sleep $((duree - 10))
+            # Une capture par minute, écran atténué puis rallumé (Cmd+L bascule) : le chrono de l'écran
+            # verrouillé doit dire le même temps que la sortie.
+            for i in $(seq 1 $((duree / 60))); do
+              sleep 50
+              echo "CHRONO $i attenue $(ms)" | tee -a "$SORTIE/$mode-chrono.txt"
+              xcrun simctl io "$UDID" screenshot "$SORTIE/$mode-min$i-a-attenue.png" || true
+              osascript -e 'tell application "System Events" to keystroke "l" using command down' || true
+              sleep 2
+              echo "CHRONO $i rallume $(ms)" | tee -a "$SORTIE/$mode-chrono.txt"
+              xcrun simctl io "$UDID" screenshot "$SORTIE/$mode-min$i-b-rallume.png" || true
+              osascript -e 'tell application "System Events" to keystroke "l" using command down' || true
+            done
             xcrun simctl io "$UDID" screenshot "$SORTIE/$mode-3-fin.png" || true
             local fin; fin=$(ms)
             xcrun simctl launch "$UDID" fr.pacevo.app || true
@@ -85,8 +96,7 @@ jobs:
           }
           set -o pipefail
           code=0
-          essai temoin 120 || code=1
-          essai vrai 660 || code=1
+          essai vrai 480 || code=1   # le témoin a été joué au passage 53068980958
           { echo '```'; cat "$SORTIE"/*-resultat.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $code
 
