@@ -4,6 +4,7 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react
 import { motion } from "framer-motion";
 import { Watch, RefreshCw, CheckCircle2, Activity, Heart, Moon, Battery, AlertCircle, Upload, Clock, Link2, Footprints, Mountain, Bike, Waves, XCircle, type LucideIcon } from "lucide-react";
 import dynamic from "next/dynamic";
+import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { marqueConnue, type MarqueId } from "@/app/onboarding/marquesMontre";
 import { CLE_MARQUE_A_RELIER } from "@/lib/intervals/premierImport";
@@ -476,16 +477,16 @@ export default function SyncPage() {
       // français de la route (16/12/2026).
       const data = await res.json().catch(() => null);
       if (res.ok && data) {
-        alert(ty("al.imported", { name: data.name ?? file.name }));
+        toast.success(ty("al.imported", { name: data.name ?? file.name }));
         setAncien(true); // sa date peut être hors de la période : la barre doit permettre de la retrouver
         loadData();
       } else {
         const cle = `gpx.${String(data?.code ?? "")}` as keyof typeof e;
         const cause = cle in e ? e[cle] : data?.code === "session" ? e["err.session"] : data?.code === "accord_sante_requis" ? e["err.accord_sante_requis"] : d["al.importFail"];
-        alert(cause);
+        toast.error(cause);
       }
     } catch {
-      alert(d["al.importFail"]);
+      toast.error(d["al.importFail"]);
     }
   }
 

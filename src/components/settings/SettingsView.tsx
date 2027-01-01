@@ -333,7 +333,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
       else toast.error(lt("echec"));
     } catch { toast.error(lt("echec")); }
   };
-  const toggleSound = () => { const v = !sound; setSound(v); try { localStorage.setItem("rte:sound", v ? "on" : "off"); } catch { /* ignore */ } toast(v ? "" : ""); };
+  const toggleSound = () => { const v = !sound; setSound(v); try { localStorage.setItem("rte:sound", v ? "on" : "off"); } catch { /* ignore */ } };
 
   // ⚠️ LA MÊME DÉCONNEXION QUE PARTOUT AILLEURS (08/11/2026) : `signOut()` seul laissait sur
   // l'appareil les séances gardées hors ligne, les tracés et les brouillons de messages,

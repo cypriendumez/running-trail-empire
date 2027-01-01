@@ -69,11 +69,13 @@ ceux du code : garder la forme des titres « #### Nom (≤ 30) » suivis de leur
    France, ne servent pas.
 5. **Le prix annuel de Premium.** Le site le vend 99,90 € ; la grille d'Apple n'a pas forcément
    ce montant exact. À regarder au moment de créer l'abonnement (section 6).
-6. **Le moment.** L'appli ne peut être soumise qu'une fois la vente ouverte
-   (`src/lib/billing/vente.ts` : SIREN publié, médiateur nommé, début d'activité atteint, et
-   jour d'ouverture choisi par Cyprien, `OUVERTURE_VENTE` ; non choisi au 22/12/2026). Tant
-   qu'elle est fermée, la page des formules affiche « pas encore ouverts » à la place des
-   boutons : l'examinateur ne pourrait pas essayer l'achat, et Apple n'approuve pas un
+6. **Le moment.** L'appli ne peut être soumise qu'une fois l'achat ouvert DANS L'APPLI :
+   une date dans `OUVERTURE_VENTE_APPLI` (`src/lib/billing/vente.ts`), avec l'accord de Cyprien,
+   puis une mise en ligne. ⚠️ Pas `OUVERTURE_VENTE` : elle ouvrirait aussi la vente sur le SITE.
+   SIREN publié, médiateur nommé et début d'activité atteint restent exigés. Choisir « Manually
+   release this version » : approuvée, l'appli attend que Cyprien la publie, et la publier, c'est
+   vendre pour de vrai. Achat fermé, la page des formules dit que l'abonnement n'est pas
+   disponible : l'examinateur ne pourrait pas l'essayer, et Apple n'approuve pas un
    abonnement qu'il n'a pas pu acheter. Les abonnements partent d'ailleurs avec la version 1.0,
    dans la même soumission (section 6). TestFlight, lui, peut commencer avant.
 7. **Les marques dans la description : tranché le 22/12/2026, aucune marque
@@ -105,10 +107,10 @@ ceux du code : garder la forme des titres « #### Nom (≤ 30) » suivis de leur
 #### Nom (≤ 30)
 
 ```
-Pacevo : coach running & trail
+Pacevo : plan running & trail
 ```
 
-Si Apple le refuse : `Pacevo - Coach course à pied` (28 caractères).
+Nom accepté par App Store Connect à la création de la fiche (31/12/2026), ce qui ne préjuge pas de l'examen.
 
 #### Sous-titre (≤ 30)
 
@@ -151,7 +153,7 @@ AVEC L'ABONNEMENT PREMIUM
 • L'analyse complète de chaque course à pied (avec ton accord pour les textes rédigés par IA) : l'écart au plan, la foulée, la dérive cardiaque.
 • Le bilan de la semaine, un avis sur ton plan appliqué en un geste et le pack du jour de course (chrono réaliste, tableau de marche, ravitaillement).
 
-Sept jours d'essai des fonctions Premium à la création du compte, sans carte bancaire.
+À la création du compte, sept jours des fonctions Premium sont offerts, sans achat. À la fin, aucun abonnement ne démarre et rien n'est prélevé.
 
 CE QUE PACEVO N'EST PAS
 Pacevo n'est pas un dispositif médical et ne remplace pas un avis médical. En cas de douleur ou de doute, consulte un professionnel de santé. L'application est réservée aux personnes majeures.
@@ -224,10 +226,10 @@ FREE, WITH NO TIME LIMIT
 WITH THE PREMIUM SUBSCRIPTION
 • The adaptive plan: it reads your actual sessions, your heart rate, your training load and your sleep, and recalculates after every run, with a notification when the new plan is ready.
 • Your sessions sent to your compatible sports watch (free intervals.icu account needed), with their pace targets.
-• An analysis of your sessions (with your consent to AI-written texts): what was planned, what you did.
-• The full analysis (heart rate variability, cardiac drift, running form), the weekly review, advice on your plan applied in one tap and the race-day pack (realistic finish time, pacing chart, fuelling).
+• The full analysis of every run (with your consent to AI-written texts): the gap with the plan, your running form, cardiac drift.
+• The weekly review, advice on your plan applied in one tap and the race-day pack (realistic finish time, pacing chart, fuelling).
 
-A seven-day trial of the Premium features when you create your account, with no payment card.
+When you create your account, you get seven days of the Premium features, with no purchase. At the end, no subscription starts and nothing is charged.
 
 WHAT PACEVO IS NOT
 Pacevo is not a medical device and does not replace medical advice. If you feel pain or have any doubt, see a health professional. The app is for adults only.
@@ -279,10 +281,10 @@ KOSTENLOS, OHNE ZEITLIMIT
 MIT DEM PREMIUM-ABO
 • Der adaptive Plan: Er liest deine tatsächlichen Einheiten, deine Herzfrequenz, deine Belastung und deinen Schlaf und berechnet sich nach jedem Lauf neu, mit einer Mitteilung, sobald der neue Plan bereit ist.
 • Deine Einheiten auf deiner kompatiblen Sportuhr (kostenloses intervals.icu-Konto nötig), mit ihren Tempovorgaben.
-• Die Analyse deiner Einheiten (mit deiner Zustimmung zu KI-Texten): was geplant war und was du gemacht hast.
-• Die vollständige Analyse (Herzfrequenzvariabilität, kardiale Drift, Laufstil), der Wochenrückblick, ein Rat zu deinem Plan, mit einem Fingertipp übernommen, und das Paket für den Wettkampftag (realistische Zielzeit, Zwischenzeitentabelle, Verpflegung).
+• Die vollständige Analyse jedes Laufs (mit deiner Zustimmung zu KI-Texten): die Abweichung vom Plan, der Laufstil, die kardiale Drift.
+• Der Wochenrückblick, ein Rat zu deinem Plan, mit einem Fingertipp übernommen, und das Paket für den Wettkampftag (realistische Zielzeit, Zwischenzeitentabelle, Verpflegung).
 
-Sieben Tage lang die Premium-Funktionen testen, ab der Erstellung des Kontos, ohne Kreditkarte.
+Mit der Erstellung des Kontos bekommst du sieben Tage lang die Premium-Funktionen, ohne Kauf. Danach startet kein Abo und nichts wird abgebucht.
 
 WAS PACEVO NICHT IST
 Pacevo ist kein Medizinprodukt und ersetzt keinen ärztlichen Rat. Bei Schmerzen oder Zweifeln wende dich an eine medizinische Fachkraft. Die App ist nur für Erwachsene.
@@ -334,10 +336,10 @@ GRATIS, SIN LÍMITE DE TIEMPO
 CON LA SUSCRIPCIÓN PREMIUM
 • El plan adaptativo: lee tus sesiones reales, tu frecuencia cardiaca, tu carga y tu sueño, y se recalcula después de cada salida, con una notificación cuando el nuevo plan está listo.
 • Tus sesiones enviadas a tu reloj deportivo compatible (requiere una cuenta gratuita de intervals.icu), con sus objetivos de ritmo.
-• El análisis de tus sesiones (con tu acuerdo para los textos redactados por IA): lo que estaba previsto y lo que hiciste.
-• El análisis completo (variabilidad de la frecuencia cardiaca, deriva cardiaca, técnica de carrera), el balance de la semana, un consejo sobre tu plan aplicado con un toque y el pack del día de carrera (marca realista, tabla de tiempos de paso, avituallamiento).
+• El análisis completo de cada carrera (con tu acuerdo para los textos redactados por IA): la diferencia con el plan, la técnica de carrera, la deriva cardiaca.
+• El balance de la semana, un consejo sobre tu plan aplicado con un toque y el pack del día de carrera (marca realista, tabla de tiempos de paso, avituallamiento).
 
-Siete días de prueba de las funciones Premium al crear tu cuenta, sin tarjeta de pago.
+Al crear tu cuenta tienes siete días de las funciones Premium, sin ninguna compra. Al terminar no empieza ninguna suscripción ni se cobra nada.
 
 LO QUE PACEVO NO ES
 Pacevo no es un producto sanitario y no sustituye el consejo médico. Si sientes dolor o tienes dudas, consulta a un profesional de la salud. La aplicación está reservada a mayores de edad.
@@ -389,10 +391,10 @@ GRÁTIS, SEM LIMITE DE TEMPO
 COM A SUBSCRIÇÃO PREMIUM
 • O plano adaptativo: lê os teus treinos reais, a tua frequência cardíaca, a tua carga e o teu sono, e recalcula-se depois de cada treino, com uma notificação quando o novo plano está pronto.
 • Os teus treinos enviados para o teu relógio desportivo compatível (é precisa uma conta gratuita do intervals.icu), com os seus objetivos de ritmo.
-• A análise dos teus treinos (com o teu acordo para os textos redigidos por IA): o que estava previsto e o que fizeste.
-• A análise completa (variabilidade da frequência cardíaca, deriva cardíaca, técnica de corrida), o balanço da semana, um conselho sobre o teu plano aplicado com um toque e o pack do dia da prova (tempo realista, tabela de ritmos, abastecimento).
+• A análise completa de cada corrida (com o teu acordo para os textos redigidos por IA): a diferença em relação ao plano, a técnica de corrida, a deriva cardíaca.
+• O balanço da semana, um conselho sobre o teu plano aplicado com um toque e o pack do dia da prova (tempo realista, tabela de ritmos, abastecimento).
 
-Sete dias de teste das funções Premium ao criar a tua conta, sem cartão de pagamento.
+Ao criares a tua conta tens sete dias das funções Premium, sem qualquer compra. No fim, não começa nenhuma subscrição e nada é cobrado.
 
 O QUE A PACEVO NÃO É
 A Pacevo não é um dispositivo médico e não substitui o aconselhamento médico. Em caso de dor ou dúvida, consulta um profissional de saúde. A aplicação destina-se apenas a maiores de idade.
@@ -679,7 +681,7 @@ Connect, **jamais dans ce dépôt public**.
 #### Notes pour l'examen (≤ 4000 octets)
 
 ```
-Pacevo is a running and trail coach for adults (18+). It builds a seven-day training plan and rebuilds it as the runner's week changes.
+Pacevo is a running and trail coach for adults (18+). It builds a seven-day plan and rebuilds it as the runner's week changes. It is a sports training app, not a healthcare service. The developer is the registered French sole proprietorship that provides the service, which Apple enrolls as an individual.
 
 BUSINESS MODEL
 Free tier with no time limit; one auto-renewable subscription (Premium, monthly or yearly) adds the adaptive plan, sessions sent to a watch and session analyses.
@@ -697,16 +699,16 @@ SUBSCRIPTIONS
 More > Profile > Subscription tab > "See the plans". "Restore purchases" and links to the terms and privacy policy are under the plans. Auto-renewal; cancel at least 24 hours before the end of the period in Apple account settings. Every new account gets 7 days of Premium features, granted by our server without any purchase; nothing is charged after. A website subscription also unlocks the app; no second purchase is offered.
 
 ACCOUNT DELETION
-More > "Delete my account" opens Settings > Account, "Danger zone": type DELETE, then "Delete permanently". Also possible from the consent and questionnaire screens, before sign-up is finished. It erases account, activities, health data, posts, photos and messages; messages already sent stay with their recipients. The screen links to Apple's subscription settings. Public page: pacevo.fr/suppression-compte
+More > "Delete my account" opens Settings > Account, "Danger zone": type DELETE, then "Delete permanently". Also possible from the consent and questionnaire screens. It erases the account and its data. What is kept (payment records, backups for up to 3 months, messages already sent) is listed at pacevo.fr/suppression-compte. Links to Apple's subscription settings.
 
 USER-GENERATED CONTENT
-Terms, section 12: zero tolerance for abusive content. A filter checks texts before saving; photos are not checked automatically but can be reported. "Report" is on every profile, message, post, comment, photo and review; "Block" on profiles and in messages. Reports are e-mailed to the publisher, who removes content and suspends authors. Contact: contact@pacevo.fr
+Terms, section 12: zero tolerance for abuse. Texts are filtered before saving; photos are not checked automatically but can be reported. "Report" is on every profile, message, post, comment, photo and review; "Block" on profiles and in messages. The publisher gets reports by e-mail, removes content and suspends authors. Contact: contact@pacevo.fr
 
 HEALTH AND AI
 Not a medical device; no diagnosis, no promise to prevent injury. The plan is computed by fixed rules, without AI. Health data processing needs a required, unticked consent. AI texts (session analysis, weekly review, advice, chat) use Google Gemini only after a separate, optional consent ("AI-written texts", Settings > Account) that names Gemini; without it no personal data is sent. They are labelled and can be reported. Health data is never used for ads or to train AI.
 
 EXTERNAL SERVICES
-Supabase, Vercel, RevenueCat, Apple (APNs), Google Gemini (with consent), intervals.icu (watch data), Resend (e-mail), MET Norway (weather), IGN and OpenStreetMap-based maps, Cloudflare Turnstile (anti-bot). Full list: pacevo.fr/confidentialite. No HealthKit.
+Supabase, Vercel, RevenueCat, Apple (APNs), Google Gemini (with consent), intervals.icu, Garmin, Polar and Hammerhead (optional watch data), Resend (e-mail), MET Norway (weather), IGN and OpenStreetMap-based maps, Cloudflare Turnstile (anti-bot). Full list: pacevo.fr/confidentialite. No HealthKit.
 
 FIRST LAUNCH
 A new account without a measured vVO2max first gets one session: a 6-minute test. On Home, the "First step" card: enter the distance run in 6 minutes (metres), or "I already know my vVO2max", then "Unlock my plan".
@@ -715,13 +717,16 @@ E-MAIL LINKS
 Confirmation and password-reset links open in Safari; then come back to the app and log in.
 
 REGIONS
-Same app in every country offered. Interface in French, English, German, Spanish and Portuguese; race and route catalogue: France.
+Same app in every country offered. Five languages; race and route catalogue: France.
 
 DEVICES TESTED
 [To fill in after TestFlight: iPhone model and iOS version, iPad in compatibility mode.]
 ```
 
 ⚠️ Avant de coller :
+- **textes rédigés par IA : ne rien envoyer pendant leur pause** (décidée le 01/01/2027, `fix/pause-textes-ia`).
+  Les descriptions et ces notes les présentent et nomment Google Gemini. Quand Claude les rallumera, relire ensemble ces
+  passages, l'accord IA, la politique de confidentialité et les étiquettes de confidentialité ;
 - remplacer les crochets de « DEVICES TESTED » par les appareils et les versions d'iOS
   réellement essayés par TestFlight : **à compléter par Cyprien après les essais**, rien n'a
   encore tourné sur un iPhone ;
@@ -881,7 +886,7 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
 - [x] Filtre des insultes étendu aux messages privés, aux clubs, aux défis, au nom saisi à l'inscription et aux profils (03/12/2026 ; pour le profil, verdict du serveur mais écriture depuis la page, section 12, règle 1.2).
 - [x] Lien direct vers la gestion des abonnements d'Apple sur l'écran de suppression du compte (03/12/2026, règle 5.1.1(v)).
 - [ ] Demande d'accès à l'API App Store Connect acceptée, clé posée dans GitHub (section 11, étape 8).
-- [ ] Abonnements chez Apple (créés le 01/01/2027, France seulement, pas soumis), clé d'achat intégré et réglages de RevenueCat (webhook production et bac à sable, restauration), clés posées sur Vercel, vente ouverte (section 6).
+- [ ] Abonnements chez Apple (créés le 01/01/2027, France seulement, pas soumis), clé d'achat intégré et réglages de RevenueCat (webhook production et bac à sable, restauration), clés posées sur Vercel, achat ouvert dans l'appli (`OUVERTURE_VENTE_APPLI`, section 6).
 - [x] RevenueCat et Apple nommés dans la politique de confidentialité, Apple parmi les destinataires (encaissement et notifications) sans être qualifié de sous-traitant ; achats de l'appli ajoutés aux données collectées (03/12/2026, section 6). En ligne (vérifié le 18/12/2026). La demande d'effacement à RevenueCat à la suppression du compte : en ligne depuis la branche `fix/appstore-18-12`, fusionnée.
 - [x] Garde contre le double abonnement, site et appli (03/12/2026, section 6).
 - [x] Mentions d'Android de l'agenda et de la boutique retirées sur iPhone (03/12/2026).
@@ -913,10 +918,10 @@ clé secrète ou une écriture en production.
    Non vérifié : les conditions de l'offre gratuite de l'API Gemini peuvent laisser Google
    réutiliser les contenus envoyés ; relire la source (avec @Trésorier) avant de coller « never
    used … to train AI » dans les notes d'examen.
-3. **Ouverture de la vente** (`src/lib/billing/vente.ts`) : SIREN publié, médiateur de la
+3. **Ouverture de l'achat dans l'appli** (`src/lib/billing/vente.ts`) : SIREN publié, médiateur de la
    consommation nommé (convention à signer début janvier, avant le 14/01/2027), début d'activité
-   le 01/01/2027 (`DEBUT_ACTIVITE`), et jour d'ouverture choisi par Cyprien (`OUVERTURE_VENTE`,
-   non choisi au 22/12/2026). Sans elle, pas de bouton d'achat, donc pas de soumission.
+   le 01/01/2027 (`DEBUT_ACTIVITE`), et jour choisi par Cyprien dans `OUVERTURE_VENTE_APPLI`
+   (l'appli seule ; `OUVERTURE_VENTE` ouvre aussi le site), non choisi au 01/01/2027. Sans elle, pas de bouton d'achat, donc pas de soumission.
 4. **Les deux abonnements chez Apple** (créés le 01/01/2027, pas soumis), la clé d'achat intégré, le compte **RevenueCat**
    (section 6), puis `NEXT_PUBLIC_REVENUECAT_IOS` et `REVENUECAT_WEBHOOK_SECRET` sur Vercel.
 5. **Notifications** : la clé APNs (`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_KEY_P8` sur Vercel) et,

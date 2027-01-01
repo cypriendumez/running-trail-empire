@@ -2,11 +2,12 @@ export const dynamic = "force-dynamic";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { SocialHub, SocleEnAttente } from "@/components/social/SocialHub";
+import { SocialHub, SocleIndisponible } from "@/components/social/SocialHub";
 import { cheminProfil, estUuid } from "@/lib/social/amisLiens";
 import { estComptePrive } from "@/lib/social/confidentialite";
 import { jetonInvitation } from "@/lib/social/jetonInvitation";
 import { metadataTitre } from "@/lib/i18n/titresPages";
+import { journaliserEchec } from "@/lib/journal/echecServeur";
 
 export const generateMetadata = metadataTitre("communaute");
 
@@ -37,11 +38,11 @@ export default async function CommunautePage({ searchParams }: { searchParams: P
     estComptePrive(admin, user.id),
   ]);
 
-  // Les tables sociales arrivent par une migration MANUELLE (019). Tant qu'elle n'est
-  // pas passée, PostgREST répond 404 sur `activity_posts` — et sans ce garde-fou la
-  // page entière tombait en erreur. Une fonctionnalité pas encore activée ne doit
-  // jamais casser celles qui le sont.
-  if (published.error) return <SocleEnAttente />;
+  // Lecture en échec : on le dit, avec « Réessayer », et on le journalise (la page restait muette).
+  if (published.error) {
+    await journaliserEchec(admin, { source: "communaute", userId: user.id, message: `Page amis illisible : ${published.error.message}` });
+    return <SocleIndisponible />;
+  }
 
   const profil = moi as { full_name?: string | null; avatar_url?: string | null } | null;
   return (

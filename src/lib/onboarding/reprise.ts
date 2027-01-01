@@ -107,10 +107,25 @@ export function refusEncoreVrais<M extends { id: string }>(refuses: readonly { i
   return manquants.filter((m) => refuses.some((r) => r.id === m.id));
 }
 
+/** La taille en centimètres entiers, ou `null` : facultative, une case vide n'invente rien. */
+export const tailleSaisie = (v: string): number | null => {
+  const n = nombreSaisi(v);
+  return n == null ? null : Math.round(n);
+};
+
+/**
+ * Taille, poids et genre à « Terminer ». Facultatifs, ils peuvent être VIDES parce que la relecture a
+ * échoué, pas parce que le coureur les a retirés : sans reprise réussie, une case vide n'efface rien.
+ */
+export function mesuresAEnregistrer(r: Pick<Reponses, "height_cm" | "weight_kg" | "gender">, repris: boolean): { height_cm?: number | null; weight_kg?: number | null; gender?: Exclude<Reponses["gender"], ""> | null } {
+  const tout = { height_cm: tailleSaisie(r.height_cm), weight_kg: nombreSaisi(r.weight_kg), gender: r.gender || null };
+  return repris ? tout : Object.fromEntries(Object.entries(tout).filter(([, v]) => v != null));
+}
+
 /** Ce que « Continuer » enregistre, étape par étape. */
 export function brouillon(etape: EtapeReponses, r: Reponses): Record<string, unknown> {
   if (etape === "profile") return {
-    age: ageEntier(r.age), height_cm: Math.round(nombreSaisi(r.height_cm) ?? NaN), weight_kg: nombreSaisi(r.weight_kg) ?? NaN,
+    age: ageEntier(r.age), height_cm: tailleSaisie(r.height_cm), weight_kg: nombreSaisi(r.weight_kg),
     gender: r.gender || null,
   };
   if (etape === "training") return {
@@ -160,7 +175,7 @@ export function reprendre(ligne: Record<string, unknown> | null | undefined, kmI
   // La première étape à laquelle il manque une réponse. Au plus loin, la Santé : le questionnaire
   // d'aptitude s'y redemande toujours.
   const r = reponses;
-  const etape: EtapeReponses = !estMajeur(r.age) || !r.height_cm || !r.weight_kg || !r.gender ? "profile"
+  const etape: EtapeReponses = !estMajeur(r.age) ? "profile"
     : r.running_years == null || (r.running_years === 0 && !r.peut_courir_30min) || r.days_per_week == null
       || (!kmIllisibles && kmDemandes(r) && !r.km_semaine && !r.km_inconnu) || !joursSuffisants(r.days_per_week, r.available_days) || !r.main_terrains.length || !r.elevation_pref ? "training" : "health";
   return { reponses, rienASignaler, etape };

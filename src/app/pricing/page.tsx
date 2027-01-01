@@ -31,9 +31,10 @@ import { NotePauseIA } from "@/components/auth/NotePauseIA";
 import { LANDING } from "@/components/landing/landingI18n";
 import { polarSansEnvoi } from "@/lib/watch/polarSansEnvoi";
 import { estAppliNative, plateformeNative } from "@/lib/natif/appli";
+import { EDITEUR } from "@/lib/brand/editeur";
 import { acheterDansLAppli, restaurerAchats, prixDansLAppli } from "@/lib/natif/achat";
 import { ACHAT_NATIF, GESTION_ABONNEMENTS, type PlateformeStore } from "@/lib/natif/achatI18n";
-import { carteGratuite, chargerPrixStore, type EtatEssai, type EtatPrix } from "@/lib/natif/ecranFormules";
+import { carteGratuite, attendreAcces, chargerPrixStore, type EtatEssai, type EtatPrix, abonnementOuvert, achatEnAttente, ecrireAchatEnAttente, CLE_ACHAT_EN_ATTENTE } from "@/lib/natif/ecranFormules";
 import { texteRefusPaiement } from "@/lib/billing/checkoutI18n";
 import { PRODUITS_STORES } from "@/lib/billing/stores";
 import { CHROME } from "@/components/layout/chromeI18n";
@@ -128,6 +129,39 @@ export default function PricingPage() {
       .replace("{prix}", prix).replace("{rythme}", rythme);
   };
 
+  /** Achat encaissé par le store, accès pas encore ouvert : le message remplace le bouton (pas de second achat). */
+  const [activation, setActivation] = useState(false);
+  /** L'achat en attente a été cherché sur le téléphone : avant, le bouton d'achat de l'appli reste éteint. */
+  const [noteLue, setNoteLue] = useState(false);
+  const accesOuvert = async (): Promise<boolean> => {
+    const r = await fetch("/api/billing/essai", { cache: "no-store" });
+    return abonnementOuvert(r.ok ? await r.json() : null);
+  };
+  // Appli rouverte avant l'ouverture de l'accès : on redit que l'achat est reçu, et l'accès ouvert efface la note.
+  useEffect(() => {
+    if (!natif || !essai) return;
+    try {
+      if (essai.abonnement !== null) { setActivation(false); setNoteLue(true); localStorage.removeItem(CLE_ACHAT_EN_ATTENTE); return; }
+      const brut = localStorage.getItem(CLE_ACHAT_EN_ATTENTE);
+      if (!brut) { setNoteLue(true); return; }
+      void idUtilisateur().then((id) => { if (achatEnAttente(brut, id, Date.now())) setActivation(true); setNoteLue(true); });
+    } catch { setNoteLue(true); /* stockage refusé par le téléphone : le message reste valable jusqu'à la fermeture */ }
+  }, [natif, essai]);
+  // Une appli revenue au premier plan ne recharge pas la page : le message resterait, accès ouvert.
+  useEffect(() => {
+    if (!activation) return;
+    const relire = () => {
+      if (document.visibilityState !== "visible") return;
+      void attendreAcces(accesOuvert, [0]).then((ouvert) => { if (ouvert) setEssai((e) => (e && e.abonnement === null ? { ...e, abonnement: "autre" } : e)); });
+    };
+    document.addEventListener("visibilitychange", relire);
+    return () => document.removeEventListener("visibilitychange", relire);
+  }, [activation]);
+  const noterAchat = (id: string) => { try { localStorage.setItem(CLE_ACHAT_EN_ATTENTE, ecrireAchatEnAttente(id, Date.now())); } catch { /* stockage refusé */ } };
+  const [restauration, setRestauration] = useState(false);
+  /** Dans l'appli, vente fermée : ni choix de durée, ni prix, ni note de paiement pour un achat impossible. */
+  const fermeeAppli = natif && essai?.vente === false;
+
   async function souscrireDansLAppli(formule: "premium") {
     // Un abonné du site ne paie pas une seconde fois dans l'appli (règle 3.1.2(b) d'Apple) :
     // le bouton est déjà remplacé par un message, ceci est le filet. Réponse du serveur absente
@@ -135,27 +169,47 @@ export default function PricingPage() {
     if (!essai) { toast.error(N.inconnu); return; }
     if (essai.abonnement === "site") { toast(N.dejaAbonne); return; }
     setLoading(formule);
+    let redirige = false;
     try {
       const id = await idUtilisateur();
       if (!id) { window.location.href = `/signup?formule=${formule}&periode=${periode}`; return; }
       // La vente n'est ouverte que si le serveur l'a dit (`/api/billing/essai`).
       const r = await acheterDansLAppli(formule, periode, id, essai?.vente === true);
-      if (r === "achete") { toast.success(N.merci); window.location.href = "/dashboard"; }
+      if (r === "achete") {
+        // Payé au store ≠ accès ouvert : on relit le serveur avant de dire « actif ».
+        noterAchat(id);
+        if (await attendreAcces(accesOuvert)) {
+          redirige = true; // le bouton reste en attente jusqu'au départ : pas de second achat
+          try { localStorage.removeItem(CLE_ACHAT_EN_ATTENTE); } catch { /* stockage refusé */ }
+          toast.success(N.merci);
+          setTimeout(() => { window.location.href = "/dashboard"; }, 1500);
+        } else setActivation(true);
+      }
       else if (r === "indisponible") toast.error(N.indispo);
       else if (r === "erreur") toast.error(N.erreur);
     } finally {
-      setLoading(null);
+      if (!redirige) setLoading(null);
     }
   }
 
   async function restaurer() {
-    const id = await idUtilisateur();
-    if (!id) { window.location.href = "/login"; return; }
-    const r = await restaurerAchats(id);
-    if (r === "restaure") toast.success(N.restaure);
-    else if (r === "rien") toast(N.rien);
-    else if (r === "indisponible") toast.error(N.indispo);
-    else if (r === "erreur") toast.error(N.erreur);
+    if (restauration || loading !== null) return;
+    setRestauration(true);
+    try {
+      const id = await idUtilisateur();
+      if (!id) { window.location.href = "/login"; return; }
+      const r = await restaurerAchats(id);
+      if (r === "restaure") {
+        if (await attendreAcces(accesOuvert)) { toast.success(N.restaure); setEssai((e) => (e && e.abonnement === null ? { ...e, abonnement: "autre" } : e)); }
+        // Dit aussi près du bouton : la carte Premium est plus haut, hors de vue.
+        else { noterAchat(id); setActivation(true); toast(N.activation.replace("{email}", EDITEUR.email)); }
+      }
+      else if (r === "rien") toast(N.rien);
+      else if (r === "indisponible") toast.error(N.indispo);
+      else if (r === "erreur") toast.error(N.erreur);
+    } finally {
+      setRestauration(false);
+    }
   }
 
   async function souscrire(formule: "premium") {
@@ -204,7 +258,7 @@ export default function PricingPage() {
         <Container>
           <SectionHeading niveau="h1" eyebrow={P.eyebrow} title={P.title} subtitle={P.subtitle} />
 
-          <div className="mt-10 flex justify-center">
+          <div className={`mt-10 flex justify-center ${fermeeAppli ? "hidden" : ""}`}>
             <div className="inline-flex items-center rounded-full border border-zinc-200 bg-white p-1">
               {(["mois", "an"] as const).map((p) => (
                 <button key={p} onClick={() => setPeriode(p)}
@@ -230,13 +284,13 @@ export default function PricingPage() {
           <p data-hors-appli className="mt-2 text-center text-xs text-zinc-500">{P.taxes}</p>
 
           {/* Dans l'appli : le store n'a rendu aucun prix, ou la personne n'est pas connectée. */}
-          {etatPrix === "vide" && (
+          {etatPrix === "vide" && !fermeeAppli && (
             <p data-seul-appli role="status" className="mx-auto mt-4 max-w-md text-center text-sm text-zinc-600">
               {N.prixIndispo}{" "}
               <button type="button" onClick={() => void chargerPrix()} className="font-semibold text-zinc-900 underline underline-offset-2">{N.reessayer}</button>
             </p>
           )}
-          {etatPrix === "deconnecte" && (
+          {etatPrix === "deconnecte" && !fermeeAppli && (
             <p data-seul-appli className="mx-auto mt-4 max-w-md text-center text-sm text-zinc-600">
               {N.prixConnexion}{" "}
               <Link href="/login?next=/pricing" className="font-semibold text-zinc-900 underline underline-offset-2">{N.seConnecter}</Link>
@@ -248,7 +302,7 @@ export default function PricingPage() {
               const centimes = PRIX[plan.cle][periode];
               const grand = periode === "an" ? Math.round(centimes / 12) : centimes;
               const vedette = plan.cle === "premium";
-              const prixDuStore = plan.cle === "gratuit" ? undefined : prixStore[PRODUITS_STORES[plan.cle][periode]];
+              const prixDuStore = plan.cle === "gratuit" || fermeeAppli ? undefined : prixStore[PRODUITS_STORES[plan.cle][periode]];
               // Carte Gratuit d'un compte connecté : jamais « Créer mon compte ». « Ta formule
               // actuelle » seulement s'il n'a ni essai ni abonnement en cours ; sinon, rien.
               const gratuit = plan.cle === "gratuit" ? carteGratuite(essai) : null;
@@ -277,7 +331,7 @@ export default function PricingPage() {
                         <span data-hors-appli className="text-5xl font-semibold tracking-tight">{euros(grand, lang)}</span>
                         <span data-hors-appli className={`text-sm ${vedette ? "text-white/70" : "text-zinc-500"}`}>{P.parMois}</span>
                         <span data-seul-appli className="text-5xl font-semibold tracking-tight">
-                          {prixDuStore ?? (etatPrix === "attente" ? <Loader2 className="h-8 w-8 animate-spin opacity-40" aria-hidden="true" /> : null)}
+                          {prixDuStore ?? (etatPrix === "attente" && !fermeeAppli ? <Loader2 className="h-8 w-8 animate-spin opacity-40" aria-hidden="true" /> : null)}
                         </span>
                       </>
                     )}
@@ -305,9 +359,13 @@ export default function PricingPage() {
                   {/* ⚠️ VENTE FERMÉE (`lib/billing/vente` : SIREN, médiateur, début d'activité) :
                       pas de bouton qui mènerait à un refus, un message honnête à la place —
                       sur le web comme dans l'appli des stores. */}
-                  {plan.cle !== "gratuit" && essai?.vente === false ? (
+                  {plan.cle !== "gratuit" && natif && activation ? (
+                    <p role="status" className={`mt-8 rounded-xl px-4 py-3 text-center text-sm ${vedette ? "bg-white/10 text-white/80" : "bg-zinc-100 text-zinc-600"}`}>
+                      {N.activation.replace("{email}", EDITEUR.email)}
+                    </p>
+                  ) : plan.cle !== "gratuit" && essai?.vente === false ? (
                     <p className={`mt-8 rounded-xl px-4 py-3 text-center text-sm ${vedette ? "bg-white/10 text-white/80" : "bg-zinc-100 text-zinc-600"}`}>
-                      {P.venteFermee}
+                      {natif ? N.indispo : P.venteFermee}
                     </p>
                   ) : plan.cle !== "gratuit" && natif && essai?.abonnement === "site" ? (
                     // ⚠️ DANS L'APPLI, UN ABONNÉ DU SITE N'ACHÈTE PAS UNE SECONDE FOIS (03/12/2026,
@@ -328,7 +386,7 @@ export default function PricingPage() {
                     <>
                       {/* Tant qu'on ne sait pas qui regarde, « Créer mon compte » reste masqué dans
                           l'appli : la personne y est presque toujours déjà connectée. */}
-                      <button data-hors-appli={gratuit === "inconnu" ? "" : undefined} onClick={() => plan.cle === "gratuit" ? (window.location.href = "/signup") : souscrire(plan.cle as "premium")} disabled={loading !== null || achatSansPrix}
+                      <button data-hors-appli={gratuit === "inconnu" ? "" : undefined} onClick={() => plan.cle === "gratuit" ? (window.location.href = "/signup") : souscrire(plan.cle as "premium")} disabled={loading !== null || restauration || achatSansPrix || (natif && plan.cle !== "gratuit" && !noteLue)}
                         // ⚠️ `!whitespace-normal` (14/12/2026) : `btnClass` interdit le retour à la
                         // ligne, et « Essai de 7 jours, puis abonnement payant » était coupé aux deux
                         // bouts dans la carte. Sans `!`, `whitespace-nowrap`, émis APRÈS, l'emporte.
@@ -366,13 +424,15 @@ export default function PricingPage() {
               les conditions d'utilisation et la politique de confidentialité. */}
           {natif && (
             <div className="mx-auto mt-8 max-w-2xl text-center">
-              <p className="text-sm leading-relaxed text-zinc-500">{N.note[plateforme]}</p>
+              {!fermeeAppli && <p className="text-sm leading-relaxed text-zinc-500">{N.note[plateforme]}</p>}
               <p className="mt-3 text-sm text-zinc-500">
                 <Link href="/terms" className="underline underline-offset-2 hover:text-zinc-900">{F.cgu}</Link>
                 <span aria-hidden="true"> · </span>
                 <Link href="/confidentialite" className="underline underline-offset-2 hover:text-zinc-900">{F.privacy}</Link>
               </p>
-              <button type="button" onClick={restaurer} className={btnClass("ghost", "sm", "mt-3")}>{N.restaurer}</button>
+              <button type="button" onClick={restaurer} disabled={restauration || loading !== null} aria-busy={restauration} className={btnClass("ghost", "sm", "mt-3 disabled:opacity-60")}>
+                {restauration && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />}{N.restaurer}
+              </button>
             </div>
           )}
           {/* ⚠️ PAS DANS L'APPLI (02/12/2026) : ce paragraphe finit par « ta carte bancaire est

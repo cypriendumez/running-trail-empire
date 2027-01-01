@@ -70,7 +70,8 @@ test("chaque étape enregistrée se retrouve à l'identique, et on reprend à la
 
 test("une réponse absente reste vide : rien n'est inventé", () => {
   const r = reprendre({ ...NEUF, age: 40 })!;
-  assert.equal(r.etape, "profile");
+  // Taille, poids et genre sont facultatifs depuis le 01/01/2027 : l'âge suffit pour passer à la suite.
+  assert.equal(r.etape, "training");
   assert.deepEqual([r.reponses.gender, r.reponses.height_cm, r.reponses.running_years, r.reponses.days_per_week, r.reponses.peut_courir_30min, r.reponses.elevation_pref], ["", "", null, null, "", ""]);
   assert.equal(r.rienASignaler, false, "« rien à signaler » coché sans avoir été dit");
 });
@@ -612,17 +613,17 @@ test("les trois champs sont du TEXTE filtré : la virgule arrive jusqu'au code, 
   assert.equal(filtre("1978", false), "1978", "une année de naissance doit pouvoir se taper en entier, pour recevoir sa phrase");
   assert.ok(mesureValide(filtre("72,5", true), BORNES_MESURE.poids), "« 72,5 » tapé au clavier français est refusé");
   // « Terminer » envoie la même lecture que le brouillon.
-  assert.match(ob, /height_cm: Math\.round\(nombreSaisi\(profile\.height_cm\) \?\? NaN\),\s*weight_kg: nombreSaisi\(profile\.weight_kg\) \?\? NaN,/, "« Terminer » relit la taille et le poids autrement que le brouillon");
+  assert.match(ob, /\.\.\.mesuresAEnregistrer\(profile, repriseReussie\.current\),/, "« Terminer » relit la taille et le poids autrement que le brouillon");
   const hab = code("src/app/onboarding/habillage.ts");
   assert.match(hab, /export const CHAMP = "[^"]* aria-\[invalid=true\]:focus:border-amber-600 aria-\[invalid=true\]:focus:ring-amber-600\/20 aria-\[invalid=true\]:border-amber-600";/, "le contour d'erreur a disparu, n'est plus une variante, ou redevient vert quand le curseur y est");
 });
 
 test("chaque refus a sa phrase, sous les champs, figée au clic ; le curseur va au premier champ en cause", () => {
   const ob = code("src/app/onboarding/page.tsx");
-  // L'ordre de l'écran : âge (vide, illisible, mineur), taille (vide, hors bornes), poids (vide, hors bornes), genre.
-  const ordre = ['tr("age")]', 'tr("ageIllisible")]', 'tr("ageMin")]', 'sansUnite(tr("height"))]', 'tr("tailleBornes")]', 'sansUnite(tr("weight"))]', 'tr("poidsBornes")]', 'tr("gender")]'];
+  // L'ordre de l'écran : âge (vide, illisible, mineur), taille puis poids (hors bornes seulement : ils sont facultatifs).
+  const ordre = ['tr("age")]', 'tr("ageIllisible")]', 'tr("ageMin")]', 'tr("tailleBornes")]', 'tr("poidsBornes")]'];
   const places = ordre.map((x) => ob.indexOf(x));
-  assert.ok(places.every((x) => x > 0), "une des huit lignes de contrôle de l'étape 1 manque");
+  assert.ok(places.every((x) => x > 0), "une des cinq lignes de contrôle de l'étape 1 manque");
   assert.deepEqual([...places].sort((a, b) => a - b), places, "les contrôles ne sont plus dans l'ordre de l'écran : le curseur saute un champ refusé");
   assert.match(ob, /\[!!profile\.height_cm && !mesureValide\(profile\.height_cm, BORNES_MESURE\.taille\), `\$\{cid\}-taille`, tr\("tailleBornes"\)\]/, "une taille hors bornes passe « Continuer »");
   assert.match(ob, /\[!!profile\.weight_kg && !mesureValide\(profile\.weight_kg, BORNES_MESURE\.poids\), `\$\{cid\}-poids`, tr\("poidsBornes"\)\]/, "un poids hors bornes passe « Continuer »");
