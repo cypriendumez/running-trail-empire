@@ -1,0 +1,100 @@
+# ESSAI, sur sa seule branche, jamais fusionné : le GPS continue-t-il quand l'appli passe derrière
+# et que l'écran se verrouille ? Aucun secret, aucun envoi à Apple, aucun appel à pacevo.fr.
+name: Essai GPS arrière-plan
+
+on:
+  push:
+    branches: [essai/gps-arriere-plan]
+
+permissions:
+  contents: read
+
+jobs:
+  essai:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Préparer la page d'essai
+        run: |
+          npx --yes esbuild@0.25.12 appli/essais/gps.ts --bundle --format=iife --target=safari16 --tsconfig=tsconfig.json --outfile=appli/www/essai.js
+          cp appli/essais/index.html appli/www/index.html
+          echo 'window.MODE_ESSAI = "vrai";' > appli/www/mode.js
+
+      - name: Compiler
+        working-directory: appli
+        run: |
+          npm ci --ignore-scripts
+          npx cap sync ios
+          # La page d'essai à la place du site, et le journal de la page recopié dans la sortie.
+          node -e '
+            const fs = require("fs"), f = "ios/App/App/capacitor.config.json";
+            const c = JSON.parse(fs.readFileSync(f, "utf8"));
+            delete c.server.url; delete c.server.errorPath; c.loggingBehavior = "production";
+            fs.writeFileSync(f, JSON.stringify(c, null, 2));
+          '
+          cd ios/App
+          xcodebuild build -project App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/DD" \
+            > "$RUNNER_TEMP/compilation.log" 2>&1 || { grep -nE "error:" "$RUNNER_TEMP/compilation.log" | head -40; tail -40 "$RUNNER_TEMP/compilation.log"; exit 1; }
+
+      - name: Essais dans le simulateur
+        run: |
+          APP="$RUNNER_TEMP/DD/Build/Products/Debug-iphonesimulator/App.app"
+          SORTIE="$RUNNER_TEMP/essai"; mkdir -p "$SORTIE"
+          UDID=$(xcrun simctl list --json devices available | node -e '
+            const a = Object.values(JSON.parse(require("fs").readFileSync(0, "utf8")).devices).flat().filter((x) => x.name.startsWith("iPhone"));
+            console.log((a.find((x) => x.name.includes("Pro")) ?? a[0]).udid);')
+          xcrun simctl bootstatus "$UDID" -b
+          open -a Simulator --args -CurrentDeviceUDID "$UDID" || true
+          ms() { node -p 'Date.now()'; }
+          VITESSE=3
+          essai() { # mode, secondes derrière
+            local mode="$1" duree="$2" journal="$SORTIE/$1.log"
+            xcrun simctl terminate "$UDID" fr.pacevo.app 2> /dev/null || true
+            xcrun simctl uninstall "$UDID" fr.pacevo.app 2> /dev/null || true
+            echo "window.MODE_ESSAI = \"$mode\";" > "$APP/public/mode.js"
+            xcrun simctl install "$UDID" "$APP"
+            xcrun simctl privacy "$UDID" grant location fr.pacevo.app
+            # Une ligne droite de 5 km vers le nord, dans Paris : 3 m/s, un point par seconde.
+            xcrun simctl location "$UDID" start --speed=$VITESSE --interval=1 48.8400,2.3500 48.8850,2.3500
+            xcrun simctl launch --console-pty "$UDID" fr.pacevo.app > "$journal" 2>&1 &
+            sleep 30
+            xcrun simctl io "$UDID" screenshot "$SORTIE/$mode-1-devant.png"
+            # Derrière : une autre appli s'ouvre, puis l'écran se verrouille (Simulator : Cmd+L).
+            xcrun simctl launch "$UDID" com.apple.Preferences
+            local debut; debut=$(ms)
+            sleep 5
+            osascript -e 'tell application "Simulator" to activate' -e 'delay 1' -e 'tell application "System Events" to keystroke "l" using command down' \
+              || echo "::warning::Verrouillage impossible sur cette machine : essai en arrière-plan seulement."
+            sleep 5
+            xcrun simctl io "$UDID" screenshot "$SORTIE/$mode-2-verrouille.png" || true
+            sleep $((duree - 10))
+            xcrun simctl io "$UDID" screenshot "$SORTIE/$mode-3-fin.png" || true
+            local fin; fin=$(ms)
+            xcrun simctl launch "$UDID" fr.pacevo.app || true
+            sleep 10
+            xcrun simctl io "$UDID" screenshot "$SORTIE/$mode-4-retour.png" || true
+            xcrun simctl terminate "$UDID" fr.pacevo.app || true
+            xcrun simctl location "$UDID" clear || true
+            node appli/essais/analyser.mjs "$journal" "$mode" "$debut" "$fin" "$VITESSE" | tee "$SORTIE/$mode-resultat.txt"
+          }
+          set -o pipefail
+          code=0
+          essai temoin 120 || code=1
+          essai vrai 660 || code=1
+          { echo '```'; cat "$SORTIE"/*-resultat.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: essai-gps
+          path: |
+            ${{ runner.temp }}/essai/
+            ${{ runner.temp }}/compilation.log
+          retention-days: 14
