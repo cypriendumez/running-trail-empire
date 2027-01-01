@@ -2,3 +2,4 @@
 "NSCameraUsageDescription" = "A Pacevo abre a câmara quando escolhes tirar uma fotografia (perfil, treino, publicação, mensagem).";
 "NSLocationWhenInUseUsageDescription" = "A Pacevo usa a tua localização para registar o percurso do teu treino, também com o ecrã bloqueado até o parares, centrar o mapa, mostrar-te percursos e corridas perto de ti, mostrar a meteorologia local (posição arredondada a 1 km, enviada a um serviço meteorológico) e, se o ativares, partilhar a tua posição em direto.";
 "NSPhotoLibraryAddUsageDescription" = "A Pacevo adiciona às tuas fotografias a imagem que escolhes guardar.";
+"NSHealthShareUsageDescription" = "O Pacevo lê os teus treinos na app Saúde (desporto, duração, distância, desnível, frequência cardíaca) para acompanhar o teu treino e adaptar o teu plano. O Pacevo não escreve nada lá.";

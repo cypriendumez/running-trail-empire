@@ -27,8 +27,8 @@ const AUTRE: Record<Lang, string> = {
   fr: "Relier une autre montre", en: "Link another watch", de: "Andere Uhr verbinden", es: "Vincular otro reloj", pt: "Ligar outro relógio",
 };
 
-export function CarteAutoriser({ lang, bouton, indispo, replie = false, sansEnvoi, children }: {
-  lang: Lang; bouton: boolean; indispo: string; replie?: boolean; sansEnvoi?: string; children?: ReactNode;
+export function CarteAutoriser({ lang, bouton, indispo, replie = false, memeAppli = false, sansEnvoi, children }: {
+  lang: Lang; bouton: boolean; indispo: string; replie?: boolean; /** Replier aussi dans l'appli : Apple Santé y est déjà relié. */ memeAppli?: boolean; sansEnvoi?: string; children?: ReactNode;
 }) {
   const t = OB[lang] ?? OB.fr;
   const [ouverte, setOuverte] = useState(false);
@@ -37,7 +37,7 @@ export function CarteAutoriser({ lang, bouton, indispo, replie = false, sansEnvo
   useEffect(() => { if (ouverte) titre.current?.focus(); }, [ouverte]);
   // Dans l'appli iPhone/Android, les cartes directes sont masquées : tout le monde passe par ici, Garmin compris.
   const dansAppli = typeof document !== "undefined" && document.documentElement.hasAttribute("data-appli");
-  if (replie && !ouverte && !dansAppli) return (
+  if (replie && !ouverte && (memeAppli || !dansAppli)) return (
     <section aria-label={AUTRE[lang] ?? AUTRE.fr} className="flex max-w-3xl flex-col items-center rounded-2xl border border-zinc-200 bg-white p-4 text-center sm:p-5">
       <div className="flex min-h-20 flex-wrap items-center justify-center gap-x-7 gap-y-3 py-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}

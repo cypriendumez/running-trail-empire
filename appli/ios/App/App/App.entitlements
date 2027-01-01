@@ -6,5 +6,9 @@
 	     TestFlight, Xcode met « production », la valeur du profil de distribution. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- Apple Santé, en lecture (01/01/2027) : HealthKit doit AUSSI être coché sur l'identifiant
+	     fr.pacevo.app chez Apple, sinon l'export signé échoue. -->
+	<key>com.apple.developer.healthkit</key>
+	<true/>
 </dict>
 </plist>

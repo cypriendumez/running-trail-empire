@@ -2,3 +2,4 @@
 "NSCameraUsageDescription" = "Pacevo öffnet die Kamera, wenn du ein Foto aufnehmen möchtest (Profil, Einheit, Beitrag, Nachricht).";
 "NSLocationWhenInUseUsageDescription" = "Pacevo nutzt deinen Standort, um die Strecke deines Laufs aufzuzeichnen, auch bei gesperrtem Bildschirm bis du ihn stoppst, die Karte zu zentrieren, dir Strecken und Rennen in deiner Nähe zu zeigen, das Wetter vor Ort anzuzeigen (auf 1 km gerundete Position, an einen Wetterdienst gesendet) und, wenn du es einschaltest, deine Live-Position zu teilen.";
 "NSPhotoLibraryAddUsageDescription" = "Pacevo fügt deinen Fotos das Bild hinzu, das du speichern möchtest.";
+"NSHealthShareUsageDescription" = "Pacevo liest deine Trainings in Health (Sportart, Dauer, Distanz, Höhenmeter, Herzfrequenz), um dein Training zu verfolgen und deinen Plan anzupassen. Pacevo schreibt dort nichts.";

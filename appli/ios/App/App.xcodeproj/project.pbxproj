@@ -19,6 +19,7 @@
 		7ACE00082F00000100C0DE08 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7ACE00092F00000100C0DE09 /* PrivacyInfo.xcprivacy */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		7ACE00102F00000100C0DE10 /* CourseEnDirect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ACE00202F00000100C0DE20 /* CourseEnDirect.swift */; };
+		7ACE00502F00000100C0DE50 /* AppleSante.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ACE00512F00000100C0DE51 /* AppleSante.swift */; };
 		7ACE00112F00000100C0DE11 /* CourseAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ACE00212F00000100C0DE21 /* CourseAttributes.swift */; };
 		7ACE00122F00000100C0DE12 /* CourseEcran.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ACE00222F00000100C0DE22 /* CourseEcran.swift */; };
 		7ACE00132F00000100C0DE13 /* CourseAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ACE00212F00000100C0DE21 /* CourseAttributes.swift */; };
@@ -68,6 +69,7 @@
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		7ACE00202F00000100C0DE20 /* CourseEnDirect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseEnDirect.swift; sourceTree = "<group>"; };
+		7ACE00512F00000100C0DE51 /* AppleSante.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSante.swift; sourceTree = "<group>"; };
 		7ACE00212F00000100C0DE21 /* CourseAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseAttributes.swift; sourceTree = "<group>"; };
 		7ACE00222F00000100C0DE22 /* CourseEcran.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseEcran.swift; sourceTree = "<group>"; };
 		7ACE00232F00000100C0DE23 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -120,6 +122,7 @@
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				7ACE00202F00000100C0DE20 /* CourseEnDirect.swift */,
+				7ACE00512F00000100C0DE51 /* AppleSante.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -270,6 +273,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				7ACE00102F00000100C0DE10 /* CourseEnDirect.swift in Sources */,
+				7ACE00502F00000100C0DE50 /* AppleSante.swift in Sources */,
 				7ACE00112F00000100C0DE11 /* CourseAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -56,6 +56,8 @@
 	     « Toujours » (le flux appli-ios.yml le vérifie dans l'appli compilée). -->
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Pacevo utilise ta position pour enregistrer le tracé de ta sortie, y compris écran verrouillé jusqu’à ce que tu l’arrêtes, centrer la carte, te montrer les parcours et les courses autour de toi, afficher la météo du lieu (position arrondie à 1 km, envoyée à un service météo) et, si tu l’actives, partager ta position en direct.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Pacevo lit tes séances dans Santé (sport, durée, distance, dénivelé, fréquence cardiaque) pour suivre ton entraînement et adapter ton plan. Pacevo n’y écrit rien.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Pacevo ajoute à tes photos l’image que tu choisis d’enregistrer.</string>
 	<!-- ⚠️ PAS de `UISceneStoryboardFile` ici. Le gabarit de Capacitor 8.5.3 l'ajoutait : comme

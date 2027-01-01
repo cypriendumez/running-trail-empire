@@ -400,7 +400,9 @@ test("Sync Montre : la pastille, dans chaque situation, pannes comprises", () =>
   assert.equal(p(null, "non").cacherPolar, true);
   assert.equal(p(null, "non", undefined, true).cacherPolar, false);
   const src = code("src/app/dashboard/sync/page.tsx");
-  assert.match(src, /\{pastille === "illisible" \? d\["st\.illisible"\] : pastille === "verif" \? d\["st\.checking"\]\s*: pastille === "garmin" \? \(GARMIN_I18N\[lang\] \?\? GARMIN_I18N\.fr\)\.reliee\s*: pastille === "polar" \? \(POLAR_I18N\[lang\] \?\? POLAR_I18N\.fr\)\.reliee\s*: pastille === "hammerhead" \? \(HAMMERHEAD_I18N\[lang\] \?\? HAMMERHEAD_I18N\.fr\)\.reliee\s*: pastille === "wahoo" \? \(WAHOO_I18N\[lang\] \?\? WAHOO_I18N\.fr\)\.reliee\s*: pastille === "reliee" \? e\["st\.reliee"\] : pastille === "autorise" \? e\["st\.autorise"\] : pastille === "coupee" \? e\["st\.coupee"\] : e\["st\.nonReliee"\]\}/);
+  assert.match(src, /\{pastille === "illisible" \? d\["st\.illisible"\] : pastille === "verif" \? d\["st\.checking"\]\s*: pastille === "garmin" \? \(GARMIN_I18N\[lang\] \?\? GARMIN_I18N\.fr\)\.reliee\s*: pastille === "polar" \? \(POLAR_I18N\[lang\] \?\? POLAR_I18N\.fr\)\.reliee\s*: pastille === "hammerhead" \? \(HAMMERHEAD_I18N\[lang\] \?\? HAMMERHEAD_I18N\.fr\)\.reliee\s*: pastille === "wahoo" \? \(WAHOO_I18N\[lang\] \?\? WAHOO_I18N\.fr\)\.reliee\s*: pastille === "reliee" \? e\["st\.reliee"\] : pastille === "autorise" \? e\["st\.autorise"\] : pastille === "coupee" \? e\["st\.coupee"\] : appleVue \? \(APPLE_SANTE_I18N\[lang\] \?\? APPLE_SANTE_I18N\.fr\)\.reliee : e\["st\.nonReliee"\]\}/);
+  // Apple Santé ne remplace QUE « Montre non reliée » : jamais une panne, un accès coupé ou une montre reliée.
+  assert.match(src, /const appleVue = appleSante && pastille === "nonReliee";/);
 });
 
 test("Sync Montre : Garmin relié en direct vaut une montre ; un compteur de vélo, non", () => {
@@ -421,10 +423,10 @@ test("Sync Montre : Garmin relié en direct vaut une montre ; un compteur de vé
   // entière. Un avis ou un refus à lire ne se cache jamais dans la tuile fermée.
   const pg = code("src/app/dashboard/sync/page.tsx");
   assert.ok(pg.indexOf("<CarteGarmin ") > 0 && pg.indexOf("<CarteGarmin ") < pg.indexOf("<CartePolar ") && pg.indexOf("<CartePolar ") < pg.indexOf("<CarteAutoriser "));
-  assert.match(pg, /replie=\{oauth && garmin === "libre" && !retourOAuth && !credsIllisibles && !existingCreds\?\.detacheeLe && !existingCreds\?\.coupee\}/);
+  assert.match(pg, /replie=\{oauth && \(garmin === "libre" \|\| appleSante\) && !retourOAuth && !credsIllisibles && !existingCreds\?\.detacheeLe && !existingCreds\?\.coupee\}/);
   assert.match(pg, /<div className=\{cacherPolar && cacherGarmin && cacherHammerhead && cacherWahoo \? \"hidden\" : \"grid /);
   const autre = code("src/components/intervals/CarteAutoriser.tsx");
-  assert.match(autre, /if \(replie && !ouverte && !dansAppli\) return \(/); assert.match(autre, /onClick=\{\(\) => setOuverte\(true\)\}/);
+  assert.match(autre, /if \(replie && !ouverte && \(memeAppli \|\| !dansAppli\)\) return \(/); assert.match(autre, /onClick=\{\(\) => setOuverte\(true\)\}/);
   assert.match(autre, /if \(ouverte\) titre\.current\?\.focus\(\)/, "le focus se perd à l'ouverture");
   // Compte gratuit : rien ne part sur la montre, le chemin intervals.icu ne le promet pas non plus.
   assert.match(code("src/app/api/intervals/status/route.ts"), /envoiCompris: profilPeut\(profile, "plan"\)/);
@@ -478,7 +480,7 @@ test("Sync Montre : un refus mène toujours à un bouton, et les avis restent li
 
 test("Sync Montre : l'état et l'onglet « Ma montre » disent ce qui est, en mots", () => {
   const src = code("src/app/dashboard/sync/page.tsx");
-  assert.match(src, /reliee !== null && montreVue \? "border-emerald-200/, "la pastille est verte sans montre");
+  assert.match(src, /\(reliee !== null && montreVue\) \|\| appleVue \? "border-emerald-200/, "la pastille est verte sans montre");
   assert.doesNotMatch(src, /animate-ping|(?:bg|text|border)-red-\d+[^"]*"[^\n]*st\.nonReliee/, "la pastille clignote, ou passe au rouge pour qui a remis à plus tard");
   // « Déconnecter » s'écrit : une corbeille sans texte ne se devinait pas. Et la carte dit ce qui reste.
   assert.match(src, /<button type="button" onClick=\{handleDeleteCredentials\} className="btn-secondary mt-4">\{d\["disconnect"\]\}<\/button>/);
@@ -487,7 +489,7 @@ test("Sync Montre : l'état et l'onglet « Ma montre » disent ce qui est, en mo
   assert.match(src, /setActiveTab\("setup"\); setAllerAutoriser\(\(n\) => n \+ 1\);/);
   assert.match(src, /<section ref=\{cibleAutoriser\}/);
   // Sans montre, la liste vide n'accuse pas la période.
-  assert.match(src, /\{\(aAutoriser \|\| carteMontre\) && !aDesDonnees \? d\["act\.emptyNoWatch"\] : d\["act\.empty"\]\}/);
+  assert.match(src, /\{\(aAutoriser \|\| carteMontre\) && !appleSante && !aDesDonnees \? d\["act\.emptyNoWatch"\] : d\["act\.empty"\]\}/);
   // Un retour de l'autorisation (refus, case décochée) se lit AVANT la carte, pas sous la barre.
   assert.ok(src.indexOf("{retourOAuth && ") > 0 && src.indexOf("{retourOAuth && ") < src.indexOf("{aAutoriser && ("), "le refus se lit sous la carte");
 });
