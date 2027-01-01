@@ -147,8 +147,10 @@ export const PREFIXE_HAMMERHEAD = "hammerhead:";
 export const PREFIXE_WAHOO = "wahoo:";
 /** Lue dans Apple Santé par l'appli iPhone (src/lib/appleSante). */
 export const PREFIXE_APPLE_SANTE = "apple-sante:";
+/** Lue dans Health Connect par l'appli Android (même code). */
+export const PREFIXE_HEALTH_CONNECT = "health-connect:";
 /** Séance arrivée en direct d'une marque, sans intervals.icu : aucune trace GPS à y demander, et intervals.icu peut la ramener. */
-export const estLiaisonDirecte = (id: string | null | undefined): boolean => !!id && [PREFIXE_POLAR, PREFIXE_GARMIN, PREFIXE_HAMMERHEAD, PREFIXE_WAHOO, PREFIXE_APPLE_SANTE].some((p) => id.startsWith(p));
+export const estLiaisonDirecte = (id: string | null | undefined): boolean => !!id && [PREFIXE_POLAR, PREFIXE_GARMIN, PREFIXE_HAMMERHEAD, PREFIXE_WAHOO, PREFIXE_APPLE_SANTE, PREFIXE_HEALTH_CONNECT].some((p) => id.startsWith(p));
 
 /**
  * Deux durées décrivent-elles la MÊME sortie ? Les sources ne comptent pas pareil (pauses, arrêt

@@ -17,6 +17,8 @@ import { GARMIN_I18N } from "@/components/garmin/garminI18n";
 import { CarteHammerhead, type EtatHammerhead } from "@/components/hammerhead/CarteHammerhead";
 import { HAMMERHEAD_I18N } from "@/components/hammerhead/hammerheadI18n";
 import { APPLE_SANTE_I18N } from "@/components/appleSante/appleSanteI18n";
+import { HEALTH_CONNECT_I18N } from "@/components/appleSante/healthConnectI18n";
+import type { Carnet } from "@/lib/natif/appleSante";
 import { CarteAppleSante } from "@/components/appleSante/CarteAppleSante";
 import { CarteWahoo, type EtatWahoo } from "@/components/wahoo/CarteWahoo";
 import { WAHOO_I18N } from "@/components/wahoo/wahooI18n";
@@ -139,8 +141,9 @@ export default function SyncPage() {
   // Hammerhead et Wahoo : surtout des compteurs de vélo. Reliés, ils se disent, mais la carte « relie ta montre » reste.
   const [hammerhead, setHammerhead] = useState<EtatHammerhead | null>(null);
   const [wahoo, setWahoo] = useState<EtatWahoo | null>(null);
-  // Apple Santé, dans l'appli iPhone seulement : relié, la carte « autorise Intervals.icu » se replie.
-  const [appleSante, setAppleSante] = useState(false);
+  // Apple Santé (appli iPhone) ou Health Connect (appli Android) : relié, la carte « autorise Intervals.icu » se replie.
+  const [carnet, setCarnet] = useState<Carnet | null>(null);
+  const appleSante = carnet !== null;
   const [syncing, setSyncing] = useState(false);
   const [syncProgress, setSyncProgress] = useState(0); // 0-100
   const [syncResult, setSyncResult] = useState<SyncStats | null>(null);
@@ -524,7 +527,7 @@ export default function SyncPage() {
               : pastille === "polar" ? (POLAR_I18N[lang] ?? POLAR_I18N.fr).reliee
               : pastille === "hammerhead" ? (HAMMERHEAD_I18N[lang] ?? HAMMERHEAD_I18N.fr).reliee
               : pastille === "wahoo" ? (WAHOO_I18N[lang] ?? WAHOO_I18N.fr).reliee
-              : pastille === "reliee" ? e["st.reliee"] : pastille === "autorise" ? e["st.autorise"] : pastille === "coupee" ? e["st.coupee"] : appleVue ? (APPLE_SANTE_I18N[lang] ?? APPLE_SANTE_I18N.fr).reliee : e["st.nonReliee"]}
+              : pastille === "reliee" ? e["st.reliee"] : pastille === "autorise" ? e["st.autorise"] : pastille === "coupee" ? e["st.coupee"] : appleVue ? (carnet === "healthConnect" ? HEALTH_CONNECT_I18N[lang] ?? HEALTH_CONNECT_I18N.fr : APPLE_SANTE_I18N[lang] ?? APPLE_SANTE_I18N.fr).reliee : e["st.nonReliee"]}
           </div>
         </div>
 
@@ -615,7 +618,7 @@ export default function SyncPage() {
           </div>
         </div>
 
-        {configured === false && <CarteAppleSante lang={lang} onReliee={setAppleSante} />}
+        {configured === false && <CarteAppleSante lang={lang} onReliee={setCarnet} />}
 
         {/* Garmin en direct n'envoie rien d'avant la liaison (26/12/2026) : le raccourci est là, avant comme après avoir relié.
             Relié à Intervals.icu, l'historique arrive par lui : on ne propose pas un second chemin. */}

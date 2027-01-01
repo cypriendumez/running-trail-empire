@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
     namespace = "fr.pacevo.app"
@@ -29,6 +30,13 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        // La même cible que Java (capacitor.build.gradle), sinon Gradle refuse de compiler.
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
@@ -42,6 +50,8 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     // WebViewFeature, pour la garde de MainActivity (pas d'ancien pont sur une vieille WebView).
     implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    implementation "androidx.health.connect:connect-client:$healthConnectVersion"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

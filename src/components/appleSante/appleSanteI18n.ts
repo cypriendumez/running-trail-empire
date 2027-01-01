@@ -1,8 +1,8 @@
 // Textes de la lecture d'Apple Santé (5 langues). Tutoiement, phrases courtes.
 import type { Lang } from "@/lib/i18n/base";
 
-type Cles = "titre" | "desc" | "limites" | "bouton" | "reliee" | "lire" | "lecture" | "arreter" | "arretee" | "nouvelles" | "aucuneNouvelle" | "vide"
-  | "refus" | "pause" | "autreCompte" | "accord" | "illisible" | "erreur" | "confidentialite" | "source" | "confirmer" | "illisibles" | "partage";
+export type Cles = "titre" | "desc" | "limites" | "bouton" | "reliee" | "lire" | "lecture" | "arreter" | "arretee" | "nouvelles" | "aucuneNouvelle" | "vide"
+  | "refus" | "pause" | "autreCompte" | "accord" | "illisible" | "erreur" | "confidentialite" | "source" | "confirmer" | "illisibles" | "partage" | "refuse";
 
 export const APPLE_SANTE_I18N: Record<Lang, Record<Cles, string>> = {
   fr: {
@@ -19,6 +19,7 @@ export const APPLE_SANTE_I18N: Record<Lang, Record<Cles, string>> = {
     accord: "Donne d'abord ton accord sur les données de santé dans Pacevo.",
     illisible: "Santé n'a pas pu être lu. Déverrouille ton iPhone et réessaie.",
     erreur: "La lecture n'a pas abouti. Réessaie plus tard.", confidentialite: "Ce que Pacevo fait de tes données", source: "Source des données : Apple Santé",
+    refuse: "Pacevo n'a pas le droit de lire tes séances. Autorise-le dans les réglages de Santé.",
     confirmer: "Cet iPhone a déjà été relié à un autre compte Pacevo. Les séances de Santé sont celles du propriétaire de l'iPhone. Les ajouter quand même à ton compte ?",
     illisibles: "Séances de Santé incomplètes, non ajoutées : {n}.",
     partage: "Comme tes autres séances, elles suivent ton réglage de confidentialité (la fréquence cardiaque n'est jamais montrée aux autres). Si tu as accepté les textes rédigés par IA, elles sont aussi envoyées à Google (Gemini).",
@@ -37,6 +38,7 @@ export const APPLE_SANTE_I18N: Record<Lang, Record<Cles, string>> = {
     accord: "First give your consent on health data in Pacevo.",
     illisible: "Health could not be read. Unlock your iPhone and try again.",
     erreur: "Reading did not work. Try again later.", confidentialite: "What Pacevo does with your data", source: "Data source: Apple Health",
+    refuse: "Pacevo is not allowed to read your workouts. Allow it in the Health settings.",
     confirmer: "This iPhone was already linked to another Pacevo account. The workouts in Health belong to the iPhone's owner. Add them to your account anyway?",
     illisibles: "Incomplete workouts in Health, not added: {n}.",
     partage: "Like your other workouts, they follow your privacy setting (heart rate is never shown to others). If you accepted AI-written texts, they are also sent to Google (Gemini).",
@@ -55,6 +57,7 @@ export const APPLE_SANTE_I18N: Record<Lang, Record<Cles, string>> = {
     accord: "Stimme zuerst in Pacevo der Nutzung deiner Gesundheitsdaten zu.",
     illisible: "Health konnte nicht gelesen werden. Entsperre dein iPhone und versuche es noch einmal.",
     erreur: "Das Lesen hat nicht geklappt. Versuche es später noch einmal.", confidentialite: "Was Pacevo mit deinen Daten macht", source: "Datenquelle: Apple Health",
+    refuse: "Pacevo darf deine Trainings nicht lesen. Erlaube es in den Health-Einstellungen.",
     confirmer: "Dieses iPhone war schon mit einem anderen Pacevo-Konto verbunden. Die Trainings in Health gehören der Person, der das iPhone gehört. Trotzdem zu deinem Konto hinzufügen?",
     illisibles: "Unvollständige Trainings in Health, nicht hinzugefügt: {n}.",
     partage: "Wie deine anderen Trainings folgen sie deiner Privatsphäre-Einstellung (die Herzfrequenz wird anderen nie gezeigt). Hast du den KI-Texten zugestimmt, werden sie auch an Google (Gemini) gesendet.",
@@ -73,6 +76,7 @@ export const APPLE_SANTE_I18N: Record<Lang, Record<Cles, string>> = {
     accord: "Primero da tu consentimiento sobre los datos de salud en Pacevo.",
     illisible: "No se ha podido leer Salud. Desbloquea tu iPhone y vuelve a intentarlo.",
     erreur: "La lectura no ha funcionado. Vuelve a intentarlo más tarde.", confidentialite: "Qué hace Pacevo con tus datos", source: "Fuente de los datos: Apple Salud",
+    refuse: "Pacevo no tiene permiso para leer tus entrenamientos. Dáselo en los ajustes de Salud.",
     confirmer: "Este iPhone ya estuvo conectado a otra cuenta de Pacevo. Los entrenamientos de Salud son de la persona dueña del iPhone. ¿Añadirlos igualmente a tu cuenta?",
     illisibles: "Entrenamientos incompletos en Salud, no añadidos: {n}.",
     partage: "Como tus otros entrenamientos, siguen tu ajuste de privacidad (la frecuencia cardíaca nunca se muestra a los demás). Si aceptaste los textos escritos por IA, también se envían a Google (Gemini).",
@@ -91,6 +95,7 @@ export const APPLE_SANTE_I18N: Record<Lang, Record<Cles, string>> = {
     accord: "Dá primeiro o teu consentimento sobre os dados de saúde no Pacevo.",
     illisible: "Não foi possível ler a app Saúde. Desbloqueia o teu iPhone e tenta de novo.",
     erreur: "A leitura não resultou. Tenta mais tarde.", confidentialite: "O que o Pacevo faz com os teus dados", source: "Fonte dos dados: Apple Saúde",
+    refuse: "O Pacevo não tem permissão para ler os teus treinos. Autoriza-o nas definições da Saúde.",
     confirmer: "Este iPhone já esteve ligado a outra conta Pacevo. Os treinos da Saúde são de quem é dono do iPhone. Adicioná-los mesmo assim à tua conta?",
     illisibles: "Treinos incompletos na Saúde, não adicionados: {n}.",
     partage: "Como os teus outros treinos, seguem a tua definição de privacidade (a frequência cardíaca nunca é mostrada aos outros). Se aceitaste os textos escritos por IA, também são enviados à Google (Gemini).",

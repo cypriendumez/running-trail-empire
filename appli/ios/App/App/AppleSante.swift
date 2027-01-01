@@ -30,7 +30,23 @@ public class AppleSante: CAPPlugin, CAPBridgedPlugin {
         call.resolve(["disponible": HKHealthStore.isHealthDataAvailable()])
     }
 
+    /// Les pages d'intervals.icu affichées dans l'appli reçoivent aussi le pont : elles ne lisent rien.
+    private func siChezPacevo(_ call: CAPPluginCall, _ suite: @escaping () -> Void) {
+        DispatchQueue.main.async {
+            let page = self.bridge?.webView?.url
+            guard page?.scheme == "https", page?.host == "pacevo.fr" else {
+                call.reject("Page étrangère", "INDISPONIBLE")
+                return
+            }
+            suite()
+        }
+    }
+
     @objc func autoriser(_ call: CAPPluginCall) {
+        siChezPacevo(call) { self.demander(call) }
+    }
+
+    private func demander(_ call: CAPPluginCall) {
         guard HKHealthStore.isHealthDataAvailable() else {
             call.reject("Santé indisponible", "INDISPONIBLE")
             return
@@ -46,14 +62,21 @@ public class AppleSante: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Les plus récentes d'abord, `maximum` par appel. S'il en reste, `suite` est l'instant à rendre dans `avant`
+    /// pour les suivantes : aucune n'est laissée de côté en silence.
     @objc func seances(_ call: CAPPluginCall) {
+        siChezPacevo(call) { self.lire(call) }
+    }
+
+    private func lire(_ call: CAPPluginCall) {
         guard HKHealthStore.isHealthDataAvailable() else {
             call.reject("Santé indisponible", "INDISPONIBLE")
             return
         }
         let jours = min(365, max(1, call.getInt("jours") ?? 14))
         let depuis = Date().addingTimeInterval(-Double(jours) * 86_400)
-        let periode = HKQuery.predicateForSamples(withStart: depuis, end: nil, options: .strictStartDate)
+        let avant = call.getString("avant").flatMap { ISO8601DateFormatter().date(from: $0) }
+        let periode = HKQuery.predicateForSamples(withStart: depuis, end: avant, options: .strictStartDate)
         let recentes = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)
         let requete = HKSampleQuery(
             sampleType: .workoutType(), predicate: periode, limit: Self.maximum, sortDescriptors: [recentes]
@@ -63,7 +86,12 @@ public class AppleSante: CAPPlugin, CAPBridgedPlugin {
                 call.reject("Santé illisible", "ILLISIBLE", erreur)
                 return
             }
-            call.resolve(["seances": resultats.compactMap { $0 as? HKWorkout }.map(Self.decrire)])
+            var reponse: [String: Any] = ["seances": resultats.compactMap { $0 as? HKWorkout }.map(Self.decrire)]
+            // Une seconde de recouvrement : deux séances parties au même instant ne se perdent pas entre deux pages.
+            if resultats.count == Self.maximum, let derniere = resultats.last {
+                reponse["suite"] = ISO8601DateFormatter().string(from: derniere.startDate.addingTimeInterval(1))
+            }
+            call.resolve(reponse)
         }
         sante.execute(requete)
     }

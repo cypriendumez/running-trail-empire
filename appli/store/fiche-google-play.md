@@ -92,6 +92,7 @@ GRATUIT, SANS LIMITE DE DURÉE
 • Ton historique, tes records, tes séries et tes trophées.
 • La carte et des dizaines de milliers de parcours en France, pour la course, le trail et la randonnée.
 • L'enregistrement de tes sorties au GPS.
+• La lecture de tes séances dans Health Connect, si tu le choisis.
 
 AVEC L'ABONNEMENT PREMIUM
 • Le plan adaptatif : il lit tes séances réelles, ta fréquence cardiaque, ta charge et ton sommeil, et se recalcule après chaque sortie.
@@ -121,6 +122,7 @@ FREE, WITH NO TIME LIMIT
 • Your history, your personal bests, your streaks and your trophies.
 • The map and tens of thousands of routes in France, for running, trail running and hiking.
 • GPS recording of your runs.
+• Reading your workouts from Health Connect, if you choose.
 
 WITH THE PREMIUM SUBSCRIPTION
 • The adaptive plan: it reads your actual sessions, your heart rate, your training load and your sleep, and recalculates after every run.
@@ -150,6 +152,7 @@ KOSTENLOS, OHNE ZEITLIMIT
 • Dein Verlauf, deine Bestzeiten, deine Serien und deine Trophäen.
 • Die Karte und Zehntausende Strecken in Frankreich, für Laufen, Trailrunning und Wandern.
 • GPS-Aufzeichnung deiner Läufe.
+• Das Lesen deiner Trainings aus Health Connect, wenn du möchtest.
 
 MIT DEM PREMIUM-ABO
 • Der adaptive Plan: Er liest deine tatsächlichen Einheiten, deine Herzfrequenz, deine Belastung und deinen Schlaf und berechnet sich nach jedem Lauf neu.
@@ -179,6 +182,7 @@ GRATIS, SIN LÍMITE DE TIEMPO
 • Tu historial, tus récords, tus rachas y tus trofeos.
 • El mapa y decenas de miles de rutas en Francia, para correr, hacer trail y senderismo.
 • La grabación de tus salidas por GPS.
+• La lectura de tus entrenamientos en Health Connect, si tú quieres.
 
 CON LA SUSCRIPCIÓN PREMIUM
 • El plan adaptativo: lee tus sesiones reales, tu frecuencia cardiaca, tu carga y tu sueño, y se recalcula después de cada salida.
@@ -208,6 +212,7 @@ GRÁTIS, SEM LIMITE DE TEMPO
 • O teu histórico, os teus recordes, as tuas séries e os teus troféus.
 • O mapa e dezenas de milhares de percursos em França, para corrida, trail e caminhada.
 • O registo dos teus treinos por GPS.
+• A leitura dos teus treinos no Health Connect, se quiseres.
 
 COM A SUBSCRIÇÃO PREMIUM
 • O plano adaptativo: lê os teus treinos reais, a tua frequência cardíaca, a tua carga e o teu sono, e recalcula-se depois de cada treino.
@@ -325,8 +330,8 @@ différentes.
 | Infos personnelles : identifiants utilisateur | Identifiant du compte, transmis aussi à RevenueCat pour rattacher les achats | oui | non | non | fonctionnalités, gestion du compte, statistiques, prévention des fraudes, sécurité et conformité | non |
 | Infos personnelles : autres infos | Âge, sexe, taille ; chaussures, course visée, records déclarés ; PPS (date, numéro, licence) | oui | non | non | fonctionnalités | non |
 | Contacts | (1) Contact d'urgence facultatif : nom et numéro d'un TIERS, gardés dans le compte ; (2) recherche d'amis : les adresses e-mail des contacts que le coureur choisit sont comparées aux comptes existants (`src/app/api/social/contacts/route.ts`), puis oubliées. Le (2) n'existe que si le sélecteur de contacts du navigateur marche dans la fenêtre de l'appli Android : à vérifier sur un téléphone, sinon seul le (1) reste. Apple n'a que le (1) : le sélecteur n'existe pas sur iPhone (le site le dit, `AjouterAmis.tsx`) | oui | (1) non, (2) oui | non | fonctionnalités | oui |
-| Santé et remise en forme : infos de santé | FC de repos et max, VFC, sommeil, énergie, poids, douleurs, bilan du matin, consignes du kiné, questionnaire d'aptitude (antécédents), tests de lactate | oui | non | non | fonctionnalités | non (coaching) |
-| Santé et remise en forme : infos de remise en forme | Séances (distance, durée, allure, dénivelé, cadence, puissance), VMA, zones | oui | non | non | fonctionnalités | non |
+| Santé et remise en forme : infos de santé | FC de repos et max, FC moyenne et max d'une séance (dont celles lues dans Health Connect), VFC, sommeil, énergie, poids, douleurs, bilan du matin, consignes du kiné, questionnaire d'aptitude (antécédents), tests de lactate | oui | non | non | fonctionnalités | non (coaching) |
+| Santé et remise en forme : infos de remise en forme | Séances (distance, durée, allure, dénivelé, cadence, puissance), dont celles lues dans Health Connect si le coureur le relie, VMA, zones | oui | non | non | fonctionnalités | non |
 | Messages : autres messages dans l'appli | Messages aux amis et au coach | oui | non | non | fonctionnalités | oui |
 | Photos et vidéos : photos | Photo de profil, images jointes, photos des publications | oui | non | non | fonctionnalités | oui |
 | Fichiers et documents | PDF joints aux messages | oui | non | non | fonctionnalités | oui |
@@ -379,6 +384,7 @@ Autres points :
 | Classification du contenu (IARC) | Questionnaire : contenus générés par les utilisateurs (messagerie entre amis, avis), **position partagée** avec d'autres personnes (suivi en direct par lien, facultatif), **achats numériques** (abonnements), pas de violence ni de jeu d'argent |
 | Public cible | 18 ans et plus (l'appli est réservée aux majeurs), et activer le réglage « Restrict Minor Access » de la Play Console |
 | Applis de santé | Activité et remise en forme (fréquence cardiaque, VFC), et aussi, selon la synthèse, « Nutrition and Weight Management » pour le mode poids et « Sleep Management » pour le sommeil. Les cases « Medical » ou « Physical Therapy » se décident d'après les fonctions réelles (douleurs déclarées, consignes recopiées du kiné), pas d'après le type de compte qu'on veut garder : **décision de l'éditeur avec @Trésorier**. L'avertissement « n'est pas un dispositif médical » est dans la description |
+| Health Connect | Lecture seule, cinq permissions, toutes lues par `HealthConnect.kt` (le flux GitHub refuse une sixième). Usage déclaré : « Fitness, wellness and coaching ». `READ_EXERCISE` : les séances faites, pour comparer au plan et le refaire. `READ_DISTANCE` : le volume de la semaine. `READ_HEART_RATE` : FC moyenne et maximale de la séance, pour la charge. `READ_ELEVATION_GAINED` : le dénivelé, pour le trail. `READ_HEALTH_DATA_HISTORY` : les 90 jours avant la liaison, pour que le premier plan parte du vrai volume. Aucune écriture, aucune lecture en arrière-plan, aucune publicité ; Gemini seulement après l'accord séparé. **À faire préciser par Google avant l'envoi** : sa règle interdit les applis qui synchronisent « between incompatible devices or platforms » (aide Play, réponse 12991134) ; Pacevo affiche les séances lues sur son site aussi. La politique de confidentialité ouverte par Health Connect est `https://pacevo.fr/confidentialite`, la même que celle de la fiche. Avant de publier : migration 069 exécutée |
 | Identifiant publicitaire | Non : la permission `AD_ID` est retirée du manifeste (`tools:node="remove"`), et le flux refuse un manifeste fusionné qui la contiendrait |
 | Contenus générés par IA | L'assistant d'aide et les analyses de séance rédigent du texte avec Gemini, seulement après l'accord séparé et facultatif « Textes rédigés par IA » (en ligne depuis le 06/12/2026, `src/lib/auth/consentement.ts`) : la règle de Google sur les applis d'IA générative demande un moyen de signaler une réponse choquante sans quitter l'appli (synthèse de la règle, à relire à la source avant la soumission). **Fait le 03/12/2026, en ligne (vérifié le 18/12/2026)** : un lien « Signaler cette réponse » sous chaque texte rédigé par l'IA (cours, analyse de séance, avis du coach, bilan de la semaine, assistant d'aide, séance du jour), motif + précisions, sans quitter l'appli ; l'éditeur reçoit un e-mail (sans le texte) et lit la file dans /admin/signalements. Figé par `tests/signalement-ia.test.ts`. La migration 052 (table `signalements_ia`) a été exécutée par Cyprien le 04/12/2026 |
 | Service de premier plan | Type « location » pour l'enregistrement d'une sortie écran éteint ; Google demande une **vidéo** qui montre la fonction et la notification permanente |

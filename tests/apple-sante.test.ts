@@ -9,8 +9,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { lireSeance, MAX_SEANCES, sansJumelles, type SeanceSante } from "../src/lib/appleSante/seances";
 import { rangerSante } from "../src/lib/appleSante/ranger";
+import { HEALTH_CONNECT } from "../src/lib/appleSante/origines";
 import { estLiaisonDirecte } from "../src/lib/intervals/workoutRow";
-import { JOURS_PREMIERE, JOURS_SUITE, compteRelie, compteSupprimeAppleSante, lireAppleSante, oublierAppleSante, relieParUnAutre } from "../src/lib/natif/appleSante";
+import { JOURS_PREMIERE, JOURS_SUITE, compteRelie, compteSupprimeAppleSante, lireAppleSante, oublierAppleSante, relieParUnAutre, santeDuTelephone } from "../src/lib/natif/appleSante";
 
 const ROOT = join(import.meta.dirname, "..");
 const lire = (p: string) => readFileSync(join(ROOT, p), "utf8");
@@ -121,7 +122,9 @@ async function main() {
     assert.equal(r.echec?.quoi, "Séances jumelles illisibles"); assert.equal(b.t.workouts.length, 0);
   });
   await test("la route : accord santé, compte relié, intervals.icu en pause, avant toute écriture", () => {
-    const r = nu("src/app/api/apple-sante/seances/route.ts");
+    const r = nu("src/lib/appleSante/recevoir.ts");
+    assert.match(nu("src/app/api/apple-sante/seances/route.ts"), /POST = \(req: Request\) => recevoirSeances\(req, APPLE\)/);
+    assert.match(nu("src/app/api/health-connect/seances/route.ts"), /POST = \(req: Request\) => recevoirSeances\(req, HEALTH_CONNECT\)/);
     const ordre = ["aConsenti(user.app_metadata)", "corps.compte !== user.id", "identifiantsDe(profil)", "rangerSante(admin"].map((x) => r.indexOf(x));
     assert.ok(ordre.every((x, i) => x > 0 && (i === 0 || x > ordre[i - 1])), ordre.join());
     assert.match(r, /if \(r\.echec\) return echec\(/);
@@ -191,7 +194,7 @@ async function main() {
   });
   await test("la carte ne dit « relié » que pour le compte connecté, et prévient avant d'en changer", () => {
     const c = nu("src/components/appleSante/CarteAppleSante.tsx");
-    assert.match(c, /noter\(compteRelie\(\) === id\)/);
+    assert.match(c, /noter\(!tel\.aInstaller && compteRelie\(\) === id, tel\.carnet\)/);
     assert.match(c, /premiere && relieParUnAutre\(moi\) && !window\.confirm\(d\.confirmer\)\) return/);
     assert.match(nu("src/lib/auth/deconnexion.ts"), /if \(compteDisparu && idCompte\) compteSupprimeAppleSante\(idCompte\)/);
   });
@@ -209,7 +212,93 @@ async function main() {
   await test("aucune séance Apple Santé n'est cherchée chez intervals.icu", () => {
     for (const f of ["src/app/api/tracks/import/route.ts", "src/app/api/intervals/status/route.ts", "src/lib/intervals/tracks.ts"]) {
       const c = nu(f); assert.equal(c.split('"apple-sante:%"').length, c.split('"wahoo:%"').length, f);
+      assert.equal(c.split('"health-connect:%"').length, c.split('"wahoo:%"').length, f);
     }
+  });
+  await test("Health Connect : sa propre source, son préfixe, et la copie de Strava passe après la montre", async () => {
+    const hc = (n: number, plus = {}) => lireSeance(brute(n, { source: "com.sec.android.app.shealth", appareil: null, ...plus }), "u1", MAINTENANT, HEALTH_CONNECT) as SeanceSante;
+    const montre = hc(2), strava = hc(1, { source: "com.strava" });
+    assert.equal(montre.ligne.external_id, `health-connect:${uuid(2)}`); assert.equal(montre.ligne.source, "health_connect");
+    assert.ok(estLiaisonDirecte(String(montre.ligne.external_id)));
+    assert.deepEqual(sansJumelles([strava, montre], []).map((s) => s.id), [montre.id]);
+    const b = base();
+    assert.equal((await rangerSante(b.admin, "u1", [brute(3, { source: "com.garmin.android.apps.connectmobile" })], MAINTENANT, HEALTH_CONNECT)).fresh, 1);
+    assert.equal((await rangerSante(b.admin, "u1", [brute(3, { source: "com.garmin.android.apps.connectmobile" })], MAINTENANT, HEALTH_CONNECT)).fresh, 0, "relue, elle entre deux fois");
+    assert.match(lire("supabase/migrations/069_source_health_connect.sql"), /^alter type wearable_source add value if not exists 'health_connect';$/m);
+  });
+  await test("Android : un refus se dit, et le passé au-delà de 30 jours entre dès que l'accès est donné", async () => {
+    const boite = new Map<string, string>(), urls: string[] = [], jours: number[] = [];
+    const g = globalThis as unknown as Record<string, unknown>;
+    g.localStorage = { getItem: (k: string) => boite.get(k) ?? null, setItem: (k: string, v: string) => void boite.set(k, v), removeItem: (k: string) => void boite.delete(k) };
+    g.fetch = async (u: string) => { urls.push(u); return new Response(JSON.stringify({ etat: "ok", fresh: 1, refus: 0, illisibles: 0 }), { status: 200 }); };
+    let refus = true, historique = false, ouvrable = false, dispo: Record<string, unknown> = { disponible: true };
+    const nonAccorde = () => { if (refus) throw Object.assign(new Error("x"), { code: "REFUS" }); };
+    g.window = { Capacitor: { Plugins: { HealthConnect: {
+      disponible: async () => ({ ...dispo, historique }),
+      autoriser: async () => { nonAccorde(); return {}; },
+      seances: async (o: { jours: number }) => { nonAccorde(); jours.push(o.jours); return { seances: [brute(1)], limite: !historique && o.jours > 30, limiteOuvrable: ouvrable }; },
+    } } } };
+    assert.deepEqual(await santeDuTelephone(), { carnet: "healthConnect", aInstaller: false });
+    assert.equal((await lireAppleSante("u1", true)).etat, "refuse");
+    assert.equal(compteRelie(), null, "relié malgré le refus"); assert.equal(urls.length, 0);
+    refus = false;
+    const l = await lireAppleSante("u1", true);
+    assert.ok(l.etat === "ok" && l.limite === "fixe", "un réglage absent de ce téléphone est demandé");
+    ouvrable = true; jours.length = 0;
+    const l2 = await lireAppleSante("u1", true);
+    assert.ok(l2.etat === "ok" && l2.limite === "ouvrable", "la limite de 30 jours n'est pas dite");
+    assert.deepEqual([...new Set(urls)], ["/api/health-connect/seances"]);
+    await lireAppleSante("u1", false); await lireAppleSante("u1", false);
+    historique = true; await lireAppleSante("u1", false); await lireAppleSante("u1", false);
+    assert.deepEqual(jours, [JOURS_PREMIERE, JOURS_SUITE, JOURS_SUITE, JOURS_PREMIERE, JOURS_SUITE]);
+    refus = true; assert.equal((await lireAppleSante("u1", false)).etat, "refuse");
+    dispo = { disponible: false, aInstaller: true }; assert.deepEqual(await santeDuTelephone(), { carnet: "healthConnect", aInstaller: true });
+    dispo = { disponible: false, aInstaller: false }; assert.equal(await santeDuTelephone(), null);
+  });
+  await test("plus de 300 séances : tous les lots partent, et la date n'avance qu'après le dernier", async () => {
+    const boite = new Map<string, string>(), demandes: (string | undefined)[] = [], envoyees: number[] = [];
+    const g = globalThis as unknown as Record<string, unknown>;
+    g.localStorage = { getItem: (k: string) => boite.get(k) ?? null, setItem: (k: string, v: string) => void boite.set(k, v), removeItem: (k: string) => void boite.delete(k) };
+    let panne = true, pendant = () => undefined as void;
+    g.fetch = async (_: string, o: { body: string }) => { envoyees.push(JSON.parse(o.body).seances.length); pendant(); return new Response(JSON.stringify({ etat: "ok", fresh: 1, refus: 0, illisibles: 0 }), { status: panne && envoyees.length === 2 ? 503 : 200 }); };
+    const lots: Record<string, { seances: unknown[]; suite?: string }> = { "": { seances: [brute(1), brute(2)], suite: "A" }, A: { seances: [brute(3)], suite: "B" }, B: { seances: [brute(4)] }, Z: { seances: [brute(5)], suite: "Z" } };
+    g.window = { Capacitor: { Plugins: { AppleSante: { autoriser: async () => ({}), seances: async (o: { avant?: string }) => { demandes.push(o.avant); return lots[o.avant ?? ""]; } } } } };
+    assert.equal((await lireAppleSante("u1", true)).etat, "erreur");
+    assert.equal(boite.has("pacevo_apple_sante_lue"), false, "un lot perdu passe pour lu");
+    panne = false; demandes.length = envoyees.length = 0;
+    const r = await lireAppleSante("u1", false);
+    assert.deepEqual([demandes, envoyees], [[undefined, "A", "B"], [2, 1, 1]]);
+    assert.ok(r.etat === "ok" && r.lues === 4 && r.fresh === 3); assert.ok(boite.has("pacevo_apple_sante_lue"));
+    // « Arrêter » entre deux lots : le suivant ne part pas.
+    envoyees.length = 0; pendant = () => oublierAppleSante("u1"); await lireAppleSante("u1", false); assert.equal(envoyees.length, 1);
+    // Un téléphone qui rend toujours la même suite ne boucle pas, et rien n'est dit lu.
+    pendant = () => undefined; boite.clear(); boite.set("pacevo_apple_sante", "u1"); lots[""].suite = "Z"; envoyees.length = 0;
+    await lireAppleSante("u1", false); assert.equal(envoyees.length, 2); assert.equal(boite.has("pacevo_apple_sante_lue"), false);
+    const kt = nu("appli/android/app/src/main/java/fr/pacevo/app/HealthConnect.kt"), swift = nu("appli/ios/App/App/AppleSante.swift");
+    assert.match(kt, /page\.pageToken != null\).*put\("suite"/); assert.match(swift, /resultats\.count == Self\.maximum[\s\S]{0,60}\{\s*reponse\["suite"\]/);
+    // Une page d'intervals.icu ouverte dans l'appli a le pont aussi : elle ne lit rien.
+    assert.equal(kt.split("if (!chezPacevo()) {").length, 3); assert.match(kt, /page\.scheme == "https" && page\.host == "pacevo\.fr"/);
+    assert.equal(swift.split("siChezPacevo(call) {").length, 3); assert.match(swift, /page\?\.scheme == "https", page\?\.host == "pacevo\.fr"/);
+  });
+  await test("le module Android est enregistré, en lecture seule, et ne demande que ce qu'il lit", () => {
+    const J = "appli/android/app/src/main/java/fr/pacevo/app/", kt = nu(`${J}HealthConnect.kt`), principal = nu(`${J}MainActivity.java`);
+    const inscrit = principal.indexOf("if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) registerPlugin(HealthConnect.class)");
+    assert.ok(inscrit > 0 && inscrit < principal.indexOf("super.onCreate("), "inscrit après la création du pont : introuvable pour la page");
+    assert.doesNotMatch(kt, /insertRecords|updateRecords|deleteRecords|getWritePermission/);
+    assert.equal(Number(/MAXIMUM = (\d+)/.exec(kt)?.[1]), MAX_SEANCES);
+    assert.ok(Number(/coerceIn\(1, (\d+)\)/.exec(kt)?.[1]) >= JOURS_PREMIERE);
+    assert.match(kt, /AggregateRequest\(mesures, TimeRangeFilter\.between\(s\.startTime, s\.endTime\), setOf\(origine\)\)/);
+    const manifeste = lire("appli/android/app/src/main/AndroidManifest.xml").replace(/<!--[\s\S]*?-->/g, "");
+    const sante = (t: string) => [...new Set(t.match(/android\.permission\.health\.[A-Z_]+/g))].sort();
+    const demandees = sante(manifeste);
+    assert.deepEqual(demandees.map((x) => x.split(".").pop()), ["READ_DISTANCE", "READ_ELEVATION_GAINED", "READ_EXERCISE", "READ_HEALTH_DATA_HISTORY", "READ_HEART_RATE"]);
+    const attendues = /attendues='([^']+)'/.exec(lire(".github/workflows/appli-android.yml"))?.[1] ?? "";
+    assert.deepEqual(sante(attendues), demandees, "le contrôle GitHub n'attend pas les permissions du manifeste");
+    const classes: Record<string, string> = { ExerciseSessionRecord: "READ_EXERCISE", DistanceRecord: "READ_DISTANCE", HeartRateRecord: "READ_HEART_RATE", ElevationGainedRecord: "READ_ELEVATION_GAINED" };
+    const lues = [...kt.matchAll(/getReadPermission\((\w+)::class\)/g)].map((m) => classes[m[1]] ?? m[1]);
+    assert.deepEqual([...lues, "READ_HEALTH_DATA_HISTORY"].sort(), demandees.map((x) => x.split(".").pop()));
+    for (const a of ["androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE", "android.intent.action.VIEW_PERMISSION_USAGE"]) assert.ok(manifeste.includes(a), a);
+    assert.match(nu(`${J}ConfidentialiteActivity.java`), /"https:\/\/pacevo\.fr\/confidentialite"/);
   });
   console.log(`\n${reussis} réussis, ${echecs.length} échoués`);
   if (echecs.length) process.exit(1);

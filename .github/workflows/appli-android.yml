@@ -152,6 +152,11 @@ jobs:
           service=$(grep -Eo '<service[^>]*BackgroundGeolocationService[^>]*>' <<< "$plat" || true)
           if ! grep -q 'android:foregroundServiceType="location"' <<< "$service"; then echo "::error::service de premier plan « location » absent : l'enregistrement s'arrêterait écran éteint"; ko=1; fi
           if ! grep -q 'android:exported="false"' <<< "$service"; then echo "::error::service GPS ouvert aux autres applis"; ko=1; fi
+          # Health Connect : la lecture de cinq données, jamais d'écriture. Une de plus se déclare et se justifie
+          # dans la Play Console : elle ne doit pas arriver par un module.
+          sante=$(grep -o 'android.permission.health.[A-Z_]*' "$m" | sort -u | tr '\n' ' ')
+          attendues='android.permission.health.READ_DISTANCE android.permission.health.READ_ELEVATION_GAINED android.permission.health.READ_EXERCISE android.permission.health.READ_HEALTH_DATA_HISTORY android.permission.health.READ_HEART_RATE '
+          if [ "$sante" != "$attendues" ]; then echo "::error::permissions de santé inattendues : $sante"; ko=1; fi
           grep -o 'android.permission.[A-Z_]*' "$m" | sort -u
           exit $ko
 
