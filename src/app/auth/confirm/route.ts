@@ -8,6 +8,7 @@ import { envoyerEmail } from "@/lib/email/envoyer";
 import { cheminSur } from "@/lib/social/amisLiens";
 import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
+import { jetonDuLien, scellerJeton } from "@/lib/auth/lienScelle";
 
 /**
  * Confirmation d'email (et autres OTP par lien) — flux `token_hash` recommandé
@@ -19,7 +20,6 @@ import { estErreurTransitoire } from "@/lib/cron/transitoire";
  */
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
-  const token_hash = searchParams.get("token_hash");
   const type = searchParams.get("type") as EmailOtpType | null;
   // ⚠️ FILTRÉ PAR `cheminSur` (relecture du 08/11/2026) : `${origin}${next}` avec `next=@site-tiers.fr`
   // donnait `https://pacevo.fr@site-tiers.fr`, c'est-à-dire une redirection vers un autre site
@@ -27,6 +27,16 @@ export async function GET(request: Request) {
   const next = cheminSur(searchParams.get("next"));
   // Les deux seuls types qui ouvrent un compte : ce sont eux qui passent par le questionnaire.
   const inscription = type === "signup" || type === "email";
+
+  // Mot de passe et double authentification : le jeton arrive chiffré et daté, une heure au plus.
+  const lu = jetonDuLien(searchParams);
+  if (lu?.refus) {
+    // La cause seulement, jamais le lien ; une ligne par heure et par cause au plus (route publique).
+    await journaliserEchecUneFois(null, {
+      source: "lien-email", url: "/auth/confirm", message: `lien refusé (autre demande) : ${lu.refus}`,
+    }, 60 * 60 * 1000);
+  }
+  const token_hash = lu?.jeton;
 
   if (token_hash && type) {
     const supabase = await createClient();
@@ -121,7 +131,7 @@ async function lienChoixMotDePasse(id: string, email: string, origin: string): P
     const jeton = (data as { properties?: { hashed_token?: string } } | null)?.properties?.hashed_token;
     if (error || !jeton) return null;
     await admin.auth.admin.updateUserById(id, { app_metadata: { mdp_a_choisir: null } });
-    return `${origin}/auth/confirm?token_hash=${encodeURIComponent(jeton)}&type=recovery&next=${encodeURIComponent("/reset-password?apres=inscription")}`;
+    return `${origin}/auth/confirm?scelle=${scellerJeton(jeton)}&type=recovery&next=${encodeURIComponent("/reset-password?apres=inscription")}`;
   } catch {
     return null;
   }

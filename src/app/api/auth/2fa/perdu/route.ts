@@ -7,6 +7,7 @@ import { demanderRetrait } from "@/lib/auth/deuxFacteurs";
 import { emailRetraitDeuxFacteurs } from "@/lib/auth/emailConfirmation";
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { lectureSessionEnPanne } from "@/lib/auth/mfaNavigateur";
+import { scellerJeton } from "@/lib/auth/lienScelle";
 
 /**
  * « J'AI PERDU MON TÉLÉPHONE » — envoie, à l'adresse DU COMPTE, le lien qui retire la double
@@ -15,7 +16,7 @@ import { lectureSessionEnPanne } from "@/lib/auth/mfaNavigateur";
  * ⚠️ CLIENT SANS LA GARDE DU SECOND FACTEUR : la personne n'a justement pas pu donner son code ;
  * sa session est `aal1`, et `createClient()` la verrait comme déconnectée.
  *
- * ⚠️ LE LIEN EST À USAGE UNIQUE ET DATÉ (une heure). Ni journalisé, ni renvoyé au client : il ne
+ * ⚠️ LE LIEN EST À USAGE UNIQUE ET DATÉ (une heure, tenue par `lib/auth/lienScelle`). Ni journalisé, ni renvoyé au client : il ne
  * sort d'ici que par l'e-mail.
  */
 export async function POST(req: Request) {
@@ -52,7 +53,7 @@ export async function POST(req: Request) {
         await journaliser(`Lien de retrait 2FA non généré : ${error ? `${error.code ?? error.status ?? "?"} — ${error.message}` : "pas de hashed_token"}`);
         return false;
       }
-      const lien = `${BASE}/auth/confirm?token_hash=${encodeURIComponent(jeton)}&type=recovery&next=/verification-2fa/retrait`;
+      const lien = `${BASE}/auth/confirm?scelle=${scellerJeton(jeton)}&type=recovery&next=/verification-2fa/retrait`;
       const { objet, html, texte } = emailRetraitDeuxFacteurs(langue, BASE, lien);
       // Le refus de Resend est journalisé par la porte unique `envoyerEmail`.
       return (await envoyerEmail("2fa", { from: FROM, to: [email], subject: objet, text: texte, html }, { url: "/api/auth/2fa/perdu", meta: { lang: langue } })).ok;
