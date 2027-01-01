@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { _figerJourCoupure } from "../src/lib/intervals/auth";
+import { champsConsentement } from "../src/lib/auth/consentement";
 
 // Clé de démonstration « k » : refusée depuis le 31/12/2026, elle se juge donc la veille (le test rougissait seul ce jour-là).
 _figerJourCoupure("2026-12-30");
@@ -36,9 +37,13 @@ let conditions: string[] = [], aptitude: Reponse = ok([]), profilSante: Reponse 
 let ecrits: string[] = [], journal: { message: string; url?: string; user_id?: string }[] = [], envois: string[] = [], appels = 0;
 /** Sans intervals.icu : ce que la route confie au compte Garmin relié en direct. */
 let sansIntervals = false, planIllisible = false, typeSeance = "Seuil", versGarmin: { test?: boolean }[][] = [];
-const base = { auth: { getUser: async () => ({ data: { user: { id: "editeur", email: "editeur@exemple.test" } } }) }, from: (table: string) => {
+/** L'accord santé du coureur, lu dans Auth (`accordDuCompte`) : en vigueur par défaut. */
+const ACCORD = { data: { user: { app_metadata: champsConsentement("ecran") } }, error: null }, SANS_ACCORD = { data: { user: { app_metadata: {} } }, error: null };
+let compte: unknown = ACCORD, lusSante = 0;
+const base = { auth: { getUser: async () => ({ data: { user: { id: "editeur", email: "editeur@exemple.test" } } }), admin: { getUserById: async (id: string) => id === COUREUR ? compte : SANS_ACCORD } }, from: (table: string) => {
   let type = "", unique = false, colonnes = "", quiFiltre = "";
   const lire = (): Reponse => {
+    if (colonnes === "health_conditions" || type === "aptitude") lusSante++;
     if (table === "profiles" && colonnes === "health_conditions") return quiFiltre === COUREUR ? profilSante ?? ok({ health_conditions: conditions }) : ok(null);
     if (table === "profiles") return ok({ id: COUREUR, intervals_athlete_id: sansIntervals ? null : "i1", intervals_api_key: sansIntervals ? null : "cle", health_conditions: conditions, preferred_language: "fr", max_hr: 190 });
     if (type === "aptitude") return quiFiltre === COUREUR ? aptitude : ok([]);
@@ -79,10 +84,10 @@ const ROUTES: [string, object][] = [
 ];
 
 void (async () => {
-  const { ENVOI_SUSPENDU, ENVOI_ILLISIBLE } = require("../src/lib/admin/envoiSuspendu") as typeof import("../src/lib/admin/envoiSuspendu");
+  const { ENVOI_SUSPENDU, ENVOI_ILLISIBLE, ENVOI_SANS_ACCORD } = require("../src/lib/admin/envoiSuspendu") as typeof import("../src/lib/admin/envoiSuspendu");
   const vrai = globalThis.fetch, erreur = console.error;
   const appeler = async (route: string, corps: object, c: string[], a: Reponse, ps: Reponse | null = null) => {
-    conditions = c; aptitude = a; profilSante = ps; ecrits = []; journal = []; envois = []; appels = 0;
+    conditions = c; aptitude = a; profilSante = ps; ecrits = []; journal = []; envois = []; appels = 0; lusSante = 0;
     globalThis.fetch = (async (u: unknown, i?: { method?: string }) => {
       appels++; if (/^(POST|PUT)$/.test(i?.method ?? "GET") && String(u).includes("/events")) envois.push(String(u));
       return new Response(String(u).includes("events?") ? "[]" : "{}", { status: 200 });
@@ -118,6 +123,22 @@ void (async () => {
         assert.deepEqual([ecrits, appels, journal.length], [[], 0, 0]);
       }
     });
+    await test(`${nom} : sans accord santé en vigueur, rien n'est lu, effacé, publié ni envoyé`, async () => {
+      const ancien = { data: { user: { app_metadata: { ...champsConsentement("ecran"), consentement_version: "2026-10-11" } } }, error: null };
+      const efface = { data: { user: null }, error: { message: "User not found", status: 404 } };
+      for (const c of [SANS_ACCORD, ancien, efface]) {
+        compte = c; const r = await appeler(route, corps, [], ok([])).finally(() => { compte = ACCORD; });
+        assert.deepEqual([r.statut, r.j.ok, r.j.error], [409, false, ENVOI_SANS_ACCORD]);
+        assert.deepEqual([ecrits, appels, lusSante, journal.length], [[], 0, 0, 0]);
+      }
+    });
+    await test(`${nom} : accord illisible, rien ne part et la panne est journalisée`, async () => {
+      compte = { data: { user: null }, error: { message: "panne", status: 500 } };
+      const r = await appeler(route, corps, [], ok([])).finally(() => { compte = ACCORD; });
+      assert.deepEqual([r.statut, r.j.ok, r.j.error], [503, false, ENVOI_ILLISIBLE]);
+      assert.deepEqual([ecrits, appels, lusSante, journal.length], [[], 0, 0, 1]);
+      assert.equal(journal[0].url, `/api/admin/${route}`);
+    });
     await test(`${nom} : santé illisible, rien ne part non plus, et la panne est journalisée`, async () => {
       for (const [a, ps] of [[PANNE, null], [ok([]), PANNE]] as [Reponse, Reponse | null][]) {
         const r = await appeler(route, corps, [], a, ps);
@@ -143,7 +164,7 @@ void (async () => {
 
   console.log("\nLES GARDE-FOUS");
   await test("le message de l'éditeur ne donne aucun motif de santé", () => {
-    for (const m of [ENVOI_SUSPENDU, ENVOI_ILLISIBLE]) assert.doesNotMatch(m, /santé|médecin|médical|cardi|malad|patholog/i);
+    for (const m of [ENVOI_SUSPENDU, ENVOI_ILLISIBLE, ENVOI_SANS_ACCORD]) assert.doesNotMatch(m, /santé|médecin|médical|cardi|malad|patholog/i);
   });
   await test("toute route admin qui publie une séance ou écrit sur la montre passe par le contrôle", () => {
     const routes = readdirSync("src/app/api/admin").map((d) => `src/app/api/admin/${d}/route.ts`).filter((f) => { try { return /pushIntervalsWorkout\(|type: "coach_session"|type: "session_ai_analysis"/.test(code(f)); } catch { return false; } });
