@@ -36,6 +36,68 @@ export type TraductionArticle = {
 /** langue → slug → texte traduit. Partiel : ce qui manque retombe sur le français. */
 export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticle>>> = {
   en: {
+    "seuil-lactique-explique-sans-jargon": {
+      chapo:
+        "Your plan talks about the threshold week in, week out, and nobody has ever told you what it is. Here is what the literature measures behind that word, why it is the one that gets targeted over long distances, and the places where it does not settle the question.",
+      blocs: [
+        {
+          h: "The threshold, and why there are two of them",
+          p: [
+            "As you speed up gradually, your body does not jump from easy to hard in one step: it goes through two doors. The first separates what you can hold for hours from what starts to cost; the second, what takes you towards exhaustion.",
+            "The review by Jamnick and colleagues (2020) names these doors: the moderate, heavy and severe domains. It goes through the anchors meant to locate them — lactate thresholds (LT1, LT2), ventilatory and gas exchange thresholds, MLSS, critical power and critical speed. As we shall see, they are not all worth the same.",
+            "Keep the shorthand — it is ours, not the literature's: threshold 1 at the ceiling of your easy runs, threshold 2 at the floor of your hard sessions. Between the two sits the pace your plan calls \"threshold\".",
+          ],
+        },
+        {
+          h: "Why your coach targets it so much",
+          p: [
+            "Because over long distances, it is the blood lactate response to exercise that seems to predict performance best. The review by Denadai and Greco (2022), in homogeneous, well-trained runners, shows that the best predictor depends on how long the race lasts.",
+            "Over 1,500 m, it is the speed associated with VO2max. Over 3,000 m, it is both at once. And over 5,000 m, 10,000 m, the marathon and ultras, it is the blood lactate response to exercise that seems to stand out as the main predictor.",
+            "This idea has a name. The review by Jones (2024) lists the fractional utilisation of VO2max — which it links to lactate threshold phenomena — among the three physiological pillars of endurance performance, with VO2max and running economy. That is the pillar your plan works on.",
+          ],
+        },
+        {
+          h: "Why not \"80% of your max heart rate\"",
+          p: [
+            "That is the method everybody knows, and the one the Jamnick review (2020) takes apart most clearly. Prescribing intensity as a fixed percentage of a maximal anchor — VO2max, maximum heart rate, maximal speed — has, according to its authors, little merit for provoking the disturbances specific to a given exercise domain.",
+            "The illustration is ours, not the study's: two runners with the same maximum heart rate do not have their thresholds in the same place. 80% falls above the threshold for one and below it for the other — same session on paper, different training.",
+            "The same review says where the sturdiest anchors are: there is, it writes, some evidence in favour of LT1, the gas exchange threshold and the ventilatory threshold to separate moderate from heavy. To separate heavy from severe, it retains only critical power and critical speed — most other common methods are not validated there.",
+          ],
+        },
+        {
+          h: "At, below or above the threshold: what intensity changes",
+          p: [
+            "The meta-analysis by Peric and colleagues (2026) asks the question directly: which intensity is associated with the largest improvements in the thresholds themselves? It pools 13 studies, 24 intervention groups and 338 participants.",
+            "For the aerobic threshold, the effect of intensity is significant (p = 0.017): training above the threshold is associated with the largest improvement (+38.7%), ahead of training below it (+18.4%) and training at it (+14.7%). For the anaerobic threshold, the effect is significant too (p = 0.008), but only the above-versus-below comparison comes out in the post-hoc analysis (p = 0.010); the gradient, which the authors themselves call descriptive, runs from +2.6% below to around +7% at and +12.2% above.",
+            "Its authors recommend individualised work above the threshold, reassessed regularly — noting that this holds only for the intensity ranges represented in the included studies. And they set the guardrail themselves: heterogeneity remains high (I² around 89% for the aerobic threshold, 53% for the anaerobic one), and they call for caution before any definitive recommendation.",
+          ],
+        },
+        {
+          h: "The word \"polarised\", and what it is really worth",
+          p: [
+            "You have certainly read that you should train \"polarised\": lots of very easy, a little very hard, nothing in between. The meta-analysis by Silva Oliveira and colleagues (2024), 17 studies and 437 participants, is more nuanced than the slogan.",
+            "It does come out superior to other intensity distributions for VO2peak (standardised mean difference of 0.24; 95% CI: 0.01 to 0.48 — the lower bound barely clears zero), and that superiority is concentrated in interventions shorter than 12 weeks (0.40) and in highly trained athletes (0.46).",
+            "But on everything else, nothing separates the models. On a time trial, the difference is -0.01 (95% CI: -0.28 to 0.25). And on speed or power at the threshold itself, it is 0.04 (95% CI: -0.21 to 0.29). Its authors conclude that it mainly improves aerobic power.",
+          ],
+        },
+        {
+          h: "What the studies do not show",
+          p: [
+            "First, the various \"thresholds\" do not point to the same spot. The study by Cerezuela-Espejo and colleagues (2018), in 22 trained runners, describes MLSS as a distinct physiological event, midway between the first and the second ventilatory threshold (bias of -2.0 km/h against the first, +2.3 km/h against the second), contrary to the traditional assumption. Depending on the anchor, the same runner does not have the same \"threshold\" speed.",
+            "Second, your threshold at the start is not your threshold at kilometre 30. The review by Jones (2024) points out that these anchors are not constants: critical power may fall by an average of 10% after two hours in the heavy domain. And that fall varies enormously from one person to the next, from under 1% to about 32%. That work is on cycling; it proposes adding this resistance to fatigue as a fourth pillar.",
+            "Finally, look at who was measured. The 22 runners in the Cerezuela-Espejo study are trained men; the Denadai and Greco review reasons about a homogeneous group of well-trained runners; and in Silva Oliveira, the advantage of the polarised model only shows up in highly trained athletes. None of this amounts to a personal prescription.",
+          ],
+        },
+        {
+          h: "What Pacevo does with the threshold",
+          p: [
+            "The app does not guess your threshold when it can measure it. Three sources, in this order: a lactate test you have entered, otherwise the critical speed computed by intervals.icu, otherwise 86% of your estimated MAS.",
+            "A test you have entered drives your paces for six months at most; beyond that, the coach goes back to its own measurements. Threshold 1 then caps your easy runs: easy pace stays at least 10 s/km slower than it. And when your threshold heart rate is known, the threshold heart-rate zone is anchored on it — 95 to 99% of that value — rather than on a percentage of max heart rate.",
+            "Finally, some of the threshold sessions are placed a little below the threshold — around 8 s/km, following the logic of the Norwegian method — while others, such as 3×8 min or 2×10 min, sit at threshold pace itself. That is a method choice, not a demonstrated result: the Peric meta-analysis pulls, for its part, towards work above the threshold.",
+          ],
+        },
+      ],
+    },
     "courir-dans-le-froid-et-la-nuit": {
       chapo:
         "Over a marathon, air temperature weighs more than any other climatic parameter, and it is above the optimum that speeds fall and withdrawal rates rise. The cold side, it does not describe. What it does document in winter lies elsewhere: your airways, and, once darkness falls, being recognised by a driver.",

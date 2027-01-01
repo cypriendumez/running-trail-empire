@@ -1,7 +1,7 @@
 import type { Lang } from "@/lib/i18n/translations";
 
 export const BLOG_CATS = ["ALL", "AI", "TRAINING", "NUTRITION", "HEALTH", "RACES", "GEAR"] as const;
-export const POST_KEYS = ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16", "p17", "p18"] as const;
+export const POST_KEYS = ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16", "p17", "p18", "p19"] as const;
 
 export type BlogDict = {
   heroEyebrow: string; heroTitleA: string; heroAccent: string; heroSubtitle: string;
@@ -35,6 +35,7 @@ const fr: BlogDict = {
     p16: { title: "Courir dans le froid et la nuit : voies respiratoires et visibilité", excerpt: "Ce que l'hiver met en jeu, côté littérature : tes voies respiratoires, et, la nuit, le fait d'être reconnu par un conducteur. Ce que six publications mesurent — et ce qu'elles ne disent pas." },
     p17: { title: "Quelle application de coaching running choisir en 2027 ? Six questions à poser", excerpt: "Un comparatif écrit par un éditeur ne vaut pas grand-chose. Six questions à poser à n'importe quelle application, la nôtre comprise, et nos réponses, limites incluses." },
     p18: { title: "Le sommeil, la séance que personne ne planifie", excerpt: "La méta-analyse de Lopes (2023) chiffre à -0,52 l'effet du manque de sommeil sur l'endurance, et d'autant plus que l'effort dure. Ce que la littérature mesure vraiment, ce qu'elle ne tranche pas, et ce que ta montre rate de tes nuits." },
+    p19: { title: "Le seuil lactique expliqué sans jargon : pourquoi ton plan le vise autant", excerpt: "Sur 5 km, 10 km, marathon et ultra, c'est la réponse lactique à l'effort qui semble prédire le mieux la performance, chez des coureurs bien entraînés (Denadai et Greco, 2022). Ce que le mot « seuil » recouvre vraiment, pourquoi un pourcentage de FC max ne le remplace pas, et ce que la littérature ne tranche pas." },
   },
 };
 
@@ -62,6 +63,7 @@ const en: BlogDict = {
     p16: { title: "Running in the cold and the dark: airways and being seen", excerpt: "What winter puts at stake, as far as the literature goes: your airways, and, after dark, being recognised by a driver. What six publications measure — and what they do not say." },
     p17: { title: "Which running coaching app to choose in 2027? Six questions to ask", excerpt: "A comparison written by one of the publishers isn't worth much. Six questions to put to any app, ours included, and our own answers, limits and all." },
     p18: { title: "Sleep: the session nobody puts on the calendar", excerpt: "Lopes' meta-analysis (2023) puts the effect of sleep deprivation on endurance at -0.52, and the longer the effort, the worse it gets. What the literature actually measures, what it leaves open, and what your watch misses about your nights." },
+    p19: { title: "The lactate threshold without the jargon: why your plan targets it so much", excerpt: "Over 5 km, 10 km, the marathon and ultras, the blood lactate response seems to be the best predictor of performance in well-trained runners (Denadai and Greco, 2022). What the word \"threshold\" actually covers, why a percentage of max heart rate is no substitute, and what the literature leaves open." },
   },
 };
 
@@ -89,6 +91,7 @@ const de: BlogDict = {
     p16: { title: "Laufen bei Kälte und Dunkelheit: Atemwege und Sichtbarkeit", excerpt: "Was im Winter laut Literatur auf dem Spiel steht: deine Atemwege — und nachts, von Fahrenden erkannt zu werden. Was sechs Publikationen messen — und was sie nicht sagen." },
     p17: { title: "Welche Lauf-Coaching-App 2027 wählen? Sechs Fragen, die du stellen solltest", excerpt: "Ein Vergleich aus der Feder eines Anbieters ist wenig wert. Sechs Fragen an jede App, auch an unsere, und unsere eigenen Antworten samt Grenzen." },
     p18: { title: "Schlaf: die Einheit, die niemand einplant", excerpt: "Die Metaanalyse von Lopes (2023) beziffert den Effekt von Schlafmangel auf die Ausdauer mit -0,52 — und je länger die Belastung, desto stärker. Was die Literatur wirklich misst, was sie offenlässt und was deine Uhr an deinen Nächten verpasst." },
+    p19: { title: "Die Laktatschwelle ohne Fachjargon: Warum dein Plan sie so sehr anvisiert", excerpt: "Über 5 km, 10 km, Marathon und Ultra scheint die Laktatantwort die Leistung bei gut trainierten Laufenden am besten vorherzusagen (Denadai und Greco, 2022). Was das Wort „Schwelle“ wirklich meint, warum ein Prozentsatz der maximalen Herzfrequenz sie nicht ersetzt, und was die Literatur offenlässt." },
   },
 };
 
@@ -116,6 +119,7 @@ const es: BlogDict = {
     p16: { title: "Correr con frío y de noche: vías respiratorias y visibilidad", excerpt: "Lo que el invierno pone en juego, según la literatura: tus vías respiratorias y, de noche, que un conductor te reconozca. Lo que miden seis publicaciones — y lo que no dicen." },
     p17: { title: "¿Qué aplicación de entrenamiento de running elegir en 2027? Seis preguntas que hacer", excerpt: "Una comparativa escrita por uno de los editores no vale gran cosa. Seis preguntas para cualquier aplicación, la nuestra incluida, y nuestras respuestas, con sus límites." },
     p18: { title: "El sueño, la sesión que nadie planifica", excerpt: "El metaanálisis de Lopes (2023) cifra en -0,52 el efecto de la falta de sueño sobre la resistencia, y tanto más cuanto más dura el esfuerzo. Lo que la literatura mide de verdad, lo que no zanja y lo que tu reloj no ve de tus noches." },
+    p19: { title: "El umbral de lactato sin jerga: por qué tu plan lo busca tanto", excerpt: "En 5 km, 10 km, maratón y ultra, la respuesta lactática al esfuerzo parece ser lo que mejor predice el rendimiento en corredores bien entrenados (Denadai y Greco, 2022). Qué significa de verdad la palabra «umbral», por qué un porcentaje de la FC máxima no lo sustituye y qué no zanja la literatura." },
   },
 };
 
@@ -143,6 +147,7 @@ const pt: BlogDict = {
     p16: { title: "Correr com frio e à noite: vias respiratórias e visibilidade", excerpt: "O que o inverno põe em jogo, segundo a literatura: as tuas vias respiratórias e, à noite, seres reconhecido por um condutor. O que seis publicações medem — e o que não dizem." },
     p17: { title: "Que aplicação de treino de corrida escolher em 2027? Seis perguntas a fazer", excerpt: "Um comparativo escrito por um dos editores não vale grande coisa. Seis perguntas para qualquer aplicação, a nossa incluída, e as nossas respostas, com os seus limites." },
     p18: { title: "O sono, a sessão que ninguém planeia", excerpt: "A meta-análise de Lopes (2023) cifra em -0,52 o efeito da falta de sono sobre a resistência, e tanto mais quanto mais longo for o esforço. O que a literatura mede realmente, o que não decide e o que o teu relógio não vê das tuas noites." },
+    p19: { title: "O limiar de lactato sem jargão: porque é que o teu plano o visa tanto", excerpt: "Em 5 km, 10 km, maratona e ultra, a resposta lactática ao esforço parece ser o que melhor prevê o desempenho em corredores bem treinados (Denadai e Greco, 2022). O que a palavra «limiar» significa realmente, porque é que uma percentagem da FC máxima não a substitui, e o que a literatura não decide." },
   },
 };
 
