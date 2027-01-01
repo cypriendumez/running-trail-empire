@@ -4,7 +4,8 @@ import { CATALOGUE, marques } from "@/lib/shop/catalogue";
 import { connues } from "@/lib/shop/publique";
 import { getPublicLang } from "@/lib/i18n/serverLang";
 import { texteGear } from "./gearI18n";
-import { COMPARATEUR_ACTIF } from "@/lib/shop/comparateurActif";
+import { notFound } from "next/navigation";
+import { COMPARATEUR_ACTIF, CATALOGUE_PUBLIC } from "@/lib/shop/comparateurActif";
 
 /**
  * L'INDEX PUBLIC DU COMPARATEUR.
@@ -15,6 +16,7 @@ import { COMPARATEUR_ACTIF } from "@/lib/shop/comparateurActif";
  * vit sur la fiche, qui est statique.
  */
 export async function generateMetadata(): Promise<Metadata> {
+  if (!CATALOGUE_PUBLIC) return {};
   const lang = await getPublicLang();
   return {
     title: texteGear(lang, "index.metaTitre", { n: CATALOGUE.length }),
@@ -24,6 +26,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function IndexChaussures() {
+  // Catalogue retiré (30/12/2026) : une vraie 404, pour que les moteurs l'oublient.
+  if (!CATALOGUE_PUBLIC) notFound();
   const lang = await getPublicLang();
   const t = (k: string, p?: Record<string, string | number>) => texteGear(lang, k, p);
   const parMarque = marques().map((marque) => ({

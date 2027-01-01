@@ -234,7 +234,7 @@ test("la montre branchée ne devient pas « non configurée » sur une panne", (
 test("la synchro du navigateur ne crée pas de doublons, dit chaque refus et les journalise", () => {
   const sync = codeNu("src/app/api/intervals/sync/route.ts");
   assert.match(sync, /if \(repli\.error\) return NextResponse\.json\([\s\S]{0,100}status: 503/, "des séances en base illisibles font tout réinsérer");
-  assert.match(sync, /\.update\(payload\)\.eq\("id", id\)[\s\S]{0,120}else syncErrors\.push\(/, "le refus d'une mise à jour de séance disparaît");
+  assert.match(sync, /\.update\(sansVides\(payload\)\)\.eq\("id", id\)\s*\.then[\s\S]{0,120}else syncErrors\.push\(/, "le refus d'une mise à jour de séance disparaît");
   assert.match(sync, /if \(!wellnessRes\.ok\) syncErrors\.push\(/, "un bien-être refusé passe pour « aucune mesure »");
   assert.match(sync, /journaliserRefus\(admin, \{ userId: user\.id, canal: "navigateur", failures: syncErrors \}\)/, "les refus de la synchro du navigateur n'atteignent pas error_logs");
   assert.match(codeNu("src/lib/intervals/refusSynchro.ts"), /navigateur: "\/api\/intervals\/sync"/);
@@ -321,7 +321,7 @@ test("l'onglet Sync dit « illisible » sur une panne, sans réessai qui survive
   assert.match(corps, /const d = await r\.json\(\);\s*if \(g !== generationStatut\.current\) return;/, "une vieille réponse écrase encore la nouvelle");
   assert.match(corps, /\.catch\(\(\) => \{\s*if \(g !== generationStatut\.current\) return;\s*setConfigured\(null\); setStatutIllisible\(true\);/, "une panne s'affiche « Non configuré », ou un vieil échec efface un succès");
   assert.match(corps, /useEffect\(\(\) => \(\) => \{ generationStatut\.current\+\+; \}, \[\]\)/, "une réponse arrivée après le démontage touche encore l'état");
-  assert.match(page, /const liaisonIllisible = statutIllisible \|\| polar === "illisible";/, "une panne du statut n'arrive plus à la pastille");
+  assert.match(page, /const liaisonIllisible = statutIllisible \|\| polar === "illisible" \|\| garmin === "illisible";/, "une panne du statut n'arrive plus à la pastille");
   assert.match(page, /const pastille = reliee === null \? \(liaisonIllisible \? "illisible" : "verif"\)[\s\S]*\{pastille === "illisible" \? d\["st\.illisible"\] : pastille === "verif" \? d\["st\.checking"\]/, "un statut illisible reste « Vérification… » pour toujours");
   const i18n = readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8");
   assert.equal(i18n.split('"st.illisible":').length - 1, 5, "le message manque dans une langue");

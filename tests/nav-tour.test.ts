@@ -45,7 +45,7 @@ function sansCommentaires(src: string): string {
     .replace(/(^|[^:])\/\/[^\n]*/g, "$1");
 }
 
-const SRC = sansCommentaires(readFileSync("src/app/page.tsx", "utf8"));
+const SRC = sansCommentaires(readFileSync("src/app/(accueil)/page.tsx", "utf8"));
 
 console.log("\n=== BARRE DE NAVIGATION : rien sur la tour Eiffel ===\n");
 

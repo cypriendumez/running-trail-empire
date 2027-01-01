@@ -5,12 +5,14 @@ import { estCoupureReseau, fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
+import { envoyerDefiGarmin, montreGarmin, type Defi } from "@/lib/garmin/envoiDirect";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { idDefi, lireFcMaxMontre, montreDe } from "@/lib/watch/intervals";
 import { etapeCardio, fenetreValide } from "@/lib/coach/fcCible";
 import { pilotageSensation } from "@/lib/health/effortMaximal";
 import { causeStable, journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
+import { exigeAcces } from "@/lib/billing/guard";
 
 const BASE = "https://intervals.icu/api/v1";
 
@@ -96,6 +98,10 @@ export async function POST(req: Request) {
   if (sansChrono) {
     return NextResponse.json({ ok: false, sansChrono, error: "En attendant l'avis d'un médecin, aucune cible n'est envoyée à ta montre." }, { status: 200 });
   }
+  // ⚠️ L'ENVOI SUR LA MONTRE EST DANS PREMIUM ET L'ESSAI (25/12/2026), comme le plan (`lib/billing/access`) et la page des
+  // tarifs le disent. Cette route était le seul envoi sans contrôle. Après la santé : un refus médical se dit d'abord.
+  const refus = await exigeAcces(supabase, user.id, "plan");
+  if (refus) return refus.reponse;
   // ⚠️ AUCUN REPLI SUR LES VARIABLES D'ENVIRONNEMENT — voir `lib/intervals/identifiants`.
   // Le `|| process.env.INTERVALS_ICU_*` qui était ici donnait le compte de l'ÉDITEUR à
   // tout athlète qui n'a pas branché sa montre : ses séances partaient sur le poignet
@@ -105,6 +111,17 @@ export async function POST(req: Request) {
   const API_KEY = ids?.apiKey;
 
   if (!ATHLETE_ID || !API_KEY) {
+    // Sans intervals.icu : le compte Garmin relié en direct, s'il y en a un (25/12/2026).
+    const g = await montreGarmin(user.id);
+    if (g.etat === "illisible") return NextResponse.json({ ok: false, inconnu: true, error: "Liaison Garmin illisible pour le moment. Réessaie dans une minute." }, { status: 503, headers: { "Retry-After": "60" } });
+    if (g.etat === "aRelier") return NextResponse.json({ ok: false, aRelier: true, error: "Garmin n'accepte plus l'accès de Pacevo : relie ton compte à nouveau, dans Sync Montre." }, { status: 200 });
+    if (g.etat === "sansAccord") return NextResponse.json({ ok: false, sansAccordEnvoi: true, error: "Autorise d'abord l'envoi vers ta montre, dans Sync Montre." }, { status: 200 });
+    if (g.etat === "prete") {
+      const defi: Defi = targetType === "hr" ? { type: "hr", nom: name, durationMin, hrZone, fenetre: fenetreValide(body.fcLo, body.fcHi) } : { type: "pace", nom: name, distanceKm, targetSeconds };
+      const r = await envoyerDefiGarmin(user.id, date, defi);
+      if (!r.ok) return NextResponse.json({ ok: false, error: "Le défi n'a pas pu être envoyé à ta montre pour le moment. Réessaie dans un instant." }, { status: 502 });
+      return NextResponse.json({ ok: true, date, name, marque: "Garmin", cible: r.cible, raison: null });
+    }
     return NextResponse.json({
       ok: false,
       needsSetup: true,

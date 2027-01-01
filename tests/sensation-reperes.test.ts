@@ -252,7 +252,9 @@ test("fiche « Vitesse » : les antécédents viennent de la lecture de santé, 
   assert.match(d, /const antecedents = \(lectSante\[2\]\.data as \{ health_conditions\?: unknown \} \| null\)\?\.health_conditions;/);
   assert.match(d, /lang, aujourdhui, testVmaExclu, qualiteExclue, effortMaxInterdit, sensation,/);
   // `lectSante[2]` est bien la lecture du profil et de ses antécédents.
-  assert.match(code("src/lib/health/testVmaAEviter.ts"), /sb\.from\("notifications"\)[^\n]*\n[^\n]*sb\.from\("notifications"\)[^\n]*\n\s*sb\.from\("profiles"\)\.select\("health_conditions"\)/);
+  assert.match(code("src/lib/health/testVmaAEviter.ts"), /sb\.from\("notifications"\)[^\n]*\n[^\n]*sb\.from\("notifications"\)[^\n]*\n\s*lireProfilSante\(sb, userId\),/);
+  // Les antécédents se lisent seuls : une colonne récente absente ne les rend jamais illisibles, une panne si.
+  assert.match(code("src/lib/health/testVmaAEviter.ts"), /async function lireProfilSante\([^\n]*\n[^\n]*\n\s*sb\.from\("profiles"\)\.select\("health_conditions"\)\.eq\("id", userId\)[\s\S]{0,400}?if \(km\.error\) return [^\n]*=== "42703" \? sante : km;/);
   const p = code("src/app/dashboard/indicateurs/[cle]/page.tsx");
   assert.match(p, /from\("profiles"\)\.select\("[^"]*\bhealth_conditions\b[^"]*"\)/, "la colonne health_conditions n'est pas lue");
   assert.match(p, /note=\{cle === "vitesse" && !fiche\.vide \? <NoteReperesSensation conditions=\{\(profil as \{ health_conditions\?: unknown \} \| null\)\?\.health_conditions\} lang=\{lang\} \/> : null\}/);

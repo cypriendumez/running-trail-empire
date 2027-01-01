@@ -3,7 +3,7 @@
 import { useState, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Target, X, Plus, StickyNote, Flag, Loader2, Trash2, ChevronLeft, ChevronRight, LayoutGrid, List, CalendarRange, CalendarDays, CalendarClock, CalendarOff, ListChecks, ArrowLeft, ChevronDown, AlertTriangle, Crown, Info, Ban } from "lucide-react";
+import { Check, Target, X, Plus, StickyNote, Flag, Loader2, Trash2, ChevronLeft, ChevronRight, LayoutGrid, List, CalendarRange, CalendarDays, CalendarClock, CalendarOff, ListChecks, ArrowLeft, ChevronDown, AlertTriangle, Crown, Info, Ban } from "lucide-react";
 import Link from "next/link";
 import { RenfoGuide } from "@/components/training/RenfoGuide";
 import { guideRenfoAffiche } from "@/lib/coach/guideRenfo";
@@ -22,6 +22,10 @@ import { absencesDe, type Absence } from "@/lib/coach/absences";
 import { decaleJour } from "@/lib/streak/compute";
 import { AvisCoach } from "@/components/training/AvisCoach";
 import { formatDateCivile } from "@/lib/time/fuseau";
+import { semainesFaites, lienSeanceFaite, dureeFaite, type SeanceFaite } from "@/lib/calendrier/faites";
+import { FAITES_T } from "./faitesI18n";
+import { isRun } from "@/lib/intervals/sport";
+import { fill } from "@/lib/i18n/base";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import type { RappelAffiche } from "@/lib/coach/rappelPremium";
 import { nomPhase } from "@/lib/plans/phasesI18n";
@@ -72,6 +76,8 @@ export type CoachState = {
   /** La séance de qualité a été SAUVÉE par le plancher « préparation en cours » : elle
    *  est raccourcie. Sans ce champ, l'athlète lisait « (allégée) » sans savoir pourquoi. */
   qualityFloored?: boolean;
+  /** Pas de séance dure à cause du départ, pas de la fatigue : le motif le dit déjà. */
+  sansDure?: boolean;
   /** Séances de qualité prescrites et NON faites ces sept derniers jours. Le plan ne les
    *  rattrape pas : on le dit, sinon la séance disparaît sans explication. */
   qualiteManquee?: string[];
@@ -136,7 +142,7 @@ function sessionDetail(type: string, detail: string): SessionDetail | null {
 /** Une seule référence : un `[]` par défaut, neuf à chaque rendu, relancerait la resynchronisation sans fin. */
 const AUCUN_BLOQUE: CalBloque[] = [];
 
-export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bloques: bloquesProp = AUCUN_BLOQUE, joursCourus = null, joursDispo = null, absencesOuvertes = false, races: racesProp = [], coachState = null, rappelPremium = null, weekStart = "mon", units = "metric", warmupMin = 15, cooldownMin = 10, enPanne = false, realismeMasque = null, vueParDefaut = "month" }: { sessions: Planned[]; notes?: CalNote[]; bloques?: CalBloque[]; /** Jours courus (AAAA-MM-JJ), pour l'effet d'une absence. */ joursCourus?: string[] | null; joursDispo?: number[] | null; /** Déclarer une absence : formules payantes et essai (la route le vérifie aussi). */ absencesOuvertes?: boolean; races?: CalRace[]; coachState?: CoachState | null; /** Ce que Premium aurait changé à ce plan (Starter seulement, décidé par la page). */ rappelPremium?: RappelAffiche | null; weekStart?: "mon" | "sun"; units?: UnitSystem; warmupMin?: number; cooldownMin?: number; /** La lecture des séances a ÉCHOUÉ : le mois est vide par accident, pas parce qu'il n'y a rien. */ enPanne?: boolean; /** Clé de l'avertissement de réalisme que l'athlète a choisi de ne plus voir (réglages). */ realismeMasque?: string | null; /** Vue ouverte à l'arrivée : « agenda » sur téléphone (décidé côté serveur, donc sans clignotement). */ vueParDefaut?: "month" | "agenda" }) {
+export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bloques: bloquesProp = AUCUN_BLOQUE, joursCourus = null, faites = null, joursDispo = null, absencesOuvertes = false, races: racesProp = [], coachState = null, rappelPremium = null, weekStart = "mon", units = "metric", warmupMin = 15, cooldownMin = 10, enPanne = false, realismeMasque = null, vueParDefaut = "month" }: { sessions: Planned[]; /** Séances déjà faites (les plus récentes) ; `null` : lecture en panne. */ faites?: SeanceFaite[] | null; notes?: CalNote[]; bloques?: CalBloque[]; /** Jours courus (AAAA-MM-JJ), pour l'effet d'une absence. */ joursCourus?: string[] | null; joursDispo?: number[] | null; /** Déclarer une absence : formules payantes et essai (la route le vérifie aussi). */ absencesOuvertes?: boolean; races?: CalRace[]; coachState?: CoachState | null; /** Ce que Premium aurait changé à ce plan (Starter seulement, décidé par la page). */ rappelPremium?: RappelAffiche | null; weekStart?: "mon" | "sun"; units?: UnitSystem; warmupMin?: number; cooldownMin?: number; /** La lecture des séances a ÉCHOUÉ : le mois est vide par accident, pas parce qu'il n'y a rien. */ enPanne?: boolean; /** Clé de l'avertissement de réalisme que l'athlète a choisi de ne plus voir (réglages). */ realismeMasque?: string | null; /** Vue ouverte à l'arrivée : « agenda » sur téléphone (décidé côté serveur, donc sans clignotement). */ vueParDefaut?: "month" | "agenda" }) {
   const { t, lang } = useT();
   // LA SÉANCE EST AFFICHÉE DANS LA LANGUE DE L'ATHLÈTE, résolue ICI et pas au serveur :
   // le sélecteur de langue est instantané et ne recharge pas la page. `type` n'est jamais
@@ -266,6 +272,20 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
     return [...set].filter((k) => k >= todayKey).sort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessions, notes, races, bloques]);
+
+  // Les séances déjà faites, par semaine (24/12/2026) : le calendrier ne montrait que le plan.
+  const txFaites = FAITES_T[lang] ?? FAITES_T.fr;
+  const semainesDejaFaites = useMemo(() => (faites ? semainesFaites(faites, todayKey, weekStart) : null), [faites, todayKey, weekStart]);
+  const faitesParJour = useMemo(() => {
+    // Ce qui a été fait ce jour-là, pas un simple « fait » : une marche le jour d'un fractionné ne vaut pas le fractionné.
+    const m: Record<string, { km: number; secondes: number }> = {};
+    for (const sem of semainesDejaFaites ?? []) for (const f of sem.seances) {
+      const j = (m[f.date] ??= { km: 0, secondes: 0 });
+      if (isRun(f.sport)) j.km += f.distanceKm ?? 0;
+      j.secondes += f.secondes ?? 0;
+    }
+    return m;
+  }, [semainesDejaFaites]);
 
   const daySessions = sel ? coachByDate[sel] ?? [] : [];
   // Quand la journée est doublée, le panneau affiche UNE séance à la fois avec un
@@ -425,6 +445,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
           {s.detail && (() => {
             const resume = dense ? (sessionDetail(s.type, s.detail)?.mode === "wrapped"
               ? extractBody(s.detail) : s.detail) : s.detail;
+            // En agenda, le texte entier : ses consignes de santé et de météo sont à la FIN, une coupure les cacherait (28/12/2026).
             return resume ? (
               <div className={`mt-0.5 whitespace-pre-line leading-snug text-zinc-500 ${dense ? "line-clamp-2 text-[10px]" : "text-xs"}`}>{resume}</div>
             ) : null;
@@ -511,19 +532,30 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
                   {coach.tags.map((tg) => <span key={tg} className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-white/90 ring-1 ring-white/15">{tg}</span>)}
                 </div>
               )}
+              {/* Le pourquoi reste TOUJOURS en clair : c'est lui qui porte « douleur signalée, consulte un médecin » et les
+                  consignes de course (relecture du 28/12/2026). Seules les sensations se déplient sur téléphone. */}
               {coach.why && <div className="mt-3 max-w-2xl rounded-xl bg-white/10 p-3 text-sm leading-relaxed text-white/90 ring-1 ring-white/15"><b>{t("cal.panel.why")}&nbsp;:</b> {coach.why}</div>}
-              {coach.feel && <div className="mt-2 flex max-w-2xl items-start gap-2 text-sm leading-relaxed text-white/80"><Target className="mt-0.5 h-4 w-4 flex-shrink-0 text-white/60" strokeWidth={1.5} /><span><b className="text-white">{t("cal.panel.feel")}&nbsp;:</b> {coach.feel}</span></div>}
+              {coach.feel && (
+                <details className="group mt-2 rounded-xl bg-white/10 ring-1 ring-white/15 sm:hidden">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 text-sm font-semibold text-white [&::-webkit-details-marker]:hidden">
+                    {t("cal.panel.feel")}
+                    <ChevronDown className="h-4 w-4 text-white/60 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <p className="px-3 pb-3 text-sm leading-relaxed text-white/90">{coach.feel}</p>
+                </details>
+              )}
+              {coach.feel && <div className="mt-2 hidden max-w-2xl items-start gap-2 text-sm leading-relaxed text-white/80 sm:flex"><Target className="mt-0.5 h-4 w-4 flex-shrink-0 text-white/60" strokeWidth={1.5} /><span><b className="text-white">{t("cal.panel.feel")}&nbsp;:</b> {coach.feel}</span></div>}
               {coach.ia && <p data-ai-generated className="mt-2 max-w-2xl text-xs text-white/70">{mentionPlanIa(lang)}</p>}
             </>
           ) : (
             /* Présentation par défaut du calendrier */
             <>
-              <span className="inline-flex items-center gap-1.5 text-[13px] text-emerald-100/75">
+              <span className="hidden items-center gap-1.5 text-[13px] text-emerald-100/75 sm:inline-flex">
                 <CalendarDays className="h-4 w-4" strokeWidth={1.5} />
                 {t("cal.eyebrow")}
               </span>
               <h1 className="mt-2 text-xl font-semibold tracking-tight sm:mt-3 sm:text-3xl">{t("cal.title")}</h1>
-              <p className="mt-1 max-w-2xl text-[13.5px] leading-snug text-white/85 sm:mt-1.5 sm:text-[15px] sm:leading-relaxed">{t("cal.subtitle")}</p>
+              <p className="mt-1.5 hidden max-w-2xl text-[15px] leading-relaxed text-white/85 sm:block">{t("cal.subtitle")}</p>
               <div className="mt-3 flex flex-wrap gap-1.5 sm:mt-4 sm:gap-2">
                 {heroChips.map((c, i) => (
                   <span key={i} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[12px] font-semibold sm:px-3 sm:py-1.5 sm:text-[13px] text-white/90 ring-1 ring-white/15">
@@ -566,7 +598,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
       <BandeauAbsences aujourdhui={todayKey} absences={absences} vu={vuParLeCoach} courses={coursesAVenir} busy={busy} onAnnuler={annulerAbsence} />
 
       {/* Légende des types de séance */}
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl border border-zinc-100 bg-zinc-50/60 px-4 py-2.5">
+      <div className="mb-4 hidden flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl border border-zinc-100 bg-zinc-50/60 px-4 py-2.5 sm:flex">
         <span className="text-xs font-medium text-zinc-400">{t("cal.legend")}</span>
         {LEGEND_ORDER.map((cat) => (
           <span key={cat} className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600">
@@ -627,6 +659,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
                               </div>
                               <div className="flex flex-1 flex-col gap-1">
                                 {daySess.map((s, i) => <SessionCard key={i} s={s} dense />)}
+                                {faitesParJour[key] && <div className="flex items-center gap-1 rounded-lg bg-emerald-50 px-1.5 py-1 text-[10px] font-semibold text-emerald-800"><Check className="h-3 w-3 flex-shrink-0" /><span className="truncate">{faitesParJour[key].km > 0 ? fmtDistance(faitesParJour[key].km, units, lang) : faitesParJour[key].secondes > 0 ? dureeFaite(faitesParJour[key].secondes) : txFaites.fait}</span></div>}
                                 {dayRaces.map((r) => (
                                   <div key={r.id} className="flex items-center gap-1 rounded-lg bg-amber-100 px-1.5 py-1 text-[10px] font-semibold text-amber-800"><Flag className="h-3 w-3 flex-shrink-0" /><span className="truncate">{r.name}</span></div>
                                 ))}
@@ -811,6 +844,44 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
           </div>
         </div>
       )}
+
+      {/* ── Déjà fait : les séances enregistrées des huit dernières semaines, semaine par semaine ── */}
+      <section className="mt-6" aria-labelledby="cal-faites">
+        <h2 id="cal-faites" className="mb-2 text-sm font-semibold text-zinc-900">{txFaites.titre}</h2>
+        {semainesDejaFaites === null ? (
+          <p className="text-sm text-zinc-500">{txFaites.panne}</p>
+        ) : semainesDejaFaites.length === 0 ? (
+          <p className="text-sm text-zinc-500">{txFaites.vide}</p>
+        ) : (
+          <div className="space-y-2">
+            {semainesDejaFaites.map((sem, i) => (
+              <details key={sem.debut} open={i === 0} className="group rounded-2xl border border-zinc-200 bg-white">
+                <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
+                  <span className="min-w-0 truncate text-sm font-medium text-zinc-900 first-letter:uppercase">{t("cal.weekOf", { date: formatDateCivile(sem.debut, lang, { day: "numeric", month: "short" }) })}</span>
+                  <span className="flex flex-shrink-0 items-center gap-2 text-xs tabular-nums text-zinc-500">
+                    {[fill(sem.seances.length > 1 ? txFaites.plusieurs : txFaites.une, { n: sem.seances.length }), sem.secondes != null ? dureeFaite(sem.secondes) : ""].filter(Boolean).join(" · ")}
+                    <ChevronDown className="h-4 w-4 text-zinc-400 transition-transform group-open:rotate-180" />
+                  </span>
+                </summary>
+                <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
+                  {sem.seances.map((f, j) => (
+                    <li key={`${f.date}-${j}`}>
+                      <Link href={lienSeanceFaite(f)} className="flex min-h-[48px] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-zinc-50">
+                        <span className="w-14 flex-shrink-0 text-xs text-zinc-500 first-letter:uppercase">{formatDateCivile(f.date, lang, { weekday: "short", day: "numeric" })}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium text-zinc-900">{f.title?.trim() || txFaites.sansTitre}</span>
+                        <span className="flex-shrink-0 text-xs tabular-nums text-zinc-500">
+                          {[(f.distanceKm ?? 0) > 0 ? fmtDistance(f.distanceKm, units, lang) : "", (f.secondes ?? 0) > 0 ? dureeFaite(f.secondes as number) : ""].filter(Boolean).join(" · ")}
+                        </span>
+                        <ChevronRight className="h-4 w-4 flex-shrink-0 text-zinc-300" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+          </div>
+        )}
+      </section>
       </div>
     </div>
   );
@@ -859,6 +930,8 @@ function CoachWhy({ state, rappel = null, lang, t, sessions, realismeMasque = nu
   const easedQuality = !noQuality && Boolean(state.qualityFloored);
   const reasons = (state.reasons ?? []).filter(Boolean);
   const hasObjective = Boolean(state.objective?.race);
+  // « Il reprend dès que la fatigue redescend » : faux quand il faut seulement courir quelques semaines (relecture, 26/12/2026).
+  const suiteObjectif = hasObjective && !(noQuality && state.sansDure);
   const warnings = (state.warnings ?? []).filter(Boolean);
   const cle = cleRealisme(state.objective, warnings);
   const realismeCache = estMasque(masqueLocal ?? realismeMasque, cle);
@@ -1014,11 +1087,11 @@ function CoachWhy({ state, rappel = null, lang, t, sessions, realismeMasque = nu
         </div>
       )}
 
-      {(noQuality || easedQuality) && (hasObjective || nextQuality.length > 0) ? (
+      {(noQuality || easedQuality) && (suiteObjectif || nextQuality.length > 0) ? (
         <div className={`mt-2 text-sm leading-relaxed ${tone.body}`}>
           {/* L'intro et ses motifs sont déjà dans le résumé : les répéter ici ferait doublon
               au dépliage. */}
-          {hasObjective && <p className="mt-1.5">{t(noQuality ? "cal.why.noQualityTail" : "cal.why.easedQualityTail", { race })}</p>}
+          {suiteObjectif && <p className="mt-1.5">{t(noQuality ? "cal.why.noQualityTail" : "cal.why.easedQualityTail", { race })}</p>}
           {nextQuality.length > 0 && (
             <p className="mt-1.5"><span className="font-semibold">{t("cal.why.nextWeek")} :</span> {nextQuality.join(" + ")}</p>
           )}

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { COLONNES_ACCES, profilPeut } from "@/lib/billing/access";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { configurationOAuth } from "@/lib/intervals/oauth";
 import { premierImportDu } from "@/lib/intervals/premierImport";
@@ -34,7 +35,7 @@ export async function GET() {
 
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("intervals_athlete_id, intervals_api_key")
+    .select(`intervals_athlete_id, intervals_api_key, ${COLONNES_ACCES}`)
     .eq("id", user.id)
     .single();
   // ⚠️ UNE PANNE N'EST PAS « NON CONFIGURÉ » (08/11/2026). L'erreur n'était pas lue : une
@@ -51,7 +52,7 @@ export async function GET() {
   // et l'erreur est LUE : un compte illisible répond `null`, pas « rien en base ».
   const seances = configured
     ? await supabase.from("workouts").select("id", { count: "exact", head: true })
-        .eq("user_id", user.id).not("external_id", "is", null).not("external_id", "like", "polar:%")
+        .eq("user_id", user.id).not("external_id", "is", null).not("external_id", "like", "polar:%").not("external_id", "like", "garmin:%").not("external_id", "like", "hammerhead:%").not("external_id", "like", "wahoo:%")
     : null;
   const premierImport = premierImportDu(configured, seances);
 
@@ -63,7 +64,7 @@ export async function GET() {
   let derniereSeance: { recueLe: string; date: string } | null | "illisible" = null;
   if (configured) {
     const { data: d, error: eDerniere } = await supabase.from("workouts").select("created_at, date")
-      .eq("user_id", user.id).not("external_id", "is", null).not("external_id", "like", "polar:%")
+      .eq("user_id", user.id).not("external_id", "is", null).not("external_id", "like", "polar:%").not("external_id", "like", "garmin:%").not("external_id", "like", "hammerhead:%").not("external_id", "like", "wahoo:%")
       // Un fichier GPX déposé à la main n'est pas une séance venue de la montre (« Montre reliée » serait faux).
       .not("external_id", "like", "gpx:%")
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -73,5 +74,5 @@ export async function GET() {
   // `oauth` : le bouton « Autoriser Pacevo sur intervals.icu » peut-il être proposé ? Seulement
   // quand l'identifiant ET le secret de l'application sont dans l'environnement — sinon il
   // mènerait à une erreur. Un booléen : rien de l'application ne sort.
-  return NextResponse.json({ configured, source: configured ? "profile" : null, oauth: !!configurationOAuth(), derniereSeance, premierImport });
+  return NextResponse.json({ configured, source: configured ? "profile" : null, oauth: !!configurationOAuth(), derniereSeance, premierImport, envoiCompris: profilPeut(profile, "plan") });
 }

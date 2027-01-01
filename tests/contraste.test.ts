@@ -69,7 +69,7 @@ test("les couleurs écartées échouaient bien — la correction avait une raiso
 });
 
 test("la page d'accueil n'emploie plus de gris illisible sur fond clair", () => {
-  const src = readFileSync("src/app/page.tsx", "utf8");
+  const src = readFileSync("src/app/(accueil)/page.tsx", "utf8");
   assert.equal([...src.matchAll(/text-zinc-400/g)].length, 0,
     "text-zinc-400 est revenu sur la page d'accueil : 2,56:1 sur blanc");
   /**

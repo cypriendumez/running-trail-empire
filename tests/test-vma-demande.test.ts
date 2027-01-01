@@ -11,9 +11,10 @@ process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { PlanDay } from "../src/lib/ai/autoPlan";
-import {
+import { longuesPourLui,
   placerTestVma, demandeEnCours, jourDeLaDemande, TEST_VMA_REFAIT, DUREE_DEMANDE_JOURS, TYPE_TEST_VMA_DEMANDE,
 } from "../src/lib/coach/testVmaDemande";
+import { allegerApresLongue } from "../src/lib/coach/allegerApresLongue";
 import { testVmaAEviterDe } from "../src/lib/health/testVmaAEviter";
 import { TYPES_NOTIFIES } from "../src/lib/notifications/panneau";
 import { jourVouluDe, jourVouluValide } from "../src/lib/coach/testVmaDemande";
@@ -63,6 +64,107 @@ test("pas de séance VMA (seuil seul, budget à zéro, semaine allégée) : pas 
   assert.equal(placerTestVma(footings, j(0), SANS_COURSE, TEST_VMA_REFAIT).date, null, "jamais à la place d'un footing");
 });
 
+test("une journée longue POUR LUI : 45 min, 1,3 fois l'habitude, et 90 min ou les trois quarts de la plus longue du mois", () => {
+  const un = (m: number, km?: number) => ({ date: j(0), duration_seconds: m * 60, distance_km: km ?? null });
+  const mois = (...minutes: number[]) => minutes.map((m, k) => ({ date: j(-1 - 2 * k), duration_seconds: m * 60, distance_km: null }));
+  const lu = (couru: ReturnType<typeof un>[], avant: ReturnType<typeof mois>) => longuesPourLui([...couru, ...avant], j(0));
+  const m100 = mois(40, 60, 40, 40, 100, 40, 40, 60, 40, 40);
+  assert.deepEqual(lu([un(75)], m100), [j(0)]); assert.deepEqual(lu([un(40), un(35)], m100), [j(0)], "deux sorties le même jour s'additionnent");
+  assert.deepEqual(lu([un(74)], m100), [], "1,3 fois l'habitude ne suffit pas : c'est un gros footing");
+  assert.deepEqual(lu([un(100)], mois(80, 80, 80, 80)), [], "tous les jours 80 min : 100 n'est pas une sortie longue");
+  assert.deepEqual(lu([un(44)], mois(25, 25, 25, 25)), [], "moins de 45 min");
+  // Une grande sortie dans le mois ne cache plus les suivantes : 4 h de trail la veille, puis 2 h 50.
+  const trail = mois(240, 70, 60, 60, 240, 70, 60, 60);
+  assert.deepEqual(lu([un(170)], trail), [j(0)]); assert.deepEqual(lu([un(90)], trail), [j(0)]); assert.deepEqual(lu([un(89)], trail), []);
+  // Deux sorties par semaine : l'habitude est la courte, pas la sortie longue elle-même.
+  assert.deepEqual(lu([un(86)], mois(86, 46, 86, 46, 86, 46, 86, 46)), [j(0)]);
+  // Au-delà de 28 jours, plus rien ne compte ; sans aucune sortie dans le mois, la durée seule.
+  const vieux = [{ date: j(-29), duration_seconds: 100 * 60, distance_km: null }];
+  assert.deepEqual(lu([un(70)], [...mois(40, 60, 40, 40, 40, 60), ...vieux]), [j(0)]);
+  assert.deepEqual(lu([un(89)], vieux), []); assert.deepEqual(lu([un(90)], vieux), [j(0)]);
+  assert.deepEqual(longuesPourLui([...m100, { date: j(0), duration_seconds: null }], j(0)), [], "sans durée, rien n'est supposé");
+});
+
+test("un footing PRÉVU et suivi, à 20 % près, n'est jamais une longue sortie ; une journée doublée se lit une fois", () => {
+  const mois = [50, 50, 50, 50, 100, 50, 50, 50].map((m, k) => ({ date: j(-1 - 2 * k), duration_seconds: m * 60, distance_km: m / 5.5 }));
+  const lu = (km: number, min: number, ...prevues: { sessionType: string; moment?: string; tags?: string[] }[]) =>
+    longuesPourLui([{ date: j(0), duration_seconds: min * 60, distance_km: km }, ...mois], j(0), prevues.map((p) => ({ date: j(0), ...p }))).length;
+  const footing = { sessionType: "Endurance", tags: ["Endurance", "Z2", "16 km"] };
+  assert.equal(lu(16, 91), 1, "rien de prévu : longue"); assert.equal(lu(16, 91, footing), 0, "prévu et suivi");
+  assert.equal(lu(19.2, 110, footing), 0, "20 % de plus"); assert.equal(lu(19.3, 110, footing), 1, "au-delà, il a couru autre chose");
+  // La durée aussi (allure habituelle 5'30, donc 88 min prévues) : en montagne, 16 km en 2 h 45 ne sont plus ce footing ; 15 % plus lent (chaleur), si.
+  assert.equal(lu(16, 165, footing), 1); assert.equal(lu(16, 101, footing), 0); assert.equal(lu(16, 114, footing), 0); assert.equal(lu(16, 115, footing), 1);
+  // L'allure habituelle est la médiane des 28 jours : deux sorties de sentier, une très rapide ou une vieille sortie lente ne la changent pas.
+  const jours = (...allures: number[]) => allures.map((al, k) => ({ date: j(-1 - 2 * k), duration_seconds: 50 * 60, distance_km: 50 / al }));
+  const avec = (avant: { date: string; duration_seconds: number; distance_km: number }[], min: number, km = 16) => longuesPourLui([{ date: j(0), duration_seconds: min * 60, distance_km: km }, ...avant], j(0), [{ date: j(0), ...footing }]).length;
+  assert.equal(avec(jours(5.5, 5.5, 5.5, 5.5, 9.5, 9.5, 4), 116), 1); assert.equal(avec(jours(5.5, 5.5, 5.5, 5.5, 9.5, 9.5, 4), 113), 0);
+  assert.equal(avec(jours(5.5, 9.5), 165), 0, "autant de sentier que de route : son allure est aussi celle du sentier");
+  const lentes = [-29, -31, -33].map((k) => ({ date: j(k), duration_seconds: 50 * 60, distance_km: 50 / 9.5 }));
+  assert.equal(avec([...jours(5.5, 5.5), ...lentes], 165), 1, "au-delà de 28 jours, plus rien ne compte");
+  assert.equal(avec(jours(5.5, 5.5, 5.5), 116, 19), 1, "la durée se compare aux kilomètres PRÉVUS");
+  const sansKm = mois.map((c) => ({ ...c, distance_km: null })), prevu = [{ date: j(0), ...footing }];
+  assert.deepEqual(longuesPourLui([{ date: j(0), duration_seconds: 9900, distance_km: 16 }, ...sansKm], j(0), prevu), [], "aucune allure connue : la distance seule");
+  assert.equal(lu(16, 91, { sessionType: "Récup", tags: ["Récup", "Z1", "40 min"] }), 1); assert.equal(lu(16, 91, { sessionType: "Récup", tags: ["76 min"] }), 0);
+  for (const sessionType of ["Sortie longue", "Repos", "Renfo", "VMA"]) assert.equal(lu(16, 91, { ...footing, sessionType }), 1, `${sessionType} : une longue sortie reste une longue sortie`);
+  assert.equal(lu(16, 91, footing, { sessionType: "Renfo", tags: ["Renfo"] }), 0, "le renforcement du jour n'y change rien");
+  // Le soir porte la distance des DEUX footings : 16 km en tout, pas 16 de plus le matin.
+  const matin = { sessionType: "Endurance", moment: "matin", tags: ["Endurance", "Z1", "Matin", "9 km"] }, soir = { ...footing, moment: "soir" };
+  assert.equal(lu(16, 91, soir, matin), 0); assert.equal(lu(22, 125, soir, matin), 1);
+  assert.equal(lu(16, 91, { sessionType: "Endurance", tags: [] }), 1, "prévu sans distance ni durée : rien n'est supposé");
+});
+
+test("le jour où le coach allège, pas de « 6 min à fond » : ni à la place d'une VMA raccourcie, ni sur le jour choisi", () => {
+  // Constaté en rejouant 4 h 30 de sommeil : « Séance VMA (allégée) » du matin remplacée par le test (29/12/2026).
+  const plan = (vma: number, o: Partial<PlanDay> = {}): PlanDay[] => [0, 1, 2, 3, 4, 5, 6].map((n) => (n === vma ? jourPlan(n, "VMA", o) : jourPlan(n, n % 2 ? "Repos" : "Endurance")));
+  const pose = (s: PlanDay[], ctx: object, deja: string | null = null, o: object = {}) => placerTestVma(s, j(0), { ...SANS_COURSE, ...ctx }, TEST_VMA_REFAIT, deja, o).date;
+  const feu = (level: string) => ({ readiness: { level } });
+  // Témoins : la même semaine, feu vert ou jaune, porte bien le test.
+  for (const f of ["vert", "jaune"]) assert.equal(pose(plan(0), feu(f), j(0)), j(0), `feu ${f}`);
+  assert.equal(pose(plan(0), { bilanMatin: { allege: false } }, j(0)), j(0), "bilan du matin correct");
+  // La VMA raccourcie, d'aujourd'hui ou de plus tard dans la semaine : jamais remplacée.
+  const courte = { title: "Séance VMA (allégée)" };
+  for (const n of [0, 3]) for (const deja of [null, j(n)]) assert.equal(pose(plan(n, courte), {}, deja), null, `VMA raccourcie à J+${n}`);
+  // Le jour même sous feu orange, rouge ou mauvais bilan : pas de test, même sur un titre sans mention.
+  for (const c of [feu("orange"), feu("rouge"), { bilanMatin: { allege: true } }]) {
+    assert.equal(pose(plan(0), c, j(0)), null, `VMA du jour, ${JSON.stringify(c)}`);
+    assert.equal(pose([0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n ? "Repos" : "Seuil")), c, j(0)), null, `seuil du jour, ${JSON.stringify(c)}`);
+    // Un jour simple choisi par le coureur : le test attend la VMA de la semaine.
+    assert.equal(pose(plan(4), c, j(0), { jourVoulu: j(0) }), j(4), `jour choisi, ${JSON.stringify(c)}`);
+    // Le feu d'aujourd'hui ne dit rien des jours suivants.
+    assert.equal(pose(plan(4), c, j(4)), j(4), `test de J+4, ${JSON.stringify(c)}`);
+  }
+  assert.equal(pose(plan(4), {}, j(0), { jourVoulu: j(0) }), j(0), "témoin : le jour choisi, sans fatigue");
+  // VMA raccourcie ce matin seulement, test choisi plus tard : elle devient le footing, le test garde son jour.
+  assert.equal(pose(plan(0, courte), feu("orange"), j(4), { jourVoulu: j(4) }), j(4), "échange avec la VMA raccourcie du jour");
+  // Raccourcie pour toute la semaine (étiquette), ou un autre jour : le test ne la prend pas.
+  assert.equal(pose(plan(0, { ...courte, tags: ["VMA", "Qualité", "Allégée"] }), feu("orange"), j(4), { jourVoulu: j(4) }), null, "semaine allégée");
+  assert.equal(pose(plan(2, courte), {}, j(4), { jourVoulu: j(4) }), null, "VMA raccourcie d'un autre jour");
+});
+
+test("le lendemain seul : la séance dure devient un footing facile, un double seuil n'en laisse qu'un, rien d'autre ne bouge", () => {
+  const plan = [jourPlan(0, "Repos"), jourPlan(1, "Seuil", { moment: "matin" }), jourPlan(1, "Seuil", { moment: "soir" }), jourPlan(2, "VMA"), jourPlan(3, "Sortie longue")];
+  const o = { date: j(0), km: 0, allureFacile: "6'00", lendemainSeul: true }, r = allegerApresLongue(plan, o);
+  assert.deepEqual(r.map((d) => d.type), ["Repos", "Récup", "VMA", "Sortie longue"]);
+  assert.deepEqual([r[0], r[2], r[3]], [plan[0], plan[3], plan[4]]); assert.match(r[1].why, /^Tu viens de courir longtemps/);
+  assert.equal(new Set([r[1].why, ...Object.values(r[1].i18n ?? {}).map((t) => t!.why)]).size, 5, "cinq langues");
+  assert.deepEqual(allegerApresLongue(r, o), r, "idempotent");
+  const facile = [jourPlan(1, "Endurance"), jourPlan(1, "Renfo", { moment: "soir" }), jourPlan(2, "Sortie longue")];
+  assert.deepEqual(allegerApresLongue(facile, o), facile, "sans séance dure le lendemain, le plan est intact");
+  const renfo = [jourPlan(1, "VMA"), jourPlan(1, "Renfo", { moment: "soir" })];
+  assert.deepEqual(allegerApresLongue(renfo, o)[1], renfo[1], "le renforcement du même jour reste");
+});
+
+test("jamais le lendemain d'un jour dur couru (`joursDurs`), au jour choisi, au jour déjà posé ou sur la séance VMA", () => {
+  const veille = { joursDurs: new Set([j(0)]) };
+  assert.equal(placerTestVma(semaine(), j(1), SANS_COURSE, TEST_VMA_REFAIT).date, j(1), "précondition : la VMA est le jour 1");
+  assert.equal(placerTestVma(semaine(), j(1), SANS_COURSE, TEST_VMA_REFAIT, null, veille).date, null, "sur la séance VMA");
+  assert.equal(placerTestVma(semaine(), j(1), SANS_COURSE, TEST_VMA_REFAIT, j(1), veille).date, null, "déjà posé");
+  const plusTard = [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n === 4 ? "VMA" : "Endurance"));
+  assert.equal(placerTestVma(plusTard, j(1), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(1) }).date, j(1), "précondition : le jour choisi convient");
+  assert.equal(placerTestVma(plusTard, j(1), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(1), ...veille }).date, j(4), "au jour choisi : la VMA suivante");
+  assert.equal(placerTestVma(plusTard, j(1), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(2), ...veille }).date, j(2), "le surlendemain reste permis");
+});
+
 test("jamais un jour doublé, un jour déjà couru, ni le lendemain d'une course de la semaine", () => {
   assert.equal(placerTestVma(semaine(), j(2), SANS_COURSE, TEST_VMA_REFAIT).date, null, "la VMA est avant `from` (jour déjà couru)");
   const doublee = [...semaine().filter((d) => d.date !== j(1)), jourPlan(1, "VMA", { moment: "matin" }), jourPlan(1, "Endurance", { moment: "soir" })];
@@ -87,6 +189,54 @@ test("un test déjà posé garde sa date tant qu'elle porte la séance VMA, sino
   const deuxVma = semaine().map((d) => (d.date === j(3) ? jourPlan(3, "VMA") : d));
   assert.equal(placerTestVma(deuxVma, j(0), SANS_COURSE, TEST_VMA_REFAIT, j(3)).date, j(3), "gardé");
   assert.equal(placerTestVma(deuxVma, j(0), SANS_COURSE, TEST_VMA_REFAIT, j(2)).date, j(1), "le jour gardé est un footing : la VMA du mardi");
+});
+
+test("le Profil dit les vraies raisons d'attente, et ne promet plus « la séance VMA, le même effort », dans les cinq langues", () => {
+  const p = code("src/components/profile/TestVmaALaDemande.tsx"), champ = (c: string) => [...p.matchAll(new RegExp(`\\b${c}: "([^"]+)"`, "g"))].map((m) => m[1]);
+  const intro = champ("intro"), attente = champ("enAttente"); assert.equal(intro.length, 5); assert.equal(attente.length, 5);
+  for (const x of intro) { assert.match(x, /séance dure|hard sessions|harten Einheit|sesión dura|sessão dura/); assert.doesNotMatch(x, /même effort|same effort|dieselbe Belastung|mismo esfuerzo|mesmo esforço/); }
+  for (const x of attente) { assert.match(x, /sortie longue|long run|langen Lauf|tirada larga|treino longo/); assert.match(x, /séance dure|hard session|harten Einheit|sesión dura|sessão dura/); }
+});
+
+test("un test ANNONCÉ garde son jour quand le moteur y met maintenant un seuil : il prend sa place, jamais en plus", () => {
+  // 28/12/2026 : test annoncé la veille, « Seuil » le matin (36 fois en simulation chez un coureur à 31 km par semaine, VMA 14).
+  const S = (o: Record<number, string>) => [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, o[n] ?? "Endurance"));
+  const pose = (s: PlanDay[], le: string | null, ctx: object = {}, o: object = {}, from = j(0)) => placerTestVma(s, from, { ...SANS_COURSE, ...ctx }, TEST_VMA_REFAIT, le, o);
+  const types = (r: { semaine: PlanDay[] }) => r.semaine.map((d) => d.type);
+  for (const dure of ["Seuil", "Spécifique"]) {
+    const r = pose(S({ 1: dure, 5: "Sortie longue" }), j(1));
+    assert.equal(r.date, j(1), dure);
+    assert.deepEqual(types(r), ["Endurance", "Test", "Endurance", "Endurance", "Endurance", "Sortie longue", "Endurance"], `${dure} : remplacé, rien d'autre ne bouge`);
+    // Encore une VMA dans la semaine : le test va sur elle, comme avant, et le seuil ne bouge pas. Un échange posait le seuil complet
+    // d'un autre jour à la place de la « VMA (allégée) » d'un matin de fatigue (relecture du 29/12/2026).
+    for (const sansEchange of [false, true]) {
+      const e = pose(S({ 1: dure, 3: "VMA", 5: "Sortie longue" }), j(1), {}, { sansEchange });
+      assert.deepEqual(types(e), ["Endurance", dure, "Endurance", "Test", "Endurance", "Sortie longue", "Endurance"], `${dure}, sansEchange ${sansEchange}`);
+    }
+    // Matin de fatigue : le coach a raccourci la séance, le test n'y met pas 6 min à fond.
+    const fatigue = S({ 1: dure }).map((d) => (d.type === dure ? { ...d, title: `${d.title} (allégée)` } : d));
+    const f = pose(fatigue, j(1)); assert.equal(f.date, null, `${dure} allégé`); assert.deepEqual(f.semaine, fatigue);
+  }
+  assert.equal(pose(S({ 1: "Seuil" }), j(1), {}, { joursBloques: [j(1)] }).date, null, "jour bloqué par le coureur");
+  assert.equal(pose(S({ 0: "Seuil" }), j(0)).date, j(0), "le matin même");
+  assert.equal(pose(S({ 1: "Seuil" }), j(1), {}, { jourVoulu: j(1) }).date, j(1), "au jour qu'il avait choisi");
+  assert.equal(pose(S({ 6: "Seuil" }), j(6)).date, j(6), "le dernier jour affiché");
+  // Une VMA d'un jour déjà passé (avant `from`) ne compte plus : elle n'est plus à échanger.
+  assert.equal(pose(S({ 0: "VMA", 3: "Seuil" }), j(3), {}, {}, j(1)).date, j(3), "VMA du jour gelé");
+  // Jamais annoncé : la demande attend une VMA, comme avant.
+  assert.equal(pose(S({ 1: "Seuil" }), null).date, null, "pas encore annoncé");
+  assert.equal(pose(S({ 1: "Seuil" }), null, {}, { jourVoulu: j(1) }).date, null, "jour choisi mais jamais annoncé");
+  assert.equal(pose(S({ 2: "Seuil" }), j(1)).date, null, "le seuil est un autre jour : pas un jour dur de plus");
+  assert.equal(pose(S({ 1: "Seuil", 4: "VMA" }), j(1), {}, { jourVoulu: j(4) }).date, j(4), "il a choisi un autre jour depuis");
+  // Les mêmes interdits que partout.
+  assert.equal(pose(S({ 1: "Seuil" }), j(1), { prochaineCourse: { date: j(11) } }).date, null, "course à dix jours");
+  assert.equal(pose(S({ 1: "Seuil" }), j(1), { recuperation: {} }).date, null, "récupération d'une course");
+  assert.equal(pose(S({ 1: "Seuil" }), j(1), {}, { joursDurs: new Set([j(0)]) }).date, null, "lendemain d'un jour dur couru");
+  assert.equal(pose(S({ 0: "Sortie longue", 1: "Seuil" }), j(1)).date, null, "lendemain d'une sortie longue prévue");
+  assert.equal(pose(S({ 1: "Seuil", 2: "Sortie longue" }), j(1)).date, null, "veille d'une sortie longue");
+  assert.equal(pose(S({ 1: "Seuil" }), j(1), {}, { pasAvant: j(3) }).date, null, "consignes du kiné finies depuis peu, ou sortie longue déclarée");
+  assert.equal(pose([...S({}).filter((d) => d.date !== j(1)), jourPlan(1, "Seuil", { moment: "matin" }), jourPlan(1, "Seuil", { moment: "soir" })], j(1)).date, null, "double seuil");
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) assert.doesNotMatch(TEST_VMA_REFAIT[l].why, /VMA de la semaine|VO2max session|VMA-Einheit|sesión de VMA|sessão de VMA/, `${l} : il peut remplacer un seuil`);
 });
 
 test("une course proche ne bloque pas la DEMANDE (seulement le jour du test) ; la santé, si", () => {
@@ -238,12 +388,12 @@ test("le coach relit chaque interdit du test du départ avant de poser le test d
   const c = code("src/lib/ai/autoCoach.ts");
   const bloc = c.slice(c.indexOf("TYPE_TEST_VMA_DEMANDE).order"), c.indexOf("const week = semaineAvecTest"));
   assert.ok(bloc.length > 100, "bloc du test demandé introuvable");
-  for (const garde of ["!testVmaAttendLeKine(ctx)", "(ctx.weekPlan.qBudget ?? 0) > 0", "!ctx.cycle.taper", "!avisMedicalAttendu", "!effortMaxInterdit", "!ctx.pilotageSensation", "!ctx.marcheCourse", "!testVmaAttendLaReprise(ctx.weekPlan)", "!testVmaAttendLaDouleur(ctx)"]) {
+  for (const garde of ["!testVmaAttendLeKine(ctx)", "(ctx.weekPlan.qBudget ?? 0) > 0", "!ctx.cycle.taper", "!avisMedicalAttendu", "!effortMaxInterdit", "!ctx.pilotageSensation", "!ctx.marcheCourse", "!testVmaAttendLaReprise(ctx.weekPlan)", "!testVmaAttendLaDouleur(ctx)", "!ctx.testVmaApresPremieresSeances"]) {
     assert.ok(bloc.includes(garde), `interdit oublié : ${garde}`);
   }
   assert.match(bloc, /if \(eDemande\) \{\s*await journaliserEchecUneFois/, "une demande illisible doit se journaliser, sans test");
   assert.match(bloc, /if \(!demandeEnCours\(demandeLe, dernierTestLe, today\)\) \{\s*const \{ error: eRetrait \}/, "une demande servie ou trop ancienne doit être retirée");
-  assert.match(bloc, /placerTestVma\(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours\.find\(\(d\) => d >= from\) \?\? null, \{ jourVoulu: jourVouluDe\(ligneDemande\), joursBloques: ctx\.joursBloques, pasAvant: ctx\.testVmaDesLe \?\? null, sansEchange: ctx\.consignes\?\.seancesMaxSemaine != null \}\)/, "le jour déjà posé et le jour choisi doivent être transmis");
+  assert.match(bloc, /placerTestVma\(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours\.find\(\(d\) => d >= from\) \?\? null, \{ jourVoulu: jourVouluDe\(ligneDemande\), joursBloques: ctx\.joursBloques, pasAvant: testVmaPasAvant\(ctx\.testVmaDesLe, ctx\.weekPlan\.longueAvancee, today\), sansEchange: ctx\.consignes\?\.seancesMaxSemaine != null, joursDurs: await joursDurs\(admin, userId, today, ctx\) \}\)/, "le jour déjà posé et le jour choisi doivent être transmis");
   // Un jour de test déjà PASSÉ depuis la demande (couru sans saisie, ou sauté) : aucun second test, ni le
   // lendemain ni la semaine suivante (relecture du 20/12/2026).
   assert.match(bloc, /\.gte\("data->>date", demandeLe!\)/, "les tests posés se relisent depuis la demande, passés compris");

@@ -69,8 +69,7 @@ export function computeLoad(
     //    sans charge mesurée passait pour une séance de charge NULLE — pire que de
     //    l'estimer, et sans jamais être comptée comme estimation. Trouvé en mutant
     //    le compteur d'estimations, pas à la lecture.
-    const brut = w.tss == null ? Number.NaN : Number(w.tss);
-    const mesure = Number.isFinite(brut) && brut >= 0 ? brut : null;
+    const mesure = chargeMesuree(w.tss);
     tssMap[jour] = (tssMap[jour] ?? 0) + (mesure ?? estimateTSS(w));
     const age = ecartJours(jour, aujourdhui);
     if (Number.isFinite(age) && age >= 0) plusAncien = Math.max(plusAncien, age);
@@ -134,6 +133,12 @@ function ratioDuCoach(tssMap: Record<string, number>, aujourdhui: string, plusAn
   }
   const valeur = ctl > 0 ? atl / ctl : 0;
   return { valeur, tsb: ctl - atl, eleve: valeur > RATIO_ALLEGE, fiable: actifs >= MIN_JOURS_CHARGE };
+}
+
+/** La charge mesurée par la montre, ou `null` : absente, corrompue ou négative, elle s'estime (`estimateTSS`). */
+export function chargeMesuree(tss: number | null | undefined): number | null {
+  const brut = tss == null ? Number.NaN : Number(tss);
+  return Number.isFinite(brut) && brut >= 0 ? brut : null;
 }
 
 /** Repli quand la montre n'a pas fourni de charge. Son usage est COMPTÉ par

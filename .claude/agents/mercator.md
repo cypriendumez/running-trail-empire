@@ -47,7 +47,7 @@ RENVOYÉ dès qu'un seul point de la grille ÉCHOUE. BLOQUÉ quand il te manque 
 3. **Concurrents** (@Radar, @Alchemist, @ReviewMiner, @AdSpy). Informations publiques seulement, aucune connexion contournée, conditions d'utilisation respectées ; on s'inspire des idées et on ne copie ni code, ni textes, ni design, ni visuels ; « surpasser » = version originale, plus rapide, plus claire, scientifiquement supérieure ; rapport déposé dans `~/Desktop/Pacevo/veille/`, et dans `ops/veille/` seulement ce qui est public et sans donnée personnelle.
 4. **@Programmatic.** Zéro page vide ou quasi identique ; chaque page a une valeur unique (plan structuré, allures calculées, conseils spécifiques) ; canoniques et données structurées correctes ; marque « Pacevo » écrite partout à l'identique (Google corrige encore en « pancevo »).
 5. **@Magnet.** Un outil gratuit = du code dans le dépôt, avec ses tests dans la chaîne `test` et ses 5 langues ; il passe par @Maestro pour le design et par @HeadCoach si un calcul physiologique est affiché.
-6. **@Starter.** Chiffres publics via `src/lib/brand/stats.ts`, prix via `src/lib/billing/prix.ts` (Premium annuel 119,90 €), identité légale via `src/lib/brand/editeur.ts` ; rien d'autre.
+6. **@Starter.** Chiffres publics via `src/lib/brand/stats.ts`, prix via `src/lib/billing/prix.ts` (une seule formule payante, Premium : 12,99 €/mois ou 99,90 €/an), identité légale via `src/lib/brand/editeur.ts` ; rien d'autre.
 7. **@Pulse, @RaceRadar.** Brouillons seulement, calendrier daté ; publication = GO ; jamais de mail à froid aux coureurs ; une campagne de course cite la date de la course et sa source.
 
 ## Le studio vidéo (reels)

@@ -14,10 +14,11 @@ import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { parcoursDates, MAX_PARCOURS } from "@/lib/courses/mesParcours";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
-import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
+import { testVmaAEviter, testAttendLeReposDe } from "@/lib/health/testVmaAEviter";
 import { pilotageSensation } from "@/lib/health/effortMaximal";
 import { socleDesSeances } from "@/lib/dashboard/forme";
 import { decaleJour } from "@/lib/streak/compute";
+import { profilPeut } from "@/lib/billing/access";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 // « Enregistrer » dans la navigation depuis le 21/09/2026 (Cyprien), comme l'onglet du
@@ -180,7 +181,7 @@ export default async function GhostRunnerPage() {
   // Présence d'une ligne de test (sa date), sans en lire la VMA brute (tests/vma-regle-reprise : la valeur
   // ne se lit qu'à travers `getEffectiveVma`, qui la dit ici « à remesurer »).
   const testDejaFait = !!(baselineRes.data as { tested_at?: string | null } | null)?.tested_at;
-  let proposerTestVma = false;
+  let proposerTestVma = false, testAttend = false;
   if (!vmaConnue && montreReliee && !testDejaFait) {
     // Le jour du COUREUR (cookie du navigateur) : une consigne du kiné vaut jusqu'au soir de son dernier jour, chez lui.
     const jourCoureur = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
@@ -188,6 +189,11 @@ export default async function GhostRunnerPage() {
       console.error("[ghost-runner] règle du test VMA illisible :", e instanceof Error ? e.message : String(e));
       return true; // dans le doute, on ne pousse pas un effort maximal
     }));
+    if (proposerTestVma) {
+      const etatCoach = await supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", "auto_coach_state").maybeSingle();
+      if (etatCoach.error) console.error("[ghost-runner] état du coach illisible :", etatCoach.error.message);
+      testAttend = testAttendLeReposDe(etatCoach, jourCoureur);
+    }
   }
 
   return (
@@ -197,7 +203,7 @@ export default async function GhostRunnerPage() {
       <GhostRunner contact={contact} centreInitial={centreInitial} profile={stripProfileSecrets(profileRes.data)} effectiveVma={effectiveVma}
         refsFc={refsFc} refsSaison={refsSaison} cibleFiable={cibleFiable} fcFootings={eRecentes ? null : fcFootings}
         socle={eSocle ? null : socleDesSeances((seancesSocle ?? []) as Parameters<typeof socleDesSeances>[0], todayStr)} coachSessions={coachSessions} mesParcours={mesParcours}
-        proposerTestVma={proposerTestVma} sensation={sensation} sansChrono={sansChrono} />
+        proposerTestVma={proposerTestVma} testAttend={testAttend} sensation={sensation} sansChrono={sansChrono} envoiMontre={profilPeut(profileRes.data, "plan")} />
     </div>
   );
 }

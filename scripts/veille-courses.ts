@@ -20,6 +20,7 @@
  *       chaque lien revalidé par les règles du jour ; à blanc sans `--ecrire`.
  */
 import { UA_PACEVOBOT, siteExclu } from "../src/lib/races/robot";
+import { fetchSansOpposition } from "../src/lib/races/lecturePolie";
 import { readFileSync } from "node:fs";
 import { writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
@@ -140,7 +141,7 @@ async function main() {
         if (rb === "inconnu" || !robotsAutorise(rb, u.pathname + u.search)) { incertaines++; continue; }
         let code = 0, html = "";
         try {
-          const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "fr-FR" }, redirect: "follow", signal: AbortSignal.timeout(12000) });
+          const r = await fetchSansOpposition(url, { headers: { "User-Agent": UA, "Accept-Language": "fr-FR" }, signal: AbortSignal.timeout(12000) });
           code = r.status;
           if (r.ok && /html/i.test(r.headers.get("content-type") ?? "")) html = (await r.text()).slice(0, 1_500_000); else { try { await r.body?.cancel(); } catch { /* */ } }
         } catch { code = 0; }

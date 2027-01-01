@@ -57,6 +57,11 @@ test("le nombre de courses annoncé est compté, arrondi vers le bas, et absent 
   const src = code("src/components/auth/AuthShell.tsx");
   assert.match(src, /courses != null \? \[\{ valeur: fmtNombre\(courses, lang, 0\), nom: s\.courses \}\] : \[\]/);
   for (const l of LANGUES) assert.ok(AUTH[l].shell.courses, `${l} : libellé des courses absent`);
+  // L'accueil l'annonce aussi, à la place des « 300+ fiches chaussures » (Cyprien, 25/12/2026).
+  assert.match(code("src/app/(accueil)/layout.tsx"), /nombre=\{await nombreCoursesAVenir\(\)\}/);
+  const accueil = code("src/app/(accueil)/page.tsx");
+  assert.match(accueil, /courses != null \? \[\{ valeur: fmtNombre\(courses, lang, 0\), nom: L\.stats\.races \}\] : \[\]/);
+  assert.doesNotMatch(accueil, /CHIFFRES\.modeles/, "les « 300+ » chaussures sont revenues à l'accueil");
 });
 
 test("le palier de ligue se lit dans la langue de l'athlète", () => {
@@ -65,12 +70,6 @@ test("le palier de ligue se lit dans la langue de l'athlète", () => {
   assert.equal(nomLigue(null, "fr"), null);
   for (const f of ["src/components/social/AjouterAmis.tsx", "src/components/social/ProfilAthlete.tsx"])
     assert.match(code(f), /nomLigue\((a\.league|profil\.ligue), lang\)/, `${f} n'affiche plus le palier traduit`);
-});
-
-test("seul sur un segment, aucun classement n'est affiché", () => {
-  assert.match(code("src/components/segments/SegmentList.tsx"), /s\.monRang != null && s\.coureurs > 1 &&/);
-  for (const l of LANGUES) assert.ok((T as Record<string, Record<string, string>>)[l]["seg.rank1"], `${l} : « 1er sur … » absent`);
-  assert.match(code("src/components/activity/SessionSegments.tsx"), /e\.rang != null && e\.total > 1 &&/);
 });
 
 test("la liste d'attente dit que l'on s'inscrit à la lettre du lundi", () => {

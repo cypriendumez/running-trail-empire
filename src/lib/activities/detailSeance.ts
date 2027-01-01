@@ -15,6 +15,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import type { Lang } from "@/lib/i18n/base";
 import { fmtNombre } from "@/lib/i18n/nombres";
+import { sportOf } from "@/lib/intervals/sport";
+import { chiffreKmh, seLitEnVitesse } from "./vitesse";
 import { DETAIL_SEANCE, uniteCadence, type TextesDetailSeance } from "./detailSeanceI18n";
 
 export type ItemDetail = { label: string; val: string; unit?: string };
@@ -66,6 +68,12 @@ export function deniveleSeance(a: Record<string, unknown>): { gain: number | nul
   return { gain: g != null ? Math.round(g) : null, perte: p != null ? Math.round(p) : null };
 }
 
+/** À vélo, la moyenne se lit en km/h (« 2:00 /km » pour 45 km en 1 h 30). `type` : celui d'intervals.icu. */
+export const activiteEnVitesse = (a: Record<string, unknown>): boolean => typeof a.type === "string" && seLitEnVitesse(sportOf(a.type));
+/** Vitesse en m/s → « 30,0 », ou « — » à l'arrêt. */
+export const kmhDepuisMps = (mps: number | null | undefined, lang: Lang | string): string =>
+  (typeof mps === "number" && mps > 0.3 ? chiffreKmh(mps * 3.6, lang) : "—");
+
 /** Les chiffres clés de l'en-tête (six cases ; « — » quand la mesure manque). */
 export function chiffresEnTete(a: Record<string, unknown>, lang: Lang | string): ItemDetail[] {
   const t = textesDetail(lang);
@@ -74,7 +82,9 @@ export function chiffresEnTete(a: Record<string, unknown>, lang: Lang | string):
   return [
     { label: t.distance, val: d != null ? fmtNombre(d / 1000, lang, 2) : "—", unit: "km" },
     { label: t.duree, val: fmtDureeH(positif(a.moving_time)) },
-    { label: t.allure, val: allureDepuisMps(positif(a.average_speed)), unit: "/km" },
+    activiteEnVitesse(a)
+      ? { label: t.vitesseMoy, val: kmhDepuisMps(positif(a.average_speed), lang), unit: "km/h" }
+      : { label: t.allure, val: allureDepuisMps(positif(a.average_speed)), unit: "/km" },
     { label: t.charge, val: charge != null ? fmtNombre(charge, lang, 0) : "—" },
     { label: t.fcMoy, val: fc != null ? fmtNombre(fc, lang, 0) : "—", unit: "bpm" },
     { label: t.dPlus, val: gain != null ? fmtNombre(gain, lang, 0) : "—", unit: "m" },
@@ -98,6 +108,7 @@ export function construireSections(
   const f = (v: number | null, dec = 0): string | null => (v != null ? fmtNombre(v, lang, dec) : null);
   const it = (label: string, v: string | null, unit?: string): ItemDetail | null => (v != null && v !== "" && v !== "—" ? { label, val: v, unit } : null);
   const mk = (raw: (ItemDetail | null)[]): ItemDetail[] => raw.filter((x): x is ItemDetail => x !== null);
+  const velo = activiteEnVitesse(a);
   const sp = positif(a.average_speed), gap = positif(a.gap), vmax = positif(a.max_speed);
   const cad = positif(a.average_cadence), foulee = positif(a.average_stride);
   const { gain, perte } = deniveleSeance(a);
@@ -120,8 +131,8 @@ export function construireSections(
       it(t.decrochage, f(fini(a.decoupling), 1), "%"),
     ]) },
     { cle: "allure", title: t.sAllureVitesse, items: mk([
-      it(t.allureMoy, sp != null ? allureDepuisMps(sp) : null, "/km"),
-      it(t.allureGap, gap != null ? allureDepuisMps(gap) : null, "/km"),
+      it(t.allureMoy, sp != null && !velo ? allureDepuisMps(sp) : null, "/km"),
+      it(t.allureGap, gap != null && !velo ? allureDepuisMps(gap) : null, "/km"),
       it(t.vitesseMoy, f(sp != null ? sp * 3.6 : null, 1), "km/h"),
       it(t.vitesseMax, f(vmax != null ? vmax * 3.6 : null, 1), "km/h"),
     ]) },

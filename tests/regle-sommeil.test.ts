@@ -77,6 +77,8 @@ const midi = (jour: string) => new Date(`${jour}T12:00:00Z`);
     assert.deepEqual([0, 13, 14, 19, 20, 23].map(porteeNuitTardive), ["libre", "libre", "plus_facile", "plus_facile", "demain", "demain"]);
     const d = (type: string, title = "x") => duretePrevue({ type, title });
     assert.ok(d("VMA") > d("VMA", "VMA courte (allégée)") && d("VMA", "VMA (allégée)") > d("Endurance") && d("Endurance") > d("Récup") && d("Récup") > d("Repos"));
+    // Le test VMA, « 6 min à fond », coûte une séance dure : compté comme un footing, il restait après une nuit courte reçue à 15 h (29/12/2026).
+    assert.equal(d("Test"), d("VMA"), "le test VMA pèse comme une VMA");
   });
   const Q = { level: "confirme" as const, goal: "10k" as const, phase: "DÉVELOPPEMENT", noHistory: false, pains: [] as string[], hrvDown: false, hrvUp: false, badNight: false,
     acr: 1, tsb: 0, rpeHigh: false, rpeAvg: null, hardTimePct: null, fadeSec: null, plateau: false, noMaxEffort: false, runYears: 8, weightLossMaxQuality: null,
@@ -189,7 +191,10 @@ const midi = (jour: string) => new Date(`${jour}T12:00:00Z`);
     assert.match(coach, /nuitTropTard = ePrevue != null \|\| dure\(semaineMoteur\.filter\(\(d\) => d\.date === today\)\) >= avant;/);
     assert.match(coach, /const from = dayZeroFrozen \? decaleJour\(today, 1\) : today;/, "deux séances le jour 0 : une position dans le tableau ne vaut pas une date");
     assert.match(coach, /const longueLoinPosee = semaineMoteur\.some\(\(d\) => d\.type === "Sortie longue" && d\.date > decaleJour\(today, 2\)\);/);
-    assert.match(coach, /const dayZeroFrozen = eDone != null \|\| \(doneToday\?\.length \?\? 0\) > 0 \|\| nuitTropTard;/);
+    // Une seule exception au gel : la sortie longue déclarée faite la veille (ou ce « oui » annulé), sans aucune course aujourd'hui (28/12/2026).
+    assert.match(coach, /const dayZeroFrozen = eDone != null \|\| \(\(doneToday\?\.length \?\? 0\) > 0 && !longueACorriger\) \|\| nuitTropTard;/);
+    assert.match(coach, /let longueACorriger = false;\s*if \(\(ctx\.weekPlan\.longueAvancee === 1 \|\| ctx\.weekPlan\.longueRendue\) && !eDone && \(doneToday\?\.length \?\? 0\) > 0 && !\(ctx\.sortiesRecentes \?\? \[\]\)\.includes\(today\)\) \{/);
+    assert.equal((coach.match(/longueACorriger = /g) ?? []).length, 3, "la journée entamée se dégèle ailleurs");
     assert.match(sansCommentaires(readFileSync("src/lib/ai/coachContext.ts", "utf8")), /hrvUp: tendance\.sens === "hausse" && !vfcAigue/);
   });
 

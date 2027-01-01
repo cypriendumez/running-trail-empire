@@ -92,8 +92,7 @@ const nextConfig: NextConfig = {
   async redirects() {
     /**
      * L'APPLI DES STORES N'AFFICHE JAMAIS LA PAGE D'ACCUEIL PUBLIQUE (02/12/2026). Cette
-     * page est une vitrine : tarifs du site, offre fondateur à −30 %, code étudiant à
-     * demander par e-mail. Dans l'appli, Apple n'admet que l'achat intégré et aucune
+     * page est une vitrine : les tarifs du site. Dans l'appli, Apple n'admet que l'achat intégré et aucune
      * invitation à payer ailleurs (règle 3.1.1) ; la page d'abonnement s'y plie déjà
      * (`/pricing`, `lib/natif/achat`), la vitrine non. L'appli ouvre « / » au lancement
      * (`server.url`) : c'est CETTE règle qui l'envoie sur le tableau de bord, comme tout lien

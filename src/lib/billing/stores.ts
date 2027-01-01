@@ -7,14 +7,12 @@
  * l'accès (`profiles.subscription_tier`, lu par `lib/billing/access`).
  *
  * ⚠️ Ces identifiants doivent être créés À L'IDENTIQUE dans App Store Connect et la Google
- * Play Console (abonnements), puis rattachés aux droits « starter » et « premium » dans
- * RevenueCat. Un identifiant différent = un achat payé qui n'ouvre rien.
+ * Play Console (abonnements), puis rattachés au droit « premium » dans RevenueCat. Un identifiant différent = un achat payé qui n'ouvre rien.
  */
-export type FormuleStore = "starter" | "premium";
+export type FormuleStore = "premium";
 export type PeriodeStore = "mois" | "an";
 
 export const PRODUITS_STORES: Readonly<Record<FormuleStore, Readonly<Record<PeriodeStore, string>>>> = {
-  starter: { mois: "fr.pacevo.starter.mois", an: "fr.pacevo.starter.an" },
   premium: { mois: "fr.pacevo.premium.mois", an: "fr.pacevo.premium.an" },
 };
 

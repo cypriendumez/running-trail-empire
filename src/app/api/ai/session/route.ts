@@ -38,7 +38,8 @@ export async function POST() {
   // facture, parce que c'est la seule partie du produit dont le coût grandit avec
   // le nombre d'athlètes. Masquer le bouton côté interface ne suffirait pas — la
   // route resterait appelable à la main, et c'est l'appel qui coûte.
-  const refus = await exigeAcces(supabase, user.id, "ia");
+  // Ce premier contrôle ne COMPTE rien : la séance mémorisée se ressert sans coûter d'échange.
+  const refus = await exigeAcces(supabase, user.id, "ia", { compter: false });
   if (refus) return refus.reponse;
 
   // Aucune donnée vers Gemini sans l'accord santé ET l'accord IA (lib/ai/accordIA, 06/12/2026).
@@ -113,6 +114,10 @@ export async function POST() {
   }
 
   // ── 2. Rien de mémorisé d'utilisable : on paie l'appel ────────────────────────
+  // ⚠️ L'ÉCHANGE EST DÉCOMPTÉ ICI, PAS AVANT LA MÉMOIRE (25/12/2026) : chaque ouverture du tableau de
+  // bord en retirait un, même pour resservir une séance déjà écrite.
+  const plafond = await exigeAcces(supabase, user.id, "ia");
+  if (plafond) return plafond.reponse;
   // La MÊME lecture que le plan (`lectureDuCoach`) : Starter ne lit ni la VFC, ni la dérive
   // cardiaque, ni la foulée — une séance du jour tirée de signaux que son plan ignore le
   // contredirait.

@@ -14,7 +14,7 @@ import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { metadataTitre } from "@/lib/i18n/titresPages";
-import { COMPARATEUR_ACTIF } from "@/lib/shop/comparateurActif";
+import { COMPARATEUR_ACTIF, CATALOGUE_PUBLIC } from "@/lib/shop/comparateurActif";
 
 export const generateMetadata = metadataTitre("comparateur");
 
@@ -33,9 +33,9 @@ export const generateMetadata = metadataTitre("comparateur");
  */
 export default async function ShopPage() {
   // ⚠️ COMPARATEUR DE PRIX ÉTEINT (14/12/2026, `lib/shop/comparateurActif`). Une redirection
-  // plutôt qu'un 404 : un lien ancien (favori, cours, e-mail) mène au catalogue public, qui
-  // présente les MÊMES modèles et leurs caractéristiques, sans aucun prix ni lien marchand.
-  if (!COMPARATEUR_ACTIF) redirect("/chaussures");
+  // plutôt qu'un 404 : un lien ancien (favori, cours, e-mail) mène au tableau de bord
+  // (au catalogue public s'il est rouvert, `CATALOGUE_PUBLIC`).
+  if (!COMPARATEUR_ACTIF) redirect(CATALOGUE_PUBLIC ? "/chaussures" : "/dashboard");
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");

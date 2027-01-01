@@ -300,7 +300,7 @@ async function main() {
     assert.match(gr, /const vmaEff: number \| null = effectiveVma \?\? null;/, "la VMA d'Enregistrer retombe de nouveau sur un chiffre");
     assert.doesNotMatch(gr, /effectiveVma \?\? \d/, "un repli chiffré de la VMA est de retour");
     // Les allures de référence : seulement sur une VMA mesurée ; sinon le test (si proposé), sinon rien.
-    assert.match(gr, /\{vma == null \? \(proposerTestVma \? <div className="mb-6"><TestVmaBanner measured=\{false\} \/><\/div> : null\) : \(/, "les allures de référence s'affichent sans VMA, ou le test est proposé sans condition");
+    assert.match(gr, /\{vma == null \? \(proposerTestVma \? <div className="mb-6"><TestVmaBanner measured=\{false\} attend=\{testAttend\} \/><\/div> : null\) : \(/, "les allures de référence s'affichent sans VMA, ou le test est proposé sans condition");
     // Ce qui en découle ne se calcule plus sur rien : pastilles de faisabilité, zone du mode libre, séance du coach.
     // 06/12/2026 : les pastilles de faisabilité sont remplacées par SES temps prédits (`predictRaceSec`).
     assert.match(gr, /const predits = vma != null\s*\?/, "des temps prédits se calculent sans VMA");

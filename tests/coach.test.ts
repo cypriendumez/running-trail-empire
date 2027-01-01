@@ -84,7 +84,6 @@ import {
 import {
   haversine, simplify, encodePolyline, decodePolyline, bboxOverlap, elevationGain, type TrackPoint as TP,
 } from "../src/lib/segments/geo";
-import { findEfforts, leaderboard, maitreDuSegment } from "../src/lib/segments/match";
 import { computeSplits, splitPace, elevationProfile, metricSeries } from "../src/lib/segments/splits";
 import { challengeProgress, challengeLeaderboard, daysLeft, notStarted, inWindow, type Challenge } from "../src/lib/challenges/progress";
 import {
@@ -804,14 +803,13 @@ test("le script de mise en place ne peut pas toucher au compte réel par mégard
   assert.match(src, /mode: "at_period_end"/, "le portail résilierait immédiatement");
   assert.match(src, /subscription_update[\s\S]{0,200}enabled: true/, "le portail ne permet pas de changer de formule");
 });
-test("les quatre tarifs attendus par le code sont ceux qu'on demande de renseigner", () => {
+test("les deux tarifs attendus par le code sont ceux qu'on demande de renseigner", () => {
   // ⚠️ `.env.local` portait STRIPE_PRICE_MONTHLY et STRIPE_PRICE_YEARLY — deux noms que
   // le code ne lit NULLE PART (il compose `STRIPE_PRICE_<FORMULE>_<PÉRIODE>` à
   // l'exécution). Les remplir donnait un site répondant « le paiement n'est pas encore
   // ouvert » sans dire pourquoi : `stripeConfigured` restait faux, et rien ne le
   // signalait. C'est le genre de piège qui coûte une soirée le jour de la mise en route.
-  const attendus = ["STRIPE_PRICE_STARTER_MONTHLY", "STRIPE_PRICE_STARTER_YEARLY",
-                    "STRIPE_PRICE_PREMIUM_MONTHLY", "STRIPE_PRICE_PREMIUM_YEARLY"];
+  const attendus = ["STRIPE_PRICE_PREMIUM_MONTHLY", "STRIPE_PRICE_PREMIUM_YEARLY"];
   const src = codeOf("src/lib/stripe/client.ts");
   for (const v of attendus) assert.ok(src.includes(v), `le code ne connaît pas ${v}`);
   if (existsSync(".env.local")) {
@@ -877,7 +875,7 @@ test("la formule vendue est celle qui est ACCORDÉE", () => {
   for (const f of FORMULES) for (const p of ["mois", "an"] as const) {
     assert.ok(TARIFS[f][p].env.startsWith("STRIPE_PRICE_"), `${f}/${p} : variable de tarif mal nommée`);
   }
-  assert.equal(TARIFS.starter.acces, "starter");
+  assert.deepEqual(FORMULES, ["premium"], "Premium est la seule formule vendue (25/12/2026)");
   assert.equal(TARIFS.premium.acces, "premium");
   // Un tarif inconnu retombe sur « complet », JAMAIS sur un accès vide : quelqu'un qui a
   // payé ne doit pas se retrouver sans rien parce qu'une variable d'environnement manque.
@@ -1324,10 +1322,9 @@ test("invites de l'IA et page d'accueil : le ratio aigu:chronique n'est jamais l
   assert.ok(lignes.length >= 3, "prémisse : les invites ne parlent plus du ratio aigu:chronique");
   for (const l of lignes) assert.doesNotMatch(l.replace(/ce n'est PAS une mesure du risque de blessure, ne le présente jamais ainsi/, ""), /risque|blessure/i, `une invite lie de nouveau le ratio à un risque : ${l.trim().slice(0, 160)}`);
   assert.match(ctxSrc, /ce n'est PAS une mesure du risque de blessure, ne le présente jamais ainsi/, "la consigne explicite à l'IA a disparu");
-  // Page d'accueil (carte « Charge et affûtage ») : aucune promesse liée à la blessure, sous quelque forme que ce soit.
+  // Page d'accueil : la carte « Charge et affûtage » a été retirée le 25/12/2026. Si le ratio y revient, jamais avec la blessure.
   const landing = sansCommentaires("src/components/landing/landingI18n.ts");
   const cartesCharge = landing.split("\n").filter((l) => /aigu:chronique|acute:chronic|Akut-zu-chronisch|agudo:cr[oó]nico/i.test(l));
-  assert.equal(cartesCharge.length, 5, "prémisse : la carte « Charge et affûtage » n'est plus dans les 5 langues");
   for (const l of cartesCharge) assert.doesNotMatch(l, /bless|injur|verletz|lesi[oó]n|les[aã]o/i, `la page d'accueil lie de nouveau le ratio à la blessure : ${l.trim().slice(0, 140)}`);
   const PRECISION_ATL: Record<string, string> = {
     fr: "pas une mesure de ta récupération ni de ton risque de blessure",
@@ -1543,7 +1540,7 @@ test("AUCUNE page utilisateur n'est absente de la base de connaissances", () => 
     // jetables de prévisualisation, et /offline — une page technique de SECOURS servie par
     // le service worker quand le réseau tombe, pas un écran qu'on atteint depuis la nav
     // (l'assistant n'a rien à en dire).
-    .filter((d) => d !== "" && d !== "offline" && !d.startsWith("admin") && !d.startsWith("preview-"));
+    .filter((d) => d !== "" && d !== "(accueil)" && d !== "offline" && !d.startsWith("admin") && !d.startsWith("preview-"));
   const missing = found.filter((d) => !known.has(d));
   assert.deepEqual(missing, [], `pages absentes de helpKb : ${missing.join(", ")}`);
 });
@@ -3003,79 +3000,6 @@ test("le préfiltre par zone écarte ce qui est loin, garde ce qui est proche", 
   assert.equal(bboxOverlap(paris, { ...paris, minLat: 48.8505 }), true);
 });
 
-// Un segment droit de ~500 m, et une trace qui le parcourt à vitesse constante.
-const SEG = { id: "s1", distance_m: 556, start_lat: 48.8500, start_lon: 2.3500, end_lat: 48.8550, end_lon: 2.3500 };
-const traceDroite = (secParPoint = 3): TP[] =>
-  Array.from({ length: 51 }, (_, i) => ({ lat: 48.8500 + i * 0.0001, lon: 2.35, t: i * secParPoint }));
-
-test("un passage réel produit un chrono juste", () => {
-  const efforts = findEfforts(traceDroite(3), SEG);
-  assert.equal(efforts.length, 1);
-  assert.equal(efforts[0].elapsed_seconds, 150, "51 points espacés de 3 s = 150 s du premier au dernier");
-  assert.ok(Math.abs(efforts[0].covered_m - SEG.distance_m) < 30);
-});
-test("passer PRÈS du départ et de l'arrivée ne suffit pas", () => {
-  // LE faux positif à empêcher : entrer dans le portique, filer ailleurs, revenir
-  // près de l'arrivée. La distance parcourue trahit le détour.
-  const detour: TP[] = [
-    { lat: 48.8500, lon: 2.3500, t: 0 },      // au départ
-    { lat: 48.8600, lon: 2.3800, t: 300 },    // très loin
-    { lat: 48.8550, lon: 2.3500, t: 600 },    // à l'arrivée
-  ];
-  assert.deepEqual(findEfforts(detour, SEG), [], "un itinéraire différent ne mérite aucun chrono");
-});
-test("une trace sans horodatage exploitable ne produit AUCUN chrono", () => {
-  // Mieux vaut pas d'effort qu'un effort inventé à partir d'un temps nul.
-  const figee = traceDroite(0).map((p) => ({ ...p, t: 0 }));
-  assert.deepEqual(findEfforts(figee, SEG), []);
-});
-test("une boucle parcourue deux fois donne DEUX efforts, jamais un chrono négatif", () => {
-  const aller = traceDroite(3);
-  const retour = aller.map((p, i) => ({ ...p, t: 200 + i * 3 }));
-  const efforts = findEfforts([...aller, ...retour], SEG);
-  assert.equal(efforts.length, 2, "chaque passage doit compter");
-  for (const e of efforts) assert.ok(e.elapsed_seconds > 0, "un chrono négatif signale une sortie cherchée avant l'entrée");
-});
-test("le classement retient le MEILLEUR temps de chacun, pas tous ses passages", () => {
-  // Sinon celui qui court le segment tous les jours occupe les dix premières places.
-  const efforts = [
-    { user_id: "a", elapsed_seconds: 200, started_at: "2026-08-01T10:00:00Z" },
-    { user_id: "a", elapsed_seconds: 180, started_at: "2026-08-05T10:00:00Z" },
-    { user_id: "b", elapsed_seconds: 190, started_at: "2026-08-03T10:00:00Z" },
-  ];
-  const l = leaderboard(efforts);
-  assert.deepEqual(l.map((e) => e.user_id), ["a", "b"]);
-  assert.equal(l[0].elapsed_seconds, 180);
-  assert.equal(l.filter((e) => e.user_id === "a").length, 1, "un athlète n'apparaît qu'une fois");
-});
-test("le Maître du segment récompense la RÉGULARITÉ, pas la vitesse", () => {
-  const now = new Date("2026-08-13T12:00:00Z");
-  const efforts = [
-    // « b » est plus lent mais y va bien plus souvent : c'est lui le maître.
-    ...Array.from({ length: 5 }, (_, i) => ({ user_id: "b", elapsed_seconds: 300, started_at: `2026-08-0${i + 1}T10:00:00Z` })),
-    { user_id: "a", elapsed_seconds: 120, started_at: "2026-08-02T10:00:00Z" },
-    { user_id: "a", elapsed_seconds: 121, started_at: "2026-08-04T10:00:00Z" },
-  ];
-  const m = maitreDuSegment(efforts, now);
-  assert.deepEqual(m?.userIds, ["b"]);
-  assert.equal(m?.count, 5);
-});
-test("hors des 90 jours, les passages ne comptent plus", () => {
-  const now = new Date("2026-08-13T12:00:00Z");
-  const vieux = Array.from({ length: 9 }, (_, i) => ({ user_id: "a", elapsed_seconds: 300, started_at: `2026-01-0${i + 1}T10:00:00Z` }));
-  assert.equal(maitreDuSegment(vieux, now), null, "un titre ne se garde pas sur des passages de janvier");
-});
-test("une égalité ne désigne PAS un vainqueur inventé", () => {
-  const now = new Date("2026-08-13T12:00:00Z");
-  const efforts = ["a", "b"].flatMap((u) =>
-    [1, 2].map((d) => ({ user_id: u, elapsed_seconds: u === "a" ? 100 : 300, started_at: `2026-08-0${d}T10:00:00Z` })));
-  const m = maitreDuSegment(efforts, now);
-  assert.deepEqual(m?.userIds.sort(), ["a", "b"], "départager par le chrono serait inventer un critère");
-});
-test("un seul passage ne fait pas un maître", () => {
-  const now = new Date("2026-08-13T12:00:00Z");
-  assert.equal(maitreDuSegment([{ user_id: "a", elapsed_seconds: 100, started_at: "2026-08-10T10:00:00Z" }], now), null);
-});
 test("l'import de traces ne renvoie JAMAIS la clé intervals.icu", () => {
   const code = codeOf("src/app/api/tracks/import/route.ts");
   const reponses = [...code.matchAll(/NextResponse\.json\(([\s\S]{0,300}?)\)/g)].map((m) => m[1]);
@@ -5039,43 +4963,8 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     }
   });
 
-  test("le plafond IA tient au 26e appel, pas seulement au 25e", () => {
-    // Une clé Gemini payante SANS plafond par athlète est un chèque en blanc : le
-    // risque cesse d'être une panne bruyante et devient une facture silencieuse.
-    // Mesuré sur le compte réel : 4 584 jetons par appel, ≈ 0,29 centime. À 25/jour
-    // le pire cas coûte 2,16 €/mois contre 14,99 € encaissés ; à 100/jour, 8,63 €.
-    //
-    // ⚠️ CE TEST EXISTE POUR UN BOGUE QUE J'AI ÉCRIT : la première version décidait
-    // par `utilises > plafond` chez l'appelant. Au 26e appel, le compteur — déjà
-    // bloqué à 25 et donc plus incrémenté — donnait 25 > 25 = faux, et l'appel
-    // passait. Le plafond ne bornait rien.
-    // On rejoue la décision du module SANS base : `accorde` ne doit dépendre que du
-    // compteur et du plafond, et c'est cette comparaison-là qui était fausse.
-    const accorde = (utilises: number, plafond: number) => utilises < plafond;
-    const P = PLAFOND_JOUR.premium;
-    assert.equal(accorde(P - 1, P), true, `le ${P}e appel doit passer`);
-    assert.equal(accorde(P, P), false, `le ${P + 1}e appel doit être refusé`);
-    // Le compteur cesse d'avancer une fois le plafond atteint : c'est ce gel qui
-    // faisait échouer un test écrit en « utilises > plafond ».
-    assert.equal(accorde(P, P), accorde(P + 5, P), "le refus doit tenir même si le compteur est gelé au plafond");
-    // Et le module doit bien décider ainsi, pas autrement.
-    const src = codeOf("src/lib/billing/aiQuota.ts");
-    assert.ok(/accorde: utilises < plafond/.test(src), "la décision d'octroi a changé de forme");
-    assert.ok(!/depasse/.test(src), "le drapeau ambigu « depasse » est revenu");
-    // Un changement de jour remet le compteur à zéro : sans ça, le plafond serait une
-    // coupure définitive déguisée.
-    // ⚠️ FORMULATION MISE À JOUR LE 07/09/2026, INTENTION INCHANGÉE. Le module compte
-    // désormais DEUX quotas dans la même ligne (`n` pour le coach, `nSupport` pour la
-    // bulle d'aide), donc le champ lu est choisi par `CHAMP[compteur]`. Ce qui doit
-    // rester vrai, et que ce test protège, c'est que la comparaison de JOUR commande la
-    // remise à zéro — sans elle le plafond serait une coupure définitive déguisée.
-    assert.ok(/d\?\.jour === aujourdhui \? Number\(d\?\.\[CHAMP\[compteur\]\] \?\? 0\) : 0/.test(src),
-      "le compteur ne se réinitialise plus au changement de jour");
-    // Et les deux compteurs doivent partager ce même jour, sinon l'un se remettrait à
-    // zéro sans l'autre et le plafond deviendrait incohérent selon la porte empruntée.
-    assert.ok(/const CHAMP: Record<Compteur, "n" \| "nSupport">/.test(src),
-      "les deux compteurs ne sont plus distingués");
-  });
+  // Le plafond lui-même (appels simultanés, appel de trop, panne, compteurs séparés) se rejoue dans
+  // tests/plafond-ia.test.ts : le compteur a quitté `notifications` le 25/12/2026.
 
   test("le plan reste DÉTERMINISTE, même s'il est devenu payant", () => {
     // Le plan est facturé pour pousser à l'abonnement, pas parce qu'il coûte : `autoPlan`
@@ -5100,7 +4989,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     const net = (ttc: number) => { const ht = ttc / 1.2; return ht - (ht * 0.029 + 0.25); };
     const PART_MAX = 0.25;   // au-delà d'un quart du net, la marge ne tient plus
 
-    for (const [formule, etat] of [["starter", "starter"], ["premium", "premium"]] as const) {
+    for (const [formule, etat] of [["premium", "premium"]] as const) {
       const ttc = TARIFS[formule].mois.centimes / 100;
       const pireCas = PLAFOND_JOUR[etat] * 30 * COUT_APPEL;
       const part = pireCas / net(ttc);
@@ -5108,9 +4997,9 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
         `${formule} : ${PLAFOND_JOUR[etat]} appels/j coûtent ${pireCas.toFixed(2)} €/mois au pire, `
         + `soit ${(part * 100).toFixed(0)} % des ${net(ttc).toFixed(2)} € nets — au-delà de ${PART_MAX * 100} %, la marge ne tient plus`);
     }
-    // À L'ANNÉE (Premium à 119,90 € depuis le 30/10/2026) : la commission fixe ne se paie
+    // À L'ANNÉE (Premium à 99,90 € depuis le 25/12/2026) : la commission fixe ne se paie
     // qu'une fois par an. Au pire, l'IA ne doit pas manger plus de 40 % du net annuel.
-    for (const [formule, etat] of [["starter", "starter"], ["premium", "premium"]] as const) {
+    for (const [formule, etat] of [["premium", "premium"]] as const) {
       const ht = TARIFS[formule].an.centimes / 100 / 1.2;
       const netMois = (ht - (ht * 0.029 + 0.25)) / 12;
       const part = (PLAFOND_JOUR[etat] * 30 * COUT_APPEL) / netMois;
@@ -5118,9 +5007,9 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     }
     assert.equal(PLAFOND_JOUR.gratuit, 0, "le palier gratuit ne doit consommer aucun jeton");
     assert.ok(PLAFOND_JOUR.essai > 0, "sans crédits pendant l'essai, personne ne peut juger ce qu'il achète");
-    // Décision du 30/10/2026 (Cyprien) : l'essai garde les FONCTIONS Premium, mais le VOLUME
-    // d'IA de Starter — de quoi juger en sept jours sans payer trente appels par jour.
-    assert.equal(PLAFOND_JOUR.essai, PLAFOND_JOUR.starter, "l'essai doit avoir le volume d'IA de Starter");
+    // Décision du 30/10/2026 (Cyprien) : l'essai garde les FONCTIONS Premium, mais
+    // la moitié du VOLUME d'IA : de quoi juger en sept jours.
+    assert.equal(PLAFOND_JOUR.essai, PLAFOND_JOUR.premium / 2, "l'essai doit avoir la moitié du volume d'IA de Premium");
   });
 
   test("la vitrine ne promet pas au gratuit ce que le code lui refuse", () => {
@@ -5128,19 +5017,16 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     // le plan à un palier qui ne l'a pas fabrique un client déçu dès la première
     // journée. La capacité `plan` a basculé côté payant — la vitrine doit suivre, dans
     // les cinq langues, et pas seulement en français.
-    const PLAN = /replanifi|repl(a|â)n|neu geplant|continuously replanned|poussées sur la montre|pushed to your watch|auf die Uhr|enviadas al reloj|para o rel[óo]gio|Einheiten direkt/i;
-    // Premium n'a pas à répéter le plan : sa liste commence par « Tout le Starter », qui
-    // l'inclut. On vérifie donc les deux bornes qui comptent — le gratuit ne doit pas le
-    // promettre, la première formule payante doit l'annoncer.
+    const PLAN = /replanifi|repl(a|â)n|neu geplant|continuously replanned|envoyée sur ta montre|sent to your watch|auf deine Uhr gesendet|enviada a tu reloj|enviado para o teu rel[óo]gio|poussées? sur|auf die Uhr/i;
+    // Les deux bornes qui comptent : le gratuit ne doit pas le promettre, la formule payante
+    // doit l'annoncer.
     for (const l of ALL_LANGS) {
       const par = Object.fromEntries(LANDING_T[l].pricing.plans.map((p) => [p.cle, `${p.pitch} ${p.features.join(" ")}`]));
       assert.equal(peut("gratuit", "plan"), false, "le modèle a changé : ce test protège le mauvais sens");
       assert.ok(!PLAN.test(par.gratuit ?? ""),
         `${l}/gratuit : la vitrine promet le plan à un palier qui ne l'a pas`);
-      assert.ok(PLAN.test(par.starter ?? ""),
-        `${l}/starter : la formule DONNE le plan mais ne l'annonce nulle part`);
-      assert.ok(/Starter/i.test(par.premium ?? ""),
-        `${l}/premium : la carte doit dire qu'elle reprend tout le Starter, sinon le plan y est invisible`);
+      assert.ok(PLAN.test(par.premium ?? ""),
+        `${l}/premium : la formule DONNE le plan mais ne l'annonce nulle part`);
     }
   });
 
@@ -5178,18 +5064,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     const g = codeOf("src/lib/billing/guard.ts");
     assert.ok(/consommerAppelIA\(/.test(g), "le verrou ne consomme aucun crédit");
     assert.ok(/status: 429/.test(g), "un plafond atteint doit répondre 429, pas 402 : ce n'est pas un problème d'abonnement");
-    // Et il ne doit pas se contenter de lire : `quotaDuJour` n'incrémente rien.
-    assert.ok(!/quotaDuJour\(supabase/.test(g), "le verrou lit le compteur au lieu de le consommer");
-  });
-
-  test("le compteur de quota n'invente aucune contrainte de base", () => {
-    // `upsert({ onConflict: "user_id,type" })` exigerait une contrainte unique sur
-    // (user_id, type) qui n'existe PAS — `notifications` porte plusieurs lignes du même
-    // type par athlète (les séances du coach). L'upsert aurait échoué en production, ou
-    // pire, inséré un doublon par appel.
-    const q = codeOf("src/lib/billing/aiQuota.ts");
-    assert.ok(!/upsert\(/.test(q), "upsert sur notifications : la contrainte unique n'existe pas");
-    assert.ok(/\.update\(/.test(q) && /\.insert\(/.test(q), "il faut chercher puis mettre à jour ou insérer");
+    assert.ok(!/consommerAppelIA\(supabase/.test(g), "le verrou compte avec le client du coureur, qui pourrait alors effacer son compteur");
   });
 
   test("un chiffre absent de la source condamne le résumé", () => {
@@ -5593,7 +5468,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     }
     // Et AUCUNE vitrine ne doit refaire sa propre copie : elles importent toutes la source.
     for (const f of [
-      "src/app/page.tsx",
+      "src/app/(accueil)/page.tsx",
       "src/app/pricing/page.tsx",
       "src/components/profile/ProfileSettings.tsx",
     ]) {
@@ -5610,19 +5485,17 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
         `${f} : « ${moisOfferts(f)} mois offerts » annoncés pour une économie plus petite`);
       assert.ok(economieAnnuelle(f) < (moisOfferts(f) + 1) * TARIFS[f].mois.centimes, `${f} : des mois offerts oubliés dans l'annonce`);
     }
-    // LES DEUX REMISES DÉCIDÉES (30/10/2026) : deux mois sur Starter, quatre sur Premium —
-    // Premium à l'année revient au prix de Starter au mois, et sous l'annuel de Runna.
-    assert.equal(moisOfferts("starter"), 2, "Starter annuel n'offre plus deux mois");
+    // LES PRIX DÉCIDÉS PAR CYPRIEN (25/12/2026) : 12,99 € par mois, 99,90 € par an, quatre mois offerts.
+    assert.deepEqual([TARIFS.premium.mois.centimes, TARIFS.premium.an.centimes], [1299, 9990], "les prix ne sont plus ceux décidés");
     assert.equal(moisOfferts("premium"), 4, "Premium annuel n'offre plus quatre mois");
-    assert.equal(MOIS_OFFERTS_MAX, 4, "le sélecteur « jusqu'à N mois offerts » ne suit plus les prix");
-    assert.ok(parMois("premium", "an") <= PRIX_AFFICHES.starter.mois, "Premium à l'année coûte plus par mois que Starter au mois");
-    assert.ok(TARIFS.premium.an.centimes > TARIFS.starter.an.centimes, "Premium annuel doit rester plus cher que Starter annuel");
+    assert.equal(MOIS_OFFERTS_MAX, 4, "le sélecteur « N mois offerts » ne suit plus les prix");
+    assert.ok(parMois("premium", "an") < PRIX_AFFICHES.premium.mois, "l'année ne revient plus moins cher que le mois");
     // Aucune vitrine n'écrit le nombre de mois en dur : il vient des prix.
     for (const l of ALL_LANGS) {
       const p = LANDING_T[l].pricing;
       assert.ok(p.economie.includes("{n}") && p.moisOfferts.includes("{n}"), `${l} : le nombre de mois offerts est écrit en dur`);
     }
-    for (const f of ["src/app/page.tsx", "src/app/pricing/page.tsx"]) {
+    for (const f of ["src/app/(accueil)/page.tsx", "src/app/pricing/page.tsx"]) {
       assert.match(codeOf(f), /economie\.replace\("\{n\}", String\(MOIS_OFFERTS_MAX\)\)/, `${f} : le sélecteur n'affiche plus les mois calculés`);
       assert.match(codeOf(f), /moisOfferts\.replace\("\{n\}", String\(moisOfferts\(plan\.cle/, `${f} : la carte n'affiche plus ses mois offerts`);
     }
@@ -5631,9 +5504,6 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     assert.match(checkout, /prixStripe\.unit_amount !== attendu/, "le paiement ne vérifie plus le montant chez Stripe");
     assert.ok(checkout.indexOf("prixStripe.unit_amount !== attendu") < checkout.indexOf("stripe.customers.create"),
       "le montant est vérifié APRÈS la création du client : un refus laisserait un client orphelin");
-    // Et l'écart entre les deux formules doit rester positif — Premium contient Starter.
-    assert.ok(TARIFS.premium.mois.centimes > TARIFS.starter.mois.centimes,
-      "Premium doit coûter plus cher que Starter");
   });
 
   test("les deux vitrines de tarifs racontent la MÊME chose", () => {
@@ -5645,13 +5515,13 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     const pricing = codeOf("src/app/pricing/page.tsx");
     assert.ok(/from "@\/components\/landing\/landingI18n"/.test(pricing),
       "la page /pricing doit lire le dictionnaire de la landing, pas le sien");
-    // Deux formules et pas trois : « annuel » est une périodicité, pas un palier.
+    // Une formule payante, pas deux : « annuel » est une périodicité, pas un palier.
     for (const l of ALL_LANGS) {
       const p = LANDING_T[l].pricing;
-      // TROIS paliers, dont un gratuit permanent — et « annuel » n'en est toujours pas un :
+      // DEUX paliers, dont un gratuit permanent — et « annuel » n'en est toujours pas un :
       // c'est une périodicité, et le sélecteur reste là pour ça.
-      assert.equal(p.plans.length, 3, `${l} : ${p.plans.length} formules attendues (gratuit, starter, premium)`);
-      assert.deepEqual(p.plans.map((x) => x.cle), ["gratuit", "starter", "premium"], `${l} : clés de formule inattendues`);
+      assert.equal(p.plans.length, 2, `${l} : ${p.plans.length} formules au lieu de deux (gratuit, premium)`);
+      assert.deepEqual(p.plans.map((x) => x.cle), ["gratuit", "premium"], `${l} : clés de formule inattendues`);
       assert.ok(p.gratuitNote.length > 10, `${l} : le palier gratuit n'annonce pas qu'il ne demande pas de carte`);
       // ⚠️ TROIS LIGNES AU MOINS, et plus quatre. Depuis le 22/10/2026 (Cyprien), l'analyse
       // développée, le GPX et le kiné sont dans LES DEUX formules payantes : la carte
@@ -6097,7 +5967,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     //  · un programme sans traduction affiche `undefined` comme titre ;
     //  · un programme sans photo laissait un aplat dégradé au milieu de photographies ;
     //  · une catégorie sans libellé rend une puce de filtre vide.
-    const page = codeOf("src/app/page.tsx");
+    const page = codeOf("src/app/(accueil)/page.tsx");
     const i18n = codeOf("src/components/landing/landingI18n.ts");
 
     const cles = [...(i18n.match(/export const PROGRAM_KEYS = \[([\s\S]*?)\]/)?.[1] ?? "")
@@ -6426,14 +6296,14 @@ void (async () => {
 //  retirer Garmin de la page ne l'aurait plus fait rougir.
 // ─────────────────────────────────────────────────────────────────────────────
 console.log("\nMONTRES — la promesse de la landing et le contrôle de l'app disent la même chose");
-/** Marques que l'app SAIT servir mais que la page n'annonce plus. Décision du 23/08/2026. */
-const TUES_VOLONTAIREMENT = ["wahoo", "amazfit", "huawei"];
+/** Marques que l'app SAIT servir mais que la page n'annonce pas. Vide depuis le 25/12/2026 : Cyprien les annonce toutes. */
+const TUES_VOLONTAIREMENT: string[] = [];
 test("tout ce que la page promet, l'app sait le reconnaître", () => {
   // ⚠️ ANCRAGE : ce test visait auparavant le tableau EN LIGNE de `/api/watch/status`.
   // Ce tableau a été extrait dans `lib/watch/intervals.ts` pour servir de source unique —
   // et le test est devenu vert-aveugle sur une liste vide. On vise donc la source, qu'on
   // IMPORTE au lieu de la grepper : plus rien à réancrer au prochain déplacement.
-  const landing = codeOf("src/app/page.tsx");
+  const landing = codeOf("src/app/(accueil)/page.tsx");
   const promises = [...landing.matchAll(/\{\s*nom:\s*"([^"]+)"[^}]*pousse:\s*true[^}]*\}/g)]
     .map((m) => m[1].toLowerCase()).sort();
   const detectees = DESTINATIONS_MONTRE.map((d) => d.nom.toLowerCase()).sort();

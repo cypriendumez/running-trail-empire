@@ -201,10 +201,9 @@ test("fiche « Forme » : « séance de qualité » et « allonge ta sortie long
       assert.ok(!c.includes(t.conseilVitesse) && !allonge(c), `${l} ${nom} : un conseil d'effort reste — ${c.join(" | ")}`);
       assert.equal(c.filter((y) => y === plan).length, 1, `${l} ${nom} : « suis ton plan » absent ou répété — ${c.join(" | ")}`);
     }
-    // À trois semaines de la course : « garde un peu d'allure spécifique » ne se dit pas non plus.
+    // À trois semaines de la course : le plan pour tous, témoin compris (28/12/2026).
     const affut = (x: Partial<DonneesFiche>) => ficheIndicateur("forme", donnees({ objectif: { ...OBJECTIF, raceDate: jour(-10) }, ...x }, l)).conseils;
-    assert.ok(affut({}).includes(t.conseilEnduranceAffutage), `${l} : précondition — le témoin en affûtage lit « allure spécifique »`);
-    for (const x of [COURSE_PROCHE, ANTECEDENT, MOMENT]) assert.ok(!affut(x).includes(t.conseilEnduranceAffutage) && affut(x).includes(plan), `${l} affûtage : ${affut(x).join(" | ")}`);
+    for (const x of [{}, COURSE_PROCHE, ANTECEDENT, MOMENT]) assert.ok(!affut(x).includes(t.conseilVitesse) && !allonge(affut(x)) && affut(x).includes(plan), `${l} affûtage : ${affut(x).join(" | ")}`);
     // Les chiffres et les autres conseils (récupération) ne dépendent pas du cadre.
     for (const x of [COURSE_PROCHE, ANTECEDENT, MOMENT]) {
       const g = ficheIndicateur("forme", donnees(x, l)), ref = ficheIndicateur("forme", donnees({}, l));
@@ -227,6 +226,13 @@ test("fiche « Discipline » : « ajoute du seuil ou de la VMA » ne se dit pas 
     }
     // Trop d'intensité : ralentir se conseille à tout le monde, cadre de santé ou non.
     for (const x of [{}, ANTECEDENT, MOMENT]) assert.ok(f({ seances: DURES, ...x }).conseils.includes(t.conseilPrecisionDur), `${l} : « trop d'intensité » n'est plus dit`);
+    // Course dans les trois semaines : l'intensité vient du plan. Sans intensité permise, l'excès est réel et se dit.
+    const course = (x: Partial<DonneesFiche>, n: number) => f({ seances: DURES, objectif: { ...OBJECTIF, raceDate: jour(-n) }, ...x }).conseils;
+    for (const n of [0, 4, 15, 21]) {
+      assert.ok(!course({}, n).includes(t.conseilPrecisionDur) && course({}, n).includes(TEXTES[l].zones.conseilDur), `${l} J-${n} : la fiche défait une séance du plan`);
+      for (const x of [{ effortDurExclu: true }, { sansIntensite: true }]) assert.ok(course(x, n).includes(t.conseilPrecisionDur), `${l} J-${n} : l'excès n'est plus dit`);
+    }
+    assert.ok(course({}, 22).includes(t.conseilPrecisionDur));
   }
 });
 
@@ -303,7 +309,7 @@ test("fiches « Volume », « VFC », « Charge », « Forme » : pas de hausse 
   }
   // « Quatre séances courtes valent mieux que deux longues » ne se dit pas à qui attend un avis médical.
   const src = code("src/lib/indicateurs/fiches.ts");
-  assert.match(src, /conseils\.push\(d\.effortDurExclu \? T\.charge\.conseilSuisPlan : t\.conseilRegularite\)/);
+  assert.match(src, /conseils\.push\(d\.effortDurExclu \|\| courseApproche\(d\) \? T\.charge\.conseilSuisPlan : t\.conseilRegularite\)/);
 });
 
 test("fiche « Objectif », à effort contrôlé : ni chrono, ni allure, ni verdict — la consigne du Jour J, mot pour mot", () => {
@@ -337,7 +343,7 @@ test("fiche « Objectif », à effort contrôlé : ni chrono, ni allure, ni verd
       assert.equal(c.conseils[0], JOURJ_T[l].controle, `${l} J${j}`);
       assert.equal(c.conseils[1], TEXTES[l].charge.conseilSuisPlan, `${l} J${j}`);
       assert.deepEqual(c.conseils.slice(2), j >= -42 ? [t.conseilNutrition] : [], `${l} J${j}`);
-      for (const interdit of [t.conseilAffutage, t.conseilSpecifique, t.conseilFoncier, t.conseilAmbitieux]) assert.ok(!c.conseils.includes(interdit), `${l} J${j} : « ${interdit.slice(0, 40)}… » reste`);
+      for (const interdit of [t.conseilSpecifique, t.conseilFoncier, t.conseilAmbitieux]) assert.ok(!c.conseils.includes(interdit), `${l} J${j} : « ${interdit.slice(0, 40)}… » reste`);
     }
     // Les textes neufs ne nomment aucun antécédent et ne portent aucun chiffre.
     for (const s of [t.mesureControle, t.pourquoiControle]) assert.doesNotMatch(s, /\d|cardia|covid|grossesse|pregnan|schwanger|embaraz|gravidez|Herz|coraz|cœur|heart/i, `${l} : ${s}`);
@@ -350,7 +356,7 @@ test("fiche « Objectif », hors effort contrôlé : les chronos restent, les co
   for (const l of LANGS) {
     const t = TEXTES[l].objectif, plan = TEXTES[l].charge.conseilSuisPlan;
     const f = (x: Partial<DonneesFiche>, j = -40) => ficheIndicateur("objectif", donnees({ objectif: { ...OBJECTIF, raceDate: jour(j) }, ...x }, l));
-    for (const [j, phase] of [[-10, t.conseilAffutage], [-40, t.conseilSpecifique], [-80, t.conseilFoncier]] as const) {
+    for (const [j, phase] of [[-10, plan], [-40, t.conseilSpecifique], [-80, t.conseilFoncier]] as const) {
       assert.equal(f({}, j).conseils[0], phase, `${l} J${j} : précondition`);
       // Course proche ou plan sans qualité : « suis ton plan » à la place du conseil d'allure ; la stratégie de course reste.
       const proche = f(COURSE_PROCHE, j);
@@ -389,11 +395,11 @@ const silence = async <R,>(fn: () => Promise<R>) => { const e = console.error; c
 void (async () => {
 const ordinaire = await charge(() => undefined);
 const kine = await charge((_, type) => (type === "consignes_kine" ? { data: [{ data: { sansIntensite: true, jusquAu: jour(-5) } }], error: null } : undefined));
-const cardiaque = await charge((table, _, c) => (table === "profiles" && c === "health_conditions" ? { data: { health_conditions: ["cardiaque"] }, error: null } : undefined));
+const cardiaque = await charge((table, _, c) => (table === "profiles" && String(c).startsWith("health_conditions") ? { data: { health_conditions: ["cardiaque"] }, error: null } : undefined));
 // Son avis médical est donné, et couvre la pathologie : l'antécédent ne joue plus que par ses propres règles.
-const cardiaqueSuivi = await charge((table, type, c) => (table === "profiles" && c === "health_conditions" ? { data: { health_conditions: ["cardiaque"] }, error: null }
+const cardiaqueSuivi = await charge((table, type, c) => (table === "profiles" && String(c).startsWith("health_conditions") ? { data: { health_conditions: ["cardiaque"] }, error: null }
   : type === "aptitude" ? { data: [{ data: { oui: [], date: jour(5), avisMedecin: jour(5), couvre: ["cardiaque"] } }], error: null } : undefined));
-const illisible = await silence(() => charge((table, _, c) => (table === "profiles" && c === "health_conditions" ? { data: null, error: { message: "panne", code: "XX000" } } : undefined)));
+const illisible = await silence(() => charge((table, _, c) => (table === "profiles" && String(c).startsWith("health_conditions") ? { data: null, error: { message: "panne", code: "XX000" } } : undefined)));
 test("le CHARGEUR, exécuté : inscrit sans état du coach, consigne du kiné, antécédent, antécédents illisibles (et le bandeau de panne)", () => {
   const drapeaux = (d: Awaited<ReturnType<typeof charge>>) => [d.effortMaxInterdit, d.sansIntensite, d.sensation, d.effortDurExclu, d.profilIllisible];
   assert.deepEqual(drapeaux(ordinaire), [false, false, false, false, false]); assert.deepEqual(ordinaire.pannes, []);

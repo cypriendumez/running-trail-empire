@@ -56,6 +56,9 @@ function base(t: Record<string, Ligne[]>, panne?: string) {
   } } as never;
 }
 const JOUR = aujourdhui(FUSEAU_DEFAUT);
+/** L'heure est FIXÉE au matin : après 14 h le coach ne pose plus le test le jour même (29/12/2026), ce fichier rougissait donc l'après-midi. */
+const VraieDate = Date, MATIN = VraieDate.parse(`${JOUR}T07:00:00Z`);
+globalThis.Date = class extends VraieDate { constructor(...x: unknown[]) { super(...((x.length ? x : [MATIN]) as [number])); } static now() { return MATIN; } } as DateConstructor;
 const J = (n: number) => decaleJour(JOUR, n);
 const PROFIL = { id: "u", preferred_language: "fr", full_name: "Camille", age: 32, gender: "male", weight_kg: 68, height_cm: 178, max_hr: 188, resting_hr: 50,
   days_per_week: 5, available_days: [0, 1, 2, 3, 4, 5, 6], health_conditions: [], injury_zones: [], health_declared: true, running_years: 8 };
@@ -278,7 +281,7 @@ void (async () => {
     assert.deepEqual(tests(await jour([huit, pose(J(0), "Test")], [sortie(J(0))])).filter((d) => d > JOUR), [J(1)]);
     assert.deepEqual(tests(await jour([huit, pose(J(-1), "Test")], [sortie(J(-1))])).filter((d) => d >= JOUR), [JOUR]);
     // La séance du jour n'est pas gardée si elle est dure elle aussi, ni si le coureur a bloqué ce jour.
-    for (const type of ["VMA", "Seuil", "Sortie longue"]) { const t = await jour([huit, pose(J(-1), "VMA"), pose(J(0), type)], [sortie(J(-1))]); assert.deepEqual(types(t, JOUR), [], `${type} gardée au lendemain d'une VMA`); assert.deepEqual(tests(t), [J(1)]); }
+    for (const type of ["VMA", "Seuil", "Sortie longue"]) { const t = await jour([huit, pose(J(-1), "VMA"), pose(J(0), type)], [sortie(J(-1))]); assert.deepEqual(types(t, JOUR), ["Repos"], `${type} gardée au lendemain d'une VMA`); assert.deepEqual(tests(t), [J(1)]); }
     { const b = { id: "b", user_id: "u", type: "jour_bloque", created_at: `${J(-1)}T08:00:00Z`, data: { date: JOUR } }, t = await jour([huit, b, pose(J(-1), "VMA"), pose(J(0), "Endurance")], [sortie(J(-1))]); assert.deepEqual(types(t, JOUR), [], "séance gardée un jour bloqué"); assert.deepEqual(tests(t), [J(1)]); }
     // Sortie longue faite SANS plan, facile à la fréquence cardiaque : un nouveau venu, ou bien plus que son habitude.
     const minutes = (date: string, min: number) => ({ ...sortie(date), duration_seconds: min * 60, distance_km: min / 6.5 });
@@ -322,6 +325,8 @@ void (async () => {
     assert.match(code("src/components/dashboard/BentoDashboard.tsx"), /\(remesureVma === "effort-test" \? t\("dash\.vma\.confirmer"\) : REMESURE_T/);
     const p = code("src/components/profile/TestVmaALaDemande.tsx"), mot = /kiné|physio|Physiotherapie|fisio/;
     for (const cle of ["aide", "enAttente", "nonRetenu"]) { const l = [...p.matchAll(new RegExp(`\\b${cle}: "([^"]+)"`, "g"))].map((m) => m[1]); assert.equal(l.length, 5, cle); for (const x of l) assert.match(x, mot, `${cle} : ${x}`); }
+    // Et la fatigue, qui déplace le test même quand le jour choisi porte un simple footing, jamais « allégé » (29/12/2026).
+    for (const cle of ["aide", "enAttente", "nonRetenu"]) for (const m of p.matchAll(new RegExp(`\\b${cle}: "([^"]+)"`, "g"))) { assert.match(m[1], /fatigue|Müdigkeit|fatiga|fadiga/, `${cle}, fatigue : ${m[1]}`); assert.match(m[1], /allégée|eased|reduziert|aligerada|aliviada/, `${cle}, séance allégée : ${m[1]}`); }
   });
 
   await test("écran des consignes : avant de les retirer, le coureur lit comment garder la semaine sans test, dans les cinq langues", () => {

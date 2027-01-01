@@ -13,6 +13,8 @@
 //
 //  Un seul endroit, testé contre des activités réelles.
 // ─────────────────────────────────────────────────────────────────────────────
+import { departDuFichier, memeDepart, PREFIXE_CSV_GARMIN } from "@/lib/garmin/csv";
+import { debutActivite } from "@/lib/enregistrer/dejaMontre";
 import { sportOf } from "./sport";
 
 /** Champs d'une activité intervals.icu effectivement lus. Les noms sont EXACTS : toute
@@ -21,6 +23,8 @@ import { sportOf } from "./sport";
 // type qui ne l'admet pas force des conversions qui masquent les vraies erreurs.
 type N = number | null | undefined;
 export type IcuActivity = {
+  /** Le départ en temps universel. */
+  start_date?: string | null;
   id?: string | null; name?: string | null; type?: string | null; start_date_local?: string | null;
   moving_time?: N; elapsed_time?: N; distance?: N;
   total_elevation_gain?: N; total_elevation_loss?: N;
@@ -67,10 +71,13 @@ export function buildWorkoutRow(
     tempAir?: number | null;
     /** La colonne `appareil` existe (migration 054) : on y écrit la montre, si elle est connue. */
     hasAppareil?: boolean;
+    /** La colonne `debut` existe (migrations 064 et 065). */
+    hasDebut?: boolean;
   },
 ): Record<string, unknown> {
   // Absente → la clé n'est pas écrite : une mise à jour n'efface pas une montre déjà connue.
   const appareil = opts.hasAppareil ? nomAppareil(act.device_name) : null;
+  const debut = opts.hasDebut ? debutActivite(act.start_date) : null;
   const title = act.name ?? opts.type;
   return {
     user_id: opts.userId,
@@ -78,6 +85,7 @@ export function buildWorkoutRow(
     type: opts.type,
     date: String(act.start_date_local ?? "").split("T")[0],
     ...(appareil ? { appareil } : {}),
+    ...(debut ? { debut } : {}),
     ...(opts.hasNewCols === false ? {} : {
       sport: sportOf(act.type),
       external_id: act.id != null ? String(act.id) : null,
@@ -131,6 +139,14 @@ export function buildWorkoutRow(
  */
 /** L'identifiant d'origine d'une séance lue en direct chez Polar (`lib/polar/exercices`). */
 export const PREFIXE_POLAR = "polar:";
+/** Celui d'une séance reçue en direct de Garmin (`lib/garmin/activites`). */
+export const PREFIXE_GARMIN = "garmin:";
+/** Celui d'une sortie lue en direct chez Hammerhead (`lib/hammerhead/sorties`). */
+export const PREFIXE_HAMMERHEAD = "hammerhead:";
+/** Celui d'une séance lue en direct chez Wahoo (`lib/wahoo/seances`). */
+export const PREFIXE_WAHOO = "wahoo:";
+/** Séance arrivée en direct d'une marque, sans intervals.icu : aucune trace GPS à y demander, et intervals.icu peut la ramener. */
+export const estLiaisonDirecte = (id: string | null | undefined): boolean => !!id && [PREFIXE_POLAR, PREFIXE_GARMIN, PREFIXE_HAMMERHEAD, PREFIXE_WAHOO].some((p) => id.startsWith(p));
 
 /**
  * Deux durées décrivent-elles la MÊME sortie ? Les sources ne comptent pas pareil (pauses, arrêt
@@ -144,11 +160,11 @@ export function memeDuree(a: number | null | undefined, b: number | null | undef
 /**
  * ⚠️ UN COUREUR RELIÉ À POLAR EN DIRECT QUI BRANCHE ENSUITE INTERVALS.ICU (24/12/2026) : l'import
  * ramène les mêmes sorties sous un autre identifiant. Sans appariement, chacune était insérée une
- * seconde fois (volume doublé, plan faussé). Les lignes `polar:` du jour sont donc mises de côté :
+ * seconde fois (volume doublé, plan faussé). Les lignes `polar:` (et `garmin:`) du jour sont donc mises de côté :
  * l'activité d'intervals.icu de même jour et de même durée REPREND la ligne (elle y écrit son
  * identifiant), une seule fois par ligne.
  */
-export type Reperes = { durees: (number | null | undefined)[]; sport?: string | null; km?: number | null };
+export type Reperes = { durees: (number | null | undefined)[]; sport?: string | null; km?: number | null; /** `start_date_local` : l'heure locale de départ. */ depart?: string | null };
 export type LigneReperes = { duration_seconds?: number | null; sport?: string | null; distance_km?: number | string | null };
 
 /**
@@ -165,10 +181,22 @@ export function ecartMemeSortie(ligne: LigneReperes, r: Reperes): number | null 
   return ecarts.length ? Math.min(...ecarts) : null;
 }
 
+/**
+ * Une ligne reprise du fichier Garmin ne se cède qu'à la MÊME HEURE (26/12/2026) : intervals.icu, branché après, n'apporte souvent que
+ * la sortie du soir, et elle réécrivait celle du matin. Sans heure des deux côtés, deux séances.
+ */
+function ecartReprise(ligne: { external_id?: string | null } & LigneReperes, r: Reperes): number | null {
+  const depart = departDuFichier(ligne.external_id);
+  if (!ligne.external_id?.startsWith(PREFIXE_CSV_GARMIN)) return ecartMemeSortie(ligne, r);
+  const autre = Date.parse(`${(r.depart ?? "").slice(0, 19)}Z`) / 1000;
+  if (depart == null || !Number.isFinite(autre) || r.sport !== "run") return null;
+  return memeDepart({ depart, secondes: ligne.duration_seconds ?? 0, km: Number(ligne.distance_km) }, { depart: autre, secondes: Math.max(0, ...r.durees.map((d) => d ?? 0)), km: Number(r.km) });
+}
+
 export function reservePolar(existing: ({ id: string; date: string; external_id?: string | null } & LigneReperes)[]) {
-  const parJour = new Map<string, ({ id: string } & LigneReperes)[]>();
+  const parJour = new Map<string, ({ id: string; external_id?: string | null } & LigneReperes)[]>();
   for (const w of existing) {
-    if (!w.external_id?.startsWith(PREFIXE_POLAR)) continue;
+    if (!estLiaisonDirecte(w.external_id)) continue;
     parJour.set(w.date, [...(parJour.get(w.date) ?? []), w]);
   }
   return (date: string, r: Reperes): string | undefined => {
@@ -176,7 +204,7 @@ export function reservePolar(existing: ({ id: string; date: string; external_id?
     if (!pool?.length) return undefined;
     // La plus PROCHE, pas la première dans la tolérance : deux sorties du jour ne se croisent pas.
     let meilleur = -1, ecartMin = Infinity;
-    pool.forEach((l, i) => { const e = ecartMemeSortie(l, r); if (e != null && e < ecartMin) { ecartMin = e; meilleur = i; } });
+    pool.forEach((l, i) => { const e = ecartReprise(l, r); if (e != null && e < ecartMin) { ecartMin = e; meilleur = i; } });
     return meilleur >= 0 ? pool.splice(meilleur, 1)[0].id : undefined;
   };
 }

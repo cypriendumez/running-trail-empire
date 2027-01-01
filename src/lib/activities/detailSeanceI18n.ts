@@ -16,7 +16,7 @@ import type { Lang } from "@/lib/i18n/base";
 export type TextesDetailSeance = {
   retourClient: string; retourAdmin: string; seance: string; chargement: string; echec: string;
   // Chiffres clés de l'en-tête
-  distance: string; duree: string; allure: string; charge: string; fcMoy: string; dPlus: string;
+  distance: string; duree: string; allure: string; vitesse: string; charge: string; fcMoy: string; dPlus: string;
   // Titres des panneaux
   sChargeIntensite: string; sCardio: string; sAllureVitesse: string; sPuissance: string; sCadenceFoulee: string;
   sForme: string; sDenivele: string; sTemps: string; sConditions: string;
@@ -43,7 +43,7 @@ export const DETAIL_SEANCE: Record<Lang, TextesDetailSeance> = {
   fr: {
     retourClient: "Retour au tableau de bord", retourAdmin: "Retour aux clients", seance: "Séance",
     chargement: "Chargement des données intervals.icu…", echec: "Impossible de charger la séance. Réessaie dans un instant.",
-    distance: "Distance", duree: "Durée", allure: "Allure", charge: "Charge", fcMoy: "FC moy", dPlus: "D+",
+    distance: "Distance", duree: "Durée", allure: "Allure", vitesse: "Vitesse", charge: "Charge", fcMoy: "FC moy", dPlus: "D+",
     sChargeIntensite: "Charge & intensité", sCardio: "Cardio", sAllureVitesse: "Allure & vitesse", sPuissance: "Puissance",
     sCadenceFoulee: "Cadence & foulée", sForme: "Forme & fatigue", sDenivele: "Dénivelé & altitude", sTemps: "Temps", sConditions: "Conditions",
     chargeTss: "Charge (TSS)", intensite: "Intensité", trimp: "TRIMP", chargeFc: "Charge FC", polarisation: "Indice de polarisation", teAerobie: "TE aérobie",
@@ -62,7 +62,7 @@ export const DETAIL_SEANCE: Record<Lang, TextesDetailSeance> = {
   en: {
     retourClient: "Back to dashboard", retourAdmin: "Back to clients", seance: "Session",
     chargement: "Loading intervals.icu data…", echec: "Couldn't load the session. Try again in a moment.",
-    distance: "Distance", duree: "Duration", allure: "Pace", charge: "Load", fcMoy: "Avg HR", dPlus: "Elev. gain",
+    distance: "Distance", duree: "Duration", allure: "Pace", vitesse: "Speed", charge: "Load", fcMoy: "Avg HR", dPlus: "Elev. gain",
     sChargeIntensite: "Load & intensity", sCardio: "Heart", sAllureVitesse: "Pace & speed", sPuissance: "Power",
     sCadenceFoulee: "Cadence & stride", sForme: "Fitness & fatigue", sDenivele: "Elevation", sTemps: "Time", sConditions: "Conditions",
     chargeTss: "Load (TSS)", intensite: "Intensity", trimp: "TRIMP", chargeFc: "HR load", polarisation: "Polarisation index", teAerobie: "Aerobic TE",
@@ -81,7 +81,7 @@ export const DETAIL_SEANCE: Record<Lang, TextesDetailSeance> = {
   de: {
     retourClient: "Zurück zum Dashboard", retourAdmin: "Zurück zu den Kunden", seance: "Einheit",
     chargement: "intervals.icu-Daten werden geladen…", echec: "Die Einheit konnte nicht geladen werden. Versuch es gleich noch einmal.",
-    distance: "Distanz", duree: "Dauer", allure: "Pace", charge: "Belastung", fcMoy: "Ø-Puls", dPlus: "Höhenmeter +",
+    distance: "Distanz", duree: "Dauer", allure: "Pace", vitesse: "Geschwindigkeit", charge: "Belastung", fcMoy: "Ø-Puls", dPlus: "Höhenmeter +",
     sChargeIntensite: "Belastung & Intensität", sCardio: "Herz", sAllureVitesse: "Pace & Geschwindigkeit", sPuissance: "Leistung",
     sCadenceFoulee: "Kadenz & Schritt", sForme: "Form & Ermüdung", sDenivele: "Höhenmeter & Höhe", sTemps: "Zeit", sConditions: "Bedingungen",
     chargeTss: "Belastung (TSS)", intensite: "Intensität", trimp: "TRIMP", chargeFc: "Puls-Belastung", polarisation: "Polarisationsindex", teAerobie: "Aerober TE",
@@ -100,7 +100,7 @@ export const DETAIL_SEANCE: Record<Lang, TextesDetailSeance> = {
   es: {
     retourClient: "Volver al panel", retourAdmin: "Volver a los clientes", seance: "Sesión",
     chargement: "Cargando los datos de intervals.icu…", echec: "No se pudo cargar la sesión. Inténtalo de nuevo en un momento.",
-    distance: "Distancia", duree: "Duración", allure: "Ritmo", charge: "Carga", fcMoy: "FC media", dPlus: "Desnivel +",
+    distance: "Distancia", duree: "Duración", allure: "Ritmo", vitesse: "Velocidad", charge: "Carga", fcMoy: "FC media", dPlus: "Desnivel +",
     sChargeIntensite: "Carga e intensidad", sCardio: "Cardio", sAllureVitesse: "Ritmo y velocidad", sPuissance: "Potencia",
     sCadenceFoulee: "Cadencia y zancada", sForme: "Forma y fatiga", sDenivele: "Desnivel y altitud", sTemps: "Tiempo", sConditions: "Condiciones",
     chargeTss: "Carga (TSS)", intensite: "Intensidad", trimp: "TRIMP", chargeFc: "Carga FC", polarisation: "Índice de polarización", teAerobie: "TE aeróbico",
@@ -119,7 +119,7 @@ export const DETAIL_SEANCE: Record<Lang, TextesDetailSeance> = {
   pt: {
     retourClient: "Voltar ao painel", retourAdmin: "Voltar aos clientes", seance: "Sessão",
     chargement: "A carregar os dados do intervals.icu…", echec: "Não foi possível carregar a sessão. Tenta de novo daqui a pouco.",
-    distance: "Distância", duree: "Duração", allure: "Ritmo", charge: "Carga", fcMoy: "FC média", dPlus: "Desnível +",
+    distance: "Distância", duree: "Duração", allure: "Ritmo", vitesse: "Velocidade", charge: "Carga", fcMoy: "FC média", dPlus: "Desnível +",
     sChargeIntensite: "Carga e intensidade", sCardio: "Cardio", sAllureVitesse: "Ritmo e velocidade", sPuissance: "Potência",
     sCadenceFoulee: "Cadência e passada", sForme: "Forma e fadiga", sDenivele: "Desnível e altitude", sTemps: "Tempo", sConditions: "Condições",
     chargeTss: "Carga (TSS)", intensite: "Intensidade", trimp: "TRIMP", chargeFc: "Carga FC", polarisation: "Índice de polarização", teAerobie: "TE aeróbico",

@@ -127,7 +127,6 @@ async function main() {
     try {
       Object.assign(process.env, {
         STRIPE_SECRET_KEY: "sk_test_factice",
-        STRIPE_PRICE_STARTER_MONTHLY: "price_a", STRIPE_PRICE_STARTER_YEARLY: "price_b",
         STRIPE_PRICE_PREMIUM_MONTHLY: "price_c", STRIPE_PRICE_PREMIUM_YEARLY: "price_d",
         MEDIATEUR_NOM: ENV_COMPLET.MEDIATEUR_NOM, MEDIATEUR_SITE: ENV_COMPLET.MEDIATEUR_SITE,
         EDITEUR_STATUT: "Personne physique, micro-entreprise en cours de création, SIREN à venir",
@@ -191,7 +190,7 @@ async function main() {
           select: () => { const c = { eq: () => c, maybeSingle: () => Promise.resolve({ data: null, error: null }) }; return c; },
         }),
       };
-      return { lignes, run: () => traiterEvenementStore(client as never, { type: "INITIAL_PURCHASE", app_user_id: "ef60cb0c-e5c5-4aa5-b839-e5b5fae6c31e", product_id: PRODUITS_STORES.starter.mois, store: "APP_STORE" }, vente) };
+      return { lignes, run: () => traiterEvenementStore(client as never, { type: "INITIAL_PURCHASE", app_user_id: "ef60cb0c-e5c5-4aa5-b839-e5b5fae6c31e", product_id: PRODUITS_STORES.premium.mois, store: "APP_STORE" }, vente) };
     };
     const ferme = journal(etatVente({}, AVANT));
     await ferme.run();
@@ -227,23 +226,27 @@ async function main() {
       assert.ok(p.rythme.mois && p.rythme.an, `[A34] ${lg} : le rythme de prélèvement manque`);
       assert.ok(p.ctaEssai.includes("{n}"), `[A35] ${lg} : le bouton d'essai ne dit plus la durée accordée`);
     }
+    // 25/12/2026 : le mois est mis en avant par « Résiliable à tout moment » (vrai), jamais « sans engagement ».
+    for (const lg of LANGUES) assert.match(LANDING[lg].pricing.resiliable, /tout moment|anytime|jederzeit|cuando quieras|quando quiseres/i, `[A38] ${lg} : la mention du prix au mois a changé de sens`);
+    for (const [f, cle] of [["src/app/(accueil)/page.tsx", "L.pricing.resiliable"], ["src/app/pricing/page.tsx", "P.resiliable"]])
+      assert.ok(code(f).includes(`: ${cle}}`), `[A39] ${f} : le prix au mois n'affiche plus « Résiliable à tout moment »`);
     assert.match(fr.ctaEssai, /payant/, "[A36] le bouton d'essai ne dit pas qu'un abonnement payant suit");
     assert.match(fr.ctaAbo, /payer/, "[A37] le bouton d'abonnement ne dit pas qu'on paie");
   });
 
   await t("/pricing : sous chaque bouton payant, ce qui sera prélevé ; jamais « Essayer 7 jours » par défaut", () => {
     const page = code("src/app/pricing/page.tsx");
-    assert.match(page, /\{notePaiement\(plan\.cle as "starter" \| "premium"\)\}/, "[A38] la note de paiement n'est pas rendue sous le bouton");
+    assert.match(page, /\{notePaiement\(plan\.cle as "premium"\)\}/, "[A38] la note de paiement n'est pas rendue sous le bouton");
     assert.match(page, /libelleAbo\(\) \?\? P\.ctaAbo/, "[A39] le libellé par défaut n'est plus « S'abonner et payer »");
   });
 
   await t("à côté du bouton de Stripe : l'obligation de payer, le montant, et quand", () => {
     const essai = messagePaiement("premium", "mois", 5);
     assert.match(essai, /obligation de paiement/, "[A40] la phrase ne dit pas l'obligation de payer");
-    assert.match(essai, /14,99\s€ par mois/u, "[A41] la phrase ne dit pas le montant mensuel");
+    assert.match(essai, /12,99\s€ par mois/u, "[A41] la phrase ne dit pas le montant mensuel");
     assert.match(essai, /à la fin des 5 jours d'essai/, "[A42] la phrase ne dit pas quand a lieu le premier prélèvement");
     assert.doesNotMatch(essai, /\d{4}/, "[A43] la phrase date le prélèvement (la date de Stripe peut différer d'un jour)");
-    const immediat = messagePaiement("starter", "an", 0);
+    const immediat = messagePaiement("premium", "an", 0);
     assert.match(immediat, /99,90\s€ par an/u, "[A44] la phrase ne dit pas le montant annuel");
     assert.match(immediat, /dès aujourd'hui/, "[A45] sans essai, la phrase ne dit pas que le prélèvement est immédiat");
     assert.match(code("src/app/api/stripe/checkout/route.ts"), /submit: \{ message: messagePaiement\(formule, periode, joursEssai\) \}/,
@@ -677,7 +680,9 @@ async function main() {
     assert.ok(!/"sub\.pro":/.test(src), "[A186] le libellé « Pro », palier qui n'existe plus, est revenu");
     assert.match(src, /const etatFormule = accesDe\(/, "[A187] la formule affichée ne vient plus de `accesDe`");
     assert.match(src, /\(LANDING\[lang as Lang\] \?\? LANDING\.fr\)\.pricing\.plans/, "[A188] le contenu de la formule ne vient plus de la carte de /pricing");
-    assert.match(src, /etatFormule === "essai" \? "premium" : etatFormule/, "[A189] l'essai ne montre plus la carte Premium");
+    assert.match(src, /etatFormule === "gratuit" \? cartesFormules\[0\]\s*: cartePremium;/, "[A189] l'essai ne montre plus la carte Premium");
+    assert.match(src, /etatFormule === "essai" \? f\.replace\([^\n]*PLAFOND_JOUR\.premium[^\n]*String\(PLAFOND_JOUR\.essai\)\) : f/, "[A189] l'essai annonce les échanges de Premium, pas les siens");
+    assert.match(src, /<span>\{ligneFormule\(f\)\}<\/span>/, "[A189] le nombre d'échanges de l'essai n'est plus appliqué à l'écran");
     assert.match(src, /tr\("sub\.plan", \{ tier: formuleAffichee\.name \}\)/, "[A190] le titre affiche encore le nom brut de `subscription_tier`");
   });
 

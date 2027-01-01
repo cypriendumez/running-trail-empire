@@ -95,7 +95,8 @@ export async function envoyerRappelsReconduction(
         echecs++; continue;
       }
       const profil = (p ?? {}) as { email?: string | null; preferred_language?: string | null; subscription_tier?: string | null };
-      const formule = profil.subscription_tier === "starter" || profil.subscription_tier === "premium" ? profil.subscription_tier : null;
+      // Premium est la seule formule vendue (25/12/2026) : tout autre palier est signalé, sans prix inventé.
+      const formule = profil.subscription_tier === "premium" ? profil.subscription_tier : null;
       if (!profil.email || !formule) {
         // Un rappel légal (L215-1) qui ne part pas se DIT, avec le coureur concerné (18/12/2026).
         await journaliserEchecUneFois(admin, { source: "reconduction", userId: ligne.user_id, url: "/api/cron/sync-all",

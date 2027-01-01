@@ -100,7 +100,7 @@ console.log("\nLES CHEMINS (site d'appel)");
 
 test("le coach lit les douleurs par la règle, et le verdict des arrêts", () => {
   const coach = codeOf("src/lib/ai/coachContext.ts");
-  assert.match(coach, /\.\.\.douleursDeSeance\(feedback\.map\(\(f\) => f\.data \?\? \{\}\), todayStr\)\.map\(\(d\) => d\.zone\)/, "le coach relit les douleurs d'après séance sans la règle");
+  assert.match(coach, /const douleursCochees = douleursDeSeance\(feedback\.map\(\(f\) => f\.data \?\? \{\}\), todayStr\);[\s\S]*?\.\.\.douleursCochees\.map\(\(d\) => d\.zone\)/, "le coach relit les douleurs d'après séance sans la règle");
   assert.doesNotMatch(coach, /feedback\.flatMap\(f => f\.data\?\.pain/, "l'ancienne lecture sans fin est revenue");
   // Relecture du 10/11 : la règle vaut 14 jours, la lecture s'arrêtait aux 5 derniers ressentis.
   assert.match(coach, /eq\("type", "session_feedback"\)\s*\.gte\("created_at", new Date\(Date\.now\(\) - \(PEREMPTION_JOURS \+ 1\) \* 86400000\)\.toISOString\(\)\)\s*\.order\("created_at", \{ ascending: false \}\)\.limit\(60\)/, "le coach ne lit plus les 15 derniers jours de ressentis");

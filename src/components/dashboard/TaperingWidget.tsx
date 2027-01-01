@@ -3,11 +3,13 @@
 import { useMemo } from "react";
 import { compteARebours } from "@/lib/i18n/compteARebours";
 import { motion } from "framer-motion";
-import { Target, Calendar, AlertTriangle } from "lucide-react";
+import { Target, Calendar } from "lucide-react";
 import type { Workout } from "@/types";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { computeLoad, type SeanceCharge } from "@/lib/dashboard/charge";
-import { ecartJours } from "@/lib/streak/compute";
+import { ecartJours, jourLocal } from "@/lib/streak/compute";
+import { sansEtat } from "@/lib/dashboard/etatEntrainement";
+import { ETAT_T } from "@/components/profile/etatEntrainementI18n";
 import { niveauFraicheur, TSB_ALLEGE } from "@/lib/coach/seuilsCharge";
 
 interface TaperingWidgetProps {
@@ -40,18 +42,22 @@ export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidge
   //    tombait dès +10 de fraîcheur, quel que soit le calendrier : à +36, quinze jours sans courir
   //    et quarante jours avant la course, la carte félicitait d'un affûtage. Hors des 21 jours qui
   //    précèdent la course, +10 à +25 c'est « frais » ; au-delà de +25 (seuil « transition » de
-  //    Coggan/TrainingPeaks), la forme s'érode — on le dit, en orange.
+  //    Coggan/TrainingPeaks), la forme s'érode — on le dit, en orange. Sauf le jour de la course : « frais ».
   // Mêmes états que la page Charge (`fiches.ts`), avec les seuils du coach (`seuilsCharge.ts`) : le rouge
   // commence à −25, et un ratio ATL ÷ CTL élevé se dit avant, car le coach peut déjà alléger.
   const niveau = niveauFraicheur(tsb);
   const tsbStatus =
-    tsb > 25 && !isTaperingWindow ? { labelK: "tap.status.detraining", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
+    tsb > 25 && !isTaperingWindow && daysToRace !== 0 ? { labelK: "tap.status.detraining", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
     : tsb >= 10 ? { labelK: isTaperingWindow ? "tap.status.optimal" : "tap.status.fresh", color: "text-emerald-700", bar: "bg-emerald-500", dot: "bg-emerald-500" }
     : tsb >= 0 ? { labelK: "tap.status.rising", color: "text-emerald-700", bar: "bg-emerald-400", dot: "bg-emerald-400" }
     : niveau !== "haute" && ratio.eleve && ratio.fiable ? { labelK: "tap.status.recentHigh", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
     : niveau === "equilibre" ? { labelK: "tap.status.balanced", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
     : niveau === "pleine" ? { labelK: "tap.status.heavy", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
     : { labelK: "tap.status.veryHigh", color: "text-rose-700", bar: "bg-rose-500", dot: "bg-rose-500" };
+
+  // Pas encore assez de semaines de séances, ou plus rien depuis quatre : partis de zéro, les trois chiffres et leur mot
+  // tromperaient (« Charge très élevée » à un nouvel inscrit régulier). On dit pourquoi on attend, comme le profil.
+  const attente = useMemo(() => sansEtat(workouts, { ctl, atl }, aujourdhui ?? jourLocal()), [workouts, ctl, atl, aujourdhui]);
 
   const predictedRaceTSB = isTaperingWindow && daysToRace
     ? Math.min(25, tsb + daysToRace * 1.2)
@@ -69,6 +75,7 @@ export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidge
         ) : null}
       </div>
 
+      {attente ? <p className="text-sm text-zinc-600">{(ETAT_T[lang] ?? ETAT_T.fr)[attente]}</p> : <>
       {/* CTL / ATL / TSB : le nom parlant d'abord, le sigle en petit pour qui le connaît. */}
       <div className="mb-4 grid grid-cols-3 gap-2">
         <MetricCard label="CTL" sublabel={t("tap.form")} value={Math.round(ctl)} color="text-zinc-900" />
@@ -121,12 +128,7 @@ export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidge
               style={{ width: `${Math.min(100, (predictedRaceTSB / 25) * 100)}%` }}
             />
           </div>
-          {predictedRaceTSB < targetTSB - 5 && (
-            <p className="mt-2 text-xs text-amber-700 flex items-center gap-1">
-              <AlertTriangle className="w-3 h-3" />
-              {t("tap.reduce", { min: Math.round((targetTSB - predictedRaceTSB) * 3) })}
-            </p>
-          )}
+          {/* Pas de « réduis le volume de N min/jour » (28/12/2026) : le plan règle déjà l'affûtage, et ces minutes sortaient d'une règle de trois. */}
         </div>
       )}
 
@@ -149,6 +151,7 @@ export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidge
           })}
         </div>
       </div>
+      </>}
     </div>
   );
 }

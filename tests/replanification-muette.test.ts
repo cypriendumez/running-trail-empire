@@ -377,11 +377,6 @@ test("clubs : seule une table absente est « pas prêt » ; une panne est journa
   assert.match(c, /if \(error && tableAbsente\(error\)\) return NextResponse\.json\(\{ ready: false, clubs: \[\] \}\);/, "toute erreur redevient « pas encore ouvert »");
   assert.match(c, /const panne = error \?\? eMine;\s*if \(panne\) \{\s*await journaliserEchecUneFois\(null, \{ source: "clubs"[\s\S]{0,300}status: 503/);
 });
-test("segments/match : chaque panne et l'écriture refusée vont au journal", () => {
-  const c = codeNu("src/app/api/segments/match/route.ts");
-  for (const e of ["eTraces", "eSegments", "eSeances"]) assert.match(c, new RegExp(`if \\(${e}\\) await journal\\(`), `${e} n'est pas journalisé`);
-  assert.match(c, /if \(error\) \{\s*await journal\("Passages de segments non enregistrés", error\);\s*return NextResponse\.json\(\{ error: "Enregistrement impossible" \}, \{ status: 500 \}\);/);
-});
 test("cibles de FC : une lecture en panne (séance sans cible à la montre) est journalisée", () => {
   const c = codeNu("src/lib/coach/ciblesFcServeur.ts");
   assert.match(c, /if \(panne\) \{\s*await journaliserEchecUneFois\(null, \{ source: "cibles-fc"/);

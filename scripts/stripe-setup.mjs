@@ -3,14 +3,14 @@
  *
  *   node scripts/stripe-setup.mjs <url-du-site>
  *
- * Crée, chez Stripe, tout ce que le code attend : les deux produits, les quatre tarifs,
+ * Crée, chez Stripe, tout ce que le code attend : le produit Premium, ses deux tarifs,
  * le point de terminaison du webhook et la configuration du portail client. Puis écrit
- * les six valeurs dans `.env.local`.
+ * les valeurs dans `.env.local`.
  *
  * ── POURQUOI CE SCRIPT PLUTÔT QUE DES CLICS ─────────────────────────────────
- * Les quatre tarifs, les six événements et les six réglages du portail se saisissent à
+ * Les deux tarifs, les six événements et les six réglages du portail se saisissent à
  * la main en une vingtaine de clics, et une seule erreur ne se voit nulle part : un
- * montant à 9,90 au lieu de 9,99, un événement oublié, une case « annulation » non
+ * montant à 12,90 au lieu de 12,99, un événement oublié, une case « annulation » non
  * cochée. Ici, les montants viennent de `lib/billing/prix`, la même source que la page
  * d'offres — ils ne peuvent pas diverger de ce que le site affiche.
  *
@@ -68,8 +68,7 @@ const mode = cleReelle ? "RÉEL" : "test";
 console.log(`\n▸ Compte Stripe en mode ${mode} · site ${siteUrl}\n`);
 
 const FORMULES = [
-  { cle: "starter", nom: "Pacevo Starter", desc: "Le plan complet de 7 jours, replanifié à chaque sortie." },
-  { cle: "premium", nom: "Pacevo Premium", desc: "Le coach complet, plus les outils de préparation." },
+  { cle: "premium", nom: "Pacevo Premium", desc: "Le coach qui adapte ton plan à tes séances, ton sommeil et ta forme." },
 ];
 const PERIODES = [
   { cle: "mois", interval: "month", suffixe: "MONTHLY" },
@@ -80,7 +79,7 @@ const trouve = async (liste, predicat) => (await liste).data.find(predicat);
 const nouvelles = {};
 
 for (const f of FORMULES) {
-  // Le produit est reconnu à sa métadonnée, pas à son nom : renommer « Pacevo Starter »
+  // Le produit est reconnu à sa métadonnée, pas à son nom : renommer « Pacevo Premium »
   // dans le tableau de bord ne doit pas provoquer la création d'un doublon.
   const produits = stripe.products.list({ limit: 100, active: true });
   let produit = await trouve(produits, (p) => p.metadata?.pacevo_formule === f.cle);

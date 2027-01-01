@@ -20,9 +20,12 @@ import Link from "next/link";
 import type { UserProfile, HRVData, Workout } from "@/types";
 import { robustWeeklyKm } from "@/lib/running/volume";
 import { racePredictions, fmtPaceSec, fmtTime } from "@/lib/running/fitness";
+import { courseEnVue } from "@/lib/dashboard/etatEntrainement";
 import { REMESURE_T, type ModeRemesure } from "@/lib/coach/remesureVma";
 import { TaperingWidget } from "@/components/dashboard/TaperingWidget";
 import { WeatherChip } from "@/components/dashboard/WeatherChip";
+import { LongueAvancee } from "@/components/dashboard/LongueAvancee";
+import type { EtatLongue } from "@/lib/coach/longueAvancee";
 import { SessionFeedback, type ChaussureGarage } from "@/components/dashboard/SessionFeedback";
 import type { SeanceRessenti } from "@/lib/dashboard/ressenti";
 import { ObjectiveCard, type Objective } from "@/components/dashboard/ObjectiveCard";
@@ -91,6 +94,8 @@ interface Props {
     date?: string | null;
     /** Séance proposée par IA et publiée par l'éditeur : la carte porte la mention. */
     ia?: boolean } | null;
+  /** « C'était ta sortie longue ? » : la question, ou la réponse à annuler (lib/coach/longueAvancee). */
+  longueAvancee?: EtatLongue | null;
   /** Séances récentes sans ressenti, et les paires du Garage (lib/dashboard/ressenti). */
   ressenti?: { seances: SeanceRessenti[]; chaussures: ChaussureGarage[] } | null;
   objective?: Objective | null;
@@ -239,7 +244,7 @@ import type { CleIndicateur } from "@/lib/indicateurs/types";
 /** Une distance, un dénivelé : une valeur absente, négative ou illisible compte pour 0. */
 const positif = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], volumeDemontreKm = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", effortDurExclu = true, loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, semaineCoupee = false, sansCourse = false, santeIllisible = false }: Props) {
+export function BentoDashboard({ longueAvancee = null, profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], volumeDemontreKm = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma: remesureSante = "plus-tard", effortDurExclu: effortDurExcluSante = true, loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, semaineCoupee = false, sansCourse = false, santeIllisible = false }: Props) {
   const { t, lang } = useT();
   // ⚠️ LES NOMBRES À LA LANGUE (06/11/2026). `toFixed` écrivait « 11.4 km/h » et « 15.0 km »
   // en allemand, espagnol, portugais et français, où la décimale est une virgule. Et
@@ -334,6 +339,10 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
   // course suivante ne s'ouvrait jamais. L'objectif (déjà filtré des courses passées par la
   // page) est la source unique ; l'ancien plan ne sert plus que de repli.
   const raceDate = objective?.raceDate ?? (plan as { race_date?: string } | null)?.race_date ?? null;
+  // Course dans les trois semaines : la carte VMA n'invite plus à un effort à fond, comme sa fiche (28/12/2026).
+  const courseProche = courseEnVue(raceDate ? avancementObjectif({ raceDate }, jour)?.joursRestants ?? null : null);
+  const effortDurExclu = effortDurExcluSante || courseProche;
+  const remesureVma: ModeRemesure = courseProche && (remesureSante === "effort-test" || remesureSante === "effort") ? "course" : remesureSante;
 
   // Séance-clé du jour : l'algo s'affiche INSTANTANÉMENT (repli fiable),
   // puis la version IA (Gemini) le remplace dès qu'elle répond (badge ✨).
@@ -810,6 +819,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           devant le ressenti, les alertes, la série et les sections. */}
       <div className="flex min-w-0 flex-col">
 
+      {/* Sortie longue courue un jour plus tôt : on le demande, sous la séance du jour */}
+      {longueAvancee && <LongueAvancee etat={longueAvancee} />}
+
       {/* Ressenti post-séance — demandé après la dernière séance */}
       {ressenti && <SessionFeedback seances={ressenti.seances} chaussures={ressenti.chaussures} />}
 
@@ -1024,7 +1036,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 10 km parfaitement préparé lisait 40 % d'endurance. La carte dit désormais
                 sur quoi elle compte — et quand elle n'a pas d'objectif, elle le dit aussi
                 au lieu de faire passer un repère générique pour la mesure de l'athlète. */}
-            <div className="mt-3 border-t border-zinc-100 pt-2.5 text-[11px] leading-relaxed text-zinc-500">
+            {/* Sur téléphone, les repères chiffrés de l'objectif se lisent dans la fiche (la carte y mène) ; l'invitation
+                à fixer un objectif, elle, reste visible partout (24/12/2026, « trop de texte »). */}
+            <div className={`mt-3 border-t border-zinc-100 pt-2.5 text-[11px] leading-relaxed text-zinc-500 ${forme.reference === "objectif" && forme.cibleLongueKm != null ? "hidden sm:block" : ""}`}>
               {forme.reference === "objectif" && forme.cibleLongueKm != null
                 ? (forme.cibleVolumeKm != null
                   ? t("dash.forme.ref", { l: forme.cibleLongueKm, v: forme.cibleVolumeKm })

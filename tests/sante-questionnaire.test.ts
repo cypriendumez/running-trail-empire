@@ -469,9 +469,9 @@ async function main() {
   // LE GUIDE D'EXERCICES DU CALENDRIER (squat jump, fente sautée, box jumps, mountain climbers) sous le texte du jour.
   await test("le guide général d'exercices se tait sous un renforcement qui exclut les sauts : sans saut, récupération, avis d'un médecin attendu", async () => {
     assert.deepEqual([...MARQUES_SANS_SAUT_FR], ["SANS SAUT", "Aucun saut", "Rien d'explosif"]);
-    for (const [nom, texte] of [["sans saut", PLAN_T.fr.renfoSansSaut], ["récupération", PLAN_T.fr.renfoRecup]] as const)
+    for (const [nom, texte] of [["sans saut", PLAN_T.fr.renfoSansSaut], ["récupération", PLAN_T.fr.renfoRecup], ["affûtage", PLAN_T.fr.renfoAffutage]] as const)
       assert.equal(guideRenfoAffiche(texte), false, `${nom} : le guide avec « Squat jump » s'affiche sous un texte qui exclut les sauts`);
-    for (const [nom, texte] of [["léger", PLAN_T.fr.renfoLeger], ["affûtage", PLAN_T.fr.renfoAffutage], ["fondations", PLAN_T.fr.renfoBase(3)], ["spécifique", PLAN_T.fr.renfoSpecifique(3)], ["développement", PLAN_T.fr.renfoDeveloppement(3, true)]] as const)
+    for (const [nom, texte] of [["léger", PLAN_T.fr.renfoLeger], ["fondations", PLAN_T.fr.renfoBase(3)], ["spécifique", PLAN_T.fr.renfoSpecifique(3)], ["développement", PLAN_T.fr.renfoDeveloppement(3, true)]] as const)
       assert.equal(guideRenfoAffiche(texte), true, `${nom} : le guide disparaît d'un renforcement ordinaire`);
     assert.equal(guideRenfoAffiche(null), true);
     // Sur le PLAN RÉEL : aucun renforcement d'un coureur « sans saut » ou en attente d'avis n'affiche le guide.

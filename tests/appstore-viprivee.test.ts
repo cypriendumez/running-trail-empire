@@ -285,7 +285,7 @@ async function main() {
     const corps = r.slice(r.indexOf("const deleteAccount = async"), r.indexOf("return (", r.indexOf("const deleteAccount = async")));
     const bloc = corps.slice(corps.indexOf("if (j.ok || j.donneesEffacees) {"), corps.indexOf("else {"));
     assert.ok(bloc.length > 0, "la sortie « compte supprimé » des Réglages a changé de forme");
-    assert.match(bloc, /if \(!j\.ok\) toast\.error\(lt\("donneesEffacees"\)[^;]*\);\s*await deconnexion\(\{ compteSupprime: true \}\); router\.push\(j\.ok \? "\/login\?compte=supprime" : "\/login"\); \}/, "une sortie de la suppression (ok ou données effacées) ne dit pas que le compte est supprimé");
+    assert.match(bloc, /if \(!j\.ok\) toast\.error\(lt\("donneesEffacees"\)[^;]*\);\s*await deconnexion\(\{ compteSupprime: true \}\);\s*(?:if \(j\.\w+AVerifier\) toast\.warning\([^;]*\);\s*)*router\.push\(j\.ok \? "\/login\?compte=supprime" : "\/login"\); \}/, "une sortie de la suppression (ok ou données effacées) ne dit pas que le compte est supprimé");
     assert.equal((bloc.match(/deconnexion\(/g) || []).length, 1);
   });
 

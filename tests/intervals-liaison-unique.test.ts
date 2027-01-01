@@ -434,7 +434,7 @@ test("le compte déplacé et le compte détaché sont prévenus à l'écran", ()
   // UN seul avis pour le compte détaché, et il ne voisine plus avec « pas encore reliée » (les deux se contredisaient).
   // 25/12/2026 : il se lit DANS la carte d'autorisation, au-dessus du bouton qu'il désigne (« tu peux le relier de
   // nouveau ici »). La carte ne s'affiche que si rien n'est relié (`aAutoriser`), Polar en direct compris.
-  assert.match(code, /\{aAutoriser && \(\s*<CarteAutoriser [^>]*>[\s\S]{0,320}\{avisLiaison\}\s*<\/CarteAutoriser>/, "l'avis de détachement a quitté la carte d'autorisation");
+  assert.match(code, /\{aAutoriser && \(\s*<CarteAutoriser [^>]*>[\s\S]{0,900}\{avisLiaison\}\s*<\/CarteAutoriser>/, "l'avis de détachement a quitté la carte d'autorisation");
   assert.match(code, /const avisLiaison = \(\s*<>\s*(?:\{\s*\}\s*)?\{existingCreds\?\.detacheeLe && \(\s*<p role="status"[^>]*>\{fillY\(d\["det\.autre"\], \{ date: new Date\(existingCreds\.detacheeLe\)\.toLocaleDateString\(lang, \{ day: "numeric", month: "long" \}\) \}\)\}<\/p>\s*\)\}/,
     "le compte détaché ne sait plus pourquoi sa montre n'est plus reliée");
   assert.ok(!/nc\.(title|desc)/.test(code), "« pas encore reliée » est revenu à côté de l'avis de détachement");

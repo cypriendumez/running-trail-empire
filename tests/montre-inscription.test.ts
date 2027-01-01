@@ -42,6 +42,8 @@ async function main() {
   await test("les identifiants sont uniques et chaque logo existe dans public/", () => {
     assert.equal(new Set(MARQUES.map((m) => m.id)).size, MARQUES.length);
     for (const m of MARQUES) if (m.logo) assert.ok(existsSync(`public${m.logo}`), `logo absent : ${m.logo}`);
+    // 25/12/2026 (Cyprien : « mets le logo pour chaque marque », à part Apple) : Polar restait en texte.
+    assert.deepEqual(MARQUES.filter((m) => m.nom && !m.logo).map((m) => m.id), ["apple"], "une marque s'affiche en texte au milieu des logos");
   });
 
   await test("l'Apple Watch passe par l'app iPhone, les autres par la page Connexions", () => {
@@ -55,7 +57,7 @@ async function main() {
     assert.equal(marqueDe("polar")?.recoit, false);
     for (const id of ["garmin", "apple", "coros", "suunto", "autre"] as const) assert.equal(marqueDe(id)?.recoit, true, id);
     const src = code("src/components/intervals/GestesMontre.tsx");
-    assert.ok(/\.\.\.\(m\.recoit \? \[tr\("w1Perm4"\)\] : \[\]\)/.test(src), "la case « envoyer les entraînements » s'affiche aussi pour Polar");
+    assert.ok(/\.\.\.\(m\.recoit && !sansEnvoi \? \[tr\("w1Perm4"\)\] : \[\]\)/.test(src), "la case « envoyer les entraînements » s'affiche aussi pour Polar");
     assert.ok(/\{!m\.recoit && \([\s\S]{0,200}tr\("mPolar"\)/.test(src), "Polar ne dit plus que la montre ne reçoit pas les séances");
     assert.ok(/\{!m\.recoit && \([\s\S]{0,200}tr\("mPolar"\)[\s\S]*onClick=\{onOAuth\}/.test(code("src/app/onboarding/EtapeMontre.tsx")), "Polar n'est plus prévenue AVANT d'autoriser");
   });
@@ -120,7 +122,7 @@ async function main() {
     const sync = readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8");
     const page = code("src/app/dashboard/sync/page.tsx");
     assert.ok(!sync.includes('"s1.appleEnvoi"') && !page.includes("s1.appleEnvoi"), "une seconde recette est revenue sur la page Sync Montre");
-    assert.ok(/autreMontre\s*\? <CarteRelierMontre lang=\{lang\} marque=\{marqueAutre\} onMarque=\{setMarqueAutre\} autre \/>/.test(page), "la page Sync Montre n'affiche plus la recette");
+    assert.ok(/autreMontre\s*\? <CarteRelierMontre lang=\{lang\} marque=\{marqueAutre\} onMarque=\{setMarqueAutre\} autre envoiCompris=\{envoiCompris\} \/>/.test(page), "la page Sync Montre n'affiche plus la recette");
     assert.ok(readFileSync("src/data/helpKb.ts", "utf8").includes("Ma séance Apple Watch n'arrive pas dans l'app"), "l'assistant ne sait plus répondre");
   });
 

@@ -8,11 +8,11 @@
  *
  * Deux chemins seulement :
  *  · `connexion` — la marque se relie dans la page Connexions d'intervals.icu (Garmin, COROS,
- *    Suunto, Polar, et les marques servies mais tues de la vitrine : Wahoo, Amazfit, Huawei) ;
+ *    Suunto, Polar, et, sous « autre marque », Wahoo, Amazfit, Huawei) ;
  *  · `companion` — l'Apple Watch, qui n'a AUCUNE carte chez intervals.icu : l'app iPhone
  *    tierce « Intervals.icu Companion » fait le lien dans les deux sens.
  *
- * Ce n'est pas la vitrine (voir `SYNC` dans src/app/page.tsx et la mémoire « montres
+ * Ce n'est pas la vitrine (voir `SYNC` dans src/app/(accueil)/page.tsx et la mémoire « montres
  * annoncées ≠ servies ») : ici, la personne a DÉJÀ sa montre. Polar y figure donc, avec la
  * vérité — ses sorties arrivent, mais aucune séance ne part vers la montre.
  */
@@ -37,7 +37,7 @@ export const MARQUES: readonly Marque[] = [
   { id: "coros", nom: "COROS", logo: "/brands/coros.png", chemin: "connexion", recoit: true },
   { id: "suunto", nom: "Suunto", logo: "/brands/suunto.svg", chemin: "connexion", recoit: true },
   // Polar LIT sans jamais recevoir : son API n'accepte pas les séances planifiées.
-  { id: "polar", nom: "Polar", chemin: "connexion", recoit: false },
+  { id: "polar", nom: "Polar", logo: "/brands/polar.svg", chemin: "connexion", recoit: false },
   // Wahoo, Amazfit (`zepp_*`), Huawei : reliées comme les autres, séance reçue.
   { id: "autre", nom: null, chemin: "connexion", recoit: true },
   { id: "aucune", nom: null, chemin: "aucun", recoit: false },

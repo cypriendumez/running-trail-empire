@@ -17,11 +17,11 @@ import { NAV_GROUPES, estActive } from "./navigation";
 // s'affiche qu'aux comptes gratuits : il doit dire ce qu'une formule DÉBLOQUE vraiment
 // (réécrit le 28/09/2026, avec le coach avancé de Premium).
 const PREMIUM_CARD: Record<string, { title: string; sub: string }> = {
-  fr: { title: "Débloque ton coach", sub: "Plan complet de 7 jours, séances sur ta montre — et le coach IA avancé en Premium." },
-  en: { title: "Unlock your coach", sub: "Full 7-day plan, sessions on your watch — and the advanced AI coach with Premium." },
-  de: { title: "Schalte deinen Coach frei", sub: "Vollständiger 7-Tage-Plan, Einheiten auf deiner Uhr — und der erweiterte KI-Coach mit Premium." },
-  es: { title: "Desbloquea tu coach", sub: "Plan completo de 7 días, sesiones en tu reloj — y el coach IA avanzado con Premium." },
-  pt: { title: "Desbloqueia o teu coach", sub: "Plano completo de 7 dias, sessões no teu relógio — e o coach IA avançado com Premium." },
+  fr: { title: "Débloque ton coach", sub: "Avec Premium : un plan adapté à tes données, tes séances sur ta montre et le coach IA avancé." },
+  en: { title: "Unlock your coach", sub: "With Premium: a plan adapted to your data, your sessions on your watch and the advanced AI coach." },
+  de: { title: "Schalte deinen Coach frei", sub: "Mit Premium: ein Plan, der sich an deine Daten anpasst, deine Einheiten auf der Uhr und der erweiterte KI-Coach." },
+  es: { title: "Desbloquea tu coach", sub: "Con Premium: un plan adaptado a tus datos, tus sesiones en el reloj y el coach IA avanzado." },
+  pt: { title: "Desbloqueia o teu coach", sub: "Com Premium: um plano adaptado aos teus dados, os teus treinos no relógio e o coach IA avançado." },
 };
 
 /**

@@ -8,6 +8,10 @@ import { estUnePanne } from "@/lib/dashboard/lectures";
 import { COLONNES_ACCES, profilPeut, rappelPremiumPour, type ProfilAcces } from "@/lib/billing/access";
 import { rappelAffichable, TYPE_RAPPEL_PREMIUM } from "@/lib/coach/rappelPremium";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import type { SeanceFaite } from "@/lib/calendrier/faites";
+import { cleanActivityName } from "@/lib/utils/activityName";
+import { nomAffiche } from "@/lib/activities/renommage";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
 import { absencesDe } from "@/lib/coach/absences";
 import { isRun } from "@/lib/intervals/sport";
@@ -22,7 +26,7 @@ export default async function CalendrierPage() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) redirect("/login");
 
-  const [seancesRes, { data: settingsRow }, { data: profileRow }, { data: objRow }, { data: stateRow }, { data: rappelRow }, bloquesRes, courusRes] = await Promise.all([
+  const [seancesRes, { data: settingsRow }, { data: profileRow }, { data: objRow }, { data: stateRow }, { data: rappelRow }, bloquesRes, courusRes, faitesRes, nomsRes] = await Promise.all([
     sb.from("notifications").select("id, type, title, data, created_at")
       .eq("user_id", user.id).in("type", ["coach_session", "client_note", "planned_race"])
       .order("created_at", { ascending: false }).limit(200),
@@ -45,6 +49,12 @@ export default async function CalendrierPage() {
     // Les jours courus : l'effet d'une absence se compte depuis la dernière sortie, comme chez le coach (sans borne basse : un arrêt de cinq mois compte).
     sb.from("workouts").select("date, sport").eq("user_id", user.id)
       .order("date", { ascending: false }).limit(1000),
+    // Les séances déjà faites, montrées sous le calendrier (huit semaines : 200 lignes suffisent largement).
+    sb.from("workouts").select("id, date, title, sport, distance_km, duration_seconds").eq("user_id", user.id)
+      .order("date", { ascending: false }).limit(200),
+    // Le nom choisi par le coureur, lu À PART : la colonne peut manquer, et la liste doit survivre.
+    sb.from("workouts").select("id, title_custom").eq("user_id", user.id).not("title_custom", "is", null)
+      .order("date", { ascending: false }).limit(200),
   ]);
 
   /**
@@ -65,6 +75,14 @@ export default async function CalendrierPage() {
   // En panne, l'aperçu d'une absence compte ses seuls jours déclarés ; le plan, lui, relit tout.
   if (courusRes.error) console.error("[calendrier] jours courus illisibles :", courusRes.error.message);
   const joursCourus = courusRes.error ? null : [...new Set(((courusRes.data ?? []) as { date: string; sport: string | null }[]).filter((w) => isRun(w.sport)).map((w) => String(w.date).slice(0, 10)))];
+  // En panne : `null`, et l'écran le dit ; jamais « aucune séance faite ».
+  if (faitesRes.error) await journaliserEchecUneFois(null, { source: "calendrier", message: `workouts faites: ${causeStable(faitesRes.error)}`, userId: user.id, url: "/dashboard/calendrier" });
+  if (nomsRes.error) await journaliserEchecUneFois(null, { source: "calendrier", message: `title_custom: ${causeStable(nomsRes.error)}`, userId: user.id, url: "/dashboard/calendrier" });
+  const nomsChoisis = new Map(nomsRes.error ? [] : ((nomsRes.data ?? []) as { id: string; title_custom: string | null }[]).map((n) => [String(n.id), n.title_custom]));
+  // Le même nom que dans « Mes activités » : celui du coureur d'abord, sinon celui de la montre nettoyé.
+  const faites: SeanceFaite[] | null = faitesRes.error ? null
+    : ((faitesRes.data ?? []) as { id: string; date: string; title: string | null; sport: string | null; distance_km: number | null; duration_seconds: number | null }[])
+      .map((w) => ({ date: String(w.date).slice(0, 10), title: nomAffiche(nomsChoisis.get(String(w.id)) ?? null, cleanActivityName(w.title), "") || null, sport: w.sport, distanceKm: w.distance_km, secondes: w.duration_seconds }));
   const us = (settingsRow?.data ?? {}) as Record<string, unknown>;
   // Téléphone → vue Agenda d'abord. L'agent utilisateur suffit pour un DÉFAUT d'onglet :
   // se tromper coûte un clic, pas une fonctionnalité.
@@ -127,7 +145,7 @@ export default async function CalendrierPage() {
   // Le hero (présentation + détail réactif de la séance sélectionnée) vit désormais dans CalendarView.
   return (
     <>
-      <CalendarView enPanne={lectureEnPanne} sessions={sessions} bloques={bloques} joursCourus={joursCourus} joursDispo={Array.isArray((profileRow as { available_days?: unknown } | null)?.available_days) ? (profileRow as unknown as { available_days: number[] }).available_days.map(Number) : null} absencesOuvertes={profilPeut(profileRow as ProfilAcces | null, "plan")} notes={notes} races={races} coachState={coachState} rappelPremium={rappelPremium} weekStart={weekStart} units={units} warmupMin={warmupMin} cooldownMin={cooldownMin} realismeMasque={typeof us.realismeMasque === "string" ? us.realismeMasque : null} vueParDefaut={surTelephone ? "agenda" : "month"} />
+      <CalendarView enPanne={lectureEnPanne} faites={faites} sessions={sessions} bloques={bloques} joursCourus={joursCourus} joursDispo={Array.isArray((profileRow as { available_days?: unknown } | null)?.available_days) ? (profileRow as unknown as { available_days: number[] }).available_days.map(Number) : null} absencesOuvertes={profilPeut(profileRow as ProfilAcces | null, "plan")} notes={notes} races={races} coachState={coachState} rappelPremium={rappelPremium} weekStart={weekStart} units={units} warmupMin={warmupMin} cooldownMin={cooldownMin} realismeMasque={typeof us.realismeMasque === "string" ? us.realismeMasque : null} vueParDefaut={surTelephone ? "agenda" : "month"} />
     </>
   );
 }

@@ -196,10 +196,10 @@ const T: Record<Lang, Dict> = {
     teaserCta: "Premium entdecken",
   },
   es: {
-    subject: (n) => `Tu semana — ${n} sesión${n > 1 ? "es" : ""} prevista${n > 1 ? "s" : ""}`,
+    subject: (n) => `Tu semana — ${n} ${n > 1 ? "sesiones" : "sesión"} prevista${n > 1 ? "s" : ""}`,
     hello: (n) => `Hola ${n}:`,
-    intro: (n) => `Estos son tus próximos siete días. ${n} sesión${n > 1 ? "es" : ""} prescrita${n > 1 ? "s" : ""} — el plan se recalcula tras cada una, así que esta tabla cambiará si cambia tu forma.`,
-    preheader: (n, r) => `${n} sesión${n > 1 ? "es" : ""} y ${r} día${r > 1 ? "s" : ""} de descanso`,
+    intro: (n) => `Estos son tus próximos siete días. ${n} ${n > 1 ? "sesiones" : "sesión"} prescrita${n > 1 ? "s" : ""} — el plan se recalcula tras cada una, así que esta tabla cambiará si cambia tu forma.`,
+    preheader: (n, r) => `${n} ${n > 1 ? "sesiones" : "sesión"} y ${r} día${r > 1 ? "s" : ""} de descanso`,
     weekTitle: "Tu semana",
     rest: "Descanso",
     cta: "Ver mi calendario",
@@ -412,7 +412,10 @@ export async function sendPlanSemaineEmail(
   opts: { userId: string; lundi?: string; blanc?: boolean },
 ): Promise<EnvoiSemaine> {
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) return { sent: false, skipped: "RESEND_API_KEY absente" };
+  if (!apiKey) {
+    await journaliserEchecUneFois(admin, { source: "plan-semaine", url: "/api/cron/plan-semaine", message: "RESEND_API_KEY absente : aucun plan de la semaine envoyé" });
+    return { sent: false, skipped: "RESEND_API_KEY absente" };
+  }
 
   // ⚠️ UNE LECTURE EN PANNE N'ENVOIE RIEN (17/12/2026). Supabase RETOURNE ses erreurs : les
   // séances illisibles devenaient « aucune séance », l'objectif illisible disparaissait du

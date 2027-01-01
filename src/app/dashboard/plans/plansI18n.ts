@@ -34,7 +34,7 @@ export type PlansDict = {
   succesTitre: string; succesTexte: string; succesSansPlan: string; errAccordSante: string; voirCalendrier: string;
   sansDemarrage: string; volumeInconnu: string;
   /** Ce que lit le plan de la formule du coureur, et ce que l'abonnement ajoute (15/12/2026).
-   *  `{starter}`, `{premium}` : prix au mois de `lib/billing/prix` ; `{n}` : jours d'essai. */
+   *  `{premium}` : prix au mois de `lib/billing/prix` ; `{n}` : jours d'essai. */
   formuleObjectif: string; formuleEssentielle: string; formuleComplete: string; formuleEssai: string;
   ajoutGratuit: string; ajoutStarter: string; ajoutEssai: string; voirFormules: string;
 };
@@ -48,12 +48,12 @@ const NOMS_FR: Record<CleProgramme, string> = {
 export const PLANS_I18N: Record<Lang, PlansDict> = {
   fr: {
     formuleObjectif: "Sans abonnement, ton plan se bâtit sur cet objectif et sur ce que tu déclares : des séances génériques et faisables, sur les jours que tu as choisis. Il n'analyse ni tes séances, ni ton sommeil, ni ta fréquence cardiaque ; seuls tes kilomètres courus le gardent à ta portée.",
-    formuleEssentielle: "Avec Starter, ton plan part de cet objectif et se réajuste au fil de tes sorties, ta fréquence cardiaque, ton sommeil et ta récupération.",
+    formuleEssentielle: "Avec ta formule, ton plan part de cet objectif et se réajuste au fil de tes sorties, ta fréquence cardiaque, ton sommeil et ta récupération.",
     formuleComplete: "Avec Premium, ton plan part de cet objectif et se réajuste au fil de tout ce que lit le coach : sorties, sommeil, VFC, fréquence cardiaque et foulée.",
     formuleEssai: "Pendant ton essai ({n} j restants), ton plan se réajuste au fil de tes sorties, ton sommeil, ta VFC et ta fréquence cardiaque.",
-    ajoutGratuit: "Starter ({starter}/mois) adapte chaque séance à tes sorties, ta fréquence cardiaque et ton sommeil ; Premium ({premium}/mois) lit aussi ta VFC et ta foulée.",
+    ajoutGratuit: "Premium ({premium}/mois) adapte chaque séance à tes sorties, ton sommeil, ta fréquence cardiaque, ta VFC et ta foulée.",
     ajoutStarter: "Premium ({premium}/mois) lit aussi ta VFC, ta dérive cardiaque et ta foulée.",
-    ajoutEssai: "Ensuite, sans abonnement, il se bâtira sur ton objectif seul. Starter ({starter}/mois) ou Premium ({premium}/mois) gardent un plan qui lit tes séances.",
+    ajoutEssai: "Ensuite, sans abonnement, il se bâtira sur ton objectif seul. Premium ({premium}/mois) garde un plan qui lit tes séances.",
     voirFormules: "Voir les formules",
     demarrer: "Démarrer", demarrerCePlan: "Démarrer ce plan",
     brancherTitre: "Brancher ce plan sur ton coach",
@@ -104,12 +104,12 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
   },
   en: {
     formuleObjectif: "Without a subscription, your plan is built on this goal and what you declare: generic, doable sessions on the days you chose. It does not analyse your sessions, sleep or heart rate; only the kilometres you run keep it within reach.",
-    formuleEssentielle: "With Starter, your plan starts from this goal and keeps adjusting to your runs, heart rate, sleep and recovery.",
+    formuleEssentielle: "On your current plan, your training starts from this goal and keeps adjusting to your runs, heart rate, sleep and recovery.",
     formuleComplete: "With Premium, your plan starts from this goal and keeps adjusting to everything the coach reads: runs, sleep, HRV, heart rate and running form.",
     formuleEssai: "During your trial ({n} days left), your plan keeps adjusting to your runs, sleep, HRV and heart rate.",
-    ajoutGratuit: "Starter ({starter}/month) adapts each session to your runs, heart rate and sleep; Premium ({premium}/month) also reads your HRV and running form.",
+    ajoutGratuit: "Premium ({premium}/month) adapts each session to your runs, sleep, heart rate, HRV and running form.",
     ajoutStarter: "Premium ({premium}/month) also reads your HRV, cardiac drift and running form.",
-    ajoutEssai: "After that, without a subscription, it will be built on your goal alone. Starter ({starter}/month) or Premium ({premium}/month) keep a plan that reads your sessions.",
+    ajoutEssai: "After that, without a subscription, it will be built on your goal alone. Premium ({premium}/month) keeps a plan that reads your sessions.",
     voirFormules: "See plans",
     demarrer: "Start", demarrerCePlan: "Start this plan",
     brancherTitre: "Connect this plan to your coach",
@@ -160,12 +160,12 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
   },
   de: {
     formuleObjectif: "Ohne Abo wird dein Plan auf diesem Ziel und deinen Angaben aufgebaut: allgemeine, machbare Einheiten an den Tagen, die du gewählt hast. Er analysiert weder deine Einheiten noch deinen Schlaf oder deine Herzfrequenz; nur deine gelaufenen Kilometer halten ihn machbar.",
-    formuleEssentielle: "Mit Starter geht dein Plan von diesem Ziel aus und passt sich laufend an deine Läufe, deine Herzfrequenz, deinen Schlaf und deine Erholung an.",
+    formuleEssentielle: "Mit deinem Tarif geht dein Plan von diesem Ziel aus und passt sich laufend an deine Läufe, deine Herzfrequenz, deinen Schlaf und deine Erholung an.",
     formuleComplete: "Mit Premium geht dein Plan von diesem Ziel aus und passt sich laufend an alles an, was der Coach liest: Läufe, Schlaf, HRV, Herzfrequenz und Laufstil.",
     formuleEssai: "Während deiner Testphase (noch {n} Tage) passt sich dein Plan laufend an deine Läufe, deinen Schlaf, deine HRV und deine Herzfrequenz an.",
-    ajoutGratuit: "Starter ({starter}/Monat) passt jede Einheit an deine Läufe, Herzfrequenz und deinen Schlaf an; Premium ({premium}/Monat) liest zusätzlich HRV und Laufstil.",
+    ajoutGratuit: "Premium ({premium}/Monat) passt jede Einheit an deine Läufe, deinen Schlaf, deine Herzfrequenz, deine HRV und deinen Laufstil an.",
     ajoutStarter: "Premium ({premium}/Monat) liest zusätzlich deine HRV, deine kardiale Drift und deinen Laufstil.",
-    ajoutEssai: "Danach wird er ohne Abo nur auf deinem Ziel aufgebaut. Starter ({starter}/Monat) oder Premium ({premium}/Monat) behalten einen Plan, der deine Einheiten liest.",
+    ajoutEssai: "Danach wird er ohne Abo nur auf deinem Ziel aufgebaut. Premium ({premium}/Monat) behält einen Plan, der deine Einheiten liest.",
     voirFormules: "Tarife ansehen",
     demarrer: "Starten", demarrerCePlan: "Diesen Plan starten",
     brancherTitre: "Diesen Plan mit deinem Coach verbinden",
@@ -216,12 +216,12 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
   },
   es: {
     formuleObjectif: "Sin suscripción, tu plan se construye con este objetivo y con lo que declaras: sesiones genéricas y asequibles, en los días que elegiste. No analiza tus sesiones, tu sueño ni tu frecuencia cardiaca; solo tus kilómetros corridos lo mantienen a tu alcance.",
-    formuleEssentielle: "Con Starter, tu plan parte de este objetivo y se va ajustando a tus salidas, tu frecuencia cardiaca, tu sueño y tu recuperación.",
+    formuleEssentielle: "Con tu fórmula, tu plan parte de este objetivo y se va ajustando a tus salidas, tu frecuencia cardiaca, tu sueño y tu recuperación.",
     formuleComplete: "Con Premium, tu plan parte de este objetivo y se va ajustando a todo lo que lee el entrenador: salidas, sueño, VFC, frecuencia cardiaca y zancada.",
     formuleEssai: "Durante tu prueba (quedan {n} días), tu plan se va ajustando a tus salidas, tu sueño, tu VFC y tu frecuencia cardiaca.",
-    ajoutGratuit: "Starter ({starter}/mes) adapta cada sesión a tus salidas, tu frecuencia cardiaca y tu sueño; Premium ({premium}/mes) lee también tu VFC y tu zancada.",
+    ajoutGratuit: "Premium ({premium}/mes) adapta cada sesión a tus salidas, tu sueño, tu frecuencia cardiaca, tu VFC y tu zancada.",
     ajoutStarter: "Premium ({premium}/mes) lee también tu VFC, tu deriva cardiaca y tu zancada.",
-    ajoutEssai: "Después, sin suscripción, se construirá solo con tu objetivo. Starter ({starter}/mes) o Premium ({premium}/mes) mantienen un plan que lee tus sesiones.",
+    ajoutEssai: "Después, sin suscripción, se construirá solo con tu objetivo. Premium ({premium}/mes) mantiene un plan que lee tus sesiones.",
     voirFormules: "Ver las tarifas",
     demarrer: "Empezar", demarrerCePlan: "Empezar este plan",
     brancherTitre: "Conectar este plan con tu entrenador",
@@ -272,12 +272,12 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
   },
   pt: {
     formuleObjectif: "Sem subscrição, o teu plano é construído com este objetivo e com o que declaras: sessões genéricas e exequíveis, nos dias que escolheste. Não analisa as tuas sessões, o teu sono nem a tua frequência cardíaca; só os quilómetros que corres o mantêm ao teu alcance.",
-    formuleEssentielle: "Com o Starter, o teu plano parte deste objetivo e vai-se ajustando às tuas corridas, à tua frequência cardíaca, ao teu sono e à tua recuperação.",
+    formuleEssentielle: "Com a tua fórmula, o teu plano parte deste objetivo e vai-se ajustando às tuas corridas, à tua frequência cardíaca, ao teu sono e à tua recuperação.",
     formuleComplete: "Com o Premium, o teu plano parte deste objetivo e vai-se ajustando a tudo o que o treinador lê: corridas, sono, VFC, frequência cardíaca e passada.",
     formuleEssai: "Durante o teu teste (faltam {n} dias), o teu plano vai-se ajustando às tuas corridas, ao teu sono, à tua VFC e à tua frequência cardíaca.",
-    ajoutGratuit: "O Starter ({starter}/mês) adapta cada sessão às tuas corridas, frequência cardíaca e sono; o Premium ({premium}/mês) lê também a tua VFC e a tua passada.",
+    ajoutGratuit: "O Premium ({premium}/mês) adapta cada sessão às tuas corridas, ao teu sono, à tua frequência cardíaca, à tua VFC e à tua passada.",
     ajoutStarter: "O Premium ({premium}/mês) lê também a tua VFC, a tua deriva cardíaca e a tua passada.",
-    ajoutEssai: "Depois, sem subscrição, será construído só com o teu objetivo. O Starter ({starter}/mês) ou o Premium ({premium}/mês) mantêm um plano que lê as tuas sessões.",
+    ajoutEssai: "Depois, sem subscrição, será construído só com o teu objetivo. O Premium ({premium}/mês) mantém um plano que lê as tuas sessões.",
     voirFormules: "Ver os planos",
     demarrer: "Começar", demarrerCePlan: "Começar este plano",
     brancherTitre: "Ligar este plano ao teu treinador",

@@ -274,7 +274,7 @@ export default function SignupPage() {
           <h1 className="text-2xl font-semibold text-zinc-900">{L.title}</h1>
           {/* La durée vient de JOURS_ESSAI, jamais d'une constante recopiée : la page
               annonçait « 30 jours », la page d'accueil « 7 », les réglages « 14 ». */}
-          <p className="text-zinc-500 text-sm mt-1">{L.subtitle.replace("{n}", String(JOURS_ESSAI))}</p>
+          <p className="text-zinc-500 text-sm mt-1 whitespace-pre-line">{L.subtitle.replace("{n}", String(JOURS_ESSAI))}</p>
         </div>
 
         {/* Les mêmes boutons que sur la connexion : s'inscrire avec Google = un clic. */}

@@ -49,7 +49,8 @@ jobs:
             "https://pacevo.fr/api/cron/heure-depart")
           corps=$(printf '%s' "$reponse" | sed '$d')
           code=$(printf '%s' "$reponse" | tail -n1)
-          echo "$corps"
+          # ⚠️ JOURNAL PUBLIC : des comptes, jamais la réponse entière (nom de course, identifiant de coureur).
+          printf '%s' "$corps" | jq -r '"\(.objectifs) objectif(s) · \(.aChercher) à chercher · \(.cherchees) cherché(s) · \(.trouvees) trouvé(s) · \(.restants) reporté(s) · \(.verdicts // {}) \(.error // "")"' 2>/dev/null || echo "(résumé indisponible)"
           if [ "$code" != "200" ]; then
             echo "::error::La recherche a répondu $code."
             exit 1

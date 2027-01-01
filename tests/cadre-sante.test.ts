@@ -36,6 +36,7 @@ import { validerAjustement, CONSIGNE_AJUSTEMENT } from "../src/lib/ai/ajustement
 import { composerPourquoi, LONGUEUR_MAX } from "../src/lib/ai/relectureSemaine";
 import { appliquerMalaise, pourquoiCourseMalaise, POURQUOI_MAX, phraseAccordKine } from "../src/lib/coach/consignesPlan";
 import { PLAN_T } from "../src/lib/ai/planI18n";
+import { GARDES_T } from "../src/lib/coach/gardesSemaineI18n";
 import type { Lang } from "../src/lib/i18n/translations";
 import { cadreDeSante, lignesCadre, CADRE_FR, type CadreSante } from "../src/lib/coach/cadreSante";
 import { missionSeanceDuJour, inviteSeanceDuJour } from "../src/lib/ai/missionSeance";
@@ -564,7 +565,8 @@ async function main() {
         verifier(ctx, p, { nom, s, niveau: "sansIntensite" }, `${nom} · J+${k}`, jour);
         if (p.some((d) => d.date === jour && d.type === "Course")) course++; else repos++;
         for (const d of p.filter((x) => x.date === jour && x.type === "Course")) {
-          if (d.why.includes(PLAN_T.fr.douleurOrientation.trim())) orientation++;
+          // L'avis avant le départ (`gardesSemaine`) remplace l'orientation générale sur une course : l'un ou l'autre.
+          if (d.why.includes(PLAN_T.fr.douleurOrientation.trim()) || d.why.includes(GARDES_T.fr.courseDouleur)) orientation++;
           for (const l of LANGUES) { const w = texteDe(d, l).why;
             assert.equal((w.match(/\(/g) ?? []).length, (w.match(/\)/g) ?? []).length, `${nom} · J+${k} : parenthèses déséquilibrées (${l}) : « ${w.slice(-160)} »`); }
         }

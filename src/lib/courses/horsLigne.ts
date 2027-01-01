@@ -43,6 +43,8 @@ export type CourseEnAttente = {
     elevationGain?: number; track?: PointTrace[]; temps?: number[]; type: string; sport?: SportEnregistre;
     /** Jour du DÉPART (AAAA-MM-JJ, fuseau du coureur) : une course envoyée le lendemain garde son jour. */
     date?: string;
+    /** L'heure du départ (ms) : dit si une séance de la montre peut être la même. Absente des courses d'avant le 25/12/2026. */
+    debut?: number;
   };
   tentatives: number;
 };

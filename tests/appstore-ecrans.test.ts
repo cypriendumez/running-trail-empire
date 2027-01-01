@@ -91,7 +91,7 @@ async function main() {
   const html = premierRendu("en");
   const appli = vu(html, true), site = vu(html, false);
   const P = LANDING.en.pricing, N = ACHAT_NATIF.en;
-  const prixSite = (["starter", "premium"] as const).flatMap((f) => [
+  const prixSite = (["premium"] as const).flatMap((f) => [
     euros(PRIX_AFFICHES[f].mois, "en"), euros(PRIX_AFFICHES[f].an, "en"), euros(Math.round(PRIX_AFFICHES[f].an / 12), "en"),
   ]);
 
@@ -100,7 +100,7 @@ async function main() {
     assert.ok(!appli.includes(P.parMois), `« ${P.parMois} » visible dans l'appli`);
     assert.ok(!appli.includes(P.economie.replace("{n}", String(MOIS_OFFERTS_MAX))), "« jusqu'à N mois offerts » (prix du site) visible dans l'appli");
     // Témoin : sur le site, tout y est.
-    for (const prix of [euros(PRIX_AFFICHES.starter.mois, "en"), euros(PRIX_AFFICHES.premium.mois, "en")]) assert.ok(site.includes(prix), `témoin : le site n'affiche plus ${prix}`);
+    for (const prix of [euros(PRIX_AFFICHES.premium.mois, "en")]) assert.ok(site.includes(prix), `témoin : le site n'affiche plus ${prix}`);
     assert.ok(site.includes(P.parMois) && site.includes(P.economie.replace("{n}", String(MOIS_OFFERTS_MAX))), "témoin : le site n'affiche plus « /mois » ni l'économie");
   });
 
@@ -231,7 +231,7 @@ async function main() {
 
   await test("après une suppression réussie, la page de connexion dit « compte supprimé »", () => {
     const ecran = codeNu("src/components/settings/SettingsView.tsx");
-    assert.match(ecran, /await deconnexion\(\{ compteSupprime: true \}\); router\.push\(j\.ok \? "\/login\?compte=supprime" : "\/login"\); \}/, "la suppression réussie ne mène plus au message de confirmation");
+    assert.match(ecran, /await deconnexion\(\{ compteSupprime: true \}\);\s*(?:if \(j\.\w+AVerifier\) toast\.warning\([^;]*\);\s*)*router\.push\(j\.ok \? "\/login\?compte=supprime" : "\/login"\); \}/, "la suppression réussie ne mène plus au message de confirmation");
     const login = codeNu("src/app/(auth)/login/page.tsx");
     assert.match(login, /setAnnonce\(p\.get\("compte"\) === "supprime" \? L\.compteSupprime : p\.get\("mdp"\) === "change" \? L\.mdpChange : null\);/);
     assert.match(login, /\{annonce && \(\s*<p role="status"[^>]*>\{annonce\}<\/p>/, "la page de connexion n'affiche pas l'annonce");

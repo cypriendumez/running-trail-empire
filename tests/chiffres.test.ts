@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { execSync } from "node:child_process";
-import { CHIFFRES, CHIFFRES_LANDING, CHIFFRES_AUTH } from "../src/lib/brand/stats";
+import { CHIFFRES, CHIFFRES_AUTH } from "../src/lib/brand/stats";
 import { LANGS } from "../src/lib/i18n/base";
 import { refusReponse, REPONSE_MAX } from "../src/lib/avis/store";
 import { JOURS_ESSAI } from "../src/lib/billing/access";
@@ -29,7 +29,7 @@ import { ARTICLES } from "../src/app/blog/articles";
 import { ARTICLES_I18N } from "../src/app/blog/articlesI18n";
 import { LEGAL } from "../src/app/legalI18n";
 import { accesDe, peut } from "../src/lib/billing/access";
-import { PRIX_AFFICHES, REMISE_ETUDIANTE_PCT } from "../src/lib/billing/prix";
+import { PRIX_AFFICHES } from "../src/lib/billing/prix";
 import { LANDING } from "../src/components/landing/landingI18n";
 import { AUTH } from "../src/components/auth/authI18n";
 import { gunzipSync } from "node:zlib";
@@ -77,7 +77,7 @@ const TOUS = fichiers(SRC).map((p) => ({
 // ── Garde-fou du garde-fou ───────────────────────────────────────────────────
 test("le scanner voit réellement le source", () => {
   assert.ok(TOUS.length > 100, `seulement ${TOUS.length} fichiers scannés`);
-  for (const f of ["app/page.tsx", "components/auth/AuthShell.tsx", "components/auth/authI18n.ts"]) {
+  for (const f of ["app/(accueil)/page.tsx", "components/auth/AuthShell.tsx", "components/auth/authI18n.ts"]) {
     assert.ok(TOUS.some((x) => x.rel === f), `${f} n'a pas été scanné`);
   }
 });
@@ -104,7 +104,7 @@ test("aucun chiffre inventé n'est affiché", () => {
 
 // ── 2. Une seule source pour les chiffres vérifiables ────────────────────────
 test("l'accueil et les pages d'auth lisent la MÊME source", () => {
-  for (const f of ["app/page.tsx", "components/auth/AuthShell.tsx"]) {
+  for (const f of ["app/(accueil)/page.tsx", "components/auth/AuthShell.tsx"]) {
     const x = TOUS.find((t) => t.rel === f)!;
     assert.ok(
       /from "@\/lib\/brand\/stats"/.test(x.code),
@@ -114,20 +114,11 @@ test("l'accueil et les pages d'auth lisent la MÊME source", () => {
 });
 
 test("les chiffres publiés sont ceux de la source", () => {
-  // ⚠️ « 300+ MODÈLES » DOIT RESTER VRAI. Le chiffre qu'il a remplacé — « 10 min de
-  // replanification » — annonçait la cadence DEMANDÉE au planificateur GitHub, jamais
-  // celle obtenue : un passage toutes les ~100 minutes, mesuré sur leur API. Celui-ci se
-  // recompte dans un fichier, et le test le recompte.
-  const catalogue = JSON.parse(readFileSync("src/data/gear/chaussures.json", "utf8")) as Record<string, unknown>;
-  const annonce = Number(String(CHIFFRES.modeles).replace(/\D/g, ""));
-  assert.ok(Object.keys(catalogue).length >= annonce,
-    `le site annonce ${CHIFFRES.modeles} modèles, le catalogue en compte ${Object.keys(catalogue).length}`);
-  // Et l'arrondi doit rester PRUDENT : on n'annonce jamais plus qu'on n'a.
-  assert.ok(annonce > 0 && annonce <= Object.keys(catalogue).length);
+  // « 300+ modèles » est parti avec le catalogue (30/12/2026) : aucun chiffre de chaussures.
+  assert.ok(!("modeles" in CHIFFRES), "un nombre de chaussures est de nouveau annoncé");
 
-  assert.equal(CHIFFRES_LANDING.length, 4);
-  assert.equal(CHIFFRES_AUTH.length, 1); // l'autre, les courses à venir, est compté en base ; « 7 j » retiré le 23/12/2026
-  for (const v of [...CHIFFRES_LANDING, ...CHIFFRES_AUTH]) {
+  assert.equal(CHIFFRES_AUTH.length, 2); // le troisième, les courses à venir, est compté en base ; « 7 j » retiré le 23/12/2026
+  for (const v of CHIFFRES_AUTH) {
     assert.ok(Object.values(CHIFFRES).includes(v as never), `« ${v} » ne vient pas de CHIFFRES`);
     void 0;
   }
@@ -334,22 +325,24 @@ test("chaque logo annoncé par la page existe vraiment", () => {
   // les fichiers avaient été retirés parce que citer un NOM est un usage nominatif admis
   // alors que reproduire un LOGO est encadré par la charte de chaque titulaire, Apple
   // étant le plus strict des sept. Cyprien a été informé du risque et a choisi de les
-  // remettre : c'est son produit et sa décision, et le commentaire dans `app/page.tsx`
+  // remettre : c'est son produit et sa décision, et le commentaire dans `app/(accueil)/page.tsx`
   // le dit pour que personne ne les retire « pour bien faire » sans lui en reparler.
   //
   // Ce qui reste utile à garder, en revanche : un `logo` qui pointe vers un fichier
   // absent n'échoue nulle part — il affiche une image cassée sur la page d'accueil, en
-  // production, sans que rien ne bronche. Amazfit et Huawei n'ont volontairement pas de
-  // fichier : la pastille affiche alors leur nom, ce qui est le comportement voulu.
+  // production, sans que rien ne bronche.
   //
-  // ⚠️ LE SEUIL EST DESCENDU DE 5 À 4 LE 23/08/2026, avec Polar. Ce n'est pas un seuil
-  // qu'on rabote à chaque retrait : il ne sert plus qu'à détecter une rangée qui se VIDE
-  // (une regex cassée, un tableau écrasé). La composition exacte, elle, est figée ailleurs,
-  // par `tests/synchro.crash.test.ts` — c'est LUI qui rougit si une marque entre ou sort.
-  const landing = sansCommentaires(readFileSync(join(ROOT, "src/app/page.tsx"), "utf8"));
+  // La composition exacte de la rangée est figée par `tests/synchro.crash.test.ts`.
+  const landing = sansCommentaires(readFileSync(join(ROOT, "src/app/(accueil)/page.tsx"), "utf8"));
   const cites = [...landing.matchAll(/logo:\s*"([^"]+)"/g)].map((m) => m[1]);
-  // 3 depuis le 30/11/2026 : l'Apple Watch s'affiche en toutes lettres (charte d'Apple).
-  assert.ok(cites.length >= 3, `seulement ${cites.length} logo(s) cité(s) — la rangée s'est-elle vidée ?`);
+  // 25/12/2026 (Cyprien : « mets les vrais logos ») : toute la rangée a le sien, sauf
+  // l'Apple Watch, en toutes lettres (charte d'Apple). Une rangée moitié logos, moitié
+  // texte est le défaut signalé.
+  const pastilles = [...landing.slice(landing.indexOf("const SYNC:")).matchAll(/\{\s*nom:\s*"([^"]+)"([^}]*pousse:[^}]*)\}/g)]
+    .filter((m) => !/appli:\s*true/.test(m[2]));
+  assert.ok(pastilles.length >= 8, `seulement ${pastilles.length} pastille(s) lue(s)`);
+  assert.deepEqual(pastilles.filter((m) => !/logo:\s*"[^"]+"/.test(m[2])).map((m) => m[1]), ["Apple Watch"],
+    "une marque s'affiche en texte au milieu des logos");
   for (const f of cites) {
     assert.ok(
       existsSync(join(ROOT, "public/brands", f)),
@@ -378,7 +371,8 @@ test("chaque logo annoncé par la page existe vraiment", () => {
   // rien afficher avec : aucun bénéfice, un risque inutile sur un site mis en vente. La
   // liste est nommée pour que le test reste lisible en cas d'échec.
   // « apple » le 30/11/2026 : la charte d'Apple interdit son logo sur un site (audit juridique).
-  const RETIREES = ["strava", "polar", "apple"];
+  // « polar » en est sorti le 25/12/2026 : la marque et son logo sont de retour sur l'accueil.
+  const RETIREES = ["strava", "apple"];
   for (const marque of RETIREES) {
     assert.ok(!suivis.some((f) => f.includes(marque)),
       `${marque}.svg est suivi par git : un build Vercel depuis GitHub le publierait alors que la marque a été retirée`);
@@ -676,11 +670,11 @@ test("la page « notre histoire » est atteignable depuis les deux barres de nav
   // dessine sa propre barre (elle a un hero transparent), les autres pages utilisent
   // `SiteHeader`. N'en modifier qu'un laisse la page invisible depuis l'accueil — soit
   // exactement la page que personne ne trouvera.
-  for (const f of ["src/components/layout/SiteHeader.tsx", "src/app/page.tsx"]) {
+  for (const f of ["src/components/layout/SiteHeader.tsx", "src/app/(accueil)/page.tsx"]) {
     assert.match(readFileSync(join(ROOT, f), "utf8"), /\/notre-histoire/, `${f} ne mène pas à la page`);
   }
   // La landing a AUSSI un menu mobile, listé séparément : deux occurrences attendues.
-  const landing = readFileSync(join(ROOT, "src/app/page.tsx"), "utf8");
+  const landing = readFileSync(join(ROOT, "src/app/(accueil)/page.tsx"), "utf8");
   const n = (landing.match(/\/notre-histoire/g) ?? []).length;
   assert.ok(n >= 2, `seulement ${n} lien sur l'accueil : le menu mobile ou le menu bureau a été oublié`);
   // Le libellé doit exister dans les cinq langues des DEUX dictionnaires.
@@ -1185,14 +1179,15 @@ test("ce que la page des tarifs promet, le verrou l'accorde vraiment", () => {
     assert.ok(!/Kin[ée]|Physio|Fisio/i.test(f), `le gratuit annonce le kiné IA : ${f.slice(0, 70)}`);
   }
   const avec = (cle: string, motif: RegExp) => cartes(cle).filter((f) => motif.test(f)).length;
-  assert.equal(avec("starter", /GPX/), 5, "le GPX n'est pas annoncé dans Starter dans les 5 langues");
+  assert.equal(avec("premium", /GPX/), 5, "le GPX n'est pas annoncé dans Premium dans les 5 langues");
   // ⚠️ LE KINÉ IA EST RETIRÉ LE 09/11/2026 (lib/health/kineIa : conditions de Gemini, titre de
   // masseur-kinésithérapeute protégé, dispositif médical). Comme le Smart Journal ci-dessous,
   // une fonction retirée ne se vend plus — dans AUCUNE formule ni AUCUNE langue.
-  for (const cle of ["starter", "premium"]) {
+  for (const cle of ["gratuit", "premium"]) {
     assert.equal(avec(cle, /Kin[ée]|Physio|Fisio/i), 0, `la formule ${cle} vend encore le kiné IA, retiré le 09/11/2026`);
   }
-  assert.equal(cartes("starter").length, 5, "les cartes Starter sont illisibles");
+  assert.equal(cartes("premium").length, 5, "les cartes Premium sont illisibles");
+  assert.equal(cartes("starter").length, 0, "Starter est encore en vitrine (retiré le 25/12/2026)");
   assert.ok(!/[Kk]in[ée] ?IA|AI [Pp]hysio|KI-Physio|[Ff]isio IA|regarde tes photos|looks at your photos/.test(tarifs), "la vitrine vend encore un kiné IA ou l'analyse de photos");
   // ⚠️ L'ÉCRAN DU SMART JOURNAL A ÉTÉ RETIRÉ LE 30/09/2026 et la page le vendait encore
   // dans Premium, et dans la grille de l'accueil, trois semaines plus tard.
@@ -1202,51 +1197,46 @@ test("ce que la page des tarifs promet, le verrou l'accorde vraiment", () => {
   // `plan_ia` dans `ai/ajustement`. Annoncée dans Premium, jamais dans Starter qui la refuse.
   const AVIS = /avis de l'IA sur ta semaine|view on your week|Einschätzung der KI zu deiner Woche|opinión de la IA sobre tu semana|opinião da IA sobre a tua semana/i;
   assert.equal(avec("premium", AVIS), 5, "l'avis sur la semaine n'est pas annoncé dans Premium dans les 5 langues");
-  assert.equal(avec("starter", AVIS), 0, "Starter annonce l'avis sur la semaine, que sa formule refuse");
+  assert.equal(avec("gratuit", AVIS), 0, "le gratuit annonce l'avis sur la semaine, que sa formule refuse");
   assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/api/ai/ajustement/route.ts"), "utf8")),
     /exigeAcces\(supabase, user\.id, "plan_ia"\)/, "l'avis sur la semaine n'est plus réservé à Premium");
   // « Appliqué en un geste jusqu'à ta montre » : la route qui l'applique existe et est réservée à Premium.
   assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/api/ai/ajustement/appliquer/route.ts"), "utf8")),
     /exigeAcces\(supabase, user\.id, "plan_ia"\)/, "l'avis « appliqué en un geste » n'est plus réservé à Premium");
-  const BILAN = /Bilan de la semaine|Weekly review|Wochenbilanz|Balance de la semana|Balanço da semana/;
+  const BILAN = /Bilan de (la|ta) semaine|review of your week|Bilanz deiner Woche|Balance de tu semana|Balanço da tua semana/;
   assert.equal(avec("premium", BILAN), 5, "le bilan de la semaine n'est pas annoncé dans Premium dans les 5 langues");
-  assert.equal(avec("starter", BILAN), 0, "Starter annonce le bilan de la semaine, que sa formule refuse");
+  assert.equal(avec("gratuit", BILAN), 0, "le gratuit annonce le bilan de la semaine, que sa formule refuse");
   assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/api/ai/bilan/route.ts"), "utf8")),
     /exigeAcces\(supabase, user\.id, "bilan"\)/, "le bilan de la semaine n'est plus réservé à Premium");
-  const JOURJ = /Pack jour J|Race-day pack|Wettkampf-Paket|Pack día D|Pack dia D/;
+  const JOURJ = /Jour de la course :|Race day:|Wettkampftag:|Día de la carrera:|Dia da prova:/;
   assert.equal(avec("premium", JOURJ), 5, "le pack jour J n'est pas annoncé dans Premium dans les 5 langues");
-  assert.equal(avec("starter", JOURJ), 0, "Starter annonce le pack jour J, que sa formule refuse");
+  assert.equal(avec("gratuit", JOURJ), 0, "le gratuit annonce le pack jour J, que sa formule refuse");
   assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/dashboard/jour-j/page.tsx"), "utf8")),
     /peut\(accesDe\([^)]*\)\.etat, "jour_j"\)\) return <VerrouJourJ/, "le pack jour J n'est plus réservé à Premium");
 
   // CE QUE PREMIUM LIT EN PLUS — la VFC, la dérive, la foulée : annoncé dans Premium, et
-  // Starter, qui ne les lit plus, ne doit plus annoncer la VFC.
+  // le gratuit, qui ne les lit pas, ne doit pas l'annoncer.
   const VFC = /VFC|HRV/;
-  const FOULEE = /foulée|stride|Laufdynamik|zancada|passada/i;
+  const FOULEE = /foulée|stride|Laufstil|zancada|passada/i;
   assert.equal(avec("premium", VFC), 5, "Premium n'annonce pas la lecture de la VFC dans les 5 langues");
   assert.equal(avec("premium", FOULEE), 5, "Premium n'annonce pas la lecture de la foulée dans les 5 langues");
-  assert.equal(avec("starter", VFC), 0, "Starter annonce la VFC, que son plan ne lit plus");
-  assert.equal(avec("starter", /complète|Full AI|Vollständige|completo|completa/i), 0, "Starter annonce une analyse complète, réservée à Premium");
-  // LES ÉCHANGES AFFICHÉS SONT CEUX QUE LE CODE ACCORDE : 10 en Starter, 30 en Premium.
-  for (const [cle, n] of [["starter", PLAFOND_JOUR.starter], ["premium", PLAFOND_JOUR.premium]] as const) {
+  assert.equal(avec("gratuit", VFC), 0, "le gratuit annonce la VFC, que son plan ne lit plus");
+  assert.equal(avec("gratuit", /complète|Full a|Vollständige|completo|completa/i), 0, "le gratuit annonce une analyse complète, réservée à Premium");
+  // LES ÉCHANGES AFFICHÉS SONT CEUX QUE LE CODE ACCORDE : 20 en Premium.
+  for (const [cle, n] of [["premium", PLAFOND_JOUR.premium]] as const) {
     assert.equal(avec(cle, new RegExp(`\\b${n} (échanges|AI exchanges|KI-Dialoge|intercambios|trocas)`)), 5, `${cle} n'annonce pas ses ${n} échanges par jour dans les 5 langues`);
   }
 
-  // LE TARIF ÉTUDIANT (30/10/2026) : −20 %, par un code demandé et saisi au paiement Stripe.
-  assert.equal(REMISE_ETUDIANTE_PCT, 20, "le tarif étudiant n'est plus de −20 %");
+  // L'essai donne moins d'échanges que Premium : la page le dit, avec le nombre du code.
+  for (const [l, d] of Object.entries(LANDING)) assert.ok(d.pricing.essai.includes(`(${PLAFOND_JOUR.essai} `), `${l} : le nombre d'échanges de l'essai n'est pas dit`);
+
+  // PLUS D'OFFRE ÉTUDIANTE (Cyprien, 25/12/2026) : ni texte dans une langue, ni bandeau, ni code au paiement.
   for (const [l, d] of Object.entries(LANDING)) {
-    assert.ok(d.pricing.etudiant.includes("{pct}"), `${l} : le pourcentage étudiant est écrit en dur`);
-    assert.ok(!/\b20\b/.test(d.pricing.etudiant), `${l} : « 20 » recopié dans le texte étudiant`);
+    assert.ok(!/[ée]tudiant|student|studier|studenten|estudiant|estudante/i.test(JSON.stringify(d)), `${l} : une remise étudiante est encore annoncée`);
   }
-  for (const f of ["src/app/page.tsx", "src/app/pricing/page.tsx"]) {
-    assert.match(sansCommentaires(readFileSync(join(ROOT, f), "utf8")), /<OffreEtudiante texte=/, `${f} n'affiche plus le tarif étudiant`);
+  for (const f of ["src/app/(accueil)/page.tsx", "src/app/pricing/page.tsx", "src/app/api/stripe/checkout/route.ts"]) {
+    assert.doesNotMatch(sansCommentaires(readFileSync(join(ROOT, f), "utf8")), /[ée]tudiant|allow_promotion_codes/i, `${f} : l'offre étudiante ou son code est revenu`);
   }
-  const offre = sansCommentaires(readFileSync(join(ROOT, "src/components/landing/OffreEtudiante.tsx"), "utf8"));
-  assert.match(offre, /replace\("\{pct\}", String\(REMISE_ETUDIANTE_PCT\)\)/, "l'offre étudiante n'affiche plus la constante");
-  assert.match(offre, /mailto:\$\{EDITEUR\.email\}/, "la demande de code ne part plus vers l'adresse de l'éditeur");
-  // Sans le champ de code au paiement, le code étudiant ne peut être saisi nulle part.
-  assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/api/stripe/checkout/route.ts"), "utf8")), /allow_promotion_codes: true/,
-    "le paiement n'accepte plus de code : le tarif étudiant est annoncé mais impossible");
 
   // ⚠️ AUCUN BADGE DE POPULARITÉ. « Le plus demandé » s'affichait sur Premium alors
   // qu'aucun abonnement n'avait été vendu : un fait inventé, comme les faux avis.
@@ -1675,12 +1665,17 @@ test("chaque chiffre des pages de connexion porte le libellé de ce qu'il compte
   // « replanification » sur les pages de connexion et d'inscription, dans les 5 langues :
   // la valeur avait été remplacée le 02/09/2026, le libellé était resté. On confronte
   // donc chaque libellé d'auth à celui de l'accueil pour la MÊME valeur.
-  // Depuis le 23/12/2026, le panneau ne garde qu'UN chiffre fixe, les parcours (« 7 j de plan
-  // glissant » décrivait une fonction) : un seul libellé par langue, celui de l'accueil.
-  assert.deepEqual([...CHIFFRES_AUTH], [CHIFFRES.parcours]);
+  // Depuis le 25/12/2026, le panneau porte DEUX chiffres fixes : les parcours, et les marques de
+  // montres, recomptées sur les pastilles de l'accueil (Zwift n'est pas une montre).
+  assert.deepEqual([...CHIFFRES_AUTH], [CHIFFRES.parcours, CHIFFRES.montres]);
+  const accueil = sansCommentaires(readFileSync(join(ROOT, "src/app/(accueil)/page.tsx"), "utf8"));
+  const bloc = accueil.slice(accueil.indexOf("const SYNC:"), accueil.indexOf("export default function LandingPage"));
+  const montres = [...bloc.matchAll(/\{\s*nom:\s*"[^"]+"([^}]*)\}/g)].filter((m) => !/appli:\s*true/.test(m[1])).length;
+  assert.equal(Number(CHIFFRES.montres), montres, `la connexion annonce ${CHIFFRES.montres} marques, l'accueil en montre ${montres}`);
   for (const lg of Object.keys(LANDING) as (keyof typeof LANDING)[]) {
     assert.equal(AUTH[lg].shell.stats.length, CHIFFRES_AUTH.length, `${lg} : autant de libellés que de chiffres`);
-    const [parcours] = AUTH[lg].shell.stats;
+    const [parcours, marques] = AUTH[lg].shell.stats;
+    assert.match(marques, /montres|watch|Uhren|relojes|relógios/, `${lg} : « ${CHIFFRES.montres} » s'affiche sous « ${marques} »`);
     assert.equal(parcours.toLowerCase(), LANDING[lg].stats.routes.toLowerCase(),
       `${lg} : « ${CHIFFRES.parcours} » s'affiche sous « ${parcours} » à la connexion`);
   }

@@ -51,7 +51,7 @@ export async function POST() {
   // intervals.icu, dont le débit est limité. Et PostgREST rend 1 000 lignes au plus : au-delà,
   // des traces faites passaient pour à faire ; elles sont lues par pages, dans un ordre total.
   const { data: workouts, error: eSeances } = await sb.from("workouts").select("id, external_id, date")
-    .eq("user_id", user.id).not("external_id", "is", null).not("external_id", "like", "polar:%")
+    .eq("user_id", user.id).not("external_id", "is", null).not("external_id", "like", "polar:%").not("external_id", "like", "garmin:%").not("external_id", "like", "hammerhead:%").not("external_id", "like", "wahoo:%")
     .order("date", { ascending: false }).limit(1000);
   if (eSeances) return NextResponse.json({ error: "Séances momentanément illisibles, réessaie dans un instant." }, { status: 503 });
   const done: { workout_id: string }[] = [];
@@ -156,7 +156,7 @@ async function fetchTrack(activityId: string, apiKey: string): Promise<TrackPoin
     if (lat === 0 && lon === 0) continue;
     // À défaut de flux temporel, on retombe sur l'indice : les montres échantillonnent
     // à 1 Hz. C'est une HYPOTHÈSE, mais elle ne sert qu'à ordonner les points — les
-    // chronos de segment, eux, sont rejetés si le temps est nul (voir findEfforts).
+    // chronos de segment, eux, sont rejetés si le temps est nul (voir lib/segments/mesSegments).
     const t = typeof temps?.data?.[i] === "number" ? temps.data[i] : i;
     out.push({ lat, lon, t });
   }

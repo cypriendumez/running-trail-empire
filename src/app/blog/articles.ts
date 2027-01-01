@@ -167,7 +167,7 @@ export const ARTICLES: Article[] = [
       {
         h: "Ce que Pacevo en fait, concrètement",
         p: [
-          "Ces indicateurs remontent de ta montre via intervals.icu — sommeil, VFC, fréquence cardiaque au repos, charge de chaque séance. Pacevo les relit après chaque synchronisation et réécrit le plan glissant des sept jours à venir quand ils changent.",
+          "Ces indicateurs remontent de ta montre via intervals.icu — sommeil, VFC, fréquence cardiaque au repos, charge de chaque séance. Avec Premium, Pacevo les relit chaque nuit et après tes entraînements, et réécrit le plan glissant des sept jours à venir quand ils changent.",
           "L'allègement ne consiste pas à supprimer la semaine. En pratique, il déplace la séance de qualité, raccourcit sa partie intense, ou remplace une sortie par un footing en endurance — le volume bouge peu, l'intensité bouge beaucoup.",
           "Et le calendrier écrit POURQUOI. C'est le point qui compte le plus à l'usage : un plan qu'on ne comprend pas, on le contourne. Un plan qui dit « ta variabilité est sous ta base depuis trois jours, la séance de seuil passe à samedi » se respecte.",
         ],
@@ -479,7 +479,7 @@ export const ARTICLES: Article[] = [
   {
     slug: "coach-vocal-en-course-ce-que-ca-change",
     cle: "p6",
-    maj: "21 août 2026",
+    maj: "25 décembre 2026",
     chapo:
       "Le vrai problème d'une course n'est pas la vitesse : c'est la gestion de l'allure. Ce que change une voix dans l'oreille, ce qu'elle ne peut pas savoir, et pourquoi elle sert surtout quand on est fatigué.",
     blocs: [
@@ -500,8 +500,8 @@ export const ARTICLES: Article[] = [
       {
         h: "Ce qu'annonce le Ghost Runner",
         p: [
-          "À chaque kilomètre, une voix annonce trois choses : l'allure tenue, l'écart au plan et le chrono projeté à l'arrivée si tu continues ainsi.",
-          "Le troisième élément est celui qui change le comportement. « 5 min 12 » est une information ; « à ce rythme tu finis quatre minutes au-dessus de ton objectif » est une décision. La conversion mentale est faite pour toi, au moment où tu es le moins capable de la faire.",
+          "Au départ, une voix rappelle le temps que tu vises et l'allure à tenir. Ensuite, à chaque kilomètre, elle te dit si tu es dans l'objectif, en avance ou en retard, et de combien de secondes.",
+          "C'est cet écart qui aide à décider. « 5 min 12 » demande encore un calcul ; « vingt secondes de retard » se comprend tout de suite, même fatigué. Le temps d'arrivée estimé, lui, s'affiche sur l'écran du téléphone : la voix ne le dit pas.",
           "Et parce que c'est audio, cela ne demande ni de regarder ailleurs ni de casser sa foulée.",
         ],
       },
@@ -1278,7 +1278,7 @@ export const ARTICLES: Article[] = [
   // Demandé par Cyprien le 13/11/2026 (hors carnet). ⚠️ PAS DE COMPARATIF NOMINATIF : un
   // classement des concurrents écrit par l'un des classés ne vaut rien, et aucune de leurs
   // fonctions n'a été vérifiée. L'article donne des questions, puis NOS réponses — chacune
-  // relue dans le code le 13/11/2026 (montres : `SYNC` de `app/page.tsx` ; VMA sans
+  // relue dans le code le 13/11/2026 (montres : `SYNC` de `app/(accueil)/page.tsx` ; VMA sans
   // repli : `effectiveVma` ; douleur : `SEUIL_DOULEUR_DECLAREE` et `qualityBudget` ;
   // raisonnement du calendrier : `CalendarView` ; sous-traitants : `legalI18n`).
   // Si l'une de ces réponses change dans le produit, elle change ici le même jour.
@@ -1295,7 +1295,7 @@ export const ARTICLES: Article[] = [
   {
     slug: "quelle-application-coaching-running-2027-six-questions",
     cle: "p17",
-    maj: "30 novembre 2026",
+    maj: "26 décembre 2026",
     chapo:
       "Un comparatif écrit par l'éditeur d'une des applications comparées ne vaut pas grand-chose. Voici plutôt six questions à poser à n'importe laquelle, la nôtre comprise, avec ce que la littérature en dit quand elle en dit quelque chose. Nos propres réponses sont à la fin, limites incluses.",
     avertissement:
@@ -1351,11 +1351,11 @@ export const ARTICLES: Article[] = [
         p: [
           "Pacevo est édité par l'auteur de cet article : lis ce qui suit comme la réponse d'une partie intéressée.",
           "Le plan couvre sept jours glissants et se recalcule à partir de tes séances réelles, par des règles fixes et non par un modèle de langage. Le calendrier affiche le raisonnement qui mène au plan : objectif visé, dernière séance, motifs d'allègement.",
-          "La séance part vers Garmin, COROS et Suunto, par l'intermédiaire d'intervals.icu. Sur l'intensité, notre réponse est limitée : Pacevo relit, via intervals.icu, les traces GPS enregistrées par ta montre et ne corrige aucune de leurs erreurs.",
+          "Avec Premium et pendant l'essai, la séance part sur ta montre : Garmin, COROS, Suunto, Wahoo, Amazfit ou Huawei. L'Apple Watch la reçoit par une application iPhone tierce, Intervals Companion. Polar ne reçoit pas la séance : tes sorties arrivent dans Pacevo, et tu suis ta séance dans l'application. Sur l'intensité, notre réponse est limitée : Pacevo relit, via intervals.icu, les traces GPS enregistrées par ta montre et ne corrige aucune de leurs erreurs.",
           "Aucune VMA ni fréquence cardiaque maximale par défaut n'est affichée comme une mesure : quand la donnée manque, l'application le dit.",
           "Une zone douloureuse déclarée à 4 sur 10 ou plus retire une séance de qualité du budget de la semaine en cours. L'application ne pose aucun diagnostic.",
           "La base de données est hébergée dans l'Union européenne, à Francfort. Les analyses rédigées par intelligence artificielle transmettent des données d'entraînement à Google (Gemini) ; la liste complète des sous-traitants est sur notre page de confidentialité.",
-          "Nos limites, maintenant. Il te faut un compte intervals.icu pour relier ta montre. La séance de renforcement n'est pas envoyée au poignet. Et Pacevo ne publie aucun chiffre de résultat, ni taux de réussite ni minutes gagnées : il n'en a pas encore de mesuré.",
+          "Nos limites, maintenant. Garmin et Polar peuvent se relier directement à Pacevo ; pour les autres montres, il te faut un compte intervals.icu. Avec Garmin ou Polar en direct, tes séances d'avant la liaison n'arrivent pas, et les suivantes arrivent sans leur trace GPS. Relier Garmin en direct arrête aussi définitivement les textes rédigés par l'IA. Si tu tiens à tes traces ou à ces textes, passe par intervals.icu, avec Garmin comme avec Polar. Le compteur de vélo Hammerhead se relie aussi directement, pour tes sorties à vélo seulement : celles des 30 derniers jours arrivent aussi, mais sans trace GPS non plus. La séance de renforcement n'est pas envoyée au poignet. Et Pacevo ne publie aucun chiffre de résultat, ni taux de réussite ni minutes gagnées : il n'en a pas encore de mesuré.",
         ],
       },
       {

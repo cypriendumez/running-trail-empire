@@ -9,7 +9,7 @@ import type { AnalyseMemorisee } from "@/lib/dashboard/derniereAnalyse";
 import { BentoDashboard } from "@/components/dashboard/BentoDashboard";
 import { TYPE_APTITUDE } from "@/lib/health/aptitude";
 import { remesureSelonCadre } from "@/lib/coach/remesureVma";
-import { testVmaAEviterDe, avisMedicalEnAttenteDe, santeIllisibleDe, modeRemesureDe, effortDurExcluPour, lireConsignesKine } from "@/lib/health/testVmaAEviter";
+import { testVmaAEviterDe, testAttendLeReposDe, avisMedicalEnAttenteDe, santeIllisibleDe, modeRemesureDe, effortDurExcluPour, lireConsignesKine } from "@/lib/health/testVmaAEviter";
 import { lireDouleurActive } from "@/lib/health/douleurActive";
 import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
 import { InviteAvis } from "@/components/dashboard/InviteAvis";
@@ -23,6 +23,8 @@ import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { validerRecordDeclare, type RecordDeclare } from "@/lib/dashboard/records";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
+import { TYPE_LONGUE_AVANCEE, couruParJour, etatLongueAvancee, kmParJour, lireLongueAvancee, seancesDuPlan } from "@/lib/coach/longueAvancee";
+import { isRun } from "@/lib/intervals/sport";
 import { seancesSansRessenti } from "@/lib/dashboard/ressenti";
 import { chargePourLaCarte } from "@/lib/dashboard/charge";
 import { volumeDemontre, volumePourLaCarte, type SeanceKm } from "@/lib/dashboard/semaines";
@@ -64,7 +66,7 @@ export default async function DashboardPage() {
   // séance de demain s'affichait comme « Séance du jour ». Le même jour que la série.
   const today = streakToday;
 
-  const [profileRes, hrvRes, workoutsRes, planRes, sleepRes, coachRes, feedbackRes, objRes, baseRes, prRes, chargeRes, streakWkRes, streakPlanRes, avisRes, nbSeancesRes, premiereRes, declaresRes, garageRes, etatCoachRes, analysesRes, fcMaxVma, seancesVmaRes, courbeRes, nuitsRes] = await Promise.all([
+  const [profileRes, hrvRes, workoutsRes, planRes, sleepRes, coachRes, feedbackRes, objRes, baseRes, prRes, chargeRes, streakWkRes, streakPlanRes, avisRes, nbSeancesRes, premiereRes, declaresRes, garageRes, etatCoachRes, analysesRes, fcMaxVma, seancesVmaRes, courbeRes, nuitsRes, longueRes] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user!.id).single(),
     supabase.from("hrv_data").select("*").eq("user_id", user!.id).order("date", { ascending: false }).limit(14),
     supabase.from("workouts").select("*").eq("user_id", user!.id).order("date", { ascending: false }).limit(40),
@@ -144,6 +146,8 @@ export default async function DashboardPage() {
     supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", TYPE_COURBE_OBJECTIF).maybeSingle(),
     // Les dates des dernières nuits : la montre a-t-elle cessé d'envoyer le sommeil ? (lib/health/mesureArretee)
     supabase.from("sleep_data").select("date").eq("user_id", user!.id).not("total_sleep_min", "is", null).order("date", { ascending: false }).limit(14),
+    // Sa réponse à « C'était ta sortie longue ? » (lib/coach/longueAvancee).
+    supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", TYPE_LONGUE_AVANCEE).order("created_at", { ascending: false }).limit(1),
   ]);
   // Illisible : pas de carte (jamais une courbe vide présentée comme « rien noté »).
   if (courbeRes.error) console.error("[accueil] courbe de l'objectif illisible :", courbeRes.error.message);
@@ -231,6 +235,15 @@ export default async function DashboardPage() {
     // `ia` : séance proposée par IA et publiée par l'éditeur, la carte le dit (règlement IA, art. 50).
     ? { title: cn.title, subtitle: cn.data.subtitle || cn.body || "", tags: cn.data.tags ?? [], why: cn.data.why ?? "", i18n: cn.data.i18n, date: cn.data.date ?? null, ia: cn.data.ia === true }
     : null;
+
+  // « C'était ta sortie longue ? » (lib/coach/longueAvancee). Une des trois lectures en panne : aucune question, plutôt
+  // qu'une question à laquelle il a déjà répondu.
+  if (longueRes.error) console.error("[accueil] réponse sur la sortie longue illisible :", longueRes.error.message);
+  const longueAvancee = longueRes.error || workoutsRes.error || streakPlanRes.error ? null : etatLongueAvancee({
+    today: streakToday, kmLe: kmParJour((workoutsRes.data ?? []) as Parameters<typeof kmParJour>[0], isRun), couruLe: couruParJour((workoutsRes.data ?? []) as Parameters<typeof couruParJour>[0], isRun),
+    prescriptions: seancesDuPlan(streakPlanRes.data),
+    reponse: lireLongueAvancee(((longueRes.data ?? []) as { data?: unknown }[])[0]?.data),
+  });
 
   // Ressenti demandé pour CHAQUE séance récente (≤ 4 j) qui n'en a pas — désignée par son
   // identifiant, jamais par sa seule date (lib/dashboard/ressenti).
@@ -341,7 +354,7 @@ export default async function DashboardPage() {
         la seule chose sur laquelle on agit en ouvrant l'application (Cyprien, 23/09/2026 :
         « quand j'ouvre l'application on voit toute la page verte »). On demande un avis
         APRÈS avoir rendu service, pas avant. */}
-    <TestVmaBanner measured={vmaMesuree || estFondateur || enMarcheCourse || sansTestVma} />
+    <TestVmaBanner measured={vmaMesuree || estFondateur || enMarcheCourse || sansTestVma} attend={testAttendLeReposDe(etatCoachRes, streakToday)} />
     <BentoDashboard
       donneesIncompletes={donneesIncompletes}
       profile={stripProfileSecrets(profileRes.data)}
@@ -358,6 +371,7 @@ export default async function DashboardPage() {
       chargeHistory={chargePourLaCarte(chargeRes.data ?? [], streakToday).map(({ date, tss, type, duration_seconds }) => ({ date, tss, type, duration_seconds }))}
       sleep={sleepRes.data ?? null}
       coachSession={coachSession}
+      longueAvancee={longueAvancee}
       ressenti={ressenti}
       objective={objective}
       derniereCourse={derniereCourse}

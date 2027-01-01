@@ -7,22 +7,25 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from "rec
 import { ArrowLeft, Loader2, Activity, HeartPulse, Gauge, Zap, Footprints, Mountain, Clock, TrendingUp, Thermometer, Send, CalendarDays, Watch, RefreshCw, CheckCircle2, CalendarClock, FileText } from "lucide-react";
 import type { Lang } from "@/lib/i18n/base";
 import { fill } from "@/lib/i18n/base";
+import { GARMIN_I18N } from "@/components/garmin/garminI18n";
 import { POLAR_I18N } from "@/components/polar/polarI18n";
+import { HAMMERHEAD_I18N } from "@/components/hammerhead/hammerheadI18n";
+import { WAHOO_I18N } from "@/components/wahoo/wahooI18n";
 import { fmtNombre } from "@/lib/i18n/nombres";
 import { messageApi } from "@/lib/i18n/erreurServeur";
 import { formatDateCivile } from "@/lib/time/fuseau";
 import { uniteCadence } from "@/lib/activities/detailSeanceI18n";
 import {
-  allureDepuisMps, chiffresEnTete, construireSections, fmtAllureMin, graduationsAllure, textesDetail, type CleSection,
+  activiteEnVitesse, allureDepuisMps, chiffresEnTete, kmhDepuisMps, construireSections, fmtAllureMin, graduationsAllure, textesDetail, type CleSection,
 } from "@/lib/activities/detailSeance";
 
-type SeriesPoint = { km: number | null; min: number | null; pace: number | null; hr: number | null; power: number | null; cad: number | null; alt: number | null };
+type SeriesPoint = { km: number | null; min: number | null; pace: number | null; hr: number | null; power: number | null; cad: number | null; alt: number | null; kmh?: number | null };
 type PowerStat = { avg: number; max: number; np: number | null } | null;
 type Lap = { km: number; dur: number | null; paceMps: number | null; gapMps: number | null; hr: number | null; hrMax: number | null; cad: number | null; power: number | null; zone: number | null; intensity: number | null; elev: number | null; type: string | null };
 // `origine: "seance"` : la route n'a pas trouvé la séance chez intervals.icu et renvoie celle
 // que Pacevo a enregistrée (course faite au téléphone) — le pied de page ne dit pas alors
 // « données intervals.icu ». `"polar"` : lue chez Polar en direct, le pied de page cite Polar (contrat).
-type Detail = { activity: Record<string, unknown> | null; series: SeriesPoint[] | null; power: PowerStat; laps: Lap[] | null; origine?: "seance" | "polar" };
+type Detail = { activity: Record<string, unknown> | null; series: SeriesPoint[] | null; power: PowerStat; laps: Lap[] | null; origine?: "seance" | "polar" | "garmin" | "hammerhead" | "wahoo" };
 type NextSession = { title: string; workout: string; why: string; feel: string; tags: string[] };
 type WeekDay = { label: string; type: string; desc: string };
 type MacroWeek = { week: number; phase: string; volumeKm: number; quality: string[]; longRunKm: number; focus: string };
@@ -75,13 +78,13 @@ const SECTION_UI: Record<CleSection, { icon: typeof Activity; color: string }> =
   conditions: { icon: Thermometer, color: "#64748b" },
 };
 
-function Chart({ data, dataKey, label, color, unit, lang }: { data: SeriesPoint[]; dataKey: "pace" | "hr" | "power" | "cad" | "alt"; label: string; color: string; unit: string; lang: Lang }) {
+function Chart({ data, dataKey, label, color, unit, lang }: { data: SeriesPoint[]; dataKey: "pace" | "kmh" | "hr" | "power" | "cad" | "alt"; label: string; color: string; unit: string; lang: Lang }) {
   const pts = data.filter((d) => d[dataKey] != null && d.km != null);
   if (pts.length < 4) return null;
   // L'allure se lit à l'envers (le plus rapide en haut) et sur des repères ronds : l'échelle
   // « auto » de Recharts graduait à côté de la courbe (voir `graduationsAllure`).
   const echelle = dataKey === "pace" ? graduationsAllure(pts.map((d) => d.pace)) : null;
-  const fmt = dataKey === "pace" ? fmtAllureMin : (v: number) => fmtNombre(v, lang, 0);
+  const fmt = dataKey === "pace" ? fmtAllureMin : (v: number) => fmtNombre(v, lang, dataKey === "kmh" ? 1 : 0);
   const gid = `sd_${dataKey}`;
   return (
     <div className="rounded-2xl border border-zinc-100 bg-white p-3.5">
@@ -284,6 +287,9 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
   const series = data?.series ?? null;
   const laps = data?.laps ?? null;
   const sections = a ? construireSections(a, data?.power ?? null, lang, { toursAffiches: laps && laps.length > 1 ? laps.length : null }) : [];
+  // Le vélo se lit en km/h partout sur la page : en-tête, courbe et tours. La route plafonne l'allure à 12 min/km :
+  // une vitesse plus basse n'est pas connue, elle ne se dessine pas.
+  const velo = a != null && activiteEnVitesse(a);
   const hasLapPower = !!laps?.some((l) => l.power != null);
   const zones = a && Array.isArray(a.icu_hr_zone_times) ? (a.icu_hr_zone_times as number[]) : null;
   const zTot = zones?.reduce((x, y) => x + (y || 0), 0) ?? 0;
@@ -551,7 +557,9 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
               <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
                 <h2 className="mb-3 font-semibold text-zinc-900">{t.titreCourbes} <span className="text-xs font-normal text-zinc-400">· {t.axeDistance}</span></h2>
                 <div className="grid gap-3 lg:grid-cols-2">
-                  <Chart data={series} dataKey="pace" label={t.allure} unit="/km" color="#2563eb" lang={lang} />
+                  {velo
+                    ? <Chart data={series.map((p) => ({ ...p, kmh: p.pace && p.pace < 12 ? 60 / p.pace : null }))} dataKey="kmh" label={t.vitesse} unit="km/h" color="#2563eb" lang={lang} />
+                    : <Chart data={series} dataKey="pace" label={t.allure} unit="/km" color="#2563eb" lang={lang} />}
                   <Chart data={series} dataKey="hr" label={t.courbeFc} unit="bpm" color="#ef4444" lang={lang} />
                   <Chart data={series} dataKey="power" label={t.sPuissance} unit="W" color="#8b5cf6" lang={lang} />
                   <Chart data={series} dataKey="cad" label={t.cadence} unit={uniteCadence(lang)} color="#db2777" lang={lang} />
@@ -571,8 +579,8 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
                         <th className="py-2 pr-3 font-semibold">#</th>
                         <th className="py-2 pr-3 font-semibold">{t.distance}</th>
                         <th className="py-2 pr-3 font-semibold">{t.colTemps}</th>
-                        <th className="py-2 pr-3 font-semibold">{t.allure}</th>
-                        <th className="py-2 pr-3 font-semibold">{t.colGap}</th>
+                        <th className="py-2 pr-3 font-semibold">{velo ? t.vitesse : t.allure}</th>
+                        {!velo && <th className="py-2 pr-3 font-semibold">{t.colGap}</th>}
                         <th className="py-2 pr-3 font-semibold">{t.fcMoy}</th>
                         <th className="py-2 pr-3 font-semibold">{t.fcMax}</th>
                         <th className="py-2 pr-3 font-semibold">{t.cadence} <span className="font-normal">({uniteCadence(lang)})</span></th>
@@ -587,8 +595,8 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
                           <td className="py-2 pr-3 font-semibold text-zinc-400">{i + 1}</td>
                           <td className="py-2 pr-3 text-zinc-800">{fmtNombre(l.km, lang, 2)} km</td>
                           <td className="py-2 pr-3 text-zinc-600">{fmtTm(l.dur)}</td>
-                          <td className="py-2 pr-3 font-semibold text-zinc-900">{allureDepuisMps(l.paceMps)}<span className="text-[10px] font-normal text-zinc-400">/km</span></td>
-                          <td className="py-2 pr-3 text-zinc-500">{allureDepuisMps(l.gapMps)}</td>
+                          <td className="py-2 pr-3 font-semibold text-zinc-900">{velo ? kmhDepuisMps(l.paceMps, lang) : allureDepuisMps(l.paceMps)}<span className="text-[10px] font-normal text-zinc-400">{velo ? " km/h" : "/km"}</span></td>
+                          {!velo && <td className="py-2 pr-3 text-zinc-500">{allureDepuisMps(l.gapMps)}</td>}
                           <td className="py-2 pr-3 text-zinc-600">{l.hr ?? "—"}</td>
                           <td className="py-2 pr-3 text-zinc-400">{l.hrMax ?? "—"}</td>
                           <td className="py-2 pr-3 text-zinc-600">{l.cad ?? "—"}</td>
@@ -605,7 +613,7 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
 
             <div className="flex items-center justify-between pb-4 text-[11px] text-zinc-400">
               <span>{[
-                data?.origine === "polar" ? (POLAR_I18N[lang] ?? POLAR_I18N.fr).source : data?.origine === "seance" ? t.sourcePacevo : t.sourceIntervals,
+                data?.origine === "polar" ? (POLAR_I18N[lang] ?? POLAR_I18N.fr).source : data?.origine === "garmin" ? (GARMIN_I18N[lang] ?? GARMIN_I18N.fr).source : data?.origine === "hammerhead" ? (HAMMERHEAD_I18N[lang] ?? HAMMERHEAD_I18N.fr).source : data?.origine === "wahoo" ? (WAHOO_I18N[lang] ?? WAHOO_I18N.fr).source : data?.origine === "seance" ? t.sourcePacevo : t.sourceIntervals,
                 fill(t.metriques, { n: nMetrics }),
                 series ? fill(t.points, { n: series.length }) : null,
                 laps ? fill(t.tours, { n: laps.length }) : null,

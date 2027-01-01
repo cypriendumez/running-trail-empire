@@ -455,8 +455,8 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "What the Ghost Runner announces",
           p: [
-            "At each kilometre, a voice announces three things: the pace held, the gap to plan, and the projected finish time if you continue like this.",
-            "The third is what changes behaviour. \"5:12\" is information; \"at this rate you finish four minutes above your goal\" is a decision. The mental conversion is done for you, at the moment you are least able to do it.",
+            "At the start, a voice reminds you of the time you are aiming for and the pace to hold. Then, at each kilometre, it tells you whether you are on target, ahead or behind, and by how many seconds.",
+            "That gap is what helps you decide. \"5:12\" still needs a calculation; \"twenty seconds behind\" is clear straight away, even when you are tired. The estimated finish time is shown on the phone screen: the voice does not say it.",
             "And because it is audio, it requires neither looking away nor breaking your stride.",
           ],
         },
@@ -619,7 +619,7 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "What Pacevo does with it, concretely",
           p: [
-            "These indicators come up from your watch through intervals.icu — sleep, HRV, resting heart rate, the load of each session. Pacevo re-reads them after each sync and rewrites the rolling seven-day plan when they change.",
+            "These indicators come up from your watch through intervals.icu — sleep, HRV, resting heart rate, the load of each session. With Premium, Pacevo re-reads them every night and after your workouts, and rewrites the rolling seven-day plan when they change.",
             "Easing off doesn't mean deleting the week. In practice, it moves the quality session, shortens its intense portion, or replaces a run with an easy one — volume barely moves, intensity moves a lot.",
             "And the calendar writes down WHY. That is the point that matters most in daily use: a plan you don't understand is a plan you work around. A plan that says \"your variability has been below baseline for three days, the threshold session moves to Saturday\" gets followed.",
           ],
@@ -830,11 +830,11 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
           p: [
             "Pacevo is published by the author of this article: read what follows as the answer of an interested party.",
             "The plan covers a rolling seven days and is recalculated from your actual sessions, by fixed rules and not by a language model. The calendar shows the reasoning behind the plan: target, last session, reasons for any easing.",
-            "The session goes to Garmin, COROS and Suunto, through intervals.icu. On intensity, our answer is limited: Pacevo re-reads, through intervals.icu, the GPS traces recorded by your watch and corrects none of their errors.",
+            "With Premium and during the trial, the session goes to your watch: Garmin, COROS, Suunto, Wahoo, Amazfit or Huawei. Apple Watch receives it through a third-party iPhone app, Intervals Companion. Polar does not receive the session: your runs come into Pacevo, and you follow your session in the app. On intensity, our answer is limited: Pacevo re-reads, through intervals.icu, the GPS traces recorded by your watch and corrects none of their errors.",
             "No default maximal aerobic speed or maximum heart rate is displayed as a measurement: when the data is missing, the app says so.",
             "A painful area reported at 4 out of 10 or more removes one quality session from the current week's budget. The app makes no diagnosis.",
             "The database is hosted in the European Union, in Frankfurt. AI-written analyses send training data to Google (Gemini); the full list of processors is on our privacy page.",
-            "Now our limits. You need an intervals.icu account to connect your watch. The strength session is not sent to your wrist. And Pacevo publishes no outcome figures, neither success rates nor minutes gained: it has none measured yet.",
+            "Now our limits. Garmin and Polar can connect directly to Pacevo; for other watches, you need an intervals.icu account. With Garmin or Polar connected directly, the workouts you did before connecting do not come in, and the later ones arrive without their GPS trace. Connecting Garmin directly also permanently stops the texts written by AI. If you care about your traces or those texts, go through intervals.icu, with Garmin as well as with Polar. Hammerhead bike computers also connect directly, for your rides only: those from the last 30 days come in too, but without a GPS trace either. The strength session is not sent to your wrist. And Pacevo publishes no outcome figures, neither success rates nor minutes gained: it has none measured yet.",
           ],
         },
         {
@@ -1229,8 +1229,8 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "Was der Ghost Runner ansagt",
           p: [
-            "Bei jedem Kilometer nennt eine Stimme drei Dinge: das gelaufene Tempo, die Abweichung vom Plan und die Hochrechnung auf das Ziel, wenn du so weitermachst.",
-            "Das dritte ändert das Verhalten. „5:12\" ist eine Information; „in diesem Rhythmus kommst du vier Minuten über deinem Ziel an\" ist eine Entscheidung. Die Umrechnung wird für dich gemacht, in dem Moment, in dem du sie am wenigsten leisten kannst.",
+            "Beim Start erinnert dich eine Stimme an deine Zielzeit und das Tempo, das du halten sollst. Danach sagt sie dir bei jedem Kilometer, ob du auf Kurs bist, Vorsprung oder Rückstand hast, und um wie viele Sekunden.",
+            "Dieser Abstand hilft dir zu entscheiden. „5:12\" verlangt noch eine Rechnung; „zwanzig Sekunden Rückstand\" versteht man sofort, auch müde. Die geschätzte Endzeit steht auf dem Handydisplay: Die Stimme sagt sie nicht an.",
             "Und weil es Audio ist, verlangt es weder den Blick zur Seite noch einen Bruch im Laufrhythmus.",
           ],
         },
@@ -1432,7 +1432,7 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "Was Pacevo konkret damit macht",
           p: [
-            "Diese Werte kommen über intervals.icu von deiner Uhr — Schlaf, HRV, Ruhepuls, die Belastung jeder Einheit. Pacevo liest sie nach jeder Synchronisation neu und schreibt den gleitenden Sieben-Tage-Plan um, wenn sie sich ändern.",
+            "Diese Werte kommen über intervals.icu von deiner Uhr — Schlaf, HRV, Ruhepuls, die Belastung jeder Einheit. Mit Premium liest Pacevo sie jede Nacht und nach deinen Trainings neu und schreibt den gleitenden Sieben-Tage-Plan um, wenn sie sich ändern.",
             "Reduzieren heißt nicht, die Woche zu streichen. In der Praxis wandert die Qualitätseinheit, ihr intensiver Teil wird gekürzt, oder ein Lauf wird durch einen ruhigen ersetzt — das Volumen bewegt sich wenig, die Intensität viel.",
             "Und der Kalender schreibt das WARUM auf. Das ist im Alltag der wichtigste Punkt: Einen Plan, den man nicht versteht, umgeht man. Einen Plan, der sagt „deine Variabilität liegt seit drei Tagen unter deiner Basis, die Schwellen-Einheit wandert auf Samstag\", befolgt man.",
           ],
@@ -1502,11 +1502,11 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
           p: [
             "Pacevo wird vom Autor dieses Artikels herausgegeben: Lies das Folgende als Antwort einer interessierten Partei.",
             "Der Plan umfasst gleitende sieben Tage und wird aus deinen tatsächlichen Einheiten neu berechnet, nach festen Regeln und nicht durch ein Sprachmodell. Der Kalender zeigt die Überlegung hinter dem Plan: Ziel, letzte Einheit, Gründe für eine Entlastung.",
-            "Die Einheit geht über intervals.icu an Garmin, COROS und Suunto. Zur Intensität ist unsere Antwort begrenzt: Pacevo liest über intervals.icu die von deiner Uhr aufgezeichneten GPS-Spuren und korrigiert keinen ihrer Fehler.",
+            "Mit Premium und in der Testphase geht die Einheit auf deine Uhr: Garmin, COROS, Suunto, Wahoo, Amazfit oder Huawei. Die Apple Watch empfängt sie über eine iPhone-App eines Drittanbieters, Intervals Companion. Polar empfängt die Einheit nicht: Deine Läufe kommen in Pacevo an, und du verfolgst deine Einheit in der App. Zur Intensität ist unsere Antwort begrenzt: Pacevo liest über intervals.icu die von deiner Uhr aufgezeichneten GPS-Spuren und korrigiert keinen ihrer Fehler.",
             "Keine maximale aerobe Geschwindigkeit und keine maximale Herzfrequenz wird als Standardwert wie eine Messung angezeigt: Fehlen die Daten, sagt die App das.",
             "Eine schmerzende Zone, die mit 4 von 10 oder mehr gemeldet wird, streicht eine Qualitätseinheit aus dem Budget der laufenden Woche. Die App stellt keine Diagnose.",
             "Die Datenbank wird in der Europäischen Union gehostet, in Frankfurt. KI-verfasste Analysen übermitteln Trainingsdaten an Google (Gemini); die vollständige Liste der Auftragsverarbeiter steht auf unserer Datenschutzseite.",
-            "Nun zu unseren Grenzen. Du brauchst ein intervals.icu-Konto, um deine Uhr zu verbinden. Die Krafteinheit wird nicht ans Handgelenk geschickt. Und Pacevo veröffentlicht keine Ergebniszahlen, weder Erfolgsquoten noch gewonnene Minuten: Es hat noch keine gemessen.",
+            "Nun zu unseren Grenzen. Garmin und Polar lassen sich direkt mit Pacevo verbinden; für andere Uhren brauchst du ein intervals.icu-Konto. Sind Garmin oder Polar direkt verbunden, kommen deine Einheiten von vorher nicht an, und die späteren kommen ohne ihre GPS-Spur. Wer Garmin direkt verbindet, bekommt außerdem dauerhaft keine von der KI verfassten Texte mehr. Wenn dir deine Spuren oder diese Texte wichtig sind, verbinde dich über intervals.icu, mit Garmin wie mit Polar. Der Fahrradcomputer von Hammerhead lässt sich ebenfalls direkt verbinden, nur für deine Radfahrten: Die der letzten 30 Tage kommen auch an, aber ebenfalls ohne GPS-Spur. Die Krafteinheit wird nicht ans Handgelenk geschickt. Und Pacevo veröffentlicht keine Ergebniszahlen, weder Erfolgsquoten noch gewonnene Minuten: Es hat noch keine gemessen.",
           ],
         },
         {
@@ -1838,8 +1838,8 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "Lo que anuncia el Ghost Runner",
           p: [
-            "En cada kilómetro, una voz anuncia tres cosas: el ritmo mantenido, la diferencia respecto al plan y el crono proyectado en meta si sigues así.",
-            "El tercer elemento es el que cambia el comportamiento. «5:12» es una información; «a este ritmo llegas cuatro minutos por encima de tu objetivo» es una decisión. La conversión mental se hace por ti, en el momento en que menos capaz eres de hacerla.",
+            "Al salir, una voz te recuerda el tiempo que buscas y el ritmo que debes mantener. Después, en cada kilómetro, te dice si vas al ritmo previsto, con ventaja o con retraso, y de cuántos segundos.",
+            "Esa diferencia es la que ayuda a decidir. «5:12» todavía exige un cálculo; «veinte segundos de retraso» se entiende enseguida, incluso con cansancio. El tiempo de llegada estimado aparece en la pantalla del teléfono: la voz no lo dice.",
             "Y como es audio, no exige mirar a otro lado ni romper la zancada.",
           ],
         },
@@ -2041,7 +2041,7 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "Qué hace Pacevo con ello, en concreto",
           p: [
-            "Estos indicadores llegan desde tu reloj vía intervals.icu — sueño, VFC, frecuencia cardíaca en reposo, la carga de cada sesión. Pacevo los relee tras cada sincronización y reescribe el plan móvil de siete días cuando cambian.",
+            "Estos indicadores llegan desde tu reloj vía intervals.icu — sueño, VFC, frecuencia cardíaca en reposo, la carga de cada sesión. Con Premium, Pacevo los relee cada noche y después de tus entrenamientos, y reescribe el plan móvil de siete días cuando cambian.",
             "Aligerar no significa suprimir la semana. En la práctica, desplaza la sesión de calidad, acorta su parte intensa o sustituye una salida por un rodaje suave — el volumen se mueve poco, la intensidad mucho.",
             "Y el calendario escribe POR QUÉ. Es el punto que más cuenta en el uso diario: un plan que no se entiende se esquiva. Un plan que dice «tu variabilidad lleva tres días por debajo de tu base, la sesión de umbral pasa al sábado» se respeta.",
           ],
@@ -2111,11 +2111,11 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
           p: [
             "Pacevo lo edita el autor de este artículo: lee lo que sigue como la respuesta de una parte interesada.",
             "El plan cubre siete días móviles y se recalcula a partir de tus sesiones reales, mediante reglas fijas y no mediante un modelo de lenguaje. El calendario muestra el razonamiento que lleva al plan: objetivo, última sesión, motivos de la descarga.",
-            "La sesión se envía a Garmin, COROS y Suunto, a través de intervals.icu. Sobre la intensidad, nuestra respuesta es limitada: Pacevo relee, a través de intervals.icu, las trazas GPS registradas por tu reloj y no corrige ninguno de sus errores.",
+            "Con Premium y durante el periodo de prueba, la sesión se envía a tu reloj: Garmin, COROS, Suunto, Wahoo, Amazfit o Huawei. El Apple Watch la recibe mediante una app de iPhone de terceros, Intervals Companion. Polar no recibe la sesión: tus salidas llegan a Pacevo y sigues tu sesión en la aplicación. Sobre la intensidad, nuestra respuesta es limitada: Pacevo relee, a través de intervals.icu, las trazas GPS registradas por tu reloj y no corrige ninguno de sus errores.",
             "No se muestra ninguna velocidad aeróbica máxima ni frecuencia cardíaca máxima por defecto como si fuera una medición: cuando falta el dato, la aplicación lo dice.",
             "Una zona dolorida declarada con 4 sobre 10 o más quita una sesión de calidad del presupuesto de la semana en curso. La aplicación no emite ningún diagnóstico.",
             "La base de datos está alojada en la Unión Europea, en Fráncfort. Los análisis redactados por inteligencia artificial transmiten datos de entrenamiento a Google (Gemini); la lista completa de encargados está en nuestra página de privacidad.",
-            "Ahora, nuestros límites. Necesitas una cuenta de intervals.icu para conectar tu reloj. La sesión de fuerza no se envía a la muñeca. Y Pacevo no publica ninguna cifra de resultados, ni tasas de éxito ni minutos ganados: todavía no tiene ninguna medida.",
+            "Ahora, nuestros límites. Garmin y Polar se pueden conectar directamente a Pacevo; para los demás relojes, necesitas una cuenta de intervals.icu. Con Garmin o Polar conectados directamente, tus sesiones anteriores no llegan, y las siguientes llegan sin su traza GPS. Conectar Garmin directamente también detiene definitivamente los textos redactados por la IA. Si te importan tus trazas o esos textos, pasa por intervals.icu, tanto con Garmin como con Polar. El ciclocomputador Hammerhead también se conecta directamente, solo para tus salidas en bici: las de los últimos 30 días también llegan, pero tampoco con traza GPS. La sesión de fuerza no se envía a la muñeca. Y Pacevo no publica ninguna cifra de resultados, ni tasas de éxito ni minutos ganados: todavía no tiene ninguna medida.",
           ],
         },
         {
@@ -2447,8 +2447,8 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "O que o Ghost Runner anuncia",
           p: [
-            "A cada quilómetro, uma voz anuncia três coisas: o ritmo mantido, o desvio ao plano e o tempo projetado na meta se continuares assim.",
-            "O terceiro elemento é o que muda o comportamento. «5:12» é uma informação; «a este ritmo chegas quatro minutos acima do teu objetivo» é uma decisão. A conversão mental é feita por ti, no momento em que menos capaz és de a fazer.",
+            "Na partida, uma voz lembra-te o tempo que queres fazer e o ritmo a manter. Depois, a cada quilómetro, diz-te se estás no objetivo, com avanço ou com atraso, e de quantos segundos.",
+            "É esse desvio que ajuda a decidir. «5:12» ainda exige um cálculo; «vinte segundos de atraso» percebe-se logo, mesmo com cansaço. O tempo de chegada estimado aparece no ecrã do telemóvel: a voz não o diz.",
             "E porque é áudio, não exige olhar para o lado nem partir a passada.",
           ],
         },
@@ -2650,7 +2650,7 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
         {
           h: "O que o Pacevo faz com isso, em concreto",
           p: [
-            "Estes indicadores chegam do teu relógio via intervals.icu — sono, VFC, frequência cardíaca em repouso, a carga de cada sessão. O Pacevo relê-os após cada sincronização e reescreve o plano móvel dos sete dias seguintes quando mudam.",
+            "Estes indicadores chegam do teu relógio via intervals.icu — sono, VFC, frequência cardíaca em repouso, a carga de cada sessão. Com o Premium, o Pacevo relê-os todas as noites e depois dos teus treinos, e reescreve o plano móvel dos sete dias seguintes quando mudam.",
             "Aliviar não é suprimir a semana. Na prática, desloca a sessão de qualidade, encurta a sua parte intensa, ou substitui uma saída por um trote leve — o volume mexe pouco, a intensidade mexe muito.",
             "E o calendário escreve PORQUÊ. É o ponto que mais conta no dia a dia: um plano que não se percebe, contorna-se. Um plano que diz «a tua variabilidade está abaixo da tua base há três dias, a sessão de limiar passa para sábado» cumpre-se.",
           ],
@@ -2720,11 +2720,11 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
           p: [
             "O Pacevo é editado pelo autor deste artigo: lê o que se segue como a resposta de uma parte interessada.",
             "O plano cobre sete dias móveis e é recalculado a partir dos teus treinos reais, por regras fixas e não por um modelo de linguagem. O calendário mostra o raciocínio que leva ao plano: objetivo, último treino, motivos do alívio.",
-            "O treino segue para Garmin, COROS e Suunto, através do intervals.icu. Sobre a intensidade, a nossa resposta é limitada: o Pacevo relê, através do intervals.icu, os traçados GPS registados pelo teu relógio e não corrige nenhum dos seus erros.",
+            "Com o Premium e durante o período de teste, o treino segue para o teu relógio: Garmin, COROS, Suunto, Wahoo, Amazfit ou Huawei. O Apple Watch recebe-o através de uma app de iPhone de terceiros, Intervals Companion. O Polar não recebe o treino: as tuas corridas chegam ao Pacevo e segues o teu treino na aplicação. Sobre a intensidade, a nossa resposta é limitada: o Pacevo relê, através do intervals.icu, os traçados GPS registados pelo teu relógio e não corrige nenhum dos seus erros.",
             "Nenhuma velocidade aeróbia máxima nem frequência cardíaca máxima por defeito é mostrada como se fosse uma medição: quando o dado falta, a aplicação di-lo.",
             "Uma zona dolorosa declarada com 4 em 10 ou mais retira um treino de qualidade ao orçamento da semana em curso. A aplicação não faz nenhum diagnóstico.",
             "A base de dados está alojada na União Europeia, em Frankfurt. As análises redigidas por inteligência artificial transmitem dados de treino à Google (Gemini); a lista completa de subcontratantes está na nossa página de privacidade.",
-            "Agora, os nossos limites. Precisas de uma conta intervals.icu para ligar o teu relógio. O treino de força não é enviado para o pulso. E o Pacevo não publica nenhum número de resultados, nem taxas de sucesso nem minutos ganhos: ainda não tem nenhum medido.",
+            "Agora, os nossos limites. Garmin e Polar podem ligar-se diretamente ao Pacevo; para os outros relógios, precisas de uma conta intervals.icu. Com a Garmin ou o Polar ligados diretamente, os teus treinos anteriores não chegam, e os seguintes chegam sem o traçado GPS. Ligar a Garmin diretamente também interrompe definitivamente os textos redigidos pela IA. Se fazes questão dos teus traçados ou desses textos, passa pelo intervals.icu, tanto com a Garmin como com o Polar. O ciclocomputador Hammerhead também se liga diretamente, só para as tuas saídas de bicicleta: as dos últimos 30 dias também chegam, mas também sem traçado GPS. O treino de força não é enviado para o pulso. E o Pacevo não publica nenhum número de resultados, nem taxas de sucesso nem minutos ganhos: ainda não tem nenhum medido.",
           ],
         },
         {

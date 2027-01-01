@@ -17,6 +17,7 @@
 //
 //  Tout ce qui suit l'écriture des séances vit donc ICI, une fois.
 // ─────────────────────────────────────────────────────────────────────────────
+import { placeSeule } from "@/lib/coach/placeSeule";
 import { aujourdhui, fuseauOuDefaut } from "@/lib/time/fuseau";
 import { porteeNuitTardive } from "@/lib/coach/recuperation";
 import { heureDe } from "@/lib/coach/alertesCoach";
@@ -105,6 +106,13 @@ export async function importTracksBestEffort(
 }
 
 /**
+ * Garmin en direct (25/12/2026). `nuitRecue` : le jour dont le sommeil ou la VFC vient de CHANGER en base. Garmin envoie
+ * les deux séparément et les corrige : chaque changement revoit la journée, sans attendre 10 minutes. Pas de boucle :
+ * `rangerSante` ne le signale que si la valeur diffère de celle déjà là.
+ */
+type RecalageDirect = { nuitRecue?: string | null };
+
+/**
  * Republie le plan SI et SEULEMENT SI une séance inédite vient d'arriver, et pas plus
  * d'une fois par tranche de 10 minutes.
  *
@@ -114,7 +122,7 @@ export async function importTracksBestEffort(
  */
 export async function replanIfFresh(
   admin: SupabaseClient,
-  opts: { userId: string; athleteId?: string | null; apiKey?: string | null; fresh: number },
+  opts: { userId: string; athleteId?: string | null; apiKey?: string | null; fresh: number } & RecalageDirect,
 ): Promise<{ replanned: boolean; skipped: SyncReport["skipped"]; emailed?: boolean; emailSkipped?: string }> {
   if (opts.fresh <= 0) return replanSiNuitArrivee(admin, opts);
   try {
@@ -158,7 +166,7 @@ export async function replanIfFresh(
  */
 export async function replanSiNuitArrivee(
   admin: SupabaseClient,
-  opts: { userId: string; athleteId?: string | null; apiKey?: string | null; maintenant?: Date },
+  opts: { userId: string; athleteId?: string | null; apiKey?: string | null; maintenant?: Date } & RecalageDirect,
 ): Promise<{ replanned: boolean; skipped: SyncReport["skipped"]; emailed?: boolean; emailSkipped?: string }> {
   try {
     const { data: st, error: eSt } = await admin.from("notifications").select("id, data")
@@ -185,10 +193,11 @@ export async function replanSiNuitArrivee(
     const jour = aujourdhui(fuseauOuDefaut(etat?.fuseau), maintenant);
     const marque = etat?.nuitAttendue === jour ? "nuitAttendue" as const
       : typeof etat?.jourPlan === "string" && etat.jourPlan < jour ? "jourPlan" as const : null;
-    if (!marque || etat?.premium !== true) return await sansRecalage("rien de neuf");
+    const recue = opts.nuitRecue === jour;
+    if ((!marque && !recue) || etat?.premium !== true) return await sansRecalage("rien de neuf");
     // Après 20 h chez lui, aujourd'hui ne bouge plus : la nuit comptera dans les trois dernières, demain.
     if (porteeNuitTardive(heureDe(maintenant, fuseauOuDefaut(etat?.fuseau))) === "demain") return await sansRecalage("rien de neuf");
-    if (etat.at && maintenant.getTime() - new Date(etat.at).getTime() <= REPLAN_MIN_INTERVAL_MS) {
+    if (!recue && etat.at && maintenant.getTime() - new Date(etat.at).getTime() <= REPLAN_MIN_INTERVAL_MS) {
       return await sansRecalage("republié il y a moins de 10 min");
     }
     const [vfc, nuit] = await Promise.all([
@@ -210,9 +219,9 @@ export async function replanSiNuitArrivee(
     // par un autre passage (qui n'a plus la marque) n'est pas écrasé par cette copie plus ancienne.
     const sansMarque: Record<string, unknown> = { ...(st!.data as Record<string, unknown>), jourPlan: jour };
     delete sansMarque.nuitAttendue;
-    const { data: reserve, error: eMarque } = await admin.from("notifications").update({ data: sansMarque })
-      .eq("id", (st as { id: string }).id).eq(`data->>${marque}`, String(etat[marque])).select("id");
-    if (!eMarque && !reserve?.length) return { replanned: false, skipped: "rien de neuf" };
+    const { data: reserve, error: eMarque } = marque ? await admin.from("notifications").update({ data: sansMarque })
+      .eq("id", (st as { id: string }).id).eq(`data->>${marque}`, String(etat[marque])).select("id") : { data: [{}], error: null };
+    if (!eMarque && !reserve?.length && !recue) return { replanned: false, skipped: "rien de neuf" };
     if (eMarque) {
       await journaliserEchecUneFois(admin, { source: "coach-auto", userId: opts.userId, message: `Plan du matin non marqué, recalage remis : ${eMarque.code ?? "?"} ${causeStable(eMarque)}` });
       return { replanned: false, skipped: "erreur" };
@@ -225,6 +234,59 @@ export async function replanSiNuitArrivee(
     await journaliserEchecUneFois(admin, { source: "coach-auto", userId: opts.userId, message: `Plan du matin en exception : ${causeStable(e)}` });
     return { replanned: false, skipped: "erreur" };
   }
+}
+
+const REMIS: ReadonlySet<SyncReport["skipped"]> = new Set(["erreur", "republié il y a moins de 10 min"]);
+
+/** Un recalage pris depuis plus longtemps que ça est mort avec sa fonction (coupée à 60 s) : un autre peut le reprendre. */
+const RECALAGE_MORT_MS = 2 * 60_000;
+type Marque = { a_recaler_depuis: string | null; a_recaler_seance: boolean; a_recaler_nuit: string | null };
+const MARQUE = "a_recaler_depuis, a_recaler_seance, a_recaler_nuit";
+
+/**
+ * Refait le plan d'un coureur Garmin tant que sa marque (`garmin_liaisons.a_recaler_*`) est là.
+ *  · UN SEUL PASSAGE À LA FOIS (`recalage_pris_le`) : deux coachs en même temps doubleraient le calendrier ;
+ *  · la marque ne s'efface qu'une fois le plan refait, et seulement si elle n'a pas changé : une nuit arrivée PENDANT le
+ *    calcul la renouvelle, et le passage en cours recommence une fois. Elle rend la place dans la MÊME écriture ;
+ *  · plan remis (10 minutes, panne) : la marque reste, `passageGarmin` reviendra.
+ */
+export async function recalerApresGarmin(admin: SupabaseClient, userId: string, o: { seance?: typeof replanIfFresh; nuit?: typeof replanSiNuitArrivee } = {}): Promise<boolean> {
+  const surSeance = o.seance ?? replanIfFresh, surNuit = o.nuit ?? replanSiNuitArrivee;
+  const journal = (quoi: string, e: { code?: string | null; message: string }) => journaliserEchecUneFois(admin, { source: "garmin-alertes", userId, message: `${quoi} : ${e.code ?? "?"} ${causeStable(e)}` });
+  const prisLe = new Date().toISOString();
+  const { data: prise, error: ePrise } = await admin.from("garmin_liaisons").update({ recalage_pris_le: prisLe }).eq("user_id", userId).not("a_recaler_depuis", "is", null)
+    .or(`recalage_pris_le.is.null,recalage_pris_le.lt."${new Date(Date.now() - RECALAGE_MORT_MS).toISOString()}"`).select(MARQUE);
+  if (ePrise) { await journal("Plan à revoir illisible", ePrise); return false; }
+  // Rien à revoir, ou un autre passage s'en occupe : il verra que la marque a changé.
+  let m = (prise as Marque[] | null)?.[0] ?? null, refait = false, rendue = false;
+  if (!m) return false;
+  try {
+    for (let tour = 0; tour < 2 && m?.a_recaler_depuis; tour++) {
+      const { a_recaler_seance: parSeance, a_recaler_nuit: parNuit }: Marque = m;
+      const p = await placeSeule(admin, userId, "plan", async () => {
+        const seance = parSeance ? await surSeance(admin, { userId, fresh: 1 }) : null;
+        return { seance, nuit: !seance?.replanned && parNuit ? await surNuit(admin, { userId, nuitRecue: String(parNuit).slice(0, 10) }) : null };
+      });
+      // Un plan se construit déjà pour ce coureur (Hammerhead) : la marque reste, `passageGarmin` reviendra.
+      if (!p.pris) break;
+      const { seance, nuit } = p.r;
+      refait = refait || seance?.replanned === true || nuit?.replanned === true;
+      if (REMIS.has(seance?.skipped ?? null) || REMIS.has(nuit?.skipped ?? null)) break;
+      const { data: efface, error: eEfface } = await admin.from("garmin_liaisons").update({ a_recaler_depuis: null, a_recaler_seance: false, a_recaler_nuit: null, recalage_pris_le: null })
+        .eq("user_id", userId).eq("a_recaler_depuis", m.a_recaler_depuis).select("user_id");
+      if (eEfface) { await journal("Plan revu, marque non effacée", eEfface); break; }
+      if (efface?.length) { rendue = true; break; }
+      const { data: relue, error: eRelue } = await admin.from("garmin_liaisons").select(MARQUE).eq("user_id", userId).maybeSingle();
+      if (eRelue) { await journal("Plan à revoir illisible", eRelue); break; }
+      m = relue as Marque | null;
+    }
+  } finally {
+    if (!rendue) {
+      const { error } = await admin.from("garmin_liaisons").update({ recalage_pris_le: null }).eq("user_id", userId).eq("recalage_pris_le", prisLe);
+      if (error) await journal("Recalage non rendu", error);
+    }
+  }
+  return refait;
 }
 
 /**

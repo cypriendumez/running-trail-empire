@@ -37,8 +37,8 @@ let lenteur = 1; // 1 = VMA 17 ; un débutant court le même kilomètre plus len
 export const sortie = (j: number, km: number, dure = false, id = `s${j}`): L => ({ id, user_id: "u", date: J(j), type: "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * (dure ? 270 : 300) * lenteur),
   avg_hr: dure ? 165 : 135, max_hr: dure ? 182 : 150, tss: km * (dure ? 7 : 5), hr_zone_seconds: dure ? [900, 500, 300, 700, 300] : [km * 150, km * 140, km * 10, 0, 0] });
 
-export const contexte = (courses: L[], regle: number | null, o: { notifications?: L[]; jours?: number[]; j?: number; profil?: L; vma?: number } = {}) => buildAthleteContext(faux({ workouts: [...courses].reverse(), hrv_data: [], notifications: o.notifications ?? [],
-  sleep_data: Array.from({ length: 14 }, (_, k) => ({ user_id: "u", date: J((o.j ?? 0) - k), total_sleep_min: 450, sleep_score: 84 })), performance_baselines: [{ user_id: "u", vma_kmh: o.vma ?? 17, tested_at: J(-20) }],
+export const contexte = (courses: L[], regle: number | null, o: { notifications?: L[]; jours?: number[]; j?: number; profil?: L; vma?: number; nuits?: L[]; vfc?: L[] } = {}) => buildAthleteContext(faux({ workouts: [...courses].reverse(), hrv_data: o.vfc ?? [], notifications: o.notifications ?? [],
+  sleep_data: o.nuits ?? Array.from({ length: 14 }, (_, k) => ({ user_id: "u", date: J((o.j ?? 0) - k), total_sleep_min: 450, sleep_score: 84 })), performance_baselines: [{ user_id: "u", vma_kmh: o.vma ?? 17, tested_at: J(-20) }],
   profiles: [{ id: "u", preferred_language: "fr", age: 32, gender: "male", weight_kg: 68, height_cm: 178, max_hr: 188, resting_hr: 50, level: "confirme", days_per_week: regle, available_days: o.jours ?? [0, 1, 2, 3, 4, 5, 6], health_conditions: [], injury_zones: [], health_declared: true, running_years: 8, ...o.profil }] }), "u");
 
 /** Rejoue `jours` matins : le coureur fait chaque jour exactement ce que le plan du matin pose pour ce jour. */

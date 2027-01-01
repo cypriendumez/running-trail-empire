@@ -85,7 +85,7 @@ test("aucun logo Apple : ni fichier, ni symbole , ni référence", () => {
   assert.ok(apple, "l'Apple Watch a disparu de l'étape Montre");
   assert.equal(apple!.nom, "Apple Watch", "le nom de l'Apple Watch n'est plus écrit en toutes lettres");
   assert.equal(apple!.logo, undefined, "l'étape Montre affiche de nouveau un logo Apple");
-  const accueil = codeNu("src/app/page.tsx");
+  const accueil = codeNu("src/app/(accueil)/page.tsx");
   const ligne = accueil.split("\n").find((l) => /nom: "Apple Watch"/.test(l));
   assert.ok(ligne, "l'Apple Watch a disparu de l'accueil");
   assert.ok(!/logo:/.test(ligne!), "l'accueil affiche de nouveau un logo Apple");

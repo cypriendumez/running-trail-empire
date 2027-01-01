@@ -23,7 +23,7 @@ import { causeSansValeur } from "@/lib/journal/causeSansValeur";
 import { ecrireLangueInscription } from "@/lib/i18n/langueInscription";
 import { SupprimerInscription } from "@/components/auth/SupprimerInscription";
 import { AUTH } from "@/components/auth/authI18n";
-import { COLONNES_REPRISE, BORNES_MESURE, brouillon, defautJours, mesureValide, nombreSaisi, refusEncoreVrais, reprendre, SEANCES_MIN, type EtapeReponses } from "@/lib/onboarding/reprise";
+import { COLONNES_REPRISE, BORNES_MESURE, brouillon, kmAEnregistrer, kmDemandes, kmSaisis, longueDemandee, longueSaisie, defautJours, mesureValide, nombreSaisi, refusEncoreVrais, reprendre, SEANCES_MIN, type EtapeReponses } from "@/lib/onboarding/reprise";
 
 /**
  * LE QUESTIONNAIRE D'INSCRIPTION — refondu le 11/10/2026.
@@ -189,6 +189,9 @@ function journaliser(quoi: string, cause: string) {
   }).catch(() => {});
 }
 
+/** Le jour du coureur (AAAA-MM-JJ), lu dans son navigateur. */
+const jourLocal = () => new Date().toLocaleDateString("sv-SE");
+
 /** « Taille (cm) » → « Taille » : l'unité est désormais affichée dans le champ. */
 const sansUnite = (s: string) => s.replace(/\s*\([^)]*\)\s*$/, "");
 
@@ -246,6 +249,11 @@ export default function OnboardingPage() {
     // Disponibilités : sans elles le plan remplit 7 jours pour tout le monde.
     days_per_week: null as number | null,
     available_days: [0, 1, 2, 3, 4, 5, 6] as number[],
+    // Ce qu'il court EN CE MOMENT : le départ du plan, faute de séances d'avant la montre (lib/coach/volumeDeclare).
+    km_semaine: "",
+    km_inconnu: false,
+    longue_sortie: "",
+    longue_inconnue: false,
   });
   // « Rien à signaler » coché explicitement — on distingue « pas de problème de santé »
   // de « l'utilisateur a survolé la question sans répondre ».
@@ -301,11 +309,12 @@ export default function OnboardingPage() {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
         const lire = (colonnes: string) => supabase.from("profiles").select(colonnes).eq("id", user.id).maybeSingle();
-        const [{ data: principal, error }, { data: d30, error: e30 }] = await Promise.all([lire(COLONNES_REPRISE), lire("peut_courir_30min")]);
+        const [{ data: principal, error }, { data: d30, error: e30 }, { data: dKm, error: eKm }] = await Promise.all([lire(COLONNES_REPRISE), lire("peut_courir_30min"), lire("km_semaine_declare,km_semaine_declare_le,longue_declaree_km")]);
+        if (eKm) { kmIllisibles.current = true; journaliser("reprise des kilomètres", causeSansValeur(eKm)); }
         if (e30) journaliser("reprise marche-course", causeSansValeur(e30));
-        const data = principal && { ...(principal as unknown as Record<string, unknown>), ...(d30 as unknown as Record<string, unknown> | null) };
+        const data = principal && { ...(principal as unknown as Record<string, unknown>), ...(d30 as unknown as Record<string, unknown> | null), ...(dKm as unknown as Record<string, unknown> | null) };
         if (error) { journaliser("reprise du questionnaire", causeSansValeur(error)); return; }
-        const r = reprendre(data);
+        const r = reprendre(data, !!eKm);
         // Réseau lent : le formulaire s'est ouvert vide. S'il y avait des réponses à reprendre, un brouillon
         // les remplacerait par du vide (une note de santé, par exemple) : seul « Terminer » écrira.
         const termine = (data as { onboarding_completed?: boolean | null } | null)?.onboarding_completed === true;
@@ -323,6 +332,9 @@ export default function OnboardingPage() {
 
   // Une écriture à la fois : « Terminer » attend le brouillon en cours, qui ne peut donc pas
   // arriver après lui et remettre une ancienne réponse.
+  /** La réponse déjà en base n'a pas pu être relue : un champ resté vide ne l'efface pas. */
+  const kmIllisibles = useRef(false);
+  const garderKm = () => kmIllisibles.current && !profile.km_semaine && !profile.km_inconnu;
   const brouillonEnCours = useRef<Promise<void>>(Promise.resolve());
   /** Enregistre les réponses de l'étape. Jamais bloquant : « Terminer » réécrit tout et, lui, signale ses échecs. */
   function enregistrerEtape(etape: EtapeReponses) {
@@ -339,6 +351,9 @@ export default function OnboardingPage() {
         if (peut_courir_30min === undefined) return;
         const { error: e30 } = await supabase.from("profiles").update({ peut_courir_30min } as never).eq("id", user.id);
         if (e30) journaliser("brouillon marche-course", causeSansValeur(e30));
+        // À part aussi : colonnes de la migration 067, passée à la main.
+        const { error: eKm } = garderKm() ? { error: null } : await supabase.from("profiles").update(kmAEnregistrer(profile, jourLocal()) as never).eq("id", user.id);
+        if (eKm) journaliser("brouillon des kilomètres", causeSansValeur(eKm));
       } catch { /* hors ligne : les réponses restent à l'écran, « Terminer » les enverra */ }
     });
   }
@@ -378,6 +393,10 @@ export default function OnboardingPage() {
         // Séances de course par semaine, … » ne se lisait pas (24/12/2026). Toujours dans l'ordre de l'écran.
         [profile.running_years == null, `${cid}-anciennete`, tr("cAnciennete")],
         [profile.running_years === 0 && !profile.peut_courir_30min, `${cid}-trente`, tr("c30")],
+        [kmDemandes(profile) && !profile.km_inconnu && !profile.km_semaine, `${cid}-km`, tr("cKm")],
+        [kmDemandes(profile) && !profile.km_inconnu && !!profile.km_semaine && kmSaisis(profile.km_semaine) == null, `${cid}-km`, tr("kmBornes")],
+        [longueDemandee(profile) && !profile.longue_inconnue && !profile.longue_sortie, `${cid}-longue`, tr("cLongue")],
+        [longueDemandee(profile) && !profile.longue_inconnue && !!profile.longue_sortie && longueSaisie(profile.longue_sortie) == null, `${cid}-longue`, tr("longueBornes")],
         [profile.days_per_week == null, `${cid}-frequence`, tr("cSeances")],
         // Cinq séances et deux jours cochés : le plan n'en placerait que deux (`defautJours`).
         [defaut != null, `${cid}-jours`, phraseJours],
@@ -389,7 +408,7 @@ export default function OnboardingPage() {
         [!aptRepondu, `${cid}-aptitude`, APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].titre],
       ] : [];
     // Une valeur refusée s'explique par une PHRASE entière ; une réponse absente, par son intitulé dans la liste.
-    const phrases = new Set([tr("ageIllisible"), tr("ageMin"), tr("tailleBornes"), tr("poidsBornes"), phraseJours]);
+    const phrases = new Set([tr("ageIllisible"), tr("ageMin"), tr("tailleBornes"), tr("poidsBornes"), tr("kmBornes"), tr("longueBornes"), phraseJours]);
     return m.filter(([manque]) => manque).map(([, id, label]) => ({ id, label: sansEmoji(label), phrase: phrases.has(label) }));
   };
   // FIGÉS AU CLIC : sans cela, retaper « 175 » après un refus affichait la phrase dès le « 1 », et un
@@ -400,6 +419,7 @@ export default function OnboardingPage() {
   const manqueIci = tente === step ? refusEncoreVrais(refus, manquants(step)) : [];
   const manque = (id: string) => manqueIci.some(x => x.id === id);
   /** La phrase qui explique le refus d'un champ (étape 1), affichée sous la rangée et reliée au champ. */
+  const texteDe = (id: string) => manqueIci.find(x => x.id === id && x.phrase)?.label;
   const phraseDe = (id: string) => (manqueIci.some(x => x.id === id && x.phrase) ? `${id}-erreur` : undefined);
   const oublier = (id: string) => setRefus(r => (r.some(x => x.id === id) ? r.filter(x => x.id !== id) : r));
   /** Entrée dans un champ : au premier champ VIDE parmi les suivants, sinon comme « Continuer ». */
@@ -536,6 +556,9 @@ export default function OnboardingPage() {
       const { error: e30 } = await supabase.from("profiles").update({ peut_courir_30min: null }).eq("id", user.id);
       if (e30) journaliser("marche-course", causeSansValeur(e30));
     }
+    // Kilomètres par semaine en ce moment : écriture ISOLÉE et non bloquante (migration 067, passée à la main).
+    const { error: eKm } = garderKm() ? { error: null } : await supabase.from("profiles").update(kmAEnregistrer(profile, jourLocal()) as never).eq("id", user.id);
+    if (eKm) journaliser("kilomètres par semaine", causeSansValeur(eKm));
     // LA LANGUE DU COMPTE (17/12/2026) : celle dans laquelle le questionnaire vient d'être rempli.
     // Sans elle, la colonne gardait son défaut « fr » et le tableau de bord s'ouvrait en français.
     // Écriture séparée, qui n'écrase pas une langue déjà choisie ; non bloquante, jamais muette.
@@ -691,6 +714,22 @@ export default function OnboardingPage() {
                 <Choix id={`${cid}-trente`} variante="segment" grille="grid-cols-2" aide
                   valeur={profile.peut_courir_30min} onChange={(v) => setProfile(p => ({ ...p, peut_courir_30min: v }))}
                   options={[{ v: "oui" as const, l: tr("q30Oui") }, { v: "non" as const, l: tr("q30Non") }]} />
+              </Question>
+            )}
+            {/* Le volume d'aujourd'hui : la montre ne donne pas les séances d'avant sa liaison. */}
+            {kmDemandes(profile) && (
+              <Question id={`${cid}-km`} titre={tr("kmTitle")} aide={tr("kmHint")} marque={marqueManque(`${cid}-km`)}>
+                <ChampKm id={`${cid}-km`} valeur={profile.km_semaine} inconnu={profile.km_inconnu} libelleInconnu={tr("kmInconnu")} erreur={texteDe(`${cid}-km`)} invalide={manque(`${cid}-km`)}
+                  onValeur={(v) => { oublier(`${cid}-km`); setProfile(p => ({ ...p, km_semaine: v, km_inconnu: false })); }}
+                  onInconnu={(v) => { oublier(`${cid}-km`); setProfile(p => ({ ...p, km_inconnu: v, km_semaine: v ? "" : p.km_semaine })); }} />
+              </Question>
+            )}
+            {/* Sa plus longue sortie : la première sortie longue du plan part d'elle, au lieu d'une supposition. */}
+            {longueDemandee(profile) && (
+              <Question id={`${cid}-longue`} titre={tr("longueTitle")} aide={tr("longueHint")} marque={marqueManque(`${cid}-longue`)}>
+                <ChampKm id={`${cid}-longue`} valeur={profile.longue_sortie} inconnu={profile.longue_inconnue} libelleInconnu={tr("kmInconnu")} erreur={texteDe(`${cid}-longue`)} invalide={manque(`${cid}-longue`)}
+                  onValeur={(v) => { oublier(`${cid}-longue`); setProfile(p => ({ ...p, longue_sortie: v, longue_inconnue: false })); }}
+                  onInconnu={(v) => { oublier(`${cid}-longue`); setProfile(p => ({ ...p, longue_inconnue: v, longue_sortie: v ? "" : p.longue_sortie })); }} />
               </Question>
             )}
             {/* Disponibilités — le plan n'a de valeur que s'il est tenable. */}
@@ -854,5 +893,29 @@ export default function OnboardingPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Un nombre de kilomètres, ou « Je ne sais pas ». */
+function ChampKm({ id, valeur, inconnu, libelleInconnu, erreur, invalide, onValeur, onInconnu }: {
+  id: string; valeur: string; inconnu: boolean; libelleInconnu: string; erreur?: string | null; invalide: boolean; onValeur: (v: string) => void; onInconnu: (v: boolean) => void;
+}) {
+  return (
+    <>
+      <div role="group" aria-labelledby={`${id}-t`} className="grid grid-cols-2 items-center gap-3">
+        <div className="relative">
+          <input id={`${id}-champ`} type="text" inputMode="decimal" autoComplete="off" enterKeyHint="done" value={valeur}
+            onChange={(e) => onValeur(e.target.value.slice(0, 7))}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+            aria-labelledby={`${id}-t`} aria-describedby={`${id}-a${erreur ? ` ${id}-erreur` : ""}`} aria-invalid={invalide ? true : undefined} className={CHAMP} />
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-zinc-500">km</span>
+        </div>
+        <label htmlFor={`${id}-inconnu`} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg text-sm text-zinc-800 focus-within:ring-2 focus-within:ring-emerald-500">
+          <input id={`${id}-inconnu`} type="checkbox" checked={inconnu} className="peer sr-only" onChange={(e) => onInconnu(e.target.checked)} />
+          <CaseDessinee coche={inconnu} />{libelleInconnu}
+        </label>
+      </div>
+      {erreur && <p id={`${id}-erreur`} role="alert" className="mt-3 text-sm text-amber-800">{erreur}</p>}
+    </>
   );
 }

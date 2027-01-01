@@ -22,6 +22,7 @@
 //  Le texte français reste canonique : le footing réutilise `recupDetail`, que la montre lit déjà.
 // ─────────────────────────────────────────────────────────────────────────────
 import type { Lang } from "@/lib/i18n/translations";
+import { GARDES_T } from "@/lib/coach/gardesSemaineI18n";
 import { PLAN_T } from "@/lib/ai/planI18n";
 import type { PlanDay, PlanDayText } from "@/lib/ai/autoPlan";
 import type { ConsignesKine } from "@/lib/health/consignesKine";
@@ -93,6 +94,9 @@ const T: Record<Lang, {
   },
 };
 
+/** Le titre français d'un footing remplacé par les consignes : `allegerApresLongue` le reconnaît à lui. */
+export const TITRE_KINE = T.fr.titre;
+
 export type ContexteConsignes = {
   consignes: ConsignesKine;
   /** Allure facile (« 4'53 »), pour estimer la durée de la séance remplacée ; `null` si inconnue. */
@@ -109,7 +113,7 @@ export type ContexteConsignes = {
 
 const jjmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const decale = (jour: string, n: number) => { const d = new Date(`${jour}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const kmDeTags = (tags: readonly string[]) => {
+export const kmDeTags = (tags: readonly string[]) => {
   for (const t of tags) { const m = /^(\d+(?:,\d+)?) km$/.exec(String(t)); if (m) return Number(m[1].replace(",", ".")); }
   return null;
 };
@@ -166,11 +170,11 @@ export function kmPoses(semaine: readonly PlanDay[], allureFacile: string | null
  * La cible de la semaine que l'écran annonce. Avec une douleur, ou quand la borne de `sautSortie` retient la sortie longue ou un
  * footing : ce que le plan pose, jamais plus (70 km annoncés au-dessus de 57 posés, relecture du 22/12/2026).
  */
-export function cibleAffichee(semaine: readonly PlanDay[], o: { targetKm: number; douleur: boolean; retireParSautKm?: number; sortieMaxKm?: number; allureFacile: string | null; kmDure: number; /** Un départ coupe la semaine : la cible est ce que ses jours d'avant portent. */ avantDepart?: boolean }): number {
+export function cibleAffichee(semaine: readonly PlanDay[], o: { targetKm: number; douleur: boolean; retireParSautKm?: number; sortieMaxKm?: number; allureFacile: string | null; kmDure: number; /** Un départ coupe la semaine : la cible est ce que ses jours d'avant portent. */ avantDepart?: boolean; /** Une sortie longue déclarée a allégé la semaine : la cible est ce qui reste posé. */ allegee?: boolean }): number {
   // Rien de posé, ou une séance qui ne se mesure pas : 0, et la ligne disparaît. Se replier sur `targetKm` annonçait 44 km au-dessus
   // de sept jours de repos (c'est la cible de la semaine ENTIÈRE, sans le départ).
   if (o.avantDepart) return kmPoses(semaine, o.allureFacile, o.kmDure) ?? 0;
-  const borne = !!o.retireParSautKm || semaine.some((j) => j.type === "Endurance" && (kmDeTags(j.tags ?? []) ?? 0) >= (o.sortieMaxKm ?? Infinity));
+  const borne = !!o.allegee || !!o.retireParSautKm || semaine.some((j) => j.type === "Endurance" && (kmDeTags(j.tags ?? []) ?? 0) >= (o.sortieMaxKm ?? Infinity));
   if (!o.douleur && !borne) return o.targetKm;
   return Math.min(o.targetKm, kmPoses(semaine, o.allureFacile, borne ? o.kmDure : null) ?? o.targetKm);
 }
@@ -385,7 +389,7 @@ export function appliquerAptitude(plan: readonly PlanDay[]): PlanDay[] {
       // chaque renfo dit de sauter ce qui sollicite la zone) — relecture du 10/11/2026.
       return reecrire(jour, "Renfo", (l) => {
         const avant = texteDe(jour, l).detail;
-        return { ...texteDe(jour, l), detail: SANS_COURSE[l].renfo + (avant.includes(PLAN_T[l].renfoDouleur) ? PLAN_T[l].renfoDouleur : "") };
+        return { ...texteDe(jour, l), detail: SANS_COURSE[l].renfo + (avant.includes(PLAN_T[l].renfoDouleur) || avant.includes(GARDES_T[l].renfoHaut) ? PLAN_T[l].renfoDouleur : "") };
       });
     }
     if (GARDES_SANS_COURSE.has(jour.type)) return jour;
@@ -462,6 +466,8 @@ export function pourquoiCourseMalaise(why: string, l: Lang): string {
   const kine = prendre(motifDe(T[l].course));
   const controle = prendre(new RegExp(echapper(PLAN_T[l].courseWhyControle)));
   const douleur = prendre(new RegExp(echapper(PLAN_T[l].douleurOrientation.trim())));
+  // L'avis à demander avant le départ d'une course, quand une douleur est en cours (`gardesSemaine`) : jamais coupé.
+  const depart = prendre(new RegExp(echapper(GARDES_T[l].courseDouleur)));
   const feu = prendre(motifDe(PLAN_T[l].courseFeuRouge));
   // Le feu rouge réduit à ses motifs, puis à son PREMIER motif (le second peut être long : une reprise après un arrêt).
   const avantMotif = PLAN_T[l].courseFeuRouge("§").split("§")[0].trim();
@@ -474,6 +480,7 @@ export function pourquoiCourseMalaise(why: string, l: Lang): string {
   };
   ajouter(kine?.[0].trim());
   ajouter(controle?.[0]);
+  ajouter(depart?.[0]);
   ajouter(douleur?.[0]);
   ajouter(feu?.[0].trim(), feuCourt, feuPremier);
   ajouter(reste.replace(/\s+/g, " ").trim());

@@ -297,7 +297,8 @@ export function appliquerConseils<T extends { date: string; why: string; i18n?: 
   const etiquete = (c: Conseil) => (c.texte.trim() ? `${ETIQUETTE_IA[c.lang] ?? ETIQUETTE_IA.fr}${c.texte}` : "");
   return week.map((d) => {
     const c = par.get(d.date);
-    if (!c) return d;
+    // Un renforcement posé le même jour que la sortie ne reçoit pas le conseil de la sortie (26/12/2026).
+    if (!c || SANS_CONSEIL.test(((d as { type?: string }).type ?? "").trim())) return d;
     if (c.lang === "fr") return { ...d, why: composerPourquoi(d.why, etiquete(c)) };
     const tr = d.i18n?.[c.lang];
     if (!tr) return d;   // pas de traduction de ce jour : on n'invente pas un pourquoi

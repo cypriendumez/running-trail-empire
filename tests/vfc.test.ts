@@ -426,12 +426,13 @@ test("`COLONNES_VFC` lit les deux mesures, jamais `hrv_ms`", () => {
   assert.doesNotMatch(COLONNES_VFC, /hrv_ms|physiological_state/);
 });
 
-test("seuls les deux chemins de synchronisation ÉCRIVENT la VFC, et par `ligneVfc`", () => {
+test("seuls les trois chemins de réception ÉCRIVENT la VFC, et par `ligneVfc`", () => {
   const ecrivains = TOUS.filter(({ src }) => [...src.matchAll(ACCES)].some((m) => m[1] !== "select")).map(({ f }) => f).sort();
-  assert.deepEqual(ecrivains, ["src/app/api/intervals/sync/route.ts", "src/lib/intervals/syncUser.ts"],
-    "un troisième écrivain contournerait le tri des jours sans mesure");
+  assert.deepEqual(ecrivains, ["src/app/api/intervals/sync/route.ts", "src/lib/garmin/rangerSante.ts", "src/lib/intervals/syncUser.ts"],
+    "un autre écrivain contournerait le tri des jours sans mesure");
+  // Garmin en direct convertit dans `sante.ts`, avec les deux mêmes fonctions.
   for (const f of ecrivains) {
-    const src = code(f);
+    const src = code(f === "src/lib/garmin/rangerSante.ts" ? "src/lib/garmin/sante.ts" : f);
     assert.match(src, /ligneVfc\(/, `${f} construit encore ses lignes de VFC lui-même`);
     assert.match(src, /ligneSommeil\(/, `${f} construit encore ses nuits lui-même`);
     assert.doesNotMatch(src, /\.hrv\s*!==\s*undefined|sleepSecs\s*!==\s*undefined/, `${f} : \`null\` passe de nouveau le filtre`);
@@ -489,7 +490,7 @@ test("Sync Montre : le conseil dans le guide Apple Watch ET quand la série est 
   // questionnaire (`mApple4`, test précédent), rendu dans les gestes Apple Watch, que la page rouvre
   // une fois la montre reliée (onglet « Ma montre »).
   assert.match(code("src/components/intervals/GestesMontre.tsx"), /<p [^>]*>\{tr\("mApple4"\)\}<\/p>/, "le conseil n'est pas rendu dans les gestes Apple Watch");
-  assert.match(page, /autreMontre\s*\? <CarteRelierMontre lang=\{lang\} marque=\{marqueAutre\} onMarque=\{setMarqueAutre\} autre \/>/, "montre reliée : le conseil n'est plus accessible depuis Sync Montre");
+  assert.match(page, /autreMontre\s*\? <CarteRelierMontre lang=\{lang\} marque=\{marqueAutre\} onMarque=\{setMarqueAutre\} autre envoiCompris=\{envoiCompris\} \/>/, "montre reliée : le conseil n'est plus accessible depuis Sync Montre");
   assert.match(page, /metriqueVfc === "sdnn" && \(\s*<p[^>]*>\{d\["well\.sdnn"\]\}/, "le bandeau SDNN n'est pas rendu");
   assert.doesNotMatch(page, /w\.hrv > (80|55)/, "la page colore encore la VFC sur des seuils absolus");
 });

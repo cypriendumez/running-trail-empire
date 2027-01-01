@@ -193,8 +193,10 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
   });
   await test("moteur : rien n'est relevé pendant la récupération d'une course (la course gonflait la semaine relue)", async () => {
     const courses = Array.from({ length: 60 }, (_, i) => i + 1).filter((n) => n === 5 || n === 7 || (n >= 8 && (n % 3 || n === 8))).map((n) => ({ ...seances[0], id: `m${n}`, date: J(-n), distance_km: n === 8 ? 42.2 : n < 8 ? 5 : 10, duration_seconds: n === 8 ? 12600 : n < 8 ? 1500 : 3000 }));
+    // Le témoin sans course : les mêmes kilomètres en deux sorties. Depuis le 26/12/2026, un marathon se récupère même sans objectif.
+    const enDeux = courses.flatMap((c) => (c.distance_km > 40 ? [1, 2].map((k) => ({ ...c, id: `${c.id}-${k}`, distance_km: 21.1, duration_seconds: 6300 })) : [c]));
     const marathon = { ...objectif(-8), data: { ...objectif(-8).data, race: "Marathon", distanceKm: 42.195 } };
-    const avec = await contexte([marathon, ...absence(-4, -1)], {}, -400, courses), sans = await contexte([marathon], {}, -400, courses), sansCourse = await contexte(absence(-4, -1), {}, -400, courses);
+    const avec = await contexte([marathon, ...absence(-4, -1)], {}, -400, courses), sans = await contexte([marathon], {}, -400, courses), sansCourse = await contexte(absence(-4, -1), {}, -400, enDeux);
     assert.ok(sansCourse.volume.targetKm > avec.volume.targetKm, "la fixture ne relève rien : elle ne prouve rien"); assert.ok(avec.volume.targetKm <= sans.volume.targetKm, `${avec.volume.targetKm} contre ${sans.volume.targetKm}`);
   });
   await test("feuille de route : pas de saut le lendemain d'une longue absence", async () => {
@@ -262,12 +264,12 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
   });
   await test("coach de bout en bout, sans VMA mesurée : jamais « 6 min à fond » pendant l'absence ni à son retour", async () => {
     // Témoin d'abord : le même coureur sans absence reçoit bien son test, sinon ce test ne prouve rien.
-    const joue = async (lignes: Ligne[], depuis: number, aujourdhuiCouru = false) => {
-      const t: Record<string, Ligne[]> = { profiles: [{ ...PROFIL, created_at: `${J(-3)}T08:00:00Z` }], sleep_data: nuits, hrv_data: [], performance_baselines: [], notifications: [...lignes],
+    const joue = async (lignes: Ligne[], depuis: number, aujourdhuiCouru = false, profil: Ligne = {}) => {
+      const t: Record<string, Ligne[]> = { profiles: [{ ...PROFIL, ...profil, created_at: `${J(-3)}T08:00:00Z` }], sleep_data: nuits, hrv_data: [], performance_baselines: [], notifications: [...lignes],
         workouts: [...(aujourdhuiCouru ? [{ ...seances[0], id: "auj", date: JOUR }] : []), ...seances.filter((x) => x.date <= J(depuis))] };
       const r = await autoCoachForUser(base(t), { userId: "u", notify: false } as never); assert.ok(r.processed, r.reason);
       const de = (type: string) => t.notifications.filter((x) => x.type === type).map((x) => x.data as Ligne);
-      return { seances: de("coach_session"), tests: de("coach_session").filter((d) => d.sessionType === "Test").map((d) => String(d.date)), etat: de("auto_coach_state")[0] };
+      return { seances: de("coach_session"), tests: de("coach_session").filter((d) => d.sessionType === "Test").map((d) => String(d.date)), etat: de("auto_coach_state")[0], etats: de("auto_coach_state").length };
     };
     assert.deepEqual((await joue([], -1)).tests, [JOUR], "témoin sans absence");
     assert.deepEqual((await joue(absence(0, 1, "deplacement"), -1)).tests, [J(2)], "témoin : deux jours d'absence, le test attend le retour");
@@ -276,6 +278,21 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
       const x = await joue(lignes, depuis, couru); assert.deepEqual(x.tests, [], `${nom} : test posé le ${x.tests}`); assert.ok(x.seances.length, `${nom} : aucun plan`);
       assert.ok(x.etat?.repriseArret || x.etat?.testApresAbsence === true, `${nom} : le bandeau du test l'invite quand même`);
     }
+    // Zéro kilomètre déclaré, aucune séance vue (26/12/2026) : le coach ne posait pas le test, l'accueil invitait quand même à courir à fond.
+    assert.deepEqual((await joue([], -400)).tests, [JOUR], "témoin : sans séance ni déclaration, le test est posé");
+    const zero = await joue([], -400, false, { km_semaine_declare: 0, km_semaine_declare_le: JOUR }); assert.deepEqual(zero.tests, []); assert.ok(zero.seances.length, "aucun plan");
+    assert.equal(testVmaAEviterDe({ data: [] }, { data: { data: zero.etat } }), true, "zéro km déclaré : le bandeau du test l'invite quand même");
+    // Zéro kilomètre déclaré, mais six jours courus sur quatre semaines déjà lus (27/12/2026) : le test se posait et sa saisie restait cachée, sans fin.
+    const dejaCouru = await joue([], -1, false, { km_semaine_declare: 0, km_semaine_declare_le: JOUR }); assert.deepEqual(dejaCouru.tests, [JOUR], "témoin : son passé lui ouvre le test");
+    assert.deepEqual(dejaCouru.etat, { premium: true, jourPlan: JOUR, fuseau: "Europe/Paris" }, "le passage du coach n'est pas noté, ou en dit trop (« at » retiendrait la replanification)");
+    assert.equal(testVmaAEviterDe({ data: [] }, { data: { data: dejaCouru.etat } }, { data: { km_semaine_declare: 0 } }), false, "le test est au calendrier, sa saisie est cachée");
+    // Depuis le 29/12/2026, chacun a son état : la nuit reçue après le passage et la fatigue s'y lisent (`premier-test-fatigue`). Rien n'y cache le test.
+    const sansReponse = (await joue([], -1)).etat; assert.equal(sansReponse.at, undefined); assert.equal(testVmaAEviterDe({ data: [] }, { data: { data: sansReponse } }), false);
+    // Un état déjà là n'est ni doublé ni vidé de sa mémoire.
+    const memoire = [{ id: "e", user_id: "u", type: "auto_coach_state", data: { lastPlanEmailAt: "2026-01-01", testApresAbsence: true } }], garde = await joue(memoire, -1, false, { km_semaine_declare: 0, km_semaine_declare_le: JOUR });
+    assert.deepEqual(garde.tests, [JOUR]); assert.equal(garde.etats, 1); assert.deepEqual([garde.etat.lastPlanEmailAt, garde.etat.testApresAbsence], ["2026-01-01", false]);
+    // L'état du coach jamais écrit : sa réponse suffit. Un autre chiffre, ou un état écrit sans verrou, n'écarte rien.
+    assert.deepEqual([[0, null], [30, null], [null, null], [0, {}]].map(([km, etat]) => testVmaAEviterDe({ data: [] }, { data: etat && { data: etat } }, { data: { km_semaine_declare: km } })), [true, false, false, false]);
     assert.equal(testVmaAttendLAbsence([], [J(-30)], JOUR), false, "sans jour bloqué, la règle ne dit rien"); assert.equal(testVmaAttendLAbsence([J(0)], [J(-1)], JOUR), false);
     // Sans aucune sortie connue, l'arrêt ne se lit pas : c'est la date du retour qui retient le test. Et dernière sortie il y
     // a trois jours, départ demain pour quatre jours : sept jours sans courir au retour, dans la semaine du plan.

@@ -8,5 +8,5 @@ export const generateMetadata = metaPublique("suppression", "/suppression-compte
 // Page PUBLIQUE, lisible sans connexion : son adresse est demandée par Google (fiche du store, section
 // « Sécurité des données ») et citée par la politique de confidentialité. Textes : ./textes.ts.
 export default function SuppressionComptePage() {
-  return <LegalContent contenu={SUPPRESSION_COMPTE} date="03/12/2026" />;
+  return <LegalContent contenu={SUPPRESSION_COMPTE} date="25/12/2026" />;
 }

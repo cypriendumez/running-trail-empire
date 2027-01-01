@@ -1,5 +1,8 @@
 "use client";
 
+import { GARMIN_I18N } from "@/components/garmin/garminI18n";
+import { HAMMERHEAD_I18N } from "@/components/hammerhead/hammerheadI18n";
+import { WAHOO_I18N } from "@/components/wahoo/wahooI18n";
 import { ContactUrgence } from "./ContactUrgence";
 import { useState, useRef, useEffect } from "react";
 import { ControlesConfidentialite } from "./ControlesConfidentialite";
@@ -353,7 +356,11 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
         // Compte entièrement supprimé : la page de connexion le DIT (`?compte=supprime`) au lieu
         // de laisser la personne devant un formulaire vide, sans savoir si c'est fait (17/12/2026).
         // Les deux sorties réussies effacent aussi les parcours gardés sur l'appareil.
-        await deconnexion({ compteSupprime: true }); router.push(j.ok ? "/login?compte=supprime" : "/login"); }
+        await deconnexion({ compteSupprime: true });
+        if (j.garminAVerifier) toast.warning((GARMIN_I18N[lang as keyof typeof GARMIN_I18N] ?? GARMIN_I18N.fr).retirerAVerifier, { duration: 20000 });
+        if (j.hammerheadAVerifier) toast.warning((HAMMERHEAD_I18N[lang as keyof typeof HAMMERHEAD_I18N] ?? HAMMERHEAD_I18N.fr).retirerAVerifier, { duration: 20000 });
+        if (j.wahooAVerifier) toast.warning((WAHOO_I18N[lang as keyof typeof WAHOO_I18N] ?? WAHOO_I18N.fr).retirerAVerifier, { duration: 20000 });
+        router.push(j.ok ? "/login?compte=supprime" : "/login"); }
       else { toast.error(messageApi(j, lang, lt("echec")), { duration: 12000 }); setDeleting(false); }
     } catch { toast.error(lt("echec")); setDeleting(false); }
   };
@@ -571,7 +578,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
                 <div className="flex items-center gap-3">
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-900 text-white"><Watch className="h-5 w-5" /></span>
                   <div>
-                    <div className="text-sm font-semibold text-zinc-900">intervals.icu / Garmin</div>
+                    <div className="text-sm font-semibold text-zinc-900">intervals.icu</div>
                     <div className={`text-xs font-semibold ${intervalsOn ? "text-emerald-600" : "text-zinc-400"}`}>{intervalsOn ? `● ${t("set.conn.connected")}` : `○ ${t("set.conn.disconnected")}`}</div>
                   </div>
                 </div>

@@ -46,7 +46,7 @@ export const NOMS_ALTERNATIFS = ["Pacevo Running", "pacevo.fr"];
 
 /** Une phrase, sans superlatif : ce que fait le produit. */
 export const DESCRIPTION_MARQUE =
-  "Pacevo est un coach de course à pied et de trail : il lit les données de ta montre (VFC, sommeil, charge, allures) et recalcule ta séance du jour à chaque synchronisation.";
+  "Pacevo est un coach de course à pied et de trail : il lit les données de ta montre (VFC, sommeil, charge, allures) et recalcule ta séance du jour chaque nuit et après tes entraînements.";
 
 /** Titre de l'accueil dans les résultats : la marque d'abord, puis ce qu'elle est. */
 export const TITRE_ACCUEIL = "Pacevo — Coach running et trail adapté à ta montre";

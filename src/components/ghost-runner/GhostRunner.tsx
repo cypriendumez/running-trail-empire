@@ -4,6 +4,7 @@ import type { SansChrono } from "@/lib/health/testVmaAEviter";
 import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
 import { usePleinEcran } from "@/lib/ui/pleinEcran";
 import { useGarderPage } from "@/lib/ui/garderPage";
+import Link from "next/link";
 import { useState, useEffect, useRef, useCallback, useMemo, useId, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -88,6 +89,8 @@ interface GhostRunnerProps {
   sensation?: boolean | "inconnu";
   /** Avis d'un médecin attendu, ou santé illisible : comme « à la sensation », avec sa propre phrase (24/12/2026). */
   sansChrono?: SansChrono;
+  /** Sa formule permet l'envoi sur la montre (Premium et essai). Sinon le bouton mène aux formules ; la route refuse aussi. */
+  envoiMontre?: boolean;
   /** FC moyennes de ses footings réels : la cible d'endurance s'y ajuste vers le bas. `null` = lecture en panne. */
   fcFootings?: number[] | null;
   /** VMA effective, calculée comme celle du coach (courbe d'allure → efforts réels).
@@ -106,6 +109,8 @@ interface GhostRunnerProps {
   /** VMA inconnue, montre reliée et test permis (décidé côté serveur) : le bloc du test VMA à la
    *  place des allures de référence. Faux : rien à la place (pas de montre, ou test déconseillé). */
   proposerTestVma?: boolean;
+  /** Le coach a noté de la fatigue : le bandeau dit que le test attend. */
+  testAttend?: boolean;
 }
 
 interface Checkpoint {
@@ -163,7 +168,7 @@ export function nomLecture(l: { appareil: string | null; source: string | null }
   return l?.appareil?.trim() || l?.source?.trim() || "intervals.icu";
 }
 
-export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS_REFS, refsSaison = refsFc, cibleFiable = true, sensation: sensationPlan = false, sansChrono = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
+export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS_REFS, refsSaison = refsFc, cibleFiable = true, sensation: sensationPlan = false, sansChrono = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false, testAttend = false, envoiMontre = true }: GhostRunnerProps) {
   // Les curseurs sont reliés à leur intitulé : sans cela un lecteur d'écran annonce
   // « curseur, 12 » sans dire de QUOI, et le libellé n'est pas cliquable.
   const cid = useId();
@@ -362,7 +367,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
   // d'Apple Watch ayant tout branché lisait « configure ta montre » — un réglage qui
   // n'existe pas, Apple n'ayant aucun champ d'envoi chez intervals.icu.
   type EtatMontre = {
-    connected: boolean; pushReady: boolean; device: string | null;
+    connected: boolean; pushReady: boolean; device: string | null; direct?: boolean; aRelier?: boolean;
     lecture?: { appareil: string | null; source: string | null; date: string | null } | null;
   };
   const [watchStatus, setWatchStatus] = useState<EtatMontre | null>(null);
@@ -545,7 +550,8 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
     if (session) toast.error(d["t.session"], { duration: 10000 }); else toast.info(d[PROFILS_SPORT[corps.sport].sport === "run" ? "t.queued" : "t.queuedSortie"], { duration: 8000 });
   }
   /** Envoie une course terminée ; sans réseau, la met en file d'attente sur le téléphone. */
-  async function envoyerCourse(corps: { title: string; distanceKm: number; durationSeconds: number; track?: [number, number][]; temps?: number[]; type: string; sport: SportEnregistre; date?: string }, demarreeA: number) {
+  async function envoyerCourse(course: { title: string; distanceKm: number; durationSeconds: number; track?: [number, number][]; temps?: number[]; type: string; sport: SportEnregistre; date?: string }, demarreeA: number) {
+    const corps = { ...course, debut: demarreeA || undefined };
     const st = typeof localStorage !== "undefined" ? localStorage : null;
     // ⚠️ HORS LIGNE, ON N'ESSAIE MÊME PAS : la course va directement dans la file, et
     // `FileAttenteCourses` (layout) l'enverra dès que le réseau revient.
@@ -1171,6 +1177,8 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
+      // 402 : l'essai s'est fini page ouverte. Ce n'est pas une panne, et le code du serveur ne s'affiche pas.
+      if (res.status === 402) { toast.info(d["w.verrou"], { duration: 8000 }); return; }
       const j = await res.json();
       // La séance est dans le calendrier intervals.icu : on dit OÙ la retrouver sur la
       // montre, selon la marque réelle (`marque`, renvoyée par la route), dans sa langue.
@@ -1179,7 +1187,8 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
         const lieu = m === "Garmin" ? d["w.ou.garmin"] : m === "Coros" ? d["w.ou.coros"] : m ? tg("w.ou.autre", { m }) : d["w.ou.aucune"];
         // La montre n'a pas reçu NOS battements : le dire, avec la vraie raison, dans le même message (un second
         // toast passerait derrière celui-ci).
-        const ou = j.cible !== "zone" ? lieu
+        const ou = j.cible === "aucune" ? `${lieu} ${tg("w.sansCible", { z: hrZone })}`
+          : j.cible !== "zone" ? lieu
           : `${lieu} ${tg(j.raison === "reglage" ? "w.zoneReglage" : j.raison === "lecture" ? "w.zoneLecture" : !cibleFiable ? "w.zonePanne" : "w.zoneSans", { z: hrZone })}`;
         // Court et dit comme on le dirait (Cyprien, 27/11/2026 : « ça fait trop IA ») : la
         // marque dans le titre, UNE ligne pour savoir où la trouver — ni émoji, ni majuscules.
@@ -1187,6 +1196,8 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
       }
       else if (j.sansChrono) toast.info(d[`sansChrono.${j.sansChrono === "attente" ? "attente" : "illisible"}`], { duration: 8000 });
       else if (j.sensation) toast.info(d["sensation.montre"], { duration: 8000 });
+      else if (j.aRelier) toast.info(d["w.aRelier"], { duration: 8000 });
+      else if (j.sansAccordEnvoi) toast.info(d["w.sansAccord"], { duration: 8000 });
       else if (j.needsSetup) toast.error(erreurServeur(j.message, lang, d["t.watchSetup"]), { duration: 5000 });
       else toast.error(erreurServeur(j.error, lang, d["t.watchErr"]));
     } catch {
@@ -2172,7 +2183,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
             {/* Ce que fait l'écran, dit d'abord (06/12/2026) : on arrivait au milieu de chiffres. */}
             <div className="mb-4">
               <h1 className="text-xl font-semibold text-zinc-900">{d["pg.titre"]}</h1>
-              {sansChrono ? <p className="mt-0.5 text-sm text-zinc-600">{d[`sansChrono.${sansChrono}`]}</p> : <p className="mt-0.5 text-sm text-zinc-500">{sensation === "inconnu" ? d["sensation.inconnu"] : sensation ? <><span className={CACHE_SUR_ORDINATEUR}>{d["sensation.sans"]}</span><span className={SEUL_SUR_ORDINATEUR}>{d["sensation.ordi"]}</span></> : profilSport.objectif ? d["pg.sous"] : d["sport.sans"]}</p>}
+              {sansChrono ? <p className="mt-0.5 text-sm text-zinc-600">{d[`sansChrono.${sansChrono}`]}</p> : <p className="mt-0.5 text-sm text-zinc-500">{sensation === "inconnu" ? d["sensation.inconnu"] : sensation ? <><span className={CACHE_SUR_ORDINATEUR}>{d["sensation.sans"]}</span><span className={SEUL_SUR_ORDINATEUR}>{d["sensation.ordi"]}</span></> : profilSport.objectif ? d[envoiMontre ? "pg.sous" : "pg.sousSans"] : d["sport.sans"]}</p>}
             </div>
 
             {/* Choix de la cible : allure ou fréquence cardiaque */}
@@ -2332,7 +2343,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
             {/* Allures de référence — SEULEMENT sur une VMA mesurée (test, ou vraies séances).
                 Inconnue : le bloc du test si la montre est reliée et le test permis, sinon rien
                 (Cyprien, 29/11/2026). Le test se saisit ici même (`TestVmaBanner`, /api/vma). */}
-            {vma == null ? (proposerTestVma ? <div className="mb-6"><TestVmaBanner measured={false} /></div> : null) : (
+            {vma == null ? (proposerTestVma ? <div className="mb-6"><TestVmaBanner measured={false} attend={testAttend} /></div> : null) : (
             <div className="mb-6 rounded-2xl border border-zinc-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_18px_40px_-26px_rgba(16,24,40,0.2)]">
               <div className="mb-3.5 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-zinc-900">{d["ref.title"]}</h3>
@@ -2488,6 +2499,11 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
                     fabriquer un objectif que l'athlète n'a pas donné, on le dit. */}
                 {!profilSport.objectif ? null : libre ? (
                   <p className="max-w-[16rem] text-[11px] leading-snug text-emerald-100/80">{d["libre.montre"]}</p>
+                ) : !envoiMontre ? (
+                <Link href="/pricing" title={d["w.verrou"]}
+                  className="flex items-center gap-2 rounded-2xl bg-white/10 px-5 py-4 text-sm font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/20">
+                  <Lock className="h-5 w-5" /> {d["watch.send"]}
+                </Link>
                 ) : (
                 <button
                   data-reseau
@@ -2521,7 +2537,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
 
             {/* Montre : voyant d'état toujours visible, mode d'emploi replié (accordéon).
                 Pas à la sensation : il dit de régler une allure et de l'envoyer, ce que cet écran ne propose plus. */}
-            {!sensation && <div className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+            {!sensation && envoiMontre && <div className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
               <button
                 onClick={() => setShowGuide((v) => !v)}
                 className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-zinc-50"
@@ -2544,7 +2560,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
                         // cette app (« Intervals Companion »), on dit le réglage à activer.
                         ? tg(messageLecture(watchStatus.lecture), { d: nomLecture(watchStatus.lecture) })
                         : watchStatus.connected
-                        ? d["acc.almost"]
+                        ? d[watchStatus.aRelier ? "acc.aRelier" : watchStatus.direct ? "acc.accord" : "acc.almost"]
                         : d["acc.no"]}
                     </span>
                   )}
@@ -2559,14 +2575,15 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
                     className="overflow-hidden"
                   >
                     <div className="border-t border-zinc-100 px-5 py-4">
-                      <ol className="space-y-2.5 text-sm text-zinc-700">
+                      {/* Relié à Garmin en direct : ce guide parle d'intervals.icu, il enverrait au mauvais endroit. */}
+                      {!watchStatus?.direct && <ol className="space-y-2.5 text-sm text-zinc-700">
                         {(GUIDE[lang] ?? GUIDE.fr).map((txt, i) => (
                           <li key={i} className="flex gap-2.5">
                             <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-semibold text-white">{i + 1}</span>
                             <span>{txt}</span>
                           </li>
                         ))}
-                      </ol>
+                      </ol>}
                       <a href="/dashboard/sync" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800">
                         {d["acc.cta"]}
                       </a>

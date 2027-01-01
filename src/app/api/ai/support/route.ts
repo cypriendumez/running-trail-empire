@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import { cleApiCoupee, jourCoupure } from "@/lib/intervals/auth";
 import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { generateContent } from "@/lib/ai/gemini";
 import { aAccordIA } from "@/lib/auth/consentement";
@@ -13,7 +14,7 @@ import { consommerAppelIA } from "@/lib/billing/aiQuota";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normaliserQuestion, empreinteKb, utilisable, type EntreeMemoire } from "@/lib/support/memoire";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
-import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  ASSISTANT DE SUPPORT — répond aux questions sur l'app, dans la langue de l'athlète.
@@ -113,37 +114,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ reply: secours ? (SANS_IA[lang] ?? SANS_IA.fr) + secours : (SANS_IA_SEUL[lang] ?? SANS_IA_SEUL.fr), degraded: true, source: "base", accordIA: false });
   }
 
-  // ── PLAFOND DE LA BULLE D'AIDE ───────────────────────────────────────────────
-  //  ⚠️ IL N'Y EN AVAIT AUCUN. Cette route n'exigeait que d'être connecté : ni capacité,
-  //  ni plafond. Un compte à 0 € obtenait donc une réponse écrite par le modèle, et RIEN
-  //  ne bornait le nombre d'appels — la seule porte de l'application par laquelle un
-  //  compte gratuit pouvait consommer sans limite. Mesuré : jusqu'à 1 200 jetons de
-  //  sortie, ≈ 0,28 centime l'appel.
-  //
-  //  ⚠️ LE COMPTAGE ARRIVE ICI, APRÈS `reponseImmediate` ET AVANT LE MODÈLE. Le placer
-  //  plus haut ferait payer un crédit pour une réponse tirée de la base de connaissances,
-  //  qui ne coûte pas un jeton (32 % des questions). Le placer plus bas ne bornerait
-  //  rien : c'est l'appel qui coûte, pas la réponse.
-  //
-  //  Compteur SÉPARÉ de `PLAFOND_JOUR` : un client à 9,99 € qui demande où changer sa
-  //  langue ne doit pas y perdre un appel au coach.
-  const { data: profilAcces } = await sb.from("profiles").select(COLONNES_ACCES).eq("id", user.id).maybeSingle();
-  const etatAcces = accesDe(profilAcces as { created_at?: string | null; subscription_tier?: string | null } | null);
-  const quota = await consommerAppelIA(sb, user.id, etatAcces.etat, undefined, "support");
-  if (!quota.accorde) {
-    // On ne laisse pas l'athlète sans rien : la base de connaissances répond encore, et
-    // gratuitement. Ce qui change, c'est qu'on DIT pourquoi la réponse est plus sèche —
-    // « plafond atteint » et « service en panne » ne se résolvent pas du même geste.
-    const secours = fallbackAnswer(message, lang);
-    const entete = quota.indisponible
-      ? (FALLBACK_PREFIX[lang] ?? FALLBACK_PREFIX.fr)
-      : (PLAFOND_ATTEINT[lang] ?? PLAFOND_ATTEINT.fr);
-    return NextResponse.json({
-      reply: secours ? entete + secours : (PLAFOND_SEUL[lang] ?? PLAFOND_SEUL.fr),
-      degraded: true, plafond: !quota.indisponible,
-    });
-  }
-
   // ── État du compte ──
   // `intervals_api_key` n'est lu QUE pour en déduire un booléen ; la clé elle-même ne
   // quitte pas cette fonction et n'entre jamais dans le prompt envoyé à Gemini.
@@ -220,6 +190,38 @@ export async function POST(req: Request) {
       // resservie, elle reste un texte rédigé par l'IA et la bulle doit le dire.
       return NextResponse.json({ reply: e.a, source: "memoire", ia: true });
     }
+  }
+
+  // ── PLAFOND DE LA BULLE D'AIDE ───────────────────────────────────────────────
+  //  ⚠️ IL N'Y EN AVAIT AUCUN. Cette route n'exigeait que d'être connecté : ni capacité,
+  //  ni plafond. Un compte à 0 € obtenait donc une réponse écrite par le modèle, et RIEN
+  //  ne bornait le nombre d'appels — la seule porte de l'application par laquelle un
+  //  compte gratuit pouvait consommer sans limite. Mesuré : jusqu'à 1 200 jetons de
+  //  sortie, ≈ 0,65 centime l'appel au pire, la notice envoyée comprise (voir aiQuota).
+  //
+  //  ⚠️ LE COMPTAGE ARRIVE ICI, APRÈS `reponseImmediate` ET LA MÉMOIRE, ET AVANT LE MODÈLE.
+  //  Le placer plus haut ferait payer un crédit pour une réponse tirée de la base de
+  //  connaissances (32 % des questions) ou déjà écrite pour un autre (25/12/2026), qui ne
+  //  coûte pas un jeton. Le placer plus bas ne bornerait rien : c'est l'appel qui coûte.
+  //
+  //  Compteur SÉPARÉ de `PLAFOND_JOUR` : un client payant qui demande où changer sa
+  //  langue ne doit pas y perdre un appel au coach.
+  const { data: profilAcces } = await sb.from("profiles").select(COLONNES_ACCES).eq("id", user.id).maybeSingle();
+  const etatAcces = accesDe(profilAcces as { created_at?: string | null; subscription_tier?: string | null } | null);
+  const quota = await consommerAppelIA(admin as unknown as SupabaseClient, user.id, etatAcces.etat, "support");
+  if (quota.indisponible) await journaliserEchecUneFois(null, { source: "quota-ia", userId: user.id, url: "/api/ai/support", message: `Compteur d'aide indisponible, modèle non appelé : ${causeStable(quota.indisponible)}` });
+  if (!quota.accorde) {
+    // On ne laisse pas l'athlète sans rien : la base de connaissances répond encore, et
+    // gratuitement. Ce qui change, c'est qu'on DIT pourquoi la réponse est plus sèche —
+    // « plafond atteint » et « service en panne » ne se résolvent pas du même geste.
+    const secours = fallbackAnswer(message, lang);
+    const entete = quota.indisponible
+      ? (FALLBACK_PREFIX[lang] ?? FALLBACK_PREFIX.fr)
+      : (PLAFOND_ATTEINT[lang] ?? PLAFOND_ATTEINT.fr);
+    return NextResponse.json({
+      reply: secours ? entete + secours : (PLAFOND_SEUL[lang] ?? PLAFOND_SEUL.fr),
+      degraded: true, plafond: !quota.indisponible,
+    });
   }
 
   /** Conserve la question ET sa réponse. Silencieux par construction : si la mémoire

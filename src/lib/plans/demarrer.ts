@@ -123,11 +123,10 @@ export type TextesFormule = Record<
  */
 export function textesFormule(f: FormulePlan, t: TextesFormule, lang: string, avecPrix = true): { lit: string; ajout: string | null } {
   const v = {
-    starter: euros(PRIX_AFFICHES.starter.mois, lang),
     premium: euros(PRIX_AFFICHES.premium.mois, lang),
     n: String(f.joursEssai ?? ""),
   };
-  const r = (g: string) => (avecPrix ? g : g.replace(/ \(\{(?:starter|premium)\}[^)]*\)/g, "")).replace(/\{(\w+)\}/g, (_, k: keyof typeof v) => v[k] ?? "");
+  const r = (g: string) => (avecPrix ? g : g.replace(/ \(\{premium\}[^)]*\)/g, "")).replace(/\{(\w+)\}/g, (_, k: keyof typeof v) => v[k] ?? "");
   if (f.lecture === "objectif") return { lit: r(t.formuleObjectif), ajout: r(t.ajoutGratuit) };
   if (f.lecture === "essentielle") return { lit: r(t.formuleEssentielle), ajout: r(t.ajoutStarter) };
   // Lecture complète : l'essai le dit (et dit ce qui suit), Premium n'a rien à ajouter.

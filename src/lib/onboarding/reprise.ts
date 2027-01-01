@@ -13,6 +13,7 @@
  *
  * Sans écran ni réseau, pour être passé au crible (tests/inscription-reprise.test.ts).
  */
+import { longueDeclaree, KM_DECLARE_MAX, kmDeclares } from "@/lib/coach/volumeDeclare";
 import { ageEntier, estMajeur } from "@/lib/legal/age";
 
 export type EtapeReponses = "profile" | "training" | "health";
@@ -26,6 +27,10 @@ export type Reponses = {
   elevation_pref: "" | "evite" | "modere" | "aime" | "specialiste";
   health_conditions: string[]; injury_zones: string[]; health_notes: string;
   days_per_week: number | null; available_days: number[];
+  /** Kilomètres courus par semaine en ce moment ; `km_inconnu` : « Je ne sais pas ». */
+  km_semaine: string; km_inconnu: boolean;
+  /** Sa plus longue sortie du dernier mois, en km ; `longue_inconnue` : « Je ne sais pas ». */
+  longue_sortie: string; longue_inconnue: boolean;
 };
 
 /** Lues une par une : jamais `*`, qui ramènerait la clé de la montre dans le navigateur.
@@ -41,6 +46,23 @@ export const COLONNES_REPRISE = "onboarding_completed,age,height_cm,weight_kg,ge
  * « Terminer », trois écrans plus loin.
  */
 export const BORNES_MESURE = { taille: { min: 101, max: 249 }, poids: { min: 31, max: 299 } } as const;
+
+/** La question des kilomètres n'est pas posée à qui ne court pas encore 30 minutes : son programme ne dépend pas d'un volume. */
+export const kmDemandes = (r: Pick<Reponses, "running_years" | "peut_courir_30min">): boolean => !(r.running_years === 0 && r.peut_courir_30min === "non");
+/** Le nombre tapé, arrondi, ou `null` s'il ne se lit pas. La saisie n'est jamais filtrée : « 12,5 » devenait 125 et « 10-15 », 101. */
+export function kmSaisis(texte: string): number | null {
+  const n = nombreSaisi(texte);
+  return n == null || n < 0 || n > KM_DECLARE_MAX ? null : kmDeclares(Math.round(n));
+}
+/** Sa plus longue sortie ne se demande qu'à qui vient de dire qu'il court. */
+export const longueDemandee = (r: Reponses): boolean => kmDemandes(r) && !r.km_inconnu && (kmSaisis(r.km_semaine) ?? 0) > 0;
+/** Entre 1 et 100 km, arrondie, ou `null` si elle ne se lit pas. */
+export const longueSaisie = (texte: string): number | null => longueDeclaree(kmSaisis(texte));
+/** Ce qui s'enregistre : un entier de 0 à 200, ou `null`. La date dit jusqu'à quand il vaut ; sans nombre, elle dit « Je ne sais pas » ; absente, la question n'a pas eu de réponse. */
+export function kmAEnregistrer(r: Reponses, jour: string): { km_semaine_declare: number | null; km_semaine_declare_le: string | null; longue_declaree_km: number | null } {
+  const km = kmDemandes(r) && !r.km_inconnu ? kmSaisis(r.km_semaine) : null;
+  return { km_semaine_declare: km, km_semaine_declare_le: km != null || (kmDemandes(r) && r.km_inconnu) ? jour : null, longue_declaree_km: longueDemandee(r) && !r.longue_inconnue ? longueSaisie(r.longue_sortie) : null };
+}
 
 /** Un nombre saisi, virgule ou point, ou `null` si ce n'en est pas un. */
 export function nombreSaisi(valeur: string): number | null {
@@ -111,8 +133,9 @@ const parmi = <T extends string>(v: unknown, permis: readonly T[]): T | "" => (p
 /**
  * Les réponses déjà données, ou `null` s'il n'y a rien à reprendre (première visite, ou
  * questionnaire déjà terminé). Une réponse absente reste VIDE : rien n'est inventé.
+ * Les kilômètres absents ramènent à l'Entraînement (brouillon d'avant la question, coupure) ; `kmIllisibles` : la lecture a échoué, on n'en sait rien.
  */
-export function reprendre(ligne: Record<string, unknown> | null | undefined): { reponses: Reponses; rienASignaler: boolean; etape: EtapeReponses } | null {
+export function reprendre(ligne: Record<string, unknown> | null | undefined, kmIllisibles = false): { reponses: Reponses; rienASignaler: boolean; etape: EtapeReponses } | null {
   if (!ligne || ligne.onboarding_completed === true) return null;
   if (ligne.age == null && ligne.gender == null) return null;
   const jours = Array.isArray(ligne.available_days) ? ligne.available_days.filter((j): j is number => Number.isInteger(j) && j >= 0 && j <= 6) : [];
@@ -128,6 +151,9 @@ export function reprendre(ligne: Record<string, unknown> | null | undefined): { 
     days_per_week: nombre(ligne.days_per_week),
     // Le défaut de la base est une liste vide : la question n'a pas encore été vue, tous les jours restent cochés.
     available_days: jours.length ? jours : [0, 1, 2, 3, 4, 5, 6],
+    km_semaine: texte(ligne.km_semaine_declare), km_inconnu: ligne.km_semaine_declare == null && !!ligne.km_semaine_declare_le,
+    // Les deux réponses partent ensemble : des kilomètres sans plus longue sortie, c'est « Je ne sais pas ».
+    longue_sortie: texte(ligne.longue_declaree_km), longue_inconnue: ligne.longue_declaree_km == null && Number(ligne.km_semaine_declare) > 0,
   };
   // « Rien à signaler » n'est repris que s'il a été DIT : `health_declared` sans aucune entrée.
   const rienASignaler = ligne.health_declared === true && !reponses.health_conditions.length && !reponses.injury_zones.length;
@@ -136,6 +162,6 @@ export function reprendre(ligne: Record<string, unknown> | null | undefined): { 
   const r = reponses;
   const etape: EtapeReponses = !estMajeur(r.age) || !r.height_cm || !r.weight_kg || !r.gender ? "profile"
     : r.running_years == null || (r.running_years === 0 && !r.peut_courir_30min) || r.days_per_week == null
-      || !joursSuffisants(r.days_per_week, r.available_days) || !r.main_terrains.length || !r.elevation_pref ? "training" : "health";
+      || (!kmIllisibles && kmDemandes(r) && !r.km_semaine && !r.km_inconnu) || !joursSuffisants(r.days_per_week, r.available_days) || !r.main_terrains.length || !r.elevation_pref ? "training" : "health";
   return { reponses, rienASignaler, etape };
 }

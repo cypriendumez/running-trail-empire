@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { test, conclure, rejoue, J, wd, contexte, horloge, sortie, COURSE, DURE, Vraie, type L } from "./aides/rejeu-coach";
 import { buildWeekPlan, type PlanDay } from "../src/lib/ai/autoPlan";
 import { departAVenir, DEPART_MIN_JOURS } from "../src/lib/coach/joursBloques";
+import { GARDES_T } from "../src/lib/coach/gardesSemaineI18n";
 import { PLAN_T } from "../src/lib/ai/planI18n";
 import { cibleAffichee, kmPoses } from "../src/lib/coach/consignesPlan";
 
@@ -118,7 +119,7 @@ conclure(async () => {
       horloge(Vraie.parse(`${J(j)}T06:00:00Z`)); const jour = new Date(`${J(j)}T12:00:00Z`), l = habitude(c0.semaine ?? CINQ, c0.hier ? j - 1 : j); if (c0.hier) l.push(sortie(j - 1, 10, true, "hier"));
       const lu = async (n: L[]) => (await contexte(l, c0.regle, { j, jours: c0.jours, profil: c0.profil, notifications: [...(c0.notifs?.(j) ?? []), ...n] }))!;
       const c = await lu(absence(j + 1, j + 5)), sans = buildWeekPlan(await lu([]), jour), p = buildWeekPlan(c, jour), retour = p.filter((d) => d.date === J(j + 6)), nom = `${c0.nom}, ${c0.regle} sorties, ${J(j)} : ${p.map((d) => d.title).join(", ")}`;
-      assert.ok(retour.length && retour.every((d) => ["Endurance", "Marche/course", "Renfo", "Repos"].includes(d.type)), nom); assert.ok(retour.filter((d) => COURSE.test(d.type)).length <= 1, nom);
+      assert.ok(retour.length && retour.every((d) => ["Endurance", "Récup", "Marche/course", "Renfo", "Repos"].includes(d.type)), nom); assert.ok(retour.filter((d) => COURSE.test(d.type)).length <= 1, nom);
       // Ni bloc à allure course, ni finish accéléré, ni lignes droites : l'étiquette et le titre le disent, pas le type.
       assert.ok(retour.every((d) => !(d.tags ?? []).some((t) => /Spécifique|Progressif|Qualité/.test(String(t)))) && retour.every((d) => d.type !== "Endurance" || d.title === "Footing en endurance"), nom);
       if (courses(sans).some((d) => d.date === J(j + 6))) assert.ok(courses(retour).length, `${nom} : sans partir, il courait ce jour-là`);
@@ -170,7 +171,7 @@ conclure(async () => {
       for (const k of [0, 1, 2, 3, 4, 5]) for (const km of [5, 21.1]) {
         const c = courseC(j + k, km), sans = (await matin([c], { regle, j })).p, avec = (await matin([c, ...absence(j + 1, j + 5)], { regle, j })).p, du = (p: PlanDay[], n: number) => p.filter((d) => d.date === J(j + n));
         assert.equal(du(avec, k).some((d) => d.type === "Course"), du(sans, k).some((d) => d.type === "Course"), `course C à J+${k}, ${nom}`);
-        if (du(sans, k).some((d) => d.type === "Course") && courses(du(sans, 6)).length) { petites++; assert.deepEqual(du(avec, 6).map((d) => d.title), [apresCourse[6 - k] ?? "Footing en endurance"], `course C de ${km} km à J+${k}, ${nom}`); }
+        if (du(sans, k).some((d) => d.type === "Course") && courses(du(sans, 6)).length) { petites++; const n = 6 - k; assert.deepEqual(du(avec, 6).map((d) => d.title), [km >= 15 && n <= 3 ? GARDES_T.fr.apresCourseTitre : apresCourse[n] ?? (km >= 15 ? GARDES_T.fr.courtTitre : "Footing en endurance")], `course C de ${km} km à J+${k}, ${nom}`); }
       }
     }
     assert.ok(doubles > 5 && petites > 20, `précondition : ${doubles} semaines doublées, ${petites} petites courses`);

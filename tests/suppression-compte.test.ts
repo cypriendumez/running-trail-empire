@@ -135,7 +135,7 @@ test("le pseudonyme des visites est effacé avec le compte, et la page comme la 
   assert.match(route, /const secondePasseVisites = async \(\) => \{\s*if \(!pseudonyme\) return;\s*const \{ error: eVisites2 \} = await admin\.from\("visites"\)\.update\(\{ compte: null \}\)\.eq\("compte", pseudonyme\);\s*if \(eVisites2\) await journaliserEchec\(/, "plus de seconde passe sur les visites, ou son échec n'est plus écrit");
   const apres = route.slice(route.indexOf("admin.auth.admin.deleteUser(user.id)"));
   assert.match(apres, /if \(error\) \{[\s\S]{0,400}?await secondePasseVisites\(\);\s*return NextResponse\.json\(\{ error: DONNEES_EFFACEES/, "la seconde passe ne joue plus quand la fermeture du compte échoue");
-  assert.match(apres, /\}\s*await secondePasseVisites\(\);\s*return NextResponse\.json\(\{ ok: true \}\);/, "la seconde passe ne joue plus après une suppression réussie");
+  assert.match(apres, /\}\s*await secondePasseVisites\(\);\s*return NextResponse\.json\(\{ ok: true\b[^{}]*\}\);/, "la seconde passe ne joue plus après une suppression réussie");
   // Le MÊME sel des deux côtés, sinon la suppression cherche un pseudonyme qui n'existe pas.
   const visite = code("src/app/api/visite/route.ts");
   assert.match(visite, /const sel = selVisites\(\);/, "la route des visites ne prend plus le sel à la source unique");

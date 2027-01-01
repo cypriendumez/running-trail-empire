@@ -1,7 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { OB } from "@/app/onboarding/onboardingI18n";
+import { BOUTON_VERT } from "@/components/watch/TuileMarque";
 import { DonneesDemandees } from "./DonneesDemandees";
 import type { Lang } from "@/lib/i18n/translations";
 
@@ -18,19 +19,44 @@ import type { Lang } from "@/lib/i18n/translations";
  *
  * `children` : ce que la page a à dire AVANT (montre détachée, clé API coupée). `bouton` faux :
  * l'application OAuth n'est pas configurée, on ne propose pas un chemin qui mène à une erreur.
+ *
+ * `replie` (26/12/2026) : quand une marque se relie en direct juste au-dessus, celle-ci tient en une tuile (les
+ * autres marques, un bouton). Le bouton OUVRE la carte entière : l'encadré de la clause 5.2 se lit toujours avant.
  */
-export function CarteAutoriser({ lang, bouton, indispo, children }: {
-  lang: Lang; bouton: boolean; indispo: string; children?: ReactNode;
+const AUTRE: Record<Lang, string> = {
+  fr: "Relier une autre montre", en: "Link another watch", de: "Andere Uhr verbinden", es: "Vincular otro reloj", pt: "Ligar outro relógio",
+};
+
+export function CarteAutoriser({ lang, bouton, indispo, replie = false, sansEnvoi, children }: {
+  lang: Lang; bouton: boolean; indispo: string; replie?: boolean; sansEnvoi?: string; children?: ReactNode;
 }) {
   const t = OB[lang] ?? OB.fr;
+  const [ouverte, setOuverte] = useState(false);
+  // Le bouton pressé disparaît : le clavier et le lecteur d'écran repartent du titre de la carte ouverte.
+  const titre = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (ouverte) titre.current?.focus(); }, [ouverte]);
+  // Dans l'appli iPhone/Android, les cartes directes sont masquées : tout le monde passe par ici, Garmin compris.
+  const dansAppli = typeof document !== "undefined" && document.documentElement.hasAttribute("data-appli");
+  if (replie && !ouverte && !dansAppli) return (
+    <section aria-label={AUTRE[lang] ?? AUTRE.fr} className="flex max-w-3xl flex-col items-center rounded-2xl border border-zinc-200 bg-white p-4 text-center sm:p-5">
+      <div className="flex min-h-20 flex-wrap items-center justify-center gap-x-7 gap-y-3 py-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {[["COROS", "coros.png"], ["Suunto", "suunto.svg"], ["Amazfit", "amazfit.svg"], ["Huawei", "huawei.svg"], ["Wahoo", "wahoo.svg"]].map(([nom, f]) => <img key={nom} src={`/brands/${f}`} alt={nom} className="h-7 max-w-24 object-contain" />)}
+        <span className="text-sm font-semibold text-zinc-900">Apple Watch</span>
+      </div>
+      <button type="button" onClick={() => setOuverte(true)} className={`w-full sm:w-auto ${BOUTON_VERT}`}>{AUTRE[lang] ?? AUTRE.fr}</button>
+    </section>
+  );
   return (
     <section aria-labelledby="autoriser-montre-t" className="max-w-3xl rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
-      <h2 id="autoriser-montre-t" className="text-lg font-semibold text-zinc-900">{t.mEtape3OAuth}</h2>
+      <h2 id="autoriser-montre-t" ref={titre} tabIndex={-1} className="text-lg font-semibold text-zinc-900 outline-none">{t.mEtape3OAuth}</h2>
       {children}
       {bouton ? (
         <>
           <p className="mb-4 mt-2 max-w-prose text-sm leading-relaxed text-zinc-600">{t.mOAuthIntro}</p>
           <DonneesDemandees sansCadre />
+          {/* Compte gratuit : l'accès au calendrier est demandé, mais rien ne part sur la montre. */}
+          {sansEnvoi && <p className="mt-3 max-w-prose text-sm leading-relaxed text-zinc-600">{sansEnvoi}</p>}
           <p className="mt-4 max-w-prose text-sm leading-relaxed text-zinc-600">{t.mDejaConnecte}</p>
           <a href="/api/intervals/oauth/start?retour=sync" className="btn-brand mt-4 w-full justify-center py-3 sm:w-auto">{t.mOAuthBouton}</a>
         </>

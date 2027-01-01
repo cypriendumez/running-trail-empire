@@ -8,6 +8,7 @@ import { montreDe, lectureDe, type Lecture } from "@/lib/watch/intervals";
 import { liaisonDe, type Liaison } from "@/lib/watch/liaison";
 import { marqueConnue } from "@/app/onboarding/marquesMontre";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
+import { montreGarmin } from "@/lib/garmin/envoiDirect";
 import { enteteIntervals } from "@/lib/intervals/auth";
 
 const BASE = "https://intervals.icu/api/v1";
@@ -72,7 +73,13 @@ export async function GET(req: Request) {
   const ids = identifiantsDe(profile);
   const ATHLETE_ID = ids?.athleteId;
   const API_KEY = ids?.apiKey;
-  if (!ATHLETE_ID || !API_KEY) return NextResponse.json({ connected: false, pushReady: false, device: null });
+  if (!ATHLETE_ID || !API_KEY) {
+    // Sans intervals.icu : le compte Garmin relié en direct, s'il y en a un (25/12/2026).
+    const g = await montreGarmin(user.id);
+    if (g.etat === "illisible") return NextResponse.json({ inconnu: true }, { status: 503, headers: { "Retry-After": "60" } });
+    if (g.etat !== "nonReliee") return NextResponse.json({ connected: true, direct: true, aRelier: g.etat === "aRelier", pushReady: g.etat === "prete", device: "Garmin", lastUpload: null, lecture: null });
+    return NextResponse.json({ connected: false, pushReady: false, device: null });
+  }
 
   try {
     const res = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}`, { headers: auth(API_KEY), cache: "no-store" });

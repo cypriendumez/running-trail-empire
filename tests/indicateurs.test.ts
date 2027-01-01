@@ -15,6 +15,7 @@ import { T } from "../src/lib/i18n/translations";
 import { RATIO_ALLEGE, TSB_ALLEGE, TSB_EQUILIBRE, niveauFraicheur } from "../src/lib/coach/seuilsCharge";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { INDICATEURS, estIndicateur, type CleIndicateur, type Fiche } from "../src/lib/indicateurs/types";
 import { ficheIndicateur, titresIndicateurs, ecartTemps, type DonneesFiche } from "../src/lib/indicateurs/fiches";
 import { TEXTES } from "../src/lib/indicateurs/textes";
@@ -25,6 +26,7 @@ import { computeLoad } from "../src/lib/dashboard/charge";
 import { computeWeeklyTrend, volumeDemontre } from "../src/lib/dashboard/semaines";
 import { decaleJour } from "../src/lib/streak/compute";
 import type { Workout } from "../src/types";
+import { ETAT_T } from "../src/components/profile/etatEntrainementI18n";
 
 let ok = 0, ko = 0;
 function test(nom: string, f: () => void) {
@@ -80,7 +82,9 @@ test("Score de forme : même total que computeForme avec les mêmes entrées", (
 });
 
 test("VFC, ACWR, charge et vitesse : les mêmes valeurs que les cartes", () => {
-  const d = donnees();
+  // Un an de charge : sous six semaines, la fiche Charge attend (28/12/2026).
+  const court = donnees(), d = { ...court, charge: [...court.charge, ...Array.from({ length: 150 }, (_, i) => ({ date: jour(28 + 2 * i), tss: 50, type: "easy", duration_seconds: 3000 }))] };
+  assert.equal(ficheIndicateur("charge", court).vide, ETAT_T.fr.tropTot);
   assert.equal(ficheIndicateur("vfc", d).valeur, String(statsVfc(d.vfc).dernier));
   assert.equal(ficheIndicateur("acwr", d).valeur, loadRisk(d.seances).acwr.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const { tsb } = computeLoad(d.charge, d.aujourdhui);
@@ -211,7 +215,7 @@ test("Score de forme : le premier conseil vise le point faible que le verdict d�
   // équilibré » en conseil. Deux profils, deux points faibles différents.
   const t = TEXTES.fr.forme;
   const parAxe: Record<string, (c: string) => boolean> = {
-    [t.endurance]: (c) => c === t.conseilEnduranceAffutage || /sortie longue/i.test(c),
+    [t.endurance]: (c) => /sortie longue/i.test(c),
     [t.vitesse]: (c) => c === t.conseilVitesse,
     [t.recuperation]: (c) => c === t.conseilRecuperation,
     [t.regularite]: (c) => c === t.conseilRegularite,
@@ -332,6 +336,64 @@ test("aucun lien d'une fiche ne pointe vers une page qui n'existe pas", () => {
   }
 });
 
+test("fiche Charge : reposé se dit « frais », jamais « pic de forme », comme sur l'accueil (28/12/2026)", () => {
+  // Au retour de quarante jours d'arrêt, la fiche annonçait « Pic de forme » quand l'accueil disait « Frais ».
+  const regulier = (repos: number) => Array.from({ length: 300 }, (_, i) => ({ date: jour(repos + i), tss: 80, type: "easy", duration_seconds: 4000 }));
+  const retour = [...Array.from({ length: 6 }, (_, i) => ({ date: jour(i), tss: 15, type: "easy", duration_seconds: 1800 })), ...regulier(45)];
+  const courseDans = (j: number) => ({ ...donnees().objectif!, raceDate: jour(-j) });
+  for (const lang of LANGUES) {
+    const t = TEXTES[lang].charge, d = T[lang] as Record<string, string>;
+    const lire = (charge: typeof retour, objectif: ReturnType<typeof courseDans> | null = null, plan: { race_date: string } | null = null) => {
+      const { tsb } = computeLoad(charge, AUJ), f = ficheIndicateur("charge", donnees({ lang, charge, objectif, plan }));
+      const allume = f.reperes!.lignes.filter((l) => l.actif);
+      return { tsb, mot: f.statut?.libelle, tons: [f.statut?.ton, f.composantes?.[2].ton, allume[0]?.ton], repere: allume.map((l) => l.libelle), verdict: f.verdict, conseils: f.conseils, valeur: f.valeur };
+    };
+    const vert = ["excellent", "excellent", "excellent"], ambre = ["moyen", "moyen", "moyen"], premier = [t.reperes[0][0]];
+    const r = lire(retour);
+    assert.ok(r.tsb >= 10 && r.tsb <= 25, `prémisse : fraîcheur ${r.tsb}`);
+    assert.deepEqual([r.mot, r.tons, r.repere, r.verdict, r.conseils], [d["tap.status.fresh"], vert, premier, t.verdictFrais(r.valeur), [t.conseilSuisPlan]], `${lang} : retour d'arrêt`);
+    // Neuf jours sans courir après des mois réguliers : la forme baisse, ce n'est pas le moment d'une séance clé.
+    const e = lire(regulier(9));
+    assert.ok(e.tsb > 25, `prémisse : fraîcheur ${e.tsb}`);
+    assert.deepEqual([e.mot, e.tons, e.repere, e.verdict, e.conseils], [d["tap.status.detraining"], ambre, premier, t.verdictTresFrais(e.valeur), [t.conseilSuisPlan]], `${lang} : très frais`);
+    // La même fraîcheur à quinze jours de la course préparée est un affûtage, que la date vienne de l'objectif ou du plan.
+    for (const a of [lire(regulier(9), courseDans(15)), lire(regulier(9), null, { race_date: jour(-15) })]) {
+      assert.deepEqual([a.mot, a.tons, a.conseils], [d["tap.status.optimal"], vert, [t.conseilSuisPlan]], `${lang} : affûtage`);
+      assert.equal(a.verdict, t.verdictFrais(a.valeur) + t.verdictCourse(15, "+10 / +25"));
+    }
+    // Trois semaines, pas une de plus.
+    assert.deepEqual([lire(regulier(9), courseDans(21)).mot, lire(regulier(9), courseDans(22)).mot], [d["tap.status.optimal"], d["tap.status.detraining"]], `${lang} : fenêtre d'affûtage`);
+    const avant = lire(regulier(9), courseDans(22));
+    assert.deepEqual([avant.verdict, avant.conseils], [t.verdictTresFrais(avant.valeur), [t.conseilSuisPlan]], `${lang} : l'affûtage commence trop tôt`);
+    // Le matin de la course : frais, en vert, sans « 0 jours » ni « baisse le volume », et le plan pour seul conseil.
+    for (const c of [regulier(9), Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i === 0 ? 110 : 80, type: "easy", duration_seconds: 4000 }))]) {
+      const j0 = lire(c, courseDans(0));
+      assert.deepEqual(j0.conseils, [t.conseilSuisPlan], `${lang} : conseil du matin de la course à ${j0.valeur}`);
+      if (j0.tsb > 25) assert.deepEqual([j0.mot, j0.tons, j0.verdict], [d["tap.status.fresh"], vert, t.verdictFrais(j0.valeur)], `${lang} : matin de la course`);
+      else assert.ok(j0.tsb < 0, `prémisse : fraîcheur ${j0.tsb}`);
+    }
+    // La veille : « demain », jamais « dans 1 jours », et le plan pour seul conseil (« séance clé » et « baisse le volume » s'y contredisaient).
+    const demain = { fr: "demain", en: "tomorrow", de: "morgen", es: "mañana", pt: "amanhã" }[lang];
+    for (const tssDuJour of [0, 110]) {
+      const c = Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i === 0 ? tssDuJour : 80, type: "easy", duration_seconds: 4000 }));
+      const v = lire(c, courseDans(1));
+      assert.ok(tssDuJour ? v.tsb < 0 : v.tsb >= 0, `prémisse : fraîcheur ${v.tsb}`);
+      assert.deepEqual(v.conseils, [t.conseilSuisPlan], `${lang} : conseil de la veille à ${v.valeur}`);
+      assert.ok(v.verdict.endsWith(` ${demain}.`) && !/\b1 (jours|days|Tagen|días|dias)/.test(v.verdict), `${lang} : ${v.verdict}`);
+    }
+    const veille = lire(regulier(9), courseDans(1));
+    assert.deepEqual([veille.mot, veille.tons, veille.conseils], [d["tap.status.optimal"], vert, [t.conseilSuisPlan]], `${lang} : la veille est encore un affûtage`);
+    // L'avant-veille garde le compte des jours.
+    const j2 = lire(regulier(9), courseDans(2));
+    assert.ok(/ 2 /.test(j2.verdict), `${lang} : avant-veille : ${j2.verdict}`);
+    assert.deepEqual(j2.conseils, [t.conseilSuisPlan], `${lang} : conseils de l'avant-veille`);
+    // Objectif et plan datés autrement : l'objectif prime, comme sur l'accueil.
+    assert.equal(lire(regulier(9), courseDans(40), { race_date: jour(-15) }).mot, d["tap.status.detraining"], `${lang} : la date du plan prime sur l'objectif`);
+    assert.equal(t.reperes[0][0], d["tap.status.fresh"], `${lang} : le repère et l'état ne disent pas le même mot`);
+    assert.doesNotMatch(JSON.stringify([t, t.verdictFrais("+12"), t.verdictTresFrais("+30")]), /pic de forme|forme de pointe|peak form|formspitze|topform|pico de forma/i, `${lang} : « pic de forme » est revenu`);
+  }
+});
+
 test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le seuil du coach (22/12/2026)", () => {
   // Dès −10, « Surcharge — récupère » et « deux à trois jours faciles », alors que le coach garde ses séances jusqu'à −25.
   const avec = (tssDuJour: number) => Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i === 0 ? tssDuJour : 50, type: "easy", duration_seconds: 3000 }));
@@ -367,8 +429,10 @@ test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le s
     for (const tss of [0, 92, 201]) assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(tss), qualiteExclue: true })).conseils, [t.conseilSuisPlan], `${lang} : charge du jour ${tss}`);
     // À dix jours d'une course, une fraîcheur basse n'est plus « normale en préparation ».
     const objectif = { ...donnees().objectif!, raceDate: jour(-10) };
-    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(201), objectif })).conseils, [t.conseilCourse]);
-    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(302), objectif })).conseils, [t.conseilHaute, t.conseilCourse]);
+    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(201), objectif })).conseils, [t.conseilSuisPlan]);
+    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(302), objectif })).conseils, [t.conseilHauteSansQualite]);
+    // La veille et le matin de la course, le message de charge élevée reste, seul.
+    for (const j of [0, 1]) assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(302), objectif: { ...objectif, raceDate: jour(-j) } })).conseils, [t.conseilHauteSansQualite], `${lang} : charge élevée à J-${j}`);
     // Du fond, et la fraîcheur seule passe le seuil : le ratio ne doit pas être nécessaire.
     const entraine = Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i < 7 ? 135 : 80, type: "easy", duration_seconds: 3000 }));
     const e = computeLoad(entraine, AUJ);
@@ -381,16 +445,38 @@ test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le s
     const neuf = Array.from({ length: 35 }, (_, i) => i).filter((i) => [0, 2, 4].includes(i % 7)).map((i) => ({ date: jour(i), tss: 55, type: "easy", duration_seconds: 3000 }));
     const n = computeLoad(neuf, AUJ);
     assert.ok(n.atl / n.ctl > 1.5 && n.ratio.valeur < 1.4 && n.ratio.fiable, `prémisse : ${n.atl / n.ctl} contre ${n.ratio.valeur}`);
-    const fn = ficheIndicateur("charge", donnees({ lang, charge: neuf }));
-    assert.deepEqual([fn.statut?.libelle, fn.conseils], [t[niveauFraicheur(n.tsb) as "equilibre" | "pleine"], [t.conseilConstruction]], `${lang} : fausse alerte chez un nouvel inscrit régulier`);
+    // Depuis le 28/12/2026, la fiche attend, comme l'accueil et le profil : ni chiffre, ni état, ni conseil.
+    const attend = (charge: { date: string }[]) => { const f = ficheIndicateur("charge", donnees({ lang, charge: charge as never })); return [f.vide, f.valeur, f.statut, f.conseils]; };
+    assert.deepEqual(attend(neuf), [ETAT_T[lang].tropTot, "—", undefined, []], `${lang} : fausse alerte chez un nouvel inscrit régulier`);
     // Le même à gros volume (six fois 90 par semaine) : la fraîcheur affichée passe sous −25, pas celle du coach.
     const gros = Array.from({ length: 42 }, (_, i) => i).filter((i) => i % 7 !== 6).map((i) => ({ date: jour(i), tss: 90, type: "easy", duration_seconds: 5400 }));
     const g = computeLoad(gros, AUJ);
     assert.ok(g.tsb < -25 && g.ratio.tsb > -15 && !g.ratio.eleve, `prémisse : ${g.tsb} affiché, ${g.ratio.tsb} pour le coach`);
-    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: gros })).conseils, [t.conseilSuisPlan], `${lang} : la page prête au coach un allègement qu'il ne voit pas`);
+    assert.deepEqual(attend(gros), [ETAT_T[lang].tropTot, "—", undefined, []], `${lang} : « très élevée » à qui s'entraîne pareil depuis six semaines`);
+    // Sept semaines : l'ancienneté suffit, mais le départ à zéro parle encore (fraîcheur −28 contre −3 pour le coach).
+    const gros7 = [...gros, ...gros.slice(0, 6).map((_, i) => ({ ...gros[0], date: jour(42 + i) }))], g7 = computeLoad(gros7, AUJ);
+    assert.ok(g7.tsb < -25 && g7.ratio.tsb > -15, `prémisse : ${g7.tsb} affiché, ${g7.ratio.tsb} pour le coach`);
+    assert.deepEqual(attend(gros7), [ETAT_T[lang].tropTot, "—", undefined, []], `${lang} : « très élevée » à la septième semaine d'un entraînement régulier`);
+    // Carte tout juste ouverte, cinq jours chargés : fraîcheur affichée sous −25, pas celle du coach. On ne lui prête pas un allègement.
+    const juste = Array.from({ length: 84 }, (_, i) => i).filter((i) => i % 7 !== 6).map((i) => ({ date: jour(i), tss: i < 5 ? 112 : 80, type: "easy", duration_seconds: 5400 })), ju = computeLoad(juste, AUJ);
+    assert.ok(ju.tsb < -25 && ju.ratio.tsb > -20 && !ju.ratio.eleve, `prémisse : ${ju.tsb} affiché, ${ju.ratio.tsb} pour le coach`);
+    const fj = ficheIndicateur("charge", donnees({ lang, charge: juste }));
+    assert.deepEqual([fj.vide, fj.conseils], [undefined, [t.conseilSuisPlan]], `${lang} : la page prête au coach un allègement qu'il ne voit pas`);
+    // Retour de quarante jours d'arrêt : frais, mais ce n'est pas le moment d'une séance clé.
+    const retour = (repris: number) => [...Array.from({ length: repris }, (_, i) => ({ date: jour(i), tss: 15, type: "easy", duration_seconds: 1800 })), ...Array.from({ length: 200 }, (_, i) => ({ date: jour(repris + 39 + i), tss: 80, type: "easy", duration_seconds: 3000 }))];
+    assert.ok(computeLoad(retour(6), AUJ).tsb >= 0, "prémisse : frais à la reprise");
+    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: retour(6) })).conseils, [t.conseilSuisPlan], `${lang} : une séance clé conseillée au retour d'un arrêt`);
+    // Carte ouverte, ratio élevé mais trop peu de journées pour l'annoncer : ni « charge récente élevée », ni allègement promis.
+    const maigre = [0, 1, ...Array.from({ length: 90 }, (_, i) => 24 + 2 * i)].map((n) => ({ date: jour(n), tss: n < 2 ? 100 : 40, type: "easy", duration_seconds: 3000 })), ma = computeLoad(maigre, AUJ);
+    assert.ok(ma.ratio.eleve && !ma.ratio.fiable && ma.tsb < -10 && ma.tsb > -25, `prémisse : fraîcheur ${ma.tsb}, ratio ${ma.ratio.valeur}`);
+    const fm = ficheIndicateur("charge", donnees({ lang, charge: maigre }));
+    assert.deepEqual([fm.vide, fm.statut?.libelle, fm.conseils], [undefined, t.pleine, [t.conseilSuisPlan]], `${lang} : un ratio peu fiable est annoncé comme un constat`);
+    // Au retour d'un arrêt, seule la fraîcheur positive change de conseil : une fraîcheur basse reste « normale en préparation ».
+    const basse = [...Array.from({ length: 12 }, (_, i) => ({ date: jour(i), tss: 42, type: "easy", duration_seconds: 1800 })), ...Array.from({ length: 200 }, (_, i) => ({ date: jour(51 + i), tss: 80, type: "easy", duration_seconds: 3000 }))], cb = computeLoad(basse, AUJ);
+    assert.ok(cb.tsb < 0 && cb.tsb > -25 && !cb.ratio.eleve, `prémisse : ${cb.tsb}, ratio ${cb.ratio.valeur}`);
+    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: basse })).conseils, [t.conseilConstruction]);
     // Toute première séance : le ratio ne veut rien dire, on n'alerte pas, et on ne dit pas non plus « normal ».
-    const premiere = ficheIndicateur("charge", donnees({ lang, charge: neuf.slice(0, 1) }));
-    assert.deepEqual([premiere.statut?.libelle, premiere.conseils], [t.equilibre, [t.conseilSuisPlan]]);
+    assert.deepEqual(attend(neuf.slice(0, 1)), [ETAT_T[lang].tropTot, "—", undefined, []]);
     // Les plages écrites suivent les seuils du code, et la page dit la même règle que la fiche TSB du cours.
     const [eq, al] = [-TSB_EQUILIBRE, -TSB_ALLEGE];
     assert.ok(t.reperes[2][1].startsWith(`−${eq} `) && t.reperes[3][1].startsWith(`−${al} `) && t.reperes[3][1].endsWith(` −${eq}`) && t.reperes[4][1] === `< −${al}`, `${lang} : repères ${JSON.stringify(t.reperes)}`);
@@ -400,6 +486,7 @@ test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le s
     assert.ok(d["tap.status.heavy"] && d["tap.status.veryHigh"] && d["tap.status.recentHigh"], `états de la carte manquants en ${lang}`);
     // 22/12/2026 : la carte disait « Forme en hausse » (la forme baissait, seule la fraîcheur était positive).
     assert.equal(d["tap.status.rising"], t.montee, `${lang} : la carte et la page nomment la fraîcheur positive autrement`);
+    assert.equal(d["tap.status.balanced"], t.equilibre, `${lang} : la carte et la page nomment la charge équilibrée autrement`);
     assert.equal(d["tap.status.heavy"], t.pleine, `${lang} : la carte et la page nomment la pleine charge autrement`);
     assert.equal(d["tap.status.recentHigh"], t.recente);
     assert.equal(d["tap.status.veryHigh"], t.haute);
@@ -436,8 +523,12 @@ test("charge : l'amorce du ratio ne compte que sa fenêtre de 180 jours (22/12/2
 
 test("charge : les séances de plus d'un an disent l'arrêt, rien d'autre (22/12/2026)", () => {
   const seances = (n: number, depuis: number) => Array.from({ length: n }, (_, i) => ({ date: jour(depuis + i), tss: null, type: "easy", duration_seconds: 3600 }));
-  assert.ok(ficheIndicateur("charge", donnees({ charge: seances(30, 366) as never })).vide, "des zéros affichés à qui n'a rien fait depuis un an");
-  assert.ok(!ficheIndicateur("charge", donnees({ charge: seances(30, 365) as never })).vide, "une séance d'il y a 365 jours ne compte plus");
+  const vide = (charge: object[]) => ficheIndicateur("charge", donnees({ charge: charge as never })).vide;
+  assert.ok(vide([])); assert.equal(vide(seances(30, 366)), vide([]), "des zéros affichés à qui n'a rien fait depuis un an");
+  assert.equal(vide(seances(30, 365)), ETAT_T.fr.vide, "la limite d'un an a bougé");
+  // Entre quatre semaines et un an d'arrêt : « pas de séance récente », plus « fraîcheur en hausse » (28/12/2026).
+  for (const n of [28, 90, 300]) assert.equal(ficheIndicateur("charge", donnees({ charge: seances(60, n) as never })).vide, ETAT_T.fr.vide, `arrêté depuis ${n} jours`);
+  assert.ok(!ficheIndicateur("charge", donnees({ charge: seances(150, 27) as never })).vide, "une pause de moins de quatre semaines vide la page");
   assert.match(code("src/lib/indicateurs/donnees.ts"), /select\("date, tss, type, duration_seconds"\)\.eq\("user_id", userId\)\.order\("date", \{ ascending: false \}\)\.limit\(1000\)/, "la page ne lit plus les mêmes séances que le coach");
   assert.equal(computeLoad([...seances(10, 0), ...seances(30, 400)] as never, jour(0)).estimees, 10, "les estimations de plus d'un an sont annoncées");
 });
@@ -452,6 +543,84 @@ test("charge : à l'approche d'une course, la page n'affirme pas que le plan est
     const f = ficheIndicateur("charge", donnees({ lang, charge, objectif, qualiteExclue: lu({ qBudget: 2, courseProche: true }) }));
     assert.doesNotMatch(f.conseils.join(" "), /séance|session|einheit|sesi[oó]n|sess(?:ão|ões)|facile|easy|locker|suave|leve/i, `${lang} : ${f.conseils}`);
   }
+});
+
+test("trois semaines avant la course, un seul conseil sur TOUTES les fiches : le plan (28/12/2026)", () => {
+  // « Séance clé » et « baisse le volume » ensemble, « −40 à 60 % » pour un 10 km, « augmente de 10 % » à J-5, un test à fond à J-15 :
+  // chaque fiche donnait sa dose. Les fiches viennent de la liste source, et seuls les conseils cités ici restent permis.
+  const sources = [{ type: "seances", date: jour(5), km: 25, jusquAu: jour(-60) }, { type: "seances", date: jour(5), km: 25, jusquAu: jour(-60), efforts: 2 },
+    { type: "test", date: jour(20) }, { type: "courbe" }, { type: "vo2max" }, { type: "estimee" }, { type: "avantReprise", date: jour(60), km: 10 }, null] as DonneesFiche["vma"]["source"][];
+  const profils: Partial<DonneesFiche>[] = [...sources.map((source) => ({ vma: { vma: 17.5, source } })), { vma: { vma: 11, source: null } },
+    { vma: { vma: 17.5, source: { type: "courbe" } }, testVmaExclu: true, qualiteExclue: true },
+    { serie: Array.from({ length: 14 }, (_, i) => ({ date: jour(i), verdict: i % 3 ? "rompu" : "tenu" })) as never }, // régularité en point faible
+    { charge: Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: 50, type: "easy", duration_seconds: 3000 })) as never }, // charge stable
+    { charge: Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i < 7 ? 25 : 50, type: "easy", duration_seconds: 3000 })) as never }, // charge en baisse
+    // Qui suit son plan d'affûtage : une séance dure sur deux ; puis tout en footing ; l'endurance en point faible.
+    ...[true, false].map((dures) => { const s = [1, 3, 6, 9].map((n, i) => seance(n, 8, dures && i % 2 === 0 ? { type: "interval", hr_zone_seconds: [300, 300, 600, 1200, 600] } : { hr_zone_seconds: [1800, 600, 0, 0, 0] })); return { seances: s, historique: s }; })];
+  for (const lang of LANGUES) {
+    const t = TEXTES[lang], plan = t.charge.conseilSuisPlan, debut = (f: (x: string) => string) => f("§").split("§")[0];
+    const permis = [plan, t.charge.conseilHauteSansQualite, t.objectif.conseilAmbitieux, t.objectif.conseilNutrition, t.forme.conseilRecuperation, t.forme.conseilEquilibre,
+      t.vfc.conseilNormale, t.vfc.conseilSous, t.vfc.conseilAncienne, t.vfc.conseilSdnn, t.vfc.conseilGeneral, t.volume.conseilHausse, t.zones.conseilDur,
+      t.discipline.conseilRecup, t.discipline.conseilAssiduite,
+      t.acwr.conseilVigilance, t.acwr.conseilRisque, t.acwr.conseilPeuLisible];
+    const ok = (c: string) => permis.includes(c) || ((c.startsWith(debut(t.vitesse.conseilFigeSansEffort)) || c.startsWith(debut(t.vitesse.conseilFige2SansEffort))));
+    const interdits = (j: number, parLePlan: boolean, km = 42.195) => profils.flatMap((p, n) => INDICATEURS.flatMap((cle) => {
+      const f = ficheIndicateur(cle, donnees({ lang, ...p, objectif: parLePlan ? null : { ...donnees().objectif!, distanceKm: km, raceDate: jour(-j) }, plan: parLePlan ? { race_date: jour(-j) } : null }));
+      if (cle === "vitesse" && j >= 0 && j <= 21) assert.ok(!textes(f).includes(t.vitesse.srcAvantReprise("§", "§").split("§").pop()!.split(":").pop()!), `${lang}, J-${j} : « à confirmer par un effort à fond »`);
+      if (cle === "zones" && j >= 0 && j <= 21) assert.ok(f.statut?.libelle !== t.zones.tropFacile && !textes(f).includes(t.zones.cRegle) === (f.statut === undefined), `${lang}, J-${j} : « pas assez d'intensité » en affûtage`);
+      if (!f.vide && j >= 0 && j <= 21) assert.ok(f.conseils.length >= 1, `${lang}, ${cle}, J-${j}, profil ${n} : fiche sans aucun conseil`);
+      return f.conseils.filter((c) => !ok(c)).map((c) => `${cle}, profil ${n} : ${c}`);
+    }));
+    for (const parLePlan of [false, true]) {
+      for (const j of [0, 1, 2, 9, 15, 21]) for (const km of parLePlan ? [42.195] : [5, 21.1, 42.195]) assert.deepEqual(interdits(j, parLePlan, km), [], `${lang}, J-${j}, ${km} km`);
+      // Hors de la fenêtre, rien ne change : chaque fiche corrigée redonne ses conseils, la course passée ne compte plus.
+      const loin = interdits(22, parLePlan);
+      for (const c of [t.vitesse.conseilTest, t.vitesse.conseilRetest, t.vitesse.conseilProgres, t.discipline.conseilPrecisionDur, t.zones.conseilFacile, t.forme.conseilRegularite, t.acwr.conseilOptimal, t.acwr.conseilSous, t.volume.conseilRampe])
+        assert.ok(loin.some((x) => x.endsWith(c)), `${lang} : prémisse, « ${c.slice(0, 50)}… » n'est jamais dit à J-22`);
+      if (parLePlan) assert.ok(interdits(-3, true).length > 10, `${lang} : une course passée compte encore comme proche`);
+    }
+  }
+});
+
+// Vu en préparant les captures du store (31/12/2026) : « TSB = CTL − ATL = 24 − 28 = −3 », chaque nombre étant arrondi seul.
+test("charge : la soustraction écrite à l'écran tombe juste, dans les 5 langues", () => {
+  let piege = 0, vus = 0;
+  for (let k = 0; k < 40; k++) {
+    const charge = Array.from({ length: 90 }, (_, i) => ({ date: jour(i * 2), tss: 40 + ((i * 7 + k * 11) % 50), type: "easy", duration_seconds: 3000 }));
+    const { ctl, atl, tsb } = computeLoad(charge, AUJ);
+    if (Math.round(ctl) - Math.round(atl) !== Math.round(tsb)) piege++;
+    for (const lang of LANGUES) {
+      const f = ficheIndicateur("charge", donnees({ lang, charge }));
+      const ligne = f.calcul.find((c) => c.startsWith("TSB = "));
+      const m = ligne?.match(/= (\d+[.,]\d) − (\d+[.,]\d) = ([+−]?)(\d+[.,]\d)\.$/);
+      assert.ok(m, `${lang} : ligne illisible « ${ligne} »`);
+      const n = (x: string) => Math.round(Number(x.replace(",", ".")) * 10);
+      assert.equal(n(m[1]) - n(m[2]), (m[3] === "−" ? -1 : 1) * n(m[4]), `${lang} : « ${ligne} »`);
+      assert.equal(n(m[1]), Math.round(ctl * 10), `${lang} : la forme écrite n'est pas celle calculée`);
+      vus++;
+    }
+  }
+  assert.ok(piege > 0, "prémisse : aucun cas où les arrondis entiers se contredisent");
+  assert.equal(vus, 200);
+});
+
+// « 32 sesiónes », « 32 sessãoões » : le pluriel collé au singulier garde un accent ou une syllabe de trop.
+test("pluriels espagnols et portugais : sesiones, sessões, jamais sesiónes ni sessãoões", () => {
+  for (const [lang, un, deux] of [["es", "1 sesión ", "2 sesiones "], ["pt", "1 sessão ", "2 sessões "]] as const) {
+    const t = TEXTES[lang], phrases = (n: number) => [t.commun.seances(n, 28), t.discipline.dPrecision(n, 9, "50"), t.discipline.dPrecisionPeu(n), t.charge.cEstimees(n), t.zones.cMesure(n, 0)];
+    for (const p of phrases(1)) assert.ok(p.includes(un.trim()) && !p.includes(deux.trim()), `${lang} : « ${p} »`);
+    for (const p of phrases(2)) assert.ok(p.includes(deux.trim()), `${lang} : « ${p} »`);
+  }
+  // Partout ailleurs (e-mails compris) : aucun suffixe collé derrière un mot en -ón ou en -ão (un mot séparé, « recuperación de … », est permis).
+  const lus = execFileSync("git", ["ls-files", "src"], { encoding: "utf8" }).split("\n").filter((f) => /\.tsx?$/.test(f) && existsSync(f));
+  assert.ok(lus.length > 500, `${lus.length} fichiers lus : le balayage ne prouve rien`);
+  const fautifs = lus.filter((f) => /(ón|ão)\$\{[^}]*\?\s*["'`][a-zõ]/.test(code(f)));
+  assert.deepEqual(fautifs, []);
+});
+
+test("ressenti : le libellé et son aide gardent un espace entre eux (collés en allemand)", () => {
+  const ligne = code("src/components/dashboard/SessionFeedback.tsx").match(/<div className="([^"]*)">\s*<span[^>]*>\{t\("fb\.rpe"\)\}/);
+  assert.match(ligne?.[1] ?? "", /\bgap-\d/);
 });
 
 console.log(`\n${ok} test(s) des indicateurs passé(s), ${ko} échec(s)`);

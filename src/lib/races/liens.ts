@@ -95,6 +95,15 @@ export function appliquerResultats(
   return { ...etat, morts, verifiees, at: maintenant };
 }
 
+/**
+ * Oublie les pages mortes qu'on ne contrôle PLUS (29/12/2026) : un lien sorti de la liste
+ * (site qui refuse les robots, course retirée) ne serait jamais relu, donc signalé mort pour
+ * toujours, même revenu en ligne.
+ */
+export function oublierNonSuivies(etat: EtatLiens, suivies: ReadonlySet<string>): EtatLiens {
+  return { ...etat, morts: Object.fromEntries(Object.entries(etat.morts).filter(([u]) => suivies.has(u))) };
+}
+
 /** Une URL doit-elle être signalée à l'athlète ? */
 export function estSignalee(etat: EtatLiens, url: unknown): boolean {
   const e = etat.morts[String(url ?? "")];

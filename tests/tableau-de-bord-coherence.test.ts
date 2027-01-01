@@ -631,7 +631,7 @@ test("charge aiguë / chronique : pas de « risque élevé » sans base, et 0,00
 
 test("fraîcheur : « affûtage optimal » seulement dans les 21 jours avant la course", () => {
   const w = codeNu("src/components/dashboard/TaperingWidget.tsx");
-  assert.match(w, /tsb > 25 && !isTaperingWindow \? \{ labelK: "tap\.status\.detraining"/, "+36 hors affûtage n'est plus signalé comme une forme qui s'érode");
+  assert.match(w, /tsb > 25 && !isTaperingWindow && daysToRace !== 0 \? \{ labelK: "tap\.status\.detraining"/, "+36 hors affûtage n'est plus signalé comme une forme qui s'érode");
   assert.match(w, /labelK: isTaperingWindow \? "tap\.status\.optimal" : "tap\.status\.fresh"/, "« Affûtage optimal » s'affiche loin de toute course");
   for (const l of ["fr", "en", "de", "es", "pt"] as const) {
     const d = T[l] as Record<string, string>;

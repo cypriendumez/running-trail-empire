@@ -253,7 +253,7 @@ export const EXTRAS_FR: Record<string, { objectif: string; erreurs: string[]; ac
   materiel: {
     objectif: "Choisir une chaussure pour le confort et l'usage, faire tourner deux paires, et savoir quand une paire est finie.",
     erreurs: ["Acheter la chaussure d'un élite ou d'une pub plutôt que celle qui te va.", "Changer de drop brutalement.", "Courir 1 000 km sur une paire morte parce qu'elle « a l'air bien »."],
-    action: { text: "Le comparateur classe les modèles par usage et par confort ; ton garage suit le kilométrage de chaque paire.", href: "/dashboard/shop", label: "Comparer les chaussures" },
+    action: { text: "Ton garage, dans le Profil, suit le kilométrage de chaque paire et te dit quand la remplacer.", href: "/dashboard/profile?onglet=garage", label: "Ouvrir mon garage" },
   },
   blessures: {
     objectif: "Distinguer une douleur normale d'un signal d'alerte, et savoir quoi faire dans les 48 h qui suivent.",

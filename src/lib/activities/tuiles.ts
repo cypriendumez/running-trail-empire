@@ -137,10 +137,12 @@ export const STYLE_TUILE = "streets-v2";
  *  près l'ancienne PNG 1x (14 à 28 Ko contre 13 à 28 Ko) ; en CENTRE-VILLE dense (Rouen,
  *  zoom 14), environ 1,7 fois plus (118 à 158 Ko contre 69 à 92 Ko). Le WebP reste deux
  *  fois plus léger que la même tuile @2x en PNG. C'est la pagination (PAR_PAGE) qui borne
- *  la facture d'une page, et les tuiles se partagent d'une sortie à l'autre. */
-export function urlTuile(t: Tuile, cle: string): string {
+ *  la facture d'une page, et les tuiles se partagent d'une sortie à l'autre.
+ *  `fine: false` : la tuile simple, trois fois plus légère (50 Ko contre 150, mesuré le 25/12/2026),
+ *  pour une vignette de 120 px de haut. */
+export function urlTuile(t: Tuile, cle: string, fine = true): string {
   return cle
-    ? `https://api.maptiler.com/maps/${STYLE_TUILE}/${t.z}/${t.x}/${t.y}@2x.webp?key=${cle}`
+    ? `https://api.maptiler.com/maps/${STYLE_TUILE}/${t.z}/${t.x}/${t.y}${fine ? "@2x" : ""}.webp?key=${cle}`
     : `https://tile.openstreetmap.org/${t.z}/${t.x}/${t.y}.png`;
 }
 

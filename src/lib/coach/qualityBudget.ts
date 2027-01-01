@@ -48,6 +48,8 @@ export type QualityBudgetInput = {
   noHistory: boolean;
   /** Séances de course observées sur les 28 derniers jours. `null` si on ne sait pas. */
   seancesRecentes?: number | null;
+  /** Le coureur a déclaré ses kilomètres par semaine à l'inscription. */
+  departDeclare?: boolean;
   /** Douleurs déclarées en cours. */
   pains: string[];
   /** VFC sous sa ligne de base. */
@@ -86,6 +88,16 @@ export type QualityBudgetInput = {
   noMaxEffort: boolean;
   /** Antécédent qui interdit toute intensité (covid long, `lib/health/effortMaximal`) : zéro qualité. */
   sansIntensite?: boolean;
+  /**
+   * AUCUNE SÉANCE DURE, quel que soit le plancher (26/12/2026, règles de @HeadCoach, `lib/coach/gardesSemaine`) : douleur du
+   * bas du corps, ou nuits ET VFC mauvaises ensemble, ou volume trop petit pour en porter une (`petitVolume`).
+   */
+  sansSeanceDure?: boolean;
+  /**
+   * UNE SEULE NOUVEAUTÉ À LA FOIS (26/12/2026) : sous 35 km par semaine et sans séance dure depuis quatre semaines, la première
+   * semaine en porte UNE. Une coureuse à 28 km de footings en recevait deux d'un coup.
+   */
+  premiereDure?: boolean;
   /** Années de pratique — plafonne la qualité quel que soit le cardio. */
   runYears: number | null;
   /** Plafond du mode perte de poids, s'il est actif. */
@@ -299,6 +311,10 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   const alarm = i.pains.length > 0 || (i.hrvDown && (i.badNight || !!i.sommeilSemaine)) || i.noMaxEffort;
   const inPrep = i.hasObjective && i.daysToRace != null && i.daysToRace >= 0 && i.daysToRace <= OBJECTIVE_FLOOR_DAYS;
   if (inPrep && !i.noHistory && !alarm && i.level !== "debutant") floor(1);
+  // MOINS DE QUATRE SÉANCES VUES : AUCUNE, planchers compris (26/12/2026). Une course à soixante jours rendait une séance dure
+  // dès la première séance reçue d'une montre qu'on vient de relier.
+  // Seulement qui a déclaré ses kilomètres : les autres gardent leur plan.
+  if (i.departDeclare && !i.noHistory && vues != null && vues < SEANCES_AVANT_QUALITE) qBudget = 0;
 
   // Pathologies interdisant l'effort maximal (cardiaque, covid long, grossesse) : une séance de qualité
   // au plus — APRÈS les planchers (19/11/2026). Placé avant eux, il était écrasé par le plancher
@@ -324,6 +340,8 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   // MARCHE-COURSE : qui ne court pas encore 30 minutes d'affilée n'a rien à faire d'une
   // séance de VMA ou de seuil. En dernier, comme la récupération : aucun plancher ne la relève.
   if (i.marcheCourse) qBudget = 0;
+  if (i.premiereDure) qBudget = Math.min(1, qBudget);
+  if (i.sansSeanceDure) qBudget = 0;
 
   // SANS OBJECTIF, LE CHOIX DU COUREUR (21/12/2026). Après les planchers : « jamais zéro qualité » posait une VMA à
   // qui voulait seulement courir. Il ne relève rien : un budget déjà plus bas y reste.

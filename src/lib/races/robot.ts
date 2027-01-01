@@ -47,6 +47,35 @@ export const SITES_EXCLUS: readonly string[] = [
   // la liste llms-full.txt, lue par `lireListeTickRace` sans passer par cette porte. Aucun autre robot
   // de Pacevo (veille, contrôle des liens, sites officiels) n'ouvre une page de course chez eux.
   "tickrace.com",
+  // 29/12/2026 — demande de l’éditeur de Le-Sportif.com, et reprise de TOUS les refus du registre
+  // `ops/courses/SOURCES.md`. Un refus s'écrit ICI, sinon les robots ne le connaissent pas.
+  // Un LIEN vers ces sites reste permis (c'est là qu'on s'inscrit), sauf Le-Sportif ; c'est la
+  // lecture qui est interdite.
+  "lesportif.com", "le-sportif.app",
+  // 30/12/2026 — sites de chaussures lus sans accord écrit pour l'ancien catalogue : par prudence.
+  "runrepeat.com", "runningwarehouse.eu", "runningwarehouse.com",
+  // Plateforme d'inscription sans accord écrit : jamais lue, le lien reste permis.
+  "registration4all.com",
+  // Refus écrits reçus le 30/11/2026.
+  "raceup.org", "followmysport.com",
+  // Conditions qui interdisent la reprise ou les robots (registre, section 3).
+  "klikego.com", "breizhchrono.com", "njuko.com", "njuko.net", "protiming.fr", "ats-sport.com", "utmb.world",
+  "chronopuces.fr", "yaka-chrono.com", "yaka-inscription.com", "timepulse.fr", "timepulsesports.com", "i-run.fr",
+  "betrail.run", "jogging-international.net", "trail-endurance.com", "trails-endurance.com", "fsgt.org", "timeto.com", "preparun.com", "runrun.fr",
+  // Aucune licence écrite, ou accès refusé aux robots (registre, section 3).
+  "kikourou.net", "courseapied.net", "3wsport.com", "runtrail.run", "runtrail.fr", "sporkrono.fr", "sporkrono-inscriptions.fr", "milesrepublic.com",
+  "ahotu.com", "ahotu.fr", "itra.run", "ipitos.com", "ufolep.org", "lequipe.fr",
+  // FFA : `robots.txt` interdit tout (`Disallow: /`) ; ligues et comités sont sur le même domaine.
+  "athle.fr",
+  // Registre, section 1 bis : « accord écrit nécessaire », pas d'accord reçu. Retirer la ligne le
+  // jour de l'accord (NextRun, Chronométrage.com, Ikinoa, Top Chrono et Sas Depart l'ont donné).
+  "kourse.fr", "runningmap.org", "dusportif.fr", "worldsmarathons.com", "adeorun.com", "dossar.io", "active.com",
+  "sportsnconnect.com", "ledossard.com", "sport-up.fr", "onsinscrit.com", "engage-sports.com", "ok-time.fr",
+  "chrono-start.com", "chronoteam.org", "sportinnovation.fr", "chronoconsult.fr", "timingzone.com",
+  "normandiecourseapied.com", "espace-competition.com", "chronopale.fr", "l-chrono.com", "logicourse.fr", "kms.fr",
+  "sportips.fr", "pyreneeschrono.fr", "runchrono.fr", "chrono33.fr", "sportpro.re", "pb-organisation.com", "paysdelaloire-athletisme.fr",
+  // Défi anti-robot (registre, section 1 bis) : un refus technique, jamais contourné.
+  "gotiming.fr", "oxybol.fr",
 ];
 
 /** Ce site a-t-il refusé d'être lu ? Une adresse illisible est traitée comme exclue (prudence). */

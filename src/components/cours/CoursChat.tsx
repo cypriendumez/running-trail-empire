@@ -16,31 +16,31 @@ const D: Record<string, { title: string; sub: string; hint: string; ph: string; 
   fr: {
     title: "Pose ta question au coach IA", sub: "Une réponse claire, pour tous les niveaux — même grand débutant.",
     hint: "Choisis une question ou écris la tienne", ph: "Écris ta question… (ex : comment gérer une côte ?)",
-    thinking: "L'IA rédige sa réponse…", errReply: "Désolé, je n'ai pas pu répondre. Réessaie dans un instant", errConn: "Connexion impossible pour le moment.", verrou: "Poser tes questions au coach IA sur les cours fait partie des formules Starter et Premium.", verrouCta: "Voir les formules", quota: "Tu as atteint ta limite d'échanges avec l'IA pour aujourd'hui.", mention: "Rédigé par IA (Gemini, de Google). Peut contenir des erreurs.",
+    thinking: "L'IA rédige sa réponse…", errReply: "Désolé, je n'ai pas pu répondre. Réessaie dans un instant", errConn: "Connexion impossible pour le moment.", verrou: "Poser tes questions au coach IA sur les cours fait partie de la formule Premium.", verrouCta: "Voir les formules", quota: "Tu as atteint ta limite d'échanges avec l'IA pour aujourd'hui.", mention: "Rédigé par IA (Gemini, de Google). Peut contenir des erreurs.",
     sug: ["C'est quoi la VMA, simplement ?", "Combien de fois courir par semaine pour débuter ?", "Que manger avant et pendant une course longue ?", "Comment choisir mes chaussures de running ?", "Pourquoi courir lentement me fait progresser ?", "Comment préparer mon premier trail ?"],
   },
   en: {
     title: "Ask the AI coach", sub: "A clear answer, for every level — even complete beginners.",
     hint: "Pick a question or write your own", ph: "Type your question… (e.g. how do I handle hills?)",
-    thinking: "The AI is writing its answer…", errReply: "Sorry, I couldn't answer. Try again in a moment", errConn: "Connection unavailable right now.", verrou: "Asking the AI coach about the lessons is part of the Starter and Premium plans.", verrouCta: "See the plans", quota: "You've reached today's AI limit.", mention: "Written by AI (Gemini, by Google). May contain mistakes.",
+    thinking: "The AI is writing its answer…", errReply: "Sorry, I couldn't answer. Try again in a moment", errConn: "Connection unavailable right now.", verrou: "Asking the AI coach about the lessons is part of the Premium plan.", verrouCta: "See the plans", quota: "You've reached today's AI limit.", mention: "Written by AI (Gemini, by Google). May contain mistakes.",
     sug: ["What is MAS (VMA), simply?", "How many runs per week to get started?", "What should I eat before and during a long race?", "How do I choose my running shoes?", "Why does running slow make me faster?", "How do I prepare my first trail race?"],
   },
   de: {
     title: "Frag den KI-Coach", sub: "Eine klare Antwort, für jedes Niveau — auch für absolute Anfänger.",
     hint: "Wähle eine Frage oder schreibe deine eigene", ph: "Schreibe deine Frage… (z. B. wie laufe ich Anstiege?)",
-    thinking: "Die KI schreibt ihre Antwort…", errReply: "Entschuldige, ich konnte nicht antworten. Versuch es gleich nochmal", errConn: "Verbindung derzeit nicht möglich.", verrou: "Dem KI-Coach Fragen zu den Kursen zu stellen ist Teil der Tarife Starter und Premium.", verrouCta: "Tarife ansehen", quota: "Du hast dein KI-Tageslimit erreicht.", mention: "Von KI verfasst (Gemini von Google). Kann Fehler enthalten.",
+    thinking: "Die KI schreibt ihre Antwort…", errReply: "Entschuldige, ich konnte nicht antworten. Versuch es gleich nochmal", errConn: "Verbindung derzeit nicht möglich.", verrou: "Dem KI-Coach Fragen zu den Kursen zu stellen ist Teil von Premium.", verrouCta: "Tarife ansehen", quota: "Du hast dein KI-Tageslimit erreicht.", mention: "Von KI verfasst (Gemini von Google). Kann Fehler enthalten.",
     sug: ["Was ist die vVO2max (MAS), einfach erklärt?", "Wie oft pro Woche laufen für den Einstieg?", "Was essen vor und während eines langen Laufs?", "Wie wähle ich meine Laufschuhe?", "Warum macht langsames Laufen mich schneller?", "Wie bereite ich meinen ersten Trail vor?"],
   },
   es: {
     title: "Pregunta al coach IA", sub: "Una respuesta clara, para todos los niveles — incluso principiantes.",
     hint: "Elige una pregunta o escribe la tuya", ph: "Escribe tu pregunta… (ej.: ¿cómo gestiono una cuesta?)",
-    thinking: "La IA está redactando su respuesta…", errReply: "Lo siento, no pude responder. Inténtalo de nuevo en un momento", errConn: "Conexión no disponible ahora mismo.", verrou: "Hacer preguntas al coach IA sobre los cursos forma parte de los planes Starter y Premium.", verrouCta: "Ver los planes", quota: "Has alcanzado tu límite diario de IA.", mention: "Redactado por IA (Gemini, de Google). Puede contener errores.",
+    thinking: "La IA está redactando su respuesta…", errReply: "Lo siento, no pude responder. Inténtalo de nuevo en un momento", errConn: "Conexión no disponible ahora mismo.", verrou: "Hacer preguntas al coach IA sobre los cursos forma parte del plan Premium.", verrouCta: "Ver los planes", quota: "Has alcanzado tu límite diario de IA.", mention: "Redactado por IA (Gemini, de Google). Puede contener errores.",
     sug: ["¿Qué es la VAM, explicado simple?", "¿Cuántas veces correr por semana para empezar?", "¿Qué comer antes y durante una carrera larga?", "¿Cómo elegir mis zapatillas de running?", "¿Por qué correr despacio me hace progresar?", "¿Cómo preparar mi primer trail?"],
   },
   pt: {
     title: "Pergunta ao coach IA", sub: "Uma resposta clara, para todos os níveis — mesmo principiantes.",
     hint: "Escolhe uma pergunta ou escreve a tua", ph: "Escreve a tua pergunta… (ex.: como gerir uma subida?)",
-    thinking: "A IA está a redigir a resposta…", errReply: "Desculpa, não consegui responder. Tenta novamente daqui a pouco", errConn: "Ligação indisponível de momento.", verrou: "Fazer perguntas ao coach IA sobre os cursos faz parte dos planos Starter e Premium.", verrouCta: "Ver os planos", quota: "Atingiste o teu limite diário de IA.", mention: "Redigido por IA (Gemini, da Google). Pode conter erros.",
+    thinking: "A IA está a redigir a resposta…", errReply: "Desculpa, não consegui responder. Tenta novamente daqui a pouco", errConn: "Ligação indisponível de momento.", verrou: "Fazer perguntas ao coach IA sobre os cursos faz parte do plano Premium.", verrouCta: "Ver os planos", quota: "Atingiste o teu limite diário de IA.", mention: "Redigido por IA (Gemini, da Google). Pode conter erros.",
     sug: ["O que é a VAM, explicado de forma simples?", "Quantas vezes correr por semana para começar?", "O que comer antes e durante uma prova longa?", "Como escolher as minhas sapatilhas de corrida?", "Porque é que correr devagar me faz progredir?", "Como preparar o meu primeiro trail?"],
   },
 };
@@ -53,7 +53,7 @@ export function CoursChat() {
   const [loading, setLoading] = useState(false);
   // ⚠️ UN REFUS DE FORMULE N'EST PAS UNE PANNE (30/10/2026). La route répond 402 avec un code
   // (« formule_insuffisante ») que l'écran affichait TEL QUEL dans un toast d'erreur : un compte
-  // gratuit lisait un code technique au lieu d'apprendre que la fonction est dans Starter.
+  // gratuit lisait un code technique au lieu d'apprendre que la fonction est dans Premium.
   const [verrou, setVerrou] = useState(false);
   // Textes IA non activés (403 « accord_ia_requis », 06/12/2026) : la question revient dans le champ.
   const [sansAccordIA, setSansAccordIA] = useState(false);

@@ -8,6 +8,7 @@
  *
  *   npx tsx tests/avis-medical-chrono.test.ts
  */
+import { REMESURE_T } from "../src/lib/coach/remesureVma";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createElement as h, type ReactNode } from "react";
@@ -130,7 +131,7 @@ test("la fiche « Score de forme » garde son score, sans chrono ni conseil d'en
     const temoin = f(null), cite = (x: unknown) => JSON.stringify(x).includes("3h05");
     assert.ok(cite(temoin.composantes) && cite(temoin.calcul), `${l} : précondition, le témoin cite le chrono visé`);
     const textes = TEXTES[l].forme;
-    assert.ok(temoin.conseils.some((c) => [textes.conseilVitesse, textes.conseilEnduranceAffutage, textes.conseilEndurance("32")].includes(c)), `${l} : précondition, le témoin reçoit un conseil d'entraînement`);
+    assert.ok(temoin.conseils.some((c) => [textes.conseilVitesse, textes.conseilEndurance("32"), ...(raceDate === "2027-01-06" ? [TEXTES[l].charge.conseilSuisPlan] : [])].includes(c)), `${l} : précondition, le témoin reçoit un conseil d'entraînement`);
     for (const [etat, cle] of [["attente", "obj.sansChronoAttente"], ["illisible", "obj.sansChronoIllisible"]] as const) {
       const g = f(etat);
       assert.deepEqual(g.conseils, [`${T[l][cle]}.`], `${l} : la fiche Forme conseille encore de s'entraîner`);
@@ -183,6 +184,20 @@ test("VMA d'avant une coupure : la source reste, « refais un effort à fond » 
     } as never)));
     const consigne = T[l]["dash.vma.confirmer"], debut = T[l]["dash.vma.src.avantReprise"].split("{d}")[0];
     assert.ok(tableau({}).includes(consigne), `${l} : précondition, un coureur ordinaire garde la consigne`);
+    // Course dans les trois semaines : « après ta course », jamais un effort à fond, objectif ou date du plan (28/12/2026).
+    const dans = (n: number) => new Date(Date.parse(`${AUJ}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+    const seances = { type: "seances", date: "2026-10-04", km: 10, jusquAu: "2027-02-01" }, mieux = T[l]["dash.vma.jusqua"].split("{d}")[1];
+    for (const n of [0, 1, 15, 21, 22]) for (const x of [{ objective: { ...OBJECTIF, raceDate: dans(n) } }, { plan: { race_date: dans(n) } }]) {
+      const c = tableau(x);
+      assert.equal(c.includes(consigne), n === 22, `${l} J-${n} : la carte VMA et l'effort à fond`);
+      assert.equal(c.includes(REMESURE_T[l].course), n !== 22, `${l} J-${n} : la carte ne dit pas quand la confirmer`);
+      assert.equal(tableau({ ...x, sourceVma: seances, effortDurExclu: false }).includes(mieux), n === 22, `${l} J-${n} : « sauf si tu fais mieux »`);
+    }
+    // Les raisons de santé passent avant la course : leur phrase reste, mot pour mot.
+    for (const mode of ["medecin", "douleur", "marche", "reprise", "plus-tard"] as const) {
+      const c = tableau({ objective: { ...OBJECTIF, raceDate: dans(15) }, remesureVma: mode });
+      assert.ok(c.includes(REMESURE_T[l][mode]) && !c.includes(REMESURE_T[l].course), `${l} : à J-15, « ${mode} » a été remplacé par la course`);
+    }
     const p = tableau({ sansCourse: true });
     assert.ok(!p.includes(consigne), `${l} : la carte VMA demande un effort à fond en attendant l'avis d'un médecin`);
     assert.ok(p.includes(debut), `${l} : la source de la VMA a disparu`);
@@ -215,7 +230,7 @@ const base = (rep: Prevu) => ({ from: (table: string) => {
   return p;
 } });
 const PANNE = { data: null, error: { message: "panne", code: "XX000" } };
-const profil = (conditions: string[]): Prevu => (t, _, c) => (t === "profiles" && c === "health_conditions" ? { data: { health_conditions: conditions }, error: null } : undefined);
+const profil = (conditions: string[]): Prevu => (t, _, c) => (t === "profiles" && String(c).startsWith("health_conditions") ? { data: { health_conditions: conditions }, error: null } : undefined);
 const questionnaire = (x: Record<string, unknown>): Prevu => (_, type) => (type === "aptitude" ? { data: [{ data: { date: "2026-12-20", ...x } }], error: null } : undefined);
 
 void (async () => {
@@ -231,7 +246,7 @@ void (async () => {
   lignes.length = 0;
   const pannes = {
     questionnaire: await lire((_, type) => (type === "aptitude" ? PANNE : undefined)),
-    profil: await lire((t, _, c) => (t === "profiles" && c === "health_conditions" ? PANNE : undefined)),
+    profil: await lire((t, _, c) => (t === "profiles" && String(c).startsWith("health_conditions") ? PANNE : undefined)),
   };
   test("le CHARGEUR, exécuté : profil, questionnaire, médecin d'accord, lectures en panne", () => {
     assert.deepEqual(lu, { ordinaire: null, cardiaque: "attente", poitrine: "attente", autorise: null, rien: null });

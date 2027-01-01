@@ -120,7 +120,7 @@ conclure(async () => {
     // donnaient 50. Seuil couru le mardi, le plan du mercredi en posait un deuxième le vendredi, et le footing retiré le lundi
     // revenait le samedi. La séance dure compte ici pour son vrai coût, 10 km (20 min, 18 min au seuil, 10 min), pas 9.
     const lundi = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 1)!;
-    for (const [regle, semaine] of [[4, [6, 0, 5, 0, 4, 0, 5]], [5, [6, 0, 4, 4, 0, 4, 4]], [5, [8, 0, 5, 5, 0, 4, 4]], [6, [7, 0, 4, 4, 4, 4, 4]]] as const) {
+    for (const [regle, semaine] of [[4, [8, 0, 5, 0, 4, 0, 5]], [5, [8, 0, 4, 4, 0, 4, 4]], [5, [8, 0, 5, 5, 0, 4, 4]], [6, [7, 0, 4, 4, 4, 4, 4]]] as const) {
       const r = await rejoue(3, regle, 84, lundi, () => true, { semaine: [...semaine], fait: (_, type, km) => (DURE.test(type) ? 10 : km) });
       const nom = `${regle} sorties, ${Math.round(r.avantKm)} km`, suite = `(${r.km.join(" ")} ; sorties ${r.sorties.join("")} ; dures ${r.dures.join("")})`;
       assert.ok(r.km[0] <= 1.25 * r.avantKm, `${nom} : première semaine à ${r.km[0]} km ${suite}`);

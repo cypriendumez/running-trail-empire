@@ -157,7 +157,7 @@ const idsDe = (code: string) => code.match(/photo-\d{10,}-[0-9a-z]+/g) ?? [];
 test("le scanner voit réellement le source", () => {
   assert.ok(TOUS.length > 100, `seulement ${TOUS.length} fichiers scannés`);
   for (const attendu of [
-    "app/page.tsx", "app/blog/page.tsx",
+    "app/(accueil)/page.tsx", "app/blog/page.tsx",
     "components/community/CommunityFeed.tsx", "components/dashboard/BentoDashboard.tsx",
   ]) {
     assert.ok(
@@ -194,7 +194,7 @@ test("aucune photo bannie ne réapparaît dans le source", () => {
 // le 28/09/2026 — sans lui ici, ce contrôle serait resté vert sur une page vidée de ses ids.
 // `app/blog/posts.ts` : les cartes du blog y vivent depuis le 08/11/2026 (sorties de la page
 // client pour que l'article en tire son image de partage) — même raison que ci-dessus.
-const PUBLIQUES = ["app/page.tsx", "app/blog/page.tsx", "app/blog/posts.ts", "lib/brand/photosProgrammes.ts"];
+const PUBLIQUES = ["app/(accueil)/page.tsx", "app/blog/page.tsx", "app/blog/posts.ts", "lib/brand/photosProgrammes.ts"];
 
 test("toute photo d'une page publique a été auditée", () => {
   const inconnus: string[] = [];
