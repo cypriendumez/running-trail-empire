@@ -7,7 +7,7 @@ import { contexteSansPrenom } from "@/lib/ai/sansPrenom";
 import { getEffectiveVma } from "@/lib/ai/coachContext";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { accordIADuCompte } from "@/lib/ai/accordIA";
+import { accordIADuCompte, motifSansIA } from "@/lib/ai/accordIA";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
 import { serieVfc } from "@/lib/health/vfc";
 import { enteteIntervals } from "@/lib/intervals/auth";
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
   const admin = createAdminClient();
   // Un outil de l'admin n'envoie pas non plus le dossier d'un coureur à Gemini sans son accord IA (06/12/2026).
   if (!(await accordIADuCompte(admin, user_id))) {
-    return NextResponse.json({ error: "Ce coureur n'a pas donné son accord pour les textes rédigés par IA : rien n'est envoyé à Gemini." }, { status: 409 });
+    return NextResponse.json({ error: motifSansIA() }, { status: 409 });
   }
 
   // Fetch profile + baseline from Supabase

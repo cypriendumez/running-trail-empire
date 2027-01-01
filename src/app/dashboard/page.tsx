@@ -38,6 +38,7 @@ import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { AccordIA } from "@/components/auth/AccordIA";
 import { etatAccordIA } from "@/lib/auth/consentement";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
@@ -356,6 +357,7 @@ export default async function DashboardPage() {
         APRÈS avoir rendu service, pas avant. */}
     <TestVmaBanner measured={vmaMesuree || estFondateur || enMarcheCourse || sansTestVma} attend={testAttendLeReposDe(etatCoachRes, streakToday)} />
     <BentoDashboard
+      etatIA={etatIA}
       donneesIncompletes={donneesIncompletes}
       profile={stripProfileSecrets(profileRes.data)}
       hrv={vfc.lignes}
@@ -399,7 +401,7 @@ export default async function DashboardPage() {
     {/* L'accord « textes rédigés par IA », demandé UNE fois à qui n'a jamais répondu (06/12/2026) :
         sous la séance du jour, jamais avant. Sans réponse, aucun texte n'est rédigé par IA. Pas à un compte
         dont la formule n'a pas de texte IA : la question ne lui servirait à rien. */}
-    {etatIA === "inconnu" && peut(acces.etat, "ia") && <div className="mt-5"><AccordIA etat={etatIA} variante="question" /></div>}
+    {etatIA === "inconnu" && !textesIAEnPause() && peut(acces.etat, "ia") && <div className="mt-5"><AccordIA etat={etatIA} variante="question" /></div>}
     <InviteAvis afficher={inviterAvis} />
     </>
   );

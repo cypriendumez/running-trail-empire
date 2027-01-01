@@ -8,6 +8,7 @@ import { computeSplits, elevationProfile, metricSeries } from "@/lib/segments/sp
 import { encodePolyline, simplify, type TrackPoint } from "@/lib/segments/geo";
 import { StravaBlocks, type Chiffre, type EffortVu } from "@/components/activity/StravaBlocks";
 import { AnalyseCoach } from "@/components/activity/AnalyseCoach";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { meilleursEfforts, chrono as fmtChrono, allure as fmtAllure } from "@/lib/activities/efforts";
 import { MetricChart, type ChiffreCourbe } from "@/components/activity/MetricChart";
 import { SegmentsDeLaSeance } from "./SegmentsDeLaSeance";
@@ -103,6 +104,8 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
       // Une lecture ratée laisse le bouton : rien ne part sans preuve de la formule.
       const { data: profilAcces, error: eAcces } = await sb.from("profiles").select(COLONNES_ACCES).eq("id", user.id).maybeSingle();
       analyseAuto = !eAcces && analyseAutoPermise(profilAcces as ProfilAcces | null, user.app_metadata);
+      // En pause : demandée d'office, pour lire l'analyse déjà écrite ou la pause, sans bouton qui ne mène à rien.
+      if (textesIAEnPause()) analyseAuto = true;
       // Les colonnes d'édition peuvent ne pas exister (migration non passée) : on
       // demande alors uniquement les champs sûrs. Un `select` sur une colonne absente
       // ÉCHOUE — il ferait disparaître tout le détail de la séance, pas seulement

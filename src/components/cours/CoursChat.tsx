@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Send, Loader2, GraduationCap, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { RichText } from "@/components/ui/RichText";
 import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
 
@@ -76,7 +77,7 @@ export function CoursChat() {
 
   const send = async (text: string) => {
     const q = text.trim();
-    if (!q || loading) return;
+    if (!q || loading || textesIAEnPause()) return;
     const next = [...messages, { role: "user" as const, text: q }];
     setMessages(next);
     setInput("");
@@ -117,6 +118,7 @@ export function CoursChat() {
         </div>
       </div>
 
+      {textesIAEnPause() ? <div className="p-4"><AccordIA etat="inconnu" variante="demande" /></div> : <>
       {/* Conversation */}
       <div ref={scrollRef} className="max-h-[26rem] overflow-y-auto px-4 py-4 space-y-3">
         {messages.length === 0 && (
@@ -188,6 +190,7 @@ export function CoursChat() {
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
         </button>
       </form>
+      </>}
     </div>
   );
 }

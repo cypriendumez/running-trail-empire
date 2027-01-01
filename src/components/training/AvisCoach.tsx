@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MessageSquareQuote, Loader2, Lock, Check } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { formatDateCivile } from "@/lib/time/fuseau";
 import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
 
@@ -74,7 +75,7 @@ export function AvisCoach({ week, qBudget, raisons }: { week: Jour[]; qBudget: n
   const { lang } = useT();
   const t = T[lang] ?? T.fr;
   const router = useRouter();
-  const [etat, setEtat] = useState<"pret" | "charge" | "fait" | "verrou" | "accord">("pret");
+  const [etat, setEtat] = useState<"pret" | "charge" | "fait" | "verrou" | "accord">(textesIAEnPause() ? "accord" : "pret");
   const [texte, setTexte] = useState<string | null>(null);
   const [proposition, setProposition] = useState<Proposition | null>(null);
   const [application, setApplication] = useState<"aucune" | "en-cours" | "faite" | "echec">("aucune");

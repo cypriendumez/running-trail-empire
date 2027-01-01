@@ -6,6 +6,7 @@ import { Sparkles } from "lucide-react";
 import type { Lang } from "@/lib/i18n/translations";
 import type { EtatAccordIA } from "@/lib/auth/consentement";
 import { ACCORD_IA } from "@/components/auth/accordIAI18n";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { useT } from "@/lib/i18n/LanguageProvider";
 
 /**
@@ -35,12 +36,12 @@ export function AccordIA({ lang, etat: etatInitial, variante, onReponse }: {
 
   // « demande » : la route a refusé sans dire pourquoi. Compte Garmin direct : l'expliquer d'emblée, pas après un clic inutile.
   useEffect(() => {
-    if (variante !== "demande") return;
+    if (variante !== "demande" || etatInitial !== "inconnu") return;
     let vivant = true;
     // Chargé ici seulement : en import normal, le client Supabase (≈ 220 kB) reviendrait dans l'accueil.
     import("@/lib/supabase/client").then(({ createClient }) => createClient().auth.getUser()).then(({ data }) => { const m = data.user?.app_metadata; if (vivant && m?.garmin_direct_le) setEtat("garmin"); else if (vivant && m?.wahoo_direct_le) setEtat("wahoo"); }).catch(() => { /* la réponse au clic le dira */ });
     return () => { vivant = false; };
-  }, [variante]);
+  }, [variante, etatInitial]);
 
   async function repondre(accord: boolean) {
     setEnvoi(true); setErreur(null);
@@ -61,6 +62,18 @@ export function AccordIA({ lang, etat: etatInitial, variante, onReponse }: {
 
   if (etat === "garmin") return <p role="status" className="text-sm leading-relaxed text-zinc-600">{t.garmin}</p>;
   if (etat === "wahoo") return <p role="status" className="text-sm leading-relaxed text-zinc-600">{t.wahoo}</p>;
+
+  // Pause (lib/ai/pauseIA) : ni question ni bouton d'activation. Un accord donné se retire toujours, dans Paramètres.
+  if (textesIAEnPause()) {
+    if (variante === "question") return null;
+    return (
+      <div>
+        <p role="status" className="text-sm leading-relaxed text-zinc-600">{t.pause}</p>
+        {variante === "reglage" && etat === "oui" && <button data-reseau onClick={() => repondre(false)} disabled={envoi} className="mt-3 inline-flex items-center justify-center rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50">{t.retirer}</button>}
+        {erreur && <p role="alert" className="mt-2 text-xs text-red-600">{erreur}</p>}
+      </div>
+    );
+  }
 
   const bouton = "inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
   const plein = `${bouton} bg-emerald-600 text-white hover:bg-emerald-700`;

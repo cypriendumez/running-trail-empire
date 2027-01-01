@@ -6,6 +6,7 @@ import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { exigeAcces } from "@/lib/billing/guard";
 import { generateContent } from "@/lib/ai/gemini";
 import { refusSansAccordIA } from "@/lib/ai/accordIA";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import {
   planBorne, contraintesDe, validerAjustement, empreintePlan, CONSIGNE_AJUSTEMENT, TYPE_PROPOSITION, type Ajustement,
 } from "@/lib/ai/ajustement";
@@ -51,6 +52,10 @@ export async function POST(req: Request) {
   // ── 0. LA FORMULE ─────────────────────────────────────────────────────────
   // Masquer le bouton ne suffirait pas, la route resterait appelable. Ce premier verrou
   // ne CONSOMME rien : il dit seulement si la formule couvre la fonction (402 sinon).
+  // Textes IA en pause (lib/ai/pauseIA) : dit AVANT l'abonnement et le compteur du jour. Rien à débloquer, rien à décompter.
+  const pause = textesIAEnPause() ? refusSansAccordIA(user.app_metadata) : null;
+  if (pause) return pause;
+
   const refus = await exigeAcces(supabase, user.id, "plan_ia");
   if (refus) return refus.reponse;
 

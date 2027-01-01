@@ -52,6 +52,9 @@ import { StreakCard } from "@/components/dashboard/StreakCard";
 import { TrialBanner } from "@/components/dashboard/TrialBanner";
 import { peut, type EtatAcces } from "@/lib/billing/access";
 import { BilanSemaine } from "@/components/dashboard/BilanSemaine";
+import { NOTE_PAUSE_IA } from "@/components/auth/NotePauseIA";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
+import type { EtatAccordIA } from "@/lib/auth/consentement";
 import { jourLocal, decaleJour, type StreakResult } from "@/lib/streak/compute";
 import { formatDateCivile } from "@/lib/time/fuseau";
 import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
@@ -61,6 +64,8 @@ import { CLE_NIVEAU, niveauDeVma } from "@/lib/running/niveau";
 type TFn = (k: string, params?: Record<string, string | number>) => string;
 
 interface Props {
+  /** État de l'accord IA du compte, pour la carte du bilan. */
+  etatIA?: EtatAccordIA;
   profile: UserProfile | null;
   /** Série passée par `serieVfc` : une seule mesure, état relatif à la base de l'athlète. */
   hrv: HRVData[];
@@ -244,7 +249,7 @@ import type { CleIndicateur } from "@/lib/indicateurs/types";
 /** Une distance, un dénivelé : une valeur absente, négative ou illisible compte pour 0. */
 const positif = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-export function BentoDashboard({ longueAvancee = null, profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], volumeDemontreKm = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma: remesureSante = "plus-tard", effortDurExclu: effortDurExcluSante = true, loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, semaineCoupee = false, sansCourse = false, santeIllisible = false }: Props) {
+export function BentoDashboard({ etatIA, longueAvancee = null, profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], volumeDemontreKm = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma: remesureSante = "plus-tard", effortDurExclu: effortDurExcluSante = true, loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, semaineCoupee = false, sansCourse = false, santeIllisible = false }: Props) {
   const { t, lang } = useT();
   // ⚠️ LES NOMBRES À LA LANGUE (06/11/2026). `toFixed` écrivait « 11.4 km/h » et « 15.0 km »
   // en allemand, espagnol, portugais et français, où la décimale est une virgule. Et
@@ -1643,11 +1648,11 @@ export function BentoDashboard({ longueAvancee = null, profile, hrv, metriqueVfc
                 <SignalerReponseIA fonction="analyse_seance" texte={analyse.texte} className="relative z-[3] mt-0.5" />
               </div>
             ) : (
-              <p className="mt-2.5 text-sm leading-relaxed text-zinc-500">{al.pasEncore}</p>
+              <p className="mt-2.5 text-sm leading-relaxed text-zinc-500">{textesIAEnPause() ? NOTE_PAUSE_IA[lang] ?? NOTE_PAUSE_IA.fr : al.pasEncore}</p>
             )}
-            <Link href={lienSeance(analyse.seance)} className="relative z-[3] mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#059669] transition-colors hover:text-[#047857]">
+            {(analyse.texte || !textesIAEnPause()) && <Link href={lienSeance(analyse.seance)} className="relative z-[3] mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#059669] transition-colors hover:text-[#047857]">
               {analyse.texte ? al.lire : al.analyser} <ChevronRight className="h-3.5 w-3.5" />
-            </Link>
+            </Link>}
           </div>
         )}
 
@@ -1750,7 +1755,7 @@ export function BentoDashboard({ longueAvancee = null, profile, hrv, metriqueVfc
           </div>
         )}
         {/* Bilan de la semaine (Premium) : plusieurs séances lues ensemble. Starter voit la carte verrouillée. */}
-        <BilanSemaine ouvert={!!acces && peut(acces.etat, "bilan")} />
+        <BilanSemaine ouvert={!!acces && peut(acces.etat, "bilan")} etatIA={etatIA} />
 
         {/* ⚠️ LES CARTES « BADGES » ET « COMMUNAUTÉ » ONT ÉTÉ RETIRÉES (09/11/2026, Cyprien :
             « enlève les 2 modules »). Les dossards 10K/21K/42K ne disaient rien de

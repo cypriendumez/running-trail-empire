@@ -11,6 +11,7 @@
  *
  *   npx tsx tests/bilan-semaine.test.ts
  */
+import { _fixerPauseIA } from "../src/lib/ai/pauseIA";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { faitsDuBilan, lignesDuBilan, chrono, type EntreeBilan } from "../src/lib/ai/bilanSemaine";
@@ -131,7 +132,7 @@ test("la route : formule d'abord, mémoire avant le plafond, contrôle des chiff
 });
 
 test("le tableau de bord montre la carte à tous, ouverte seulement en Premium", () => {
-  assert.match(codeNu("src/components/dashboard/BentoDashboard.tsx"), /<BilanSemaine ouvert=\{!!acces && peut\(acces\.etat, "bilan"\)\} \/>/);
+  assert.match(codeNu("src/components/dashboard/BentoDashboard.tsx"), /<BilanSemaine ouvert=\{!!acces && peut\(acces\.etat, "bilan"\)\} etatIA=\{etatIA\} \/>/);
   const carte = readFileSync("src/components/dashboard/BilanSemaine.tsx", "utf8");
   for (const l of ["fr", "en", "de", "es", "pt"]) assert.match(carte, new RegExp(`\\n  ${l}: \\{ titre: "`), `la carte n'existe pas en ${l}`);
 });
@@ -152,7 +153,10 @@ test("Premium : les faits de la semaine écoulée ouvrent l'e-mail, chiffres de 
   assert.match(m.text, /- Dérive cardiaque \(sorties faciles\) : 3,7 %/, "la dérive n'est pas celle des faits");
   assert.match(m.text, /- Course de la semaine : Semi de Bondues, 15 km/, "la course de la semaine n'est pas nommée");
   // Sans texte déjà écrit, un LIEN vers la carte — jamais un texte rédigé pour l'occasion.
-  assert.match(m.text, /Lire le bilan rédigé par IA : https:\/\/pacevo\.fr\/dashboard/);
+  // Textes IA en pause (02/01/2027) : pas de lien vers un bilan à l'arrêt, ni en texte ni en HTML ; il revient avec eux.
+  assert.doesNotMatch(m.text + m.html, /Lire le bilan rédigé par IA/);
+  _fixerPauseIA(false);
+  try { const o = buildPlanSemaineEmail({ ...SEMAINE, bilan: { faits: f, texte: null } })!; assert.match(o.text, /Lire le bilan rédigé par IA : https:\/\/pacevo\.fr\/dashboard/); assert.match(o.html, /Lire le bilan rédigé par IA/); } finally { _fixerPauseIA(true); }
   assert.ok(!m.html.includes("Découvrir Premium"), "un abonné Premium reçoit l'invitation à Premium");
 });
 

@@ -14,6 +14,7 @@ import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur
 import { jourLocal } from "@/lib/streak/compute";
 import { plusRecentParCoureur } from "@/lib/coach/objectifRecent";
 import { accordIADuCompte } from "@/lib/ai/accordIA";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 
 /**
  * L'HEURE DE DÉPART, CHERCHÉE SEULE SUR LE WEB.
@@ -70,7 +71,7 @@ export async function GET(req: Request) {
     // ⚠️ SANS ACCORD IA, RIEN NE PART CHEZ GEMINI (18/12/2026) : l'écran d'accord promet
     // « aucune de tes données n'est envoyée à Gemini » ; la course objectif d'un coureur en est une.
     // Une lecture impossible vaut NON (accordIADuCompte). Le coureur garde l'heure qu'il saisit lui-même.
-    if (!(await accordIADuCompte(sb, l.user_id))) { noter("pas d'accord IA, rien envoyé"); continue; }
+    if (!(await accordIADuCompte(sb, l.user_id))) { noter(textesIAEnPause() ? "textes IA en pause, rien envoyé" : "pas d'accord IA, rien envoyé"); continue; }
 
     cherchees++;
     const demande = { race: o.race, raceDate: o.raceDate, distanceKm: o.distanceKm ?? null };

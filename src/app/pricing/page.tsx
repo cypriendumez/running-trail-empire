@@ -27,6 +27,7 @@ import { SiteFooter } from "@/components/layout/SiteFooter";
 import { Container, Section, SectionHeading } from "@/components/ui/Container";
 import { btnClass } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { NotePauseIA } from "@/components/auth/NotePauseIA";
 import { LANDING } from "@/components/landing/landingI18n";
 import { polarSansEnvoi } from "@/lib/watch/polarSansEnvoi";
 import { estAppliNative, plateformeNative } from "@/lib/natif/appli";
@@ -222,6 +223,7 @@ export default function PricingPage() {
               prélevé dès l'achat, mais un examinateur pouvait les confondre ; et un compte dont
               l'essai est fini le lisait aussi. */}
           <p data-hors-appli className="mt-4 text-center text-sm text-zinc-500">{P.essai.replace("{n}", String(JOURS_ESSAI))}</p>
+          <NotePauseIA lang={lang} className="mx-auto mt-2 max-w-2xl text-center text-sm text-zinc-500" />
           {/* TTC ET FRANCHISE DE TVA (18/12/2026) : un prix affiché à un consommateur est TTC, et un
               micro-entrepreneur en franchise en base doit écrire « TVA non applicable, art. 293 B du
               CGI ». Pas dans l'appli : là, Apple ou Google vendent en leur nom, à leurs prix. */}

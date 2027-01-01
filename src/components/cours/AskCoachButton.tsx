@@ -2,6 +2,7 @@
 
 import { MessageCircleQuestion } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 
 // Envoie une question pré-remplie au chat du coach (CoursChat écoute « cours:ask »)
 // et remonte jusqu'au chat pour voir la réponse arriver.
@@ -15,6 +16,8 @@ export function AskCoachButton({ question, label }: { question: string; label: s
     document.getElementById("cours-chat")?.scrollIntoView({ behavior: "smooth", block: "center" });
     window.dispatchEvent(new CustomEvent("cours:ask", { detail: question }));
   };
+  // Chat en pause (lib/ai/pauseIA) : la question partirait dans le vide.
+  if (textesIAEnPause()) return null;
   return (
     <button
       onClick={ask}

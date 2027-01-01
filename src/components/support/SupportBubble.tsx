@@ -16,9 +16,11 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { LifeBuoy, X, Send, ArrowRight } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { RichText } from "@/components/ui/RichText";
 import { EVENEMENT_AIDE } from "./evenement";
 import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
+import { EN_PAUSE } from "./supportPause";
 import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
 type Msg = { role: "user" | "model"; text: string; source?: "base" | "memoire"; ia?: boolean };
@@ -78,7 +80,7 @@ const T: Record<string, Record<string, string>> = {
  */
 export function SupportBubble() {
   const { lang } = useT();
-  const t = (k: string) => T[lang]?.[k] ?? T.fr[k] ?? k;
+  const t = (k: string) => (textesIAEnPause() ? (EN_PAUSE[lang] ?? EN_PAUSE.fr)[k] : undefined) ?? T[lang]?.[k] ?? T.fr[k] ?? k;
 
   const [open, setOpen] = useState(false);
   // La tuile « Assistant » de la barre d'onglets mobile ouvre le panneau d'ici.

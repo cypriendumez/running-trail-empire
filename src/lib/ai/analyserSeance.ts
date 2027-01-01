@@ -5,6 +5,7 @@ import { exigeAcces } from "@/lib/billing/guard";
 import { COLONNES_ACCES, profilPeut } from "@/lib/billing/access";
 import { generateContent, budget, texteInacheve } from "@/lib/ai/gemini";
 import { refusSansAccordIA } from "@/lib/ai/accordIA";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { faitsDeSeance, courseDuJour, TYPE_COURSE, type SeanceBrute, type ContexteSeance, type ObjectifAvecPrecedente } from "@/lib/ai/analyseSeance";
 import { inviteAnalyse } from "@/lib/ai/inviteAnalyse";
 import { serieVfc, COLONNES_VFC } from "@/lib/health/vfc";
@@ -112,6 +113,10 @@ export async function analyserSeance(opts: {
   const memoLang = (memo?.data as { lang?: string } | null | undefined)?.lang;
   const memoAutreLangue = profilLu && typeof memoLang === "string" && memoLang !== lang;
   if (memo?.body && !memoCoupe && !memoAutreLangue && (memoComplet || !complet) && (memoCourse || !(await estJourDeCourse(supabase, user.id, workoutId)))) return resservir();
+
+  // Textes IA en pause (lib/ai/pauseIA) : dit AVANT l'abonnement et le compteur du jour. Rien à débloquer, rien à décompter.
+  const pause = textesIAEnPause() ? refusSansAccordIA(user.app_metadata) : null;
+  if (pause) return memo?.body && !memoCoupe ? resservir() : pause; // l'analyse déjà écrite reste lisible
 
   // ── 2. Verrou d'abonnement — APRÈS le cache, AVANT le modèle.
   //       Plafond du jour atteint pendant une mise à niveau : l'analyse déjà écrite reste lisible.

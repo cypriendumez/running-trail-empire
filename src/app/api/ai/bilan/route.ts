@@ -8,6 +8,7 @@ import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { exigeAcces } from "@/lib/billing/guard";
 import { generateContent, budget } from "@/lib/ai/gemini";
 import { refusSansAccordIA } from "@/lib/ai/accordIA";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { lignesDuBilan, inviteBilan, empreinteBilan } from "@/lib/ai/bilanSemaine";
 import { faitsDeLaSemaine, TYPE_BILAN } from "@/lib/ai/bilanDonnees";
 import { chiffresInconnus } from "@/lib/ai/relectureSemaine";
@@ -30,6 +31,10 @@ export async function POST() {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   // ── 0. La formule (402 pour Starter) — ne consomme rien ─────────────────────
+  // Textes IA en pause (lib/ai/pauseIA) : dit AVANT l'abonnement et le compteur du jour. Rien à débloquer, rien à décompter.
+  const pause = textesIAEnPause() ? refusSansAccordIA(user.app_metadata) : null;
+  if (pause) return pause;
+
   const refus = await exigeAcces(supabase, user.id, "bilan");
   if (refus) return refus.reponse;
 

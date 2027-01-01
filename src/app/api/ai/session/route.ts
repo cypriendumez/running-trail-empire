@@ -10,6 +10,7 @@ import { buildAthleteContext } from "@/lib/ai/coachContext";
 import { COLONNES_VFC, serieVfc } from "@/lib/health/vfc";
 import { generateContent } from "@/lib/ai/gemini";
 import { refusSansAccordIA } from "@/lib/ai/accordIA";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import {
   SESSION_CACHE_TYPE, PROFILE_FINGERPRINT_COLUMNS, fingerprint, isCacheUsable,
@@ -39,6 +40,10 @@ export async function POST() {
   // le nombre d'athlètes. Masquer le bouton côté interface ne suffirait pas — la
   // route resterait appelable à la main, et c'est l'appel qui coûte.
   // Ce premier contrôle ne COMPTE rien : la séance mémorisée se ressert sans coûter d'échange.
+  // Textes IA en pause (lib/ai/pauseIA) : dit AVANT l'abonnement et le compteur du jour. Rien à débloquer, rien à décompter.
+  const pause = textesIAEnPause() ? refusSansAccordIA(user.app_metadata) : null;
+  if (pause) return pause;
+
   const refus = await exigeAcces(supabase, user.id, "ia", { compter: false });
   if (refus) return refus.reponse;
 

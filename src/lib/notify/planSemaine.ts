@@ -26,6 +26,7 @@
 //  sinon, un lien mène à la carte, qui le rédige à la demande. Starter reçoit à la place une
 //  ligne qui dit ce que Premium y ajouterait.
 // ─────────────────────────────────────────────────────────────────────────────
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Lang } from "@/lib/i18n/translations";
 import { coquille, carte, titreBloc, pastille, bouton, esc, VERT } from "@/lib/notify/gabarit";
@@ -320,7 +321,7 @@ export function buildPlanSemaineEmail(i: PlanSemaineInput): { subject: string; t
   if (i.bilan) {
     lignes.push(`${t.bilanTitre} :`, ...faitsBilan.map((f) => `- ${f}`), "");
     if (i.bilan.texte) lignes.push(i.bilan.texte, `(${t.mentionIa})`, "");
-    else lignes.push(`${t.bilanLire} : ${i.appUrl}/dashboard`, "");
+    else if (!textesIAEnPause()) lignes.push(`${t.bilanLire} : ${i.appUrl}/dashboard`, "");
   }
   lignes.push(t.intro(seances), "");
   if (objLine) lignes.push(objLine, "");
@@ -341,7 +342,7 @@ export function buildPlanSemaineEmail(i: PlanSemaineInput): { subject: string; t
   // juridique du 30/11/2026, I1 : il était présenté comme le bilan « du coach »).
   const texteCoach = i.bilan?.texte
     ? `<div data-ai-generated="true" style="margin-top:12px;font-size:14px;line-height:1.65;color:#0f172a">${esc(i.bilan.texte).replace(/\n{2,}/g, "<br><br>").replace(/\n/g, " ")}</div><div style="margin-top:6px;font-size:12px;color:#64748b">${esc(t.mentionIa)}</div>`
-    : `<div style="margin-top:12px"><a href="${esc(`${i.appUrl}/dashboard`)}" style="color:${VERT};font-size:14px;font-weight:600;text-decoration:none">${esc(t.bilanLire)} →</a></div>`;
+    : textesIAEnPause() ? "" : `<div style="margin-top:12px"><a href="${esc(`${i.appUrl}/dashboard`)}" style="color:${VERT};font-size:14px;font-weight:600;text-decoration:none">${esc(t.bilanLire)} →</a></div>`;
   const blocBilan = i.bilan
     ? carte(`${titreBloc(t.bilanTitre)}
          <div style="margin-top:8px;font-size:14px;line-height:1.7;color:#334155">${faitsBilan.map((f) => `<div>${esc(f)}</div>`).join("")}</div>

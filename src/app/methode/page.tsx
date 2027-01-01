@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/layout/SiteFooter";
 import { Container, Section } from "@/components/ui/Container";
 import { btnClass } from "@/components/ui/Button";
 import { getPublicLang } from "@/lib/i18n/serverLang";
+import { NotePauseIA } from "@/components/auth/NotePauseIA";
 import { METHODE, SOURCES } from "./methodeI18n";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -22,7 +23,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * Page publique, indexée, sans donnée de coureur.
  */
 export default async function MethodePage() {
-  const M = METHODE[await getPublicLang()] ?? METHODE.fr;
+  const lang = await getPublicLang();
+  const M = METHODE[lang] ?? METHODE.fr;
   return (
     <div className="min-h-screen bg-white">
       <SiteHeader />
@@ -35,6 +37,7 @@ export default async function MethodePage() {
             {M.titre}
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-center text-lg leading-relaxed text-zinc-500">{M.chapo}</p>
+          <NotePauseIA lang={lang} className="mx-auto mt-4 max-w-2xl text-center text-sm leading-relaxed text-zinc-500" />
 
           {/* Sommaire : des ancres, pour aller droit à la question qu'on se pose. */}
           <nav aria-label={M.surtitre} className="mx-auto mt-10 flex max-w-3xl flex-wrap justify-center gap-2">
