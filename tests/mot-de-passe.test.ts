@@ -12,6 +12,8 @@
  *
  *   npx tsx tests/mot-de-passe.test.ts
  */
+import { DUREE_LIEN_SENSIBLE_MS, jetonDuLien, scellerJeton } from "../src/lib/auth/lienScelle";
+import { emailReinitialisation, emailRetraitDeuxFacteurs } from "../src/lib/auth/emailConfirmation";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -287,6 +289,60 @@ void (async () => {
     assert.equal((code("src/app/legalI18n.ts").match(/"Have I Been Pwned \(Pwned Passwords\) — /g) ?? []).length, 5,
       "Have I Been Pwned n'est pas nommé dans la politique de confidentialité des cinq langues");
   });
+
+  // 01/01/2027 : Supabase gardait ces liens 24 h (réglage unique, élargi le 25/12 pour l'inscription)
+  // pendant que les e-mails annonçaient une heure.
+  const avant = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "cle-de-test";
+  const T0 = Date.UTC(2027, 0, 1, 12), H = 3_600_000;
+  const lien = (q: Record<string, string>, t: number) => jetonDuLien(new URLSearchParams(q), t);
+
+  await test("lien de mot de passe ou de double authentification : une heure, pas une minute de plus", () => {
+    const scelle = scellerJeton("jeton-secret", T0);
+    assert.deepEqual(lien({ type: "recovery", scelle }, T0 + H), { jeton: "jeton-secret", refus: null });
+    assert.deepEqual(lien({ type: "recovery", scelle }, T0 + H + 1), { jeton: null, refus: "expire" });
+  });
+
+  await test("le jeton ne se lit pas dans le lien, et un lien modifié ou d'une autre clé est refusé", () => {
+    const scelle = scellerJeton("jeton-secret", T0);
+    assert.match(scelle, /^[A-Za-z0-9_-]+$/, "le lien scellé ne tient pas tel quel dans une adresse");
+    assert.ok(!Buffer.from(scelle, "base64url").toString("latin1").includes("jeton-secret"), "le jeton est lisible : il se présente directement à Supabase, sans limite d'une heure");
+    const octets = Buffer.from(scelle, "base64url");
+    octets[octets.length - 1] ^= 1;
+    for (const faux of [octets.toString("base64url"), scelle.slice(0, 20), "x"])
+      assert.deepEqual(lien({ type: "recovery", scelle: faux }, T0), { jeton: null, refus: "illisible" });
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "autre-cle";
+    assert.deepEqual(lien({ type: "recovery", scelle }, T0), { jeton: null, refus: "illisible" });
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "cle-de-test";
+  });
+
+  await test("un lien `recovery` en clair est refusé, le lien d'inscription passe comme avant", () => {
+    assert.deepEqual(lien({ type: "recovery", token_hash: "abc" }, T0), { jeton: null, refus: "non_scelle" });
+    assert.deepEqual(lien({ type: "signup", token_hash: "abc" }, T0), { jeton: "abc", refus: null });
+    assert.equal(lien({ type: "recovery" }, T0), null);
+  });
+
+  await test("les routes scellent le jeton, /auth/confirm n'en lit pas d'autre, et un refus laisse une trace", () => {
+    for (const f of ["src/app/api/auth/reset/route.ts", "src/app/api/auth/2fa/perdu/route.ts", "src/app/auth/confirm/route.ts"]) {
+      const c = code(f);
+      assert.match(c, /\/auth\/confirm\?scelle=\$\{scellerJeton\(jeton\)\}&type=recovery/, `${f} : le lien ne porte plus le jeton scellé`);
+      assert.ok(!/token_hash=\$\{[^`]*type=recovery/.test(c), `${f} : un jeton de récupération part en clair`);
+    }
+    const c = code("src/app/auth/confirm/route.ts");
+    assert.match(c, /const lu = jetonDuLien\(searchParams\);/);
+    assert.match(c, /const token_hash = lu\?\.jeton;/);
+    assert.ok(!/searchParams\.get\("token_hash"\)/.test(c), "/auth/confirm relit le jeton en clair : la limite d'une heure se contourne");
+    assert.match(c, /if \(lu\?\.refus\) \{\s*await journaliserEchecUneFois\(null, \{/, "un lien refusé ne laisse aucune trace");
+  });
+
+  await test("les e-mails annoncent la durée réellement appliquée", () => {
+    assert.equal(DUREE_LIEN_SENSIBLE_MS, H);
+    const heure = { fr: "dans une heure", en: "in one hour", de: "einer Stunde", es: "una hora", pt: "uma hora" };
+    for (const [lg, mots] of Object.entries(heure))
+      for (const mail of [emailReinitialisation(lg, "https://pacevo.fr", "x"), emailReinitialisation(lg, "https://pacevo.fr", "x", "google"), emailRetraitDeuxFacteurs(lg, "https://pacevo.fr", "x")])
+        assert.ok(mail.texte.includes(mots), `${lg} : « ${mail.objet} » n'annonce pas une heure`);
+  });
+  if (avant === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = avant;
 
   console.log(`\n${passes} test(s) passé(s), ${fails.length} échec(s)`);
   if (fails.length) process.exit(1);

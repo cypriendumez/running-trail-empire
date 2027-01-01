@@ -247,7 +247,7 @@ console.log(`  ✓ e-mail : ${rendus} rendus (${LANGS.length} langues × ${LIENS
   // ⚠️ Le 13/09/2026, `resetPasswordForEmail()` envoyait le gabarit anglais sans logo de
   // Supabase (« Reset Your Password »), tombé dans les indésirables. Comme l'inscription,
   // le reset passe par NOTRE route (`/api/auth/reset`) : e-mail français avec logo, lien
-  // `token_hash` de type `recovery` vers /reset-password.
+  // de type `recovery` vers /reset-password, jeton scellé (`lib/auth/lienScelle`, 01/01/2027).
   let z = 0;
   for (const lg of ["fr", "en", "de", "es", "pt", "xx"] as const) {
     let e: ReturnType<typeof emailReinitialisation>;
@@ -274,7 +274,7 @@ console.log(`  ✓ e-mail : ${rendus} rendus (${LANGS.length} langues × ${LIENS
   if (!/envoyerEmail\("reinitialisation"/.test(reset)) fail("la route de reset ne passe pas par la porte unique d'envoi", "");
   const lienReset = reset.match(/`\$\{BASE\}\/auth\/confirm\?([^`]*)`/);
   if (!lienReset) fail("le lien de reset ne vise pas `${BASE}/auth/confirm?…`", "");
-  else for (const attendu of ["token_hash=", "type=recovery", "next=/reset-password"]) {
+  else for (const attendu of ["scelle=${scellerJeton(jeton)}", "type=recovery", "next=/reset-password"]) {
     if (!lienReset[1].includes(attendu)) fail(`le lien de reset n'a pas \`${attendu}\``, lienReset[1]);
   }
   // ⚠️ RÈGLE CHANGÉE LE 11/10/2026 (décision de Cyprien, voir lib/auth/statut) : une adresse

@@ -8,6 +8,7 @@ import { fournisseurDe, sansMotDePasse, statutDepuisUtilisateur } from "@/lib/au
 import { autoriserPartage, cleParAdresse, ipDe } from "@/lib/auth/limiteur";
 import { controlerCaptcha } from "@/lib/auth/turnstile";
 import { dispenseAppli } from "@/lib/auth/antiRobotAppli";
+import { scellerJeton } from "@/lib/auth/lienScelle";
 
 /**
  * L'E-MAIL DE RÉINITIALISATION, ENVOYÉ PAR NOUS.
@@ -26,8 +27,9 @@ import { dispenseAppli } from "@/lib/auth/antiRobotAppli";
  * (GoTrue v2.197 : `addingFirstPassword`), et l'e-mail le dit ainsi — pas « réinitialise ».
  *
  * ⚠️ LE LIEN EST À USAGE UNIQUE ET DATÉ. Il n'est ni journalisé, ni renvoyé au client :
- * il ne sort d'ici que par l'e-mail. Il pointe vers `/auth/confirm?token_hash=…&type=recovery`,
- * que `verifyOtp` vérifie (session posée dans nos cookies), donc robuste multi-navigateur —
+ * il ne sort d'ici que par l'e-mail. Il pointe vers `/auth/confirm?scelle=…&type=recovery` : le
+ * jeton y est chiffré avec son heure de départ, et refusé après une heure (`lib/auth/lienScelle`).
+ * `verifyOtp` le vérifie ensuite (session posée dans nos cookies), donc robuste multi-navigateur —
  * contrairement au flux PKCE qui imposait d'ouvrir le lien dans le navigateur d'origine.
  */
 export async function POST(req: Request) {
@@ -89,7 +91,7 @@ export async function POST(req: Request) {
       await journaliser(`Lien de réinitialisation non généré : ${error ? `${error.code ?? error.status ?? "?"} — ${error.message}` : "pas de hashed_token"}`);
       return NextResponse.json({ ok: false, error: "envoi_impossible" }, { status: 502 });
     }
-    const lien = `${BASE}/auth/confirm?token_hash=${encodeURIComponent(jeton)}&type=recovery&next=/reset-password`;
+    const lien = `${BASE}/auth/confirm?scelle=${scellerJeton(jeton)}&type=recovery&next=/reset-password`;
 
     // Compte sans mot de passe (Google seul) : « choisis ton mot de passe ».
     const { methodes } = statutDepuisUtilisateur(data.user);
