@@ -31,6 +31,7 @@ import { decaleJour } from "@/lib/streak/compute";
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { envoyerPush } from "@/lib/push/envoyer";
 import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
+import { nomNeutre } from "@/lib/notify/nomNeutre";
 
 /** Deux séances dans la même matinée ne valent pas deux e-mails. */
 export const EMAIL_MIN_INTERVAL_MS = 3 * 60 * 60 * 1000;
@@ -186,7 +187,10 @@ export function buildPlanReadyEmail(i: PlanReadyInput): { subject: string; text:
     ?? days.find((d) => d.date > today) ?? null;
   // Le TYPE reste français (c'est lui qu'on filtre) ; le TITRE, lui, est ce que l'athlète lit.
   const titre = (d: PlanDayLite) => d.i18n?.[i.lang]?.title ?? d.title;
-  const subject = next ? t.subject(`${dayLabel(next.date)} · ${titre(next)}`) : t.subjectNoNext;
+  // ⚠️ L'OBJET ET L'APERÇU NOMMENT LE TYPE, JAMAIS LE TITRE (01/01/2027) : ils se lisent sans ouvrir
+  // le message, et l'objet devient le titre de la notification (écran verrouillé, Apple).
+  const annonce = next ? `${dayLabel(next.date)} · ${nomNeutre(next.type, i.lang)}` : null;
+  const subject = annonce ? t.subject(annonce) : t.subjectNoNext;
 
   const objLine = i.objective && i.objective.daysToRace != null && i.objective.daysToRace >= 0
     ? t.objective(i.objective.race, i.objective.daysToRace)
@@ -225,7 +229,7 @@ export function buildPlanReadyEmail(i: PlanReadyInput): { subject: string; text:
   //  habillages écrits séparément divergent, et le client reçoit deux marques selon le
   //  message. Le raisonnement derrière chaque détail (ligne d'aperçu, tableaux pour
   //  Outlook, texte de remplacement du logo) est documenté là-bas.
-  const preheader = next ? t.preheader(`${dayLabel(next.date)} · ${titre(next)}`) : t.preheaderNoNext;
+  const preheader = annonce ? t.preheader(annonce) : t.preheaderNoNext;
 
   const contenu = `
       <div style="font:600 17px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a">${esc(t.hello(i.firstName))}</div>

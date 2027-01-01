@@ -4,8 +4,13 @@
 // donnée de santé dans le texte (Apple lit le texte des notifications de l'appli).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { alertesDuCoach, chargeAAlerter, heureCalme, marquesDe, seanceAAnnoncer, TEXTES_ALERTES } from "../src/lib/coach/alertesCoach";
+import { alertesDuCoach, chargeAAlerter, envoyerSeanceEnAttente, heureCalme, marquesDe, seanceAAnnoncer, TEXTES_ALERTES } from "../src/lib/coach/alertesCoach";
 import { decaleJour } from "../src/lib/streak/compute";
+import { TITRES_KINE } from "../src/lib/coach/consignesPlan";
+import { GARDES_T } from "../src/lib/coach/gardesSemaineI18n";
+import { buildPlanReadyEmail } from "../src/lib/notify/planReady";
+import { nomNeutre, nomsNeutres } from "../src/lib/notify/nomNeutre";
+import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, f: () => void | Promise<void>) {
@@ -76,10 +81,10 @@ const CHANGE = { jour: J, avant: "Seuil 3×10 min", apres: "Footing 40 min", cha
   await test("séance changée, pas courue : une notification dans la langue du coureur, puis plus jamais la même", async () => {
     const { admin } = fausseBase({ profiles: PROFIL(true, "en"), workouts: { data: seances(false), error: null } });
     const e = envois();
-    const marques = await alertesDuCoach(admin, { userId: "u", jour: J, maintenant: MIDI, changeDuJour: CHANGE, titres: { en: "Easy run 40 min" }, etatAvant: {}, envoyer: e.envoyer });
+    const marques = await alertesDuCoach(admin, { userId: "u", jour: J, maintenant: MIDI, changeDuJour: CHANGE, typesDuJour: ["Endurance"], etatAvant: {}, envoyer: e.envoyer });
     assert.equal(e.faits.length, 1);
     assert.equal(e.faits[0].title, TEXTES_ALERTES.en.seanceTitre);
-    assert.match(e.faits[0].body, /Easy run 40 min/);
+    assert.match(e.faits[0].body, /Easy run/);
     assert.deepEqual(marques.seancePrevenue, { jour: J, apres: "Footing 40 min" });
     const e2 = envois();
     await alertesDuCoach(admin, { userId: "u", jour: J, maintenant: MIDI, changeDuJour: CHANGE, etatAvant: marques, envoyer: e2.envoyer });
@@ -142,6 +147,47 @@ const CHANGE = { jour: J, avant: "Seuil 3×10 min", apres: "Footing 40 min", cha
     assert.deepEqual(Object.keys(TEXTES_ALERTES).sort(), ["de", "en", "es", "fr", "pt"]);
     const sante = /VFC|HRV|sommeil|sleep|Schlaf|sueño|sono|nuit|night|Nacht|noche|noite|cardiaque|heart|douleur|pain|ACWR|ratio/i;
     for (const t of Object.values(TEXTES_ALERTES)) for (const s of Object.values(t)) assert.doesNotMatch(s, sante, `« ${s} »`);
+  });
+
+  // 01/01/2027 : le test du dessus ne lit que les phrases fixes ; le titre de la séance, inséré
+  // dedans, vient du plan. On passe donc les VRAIS titres, dans les 5 langues, par les 3 sorties.
+  const LANGS5 = ["fr", "en", "de", "es", "pt"] as const;
+  const SENSIBLES = LANGS5.map((l) => ({ l, seances: [{ type: "Récup", titre: TITRES_KINE[l] }, { type: "Marche/course", titre: GARDES_T[l].essaiTitre(1, 4) }] }));
+
+  await test("aucun titre du plan dans la notification « séance changée », de jour comme au premier passage du matin", async () => {
+    for (const { l, seances: cas } of SENSIBLES) for (const { type, titre } of cas) {
+      const attendu = TEXTES_ALERTES[l].seanceCorps.replace("{titre}", nomNeutre(type, l));
+      const { admin } = fausseBase({ profiles: PROFIL(true, l), workouts: { data: seances(false), error: null } });
+      const e = envois();
+      await alertesDuCoach(admin, { userId: "u", jour: J, maintenant: MIDI, changeDuJour: { ...CHANGE, apres: titre }, typesDuJour: [type], etatAvant: {}, envoyer: e.envoyer });
+      assert.deepEqual(e.faits.map((f) => f.body), [attendu], `${l} : ${titre}`);
+      const nuit = fausseBase({ profiles: PROFIL(true, l), workouts: { data: [], error: null }, notifications: { data: [{ id: "e", title: titre, data: { sessionType: type, i18n: { [l]: { title: titre } } } }], error: null } });
+      const e2 = envois();
+      await envoyerSeanceEnAttente(nuit.admin, { userId: "u", ligneId: "e", etat: { at: "x", premium: true, fuseau: "Europe/Paris", seanceEnAttente: { jour: J, avant: "Seuil" } }, maintenant: MIDI, envoyer: e2.envoyer });
+      assert.deepEqual(e2.faits.map((f) => f.body), [attendu], `${l}, annonce du matin : ${titre}`);
+    }
+  });
+
+  await test("aucun titre du plan dans l'objet ni l'aperçu de l'e-mail (l'objet est aussi le titre de la notification)", () => {
+    const demain = decaleJour(aujourdhui(FUSEAU_DEFAUT), 1);
+    for (const { l, seances: cas } of SENSIBLES) for (const { type, titre } of cas) {
+      const m = buildPlanReadyEmail({ lang: l, firstName: "Lea", lastSession: null, objective: null, appUrl: "https://exemple.test",
+        days: [{ date: demain, type, title: titre, detail: "", i18n: { [l]: { title: titre } } }] });
+      assert.ok(m.subject.endsWith(nomNeutre(type, l)), `${l} : ${m.subject}`);
+      assert.ok(!m.subject.includes(titre));
+      // Le titre reste dans le corps du message, une seule fois : le tableau des jours à venir.
+      assert.equal(m.html.split(titre).length - 1, 1, `${l} : le titre est aussi dans l'aperçu ou l'objet du HTML`);
+    }
+  });
+
+  await test("le nom neutre : le repos se dit, un type inconnu devient « Séance », deux fois le même nom ne se répète pas", () => {
+    assert.deepEqual(LANGS5.map((l) => nomNeutre("Repos", l)), ["Repos", "Rest", "Ruhetag", "Descanso", "Descanso"]);
+    for (const t of ["Footing encadré", "", null, undefined, "constructor"]) assert.equal(nomNeutre(t, "fr"), "Séance", String(t));
+    assert.equal(nomsNeutres(["Endurance", "Seuil"], "fr"), "Footing + Séance au seuil");
+    assert.equal(nomsNeutres(["Endurance", "Endurance"], "fr"), "Footing");
+    assert.equal(nomsNeutres([], "fr"), "Séance");
+    const coach = sansCommentaires(readFileSync("src/lib/ai/autoCoach.ts", "utf8"));
+    assert.match(coach, /typesDuJour: aEcrire\.filter\(\(d\) => d\.date === today\)\.map\(\(d\) => d\.type\),/, "la notification ne reçoit plus le type de la séance");
   });
 
   await test("câblage : Premium et essai, passages automatiques, marques recopiées dans l'état", () => {

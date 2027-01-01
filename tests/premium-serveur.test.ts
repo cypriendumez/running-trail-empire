@@ -118,7 +118,7 @@ const VIDE: Rep = { data: [], error: null };
   const jourJ = (o: { titre?: string; couru?: boolean; accord?: boolean; pris?: boolean } = {}) => base((a) => a.op === "update" ? { data: o.pris ? [] : [{ id: "e" }], error: null }
     : a.table === "profiles" ? { data: [{ notif_coach: o.accord ?? true, preferred_language: "en" }], error: null }
     : a.table === "workouts" ? { data: o.couru ? [{ id: "w" }] : [], error: null }
-    : { data: [{ title: o.titre ?? "Footing", data: { i18n: { en: { title: "Easy run" } } } }], error: null });
+    : { data: [{ title: o.titre ?? "Footing", data: { sessionType: "Endurance", i18n: { en: { title: "TITRE_DU_PLAN" } } } }], error: null });
   const envoi = async (b: ReturnType<typeof base>, e: unknown = etat, maintenant = MATIN) => {
     const faits: { body: string }[] = [];
     const ok = await envoyerSeanceEnAttente(b.admin, { userId: "u", ligneId: "e", etat: e, maintenant, envoyer: async (_u, c) => { faits.push(c); return { envoyes: 1, morts: 0 }; } });
@@ -126,7 +126,7 @@ const VIDE: Rep = { data: [], error: null };
   };
   await test("après 7 h : annoncée une fois, dans sa langue, marque retirée sans perdre le reste de l'état", async () => {
     const r = await envoi(jourJ());
-    assert.equal(r.ok, true); assert.equal(r.faits.length, 1); assert.match(r.faits[0].body, /Easy run/);
+    assert.equal(r.ok, true); assert.equal(r.faits.length, 1); assert.match(r.faits[0].body, /Easy run/); assert.doesNotMatch(r.faits[0].body, /TITRE_DU_PLAN/, "le titre du plan part chez Apple");
     const d = r.maj!.corps!.data as Record<string, unknown>;
     assert.equal(d.seanceEnAttente, undefined); assert.equal(d.reste, 1); assert.deepEqual(d.seancePrevenue, { jour: J, apres: "Footing" });
     assert.ok(r.maj!.filtres.includes(`eq:data->seanceEnAttente->>jour=${J}`) && r.maj!.filtres.includes(`eq:data->>at=${etat.at}`), "la marque se retire sans condition : deux passages, deux envois");
