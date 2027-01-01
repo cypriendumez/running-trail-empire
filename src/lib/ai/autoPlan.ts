@@ -942,7 +942,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
               tags: tagLong("Progressif") };
           }
           return { type: "Sortie longue", title: (l: Lang) => PLAN_T[l].longTitre,
-            detail: (l: Lang) => PLAN_T[l].longDetail(decoupe(longRunKm, longIdx).e, kmAndTime(decoupe(longRunKm, longIdx).corps, p, l), easyTag, decoupe(longRunKm, longIdx).k, `${gapNote(l)}${conseilLongue(l, { trail: ctx.trail ?? null, minutes: dureeLongue() })}${cycleNote(l)}`),
+            detail: (l: Lang) => PLAN_T[l].longDetail(decoupe(longRunKm, longIdx).e, kmAndTime(decoupe(longRunKm, longIdx).corps, p, l), easyTag, decoupe(longRunKm, longIdx).k, `${gapNote(l)}${conseilLongue(l, { trail: ctx.trail ? { ...ctx.trail, dplusLongueM: longIdx > 2 && ctx.trail.dplusLoinM !== undefined ? ctx.trail.dplusLoinM : ctx.trail.dplusLongueM } : null, minutes: dureeLongue() })}${cycleNote(l)}`),
             why: (l: Lang) => (longueRaccourcie
               // Une sortie longue raccourcie sans explication passe pour une erreur du plan :
               // l'athlète voit un chiffre plus petit que la semaine d'avant et n'en sait rien.

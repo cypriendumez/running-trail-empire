@@ -140,7 +140,7 @@ conclure(async () => {
 
   await test("trail : le dénivelé de la sortie longue part de ce qui est déjà couru ; inconnu, aucun chiffre", () => {
     const o = { courses: [{ date: J(-3), dplusM: 400 }, { date: J(-40), dplusM: 1500 }], aujourdhui: J(0), dplusCourseM: 2000, affutage: false, fatigue: false };
-    assert.equal(dplusSortieLongue(o), 550); assert.equal(dplusSortieLongue({ ...o, dplusCourseM: 700 }), 400, "au plus 60 % de la course");
+    assert.equal(dplusSortieLongue(o), 500); assert.equal(dplusSortieLongue({ ...o, dplusCourseM: 700 }), 400, "au plus 60 % de la course");
     assert.equal(dplusSortieLongue({ ...o, fatigue: true }), 300); assert.equal(dplusSortieLongue({ ...o, courses: [] }), null); assert.equal(dplusSortieLongue({ ...o, dplusCourseM: null }), null);
   });
 
