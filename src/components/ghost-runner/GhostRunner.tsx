@@ -1521,7 +1521,9 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
       statut: enPauseDirect ? d["lv.enPause"] : gpsPerdu ? d["dir.perdu"] : "",
       libelleTemps: d["lv.time"], libelleDistance: d["lb.dist"], libelleAllure: libActuelle, texteSansNouvelles: d["dir.ouvre"],
     });
-  }, [phase, elapsed, currentKm, currentPace, enPauseDirect, gpsPerdu, battement]);
+    // `positionCarte` change à chaque point GPS : à l'arrêt, écran verrouillé, ni la distance ni l'allure
+    // ne bougent, et le temps écrit sur l'écran assombri resterait figé.
+  }, [phase, elapsed, currentKm, currentPace, enPauseDirect, gpsPerdu, battement, positionCarte]);
   // En pause, plus rien ne change : sans ce rappel, l'écran verrouillé dirait au bout de 2 minutes
   // que l'appli ne répond plus, alors qu'elle attend.
   useEffect(() => {

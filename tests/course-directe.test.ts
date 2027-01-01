@@ -63,7 +63,7 @@ test("la page et l'appli iPhone parlent des mêmes champs", () => {
 test("une longue pause ne passe pas pour une appli muette", () => {
   const g = readFileSync("src/components/ghost-runner/GhostRunner.tsx", "utf8");
   assert.match(g, /if \(phase !== "running" \|\| !enPauseDirect\) return;\s*const i = setInterval\(\(\) => setBattement/);
-  assert.match(g, /gpsPerdu, battement\]\);/);
+  assert.match(g, /gpsPerdu, battement, positionCarte\]\);/);
   assert.match(readFileSync("appli/ios/App/App/CourseEnDirect.swift", "utf8"), /etat\.enPause \? Self\.delaiEnPause : Self\.delaiSansNouvelles/);
 });
 
@@ -93,6 +93,20 @@ test("une course finie quitte l'écran verrouillé, et une appli fermée l'avoue
   assert.match(swift, /override public func load\(\) \{\s*enfiler \{ if #available\(iOS 16\.2, \*\) \{ await ActiviteCourse\.terminer\(\) \} \}/, "une course restée d'un lancement précédent tournerait sans fin");
   assert.match(swift, /ActivityContent\(state: etat, staleDate: perimeeA\)/);
   assert.match(nu(`${IOS}/CourseEcran/CourseEcran.swift`), /contexte\.isStale \? contexte\.attributes\.texteSansNouvelles/);
+});
+
+test("écran atténué : le temps envoyé par l'appli, pas le chrono d'iOS (jusqu'à 4 minutes de trop)", () => {
+  const ecran = nu(`${IOS}/CourseEcran/CourseEcran.swift`);
+  const chrono = ecran.slice(ecran.indexOf("struct Chrono: View"), ecran.indexOf("struct Chiffre<"));
+  assert.match(chrono, /@Environment\(\\\.isLuminanceReduced\) private var attenue/);
+  assert.match(chrono, /if fige \|\| etat\.enPause \|\| attenue \{\s*Text\(Self\.texte\(etat\.secondes\)\)\s*\} else \{\s*Text\(timerInterval:/);
+  assert.match(ecran, /Chrono\(etat: etat, fige: contexte\.isStale\)/);
+  assert.equal(ecran.match(/Text\(timerInterval:/g)?.length, 1, "un chrono d'iOS affiché hors de `Chrono` échapperait à la règle");
+  // À l'arrêt, seule la position bouge encore : sans elle, ce temps resterait figé.
+  const ghost = nu("src/components/ghost-runner/GhostRunner.tsx");
+  const envoi = ghost.slice(ghost.indexOf("afficherCourse({"));
+  assert.match(envoi.slice(0, envoi.indexOf("]);") + 3), /\}, \[phase, elapsed, [^\]]*\bpositionCarte\]\);$/);
+  assert.match(ghost, /function montrerPosition\(lat: number, lng: number\) \{\s*setPositionCarte\(\[lat, lng\]\);/);
 });
 
 test("le projet Xcode construit l'extension, l'embarque, et le droit d'afficher est déclaré", () => {
