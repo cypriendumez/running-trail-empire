@@ -96,6 +96,8 @@ const T: Record<Lang, {
 
 /** Le titre français d'un footing remplacé par les consignes : `allegerApresLongue` le reconnaît à lui. */
 export const TITRE_KINE = T.fr.titre;
+/** Le même titre dans chaque langue : les tests s'en servent pour prouver qu'il ne sort pas de l'application. */
+export const TITRES_KINE: Record<Lang, string> = { fr: T.fr.titre, en: T.en.titre, de: T.de.titre, es: T.es.titre, pt: T.pt.titre };
 
 export type ContexteConsignes = {
   consignes: ConsignesKine;

@@ -4129,7 +4129,7 @@ test("le sujet annonce la prochaine séance, pas celle d'aujourd'hui", () => {
   // réception. Et annoncer la séance du jour, déjà faite, serait une information morte.
   const m = mailIn();
   assert.ok(/Demain/.test(m.subject), `sujet sans repère de temps : ${m.subject}`);
-  assert.ok(/Footing en endurance/.test(m.subject), `sujet sans la prochaine séance : ${m.subject}`);
+  assert.ok(/Footing$/.test(m.subject), `sujet sans la prochaine séance : ${m.subject}`);
 });
 test("une séance PASSÉE n'est jamais annoncée comme la prochaine", () => {
   // Il suffit d'un plan calculé hier et d'un envoi ce matin : l'ancienne règle écartait

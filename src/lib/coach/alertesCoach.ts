@@ -14,7 +14,8 @@
 //     7 h, si elle est toujours changée et pas encore courue (`envoyerSeanceEnAttente`).
 //  ⚠️ AUCUNE DONNÉE DE SANTÉ DANS LE TEXTE : Apple lit le texte des notifications de l'appli, et la
 //     politique de confidentialité promet « ta prochaine séance, et ton prénom », jamais de donnée de
-//     santé. On n'écrit donc ni la nuit, ni la VFC, ni le ratio : le tableau de bord explique.
+//     santé. On n'écrit donc ni la nuit, ni la VFC, ni le ratio : le tableau de bord explique. Et la
+//     séance se nomme par son TYPE (`lib/notify/nomNeutre`), jamais par son titre.
 //  ⚠️ JAMAIS DEUX FOIS LA MÊME : l'état du coach garde le jour de la dernière séance annoncée (une par
 //     jour au plus) et celui de la dernière alerte de charge ; une notification tentée est notée, qu'un
 //     appareil l'ait reçue ou non.
@@ -26,6 +27,7 @@ import { decaleJour, ecartJours } from "@/lib/streak/compute";
 import { aujourdhui, FUSEAU_DEFAUT, fuseauOuDefaut } from "@/lib/time/fuseau";
 import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import type { ChargePush } from "@/lib/push/envoyer";
+import { nomsNeutres } from "@/lib/notify/nomNeutre";
 import { recalageDeLaNuit, type RecalageNuit } from "./planDuMatin";
 
 /** Rien n'est envoyé avant 7 h ni à partir de 21 h. */
@@ -107,8 +109,8 @@ export async function alertesDuCoach(
     fuseau?: string;
     /** La séance du jour avant et après ce passage (`recalageDeLaNuit`), ou null. */
     changeDuJour: RecalageNuit | null;
-    /** Le titre de la séance du jour dans chaque langue (le plan est canonique en français). */
-    titres?: Partial<Record<Lang, string>>;
+    /** Le ou les types canoniques des séances du jour : la notification ne nomme QUE le type. */
+    typesDuJour?: readonly (string | null | undefined)[];
     etatAvant: unknown;
     appUrl?: string;
     envoyer?: Envoyer;
@@ -152,7 +154,7 @@ export async function alertesDuCoach(
 
   if (change) delete marques.seanceEnAttente;
   if (change && seanceAAnnoncer(change, avant.seancePrevenue, couru)) {
-    const titre = (opts.titres?.[lang] ?? change.apres ?? "").trim();
+    const titre = nomsNeutres(opts.typesDuJour ?? [], lang);
     // Marquée AVANT l'envoi : une exception après coup ne doit pas la faire renvoyer.
     marques.seancePrevenue = { jour: change.jour, apres: change.apres! };
     await envoyer(opts.userId, { title: textes.seanceTitre, body: textes.seanceCorps.replace("{titre}", titre), url, tag: "seance-changee" }).catch(rate(admin, opts.userId));
@@ -195,7 +197,7 @@ export async function envoyerSeanceEnAttente(
   }
   const p = prof.data as { notif_coach?: boolean | null; preferred_language?: string | null } | null;
   const lang = langueDe(p?.preferred_language);
-  const lignes = (prevues.data ?? []) as { title?: string | null; data?: { i18n?: Partial<Record<Lang, { title?: string }>> } | null }[];
+  const lignes = (prevues.data ?? []) as { title?: string | null; data?: { sessionType?: string | null } | null }[];
   const change = recalageDeLaNuit(attente.jour, [{ date: attente.jour, title: attente.avant }], lignes.map((l) => ({ date: attente.jour, title: String(l.title ?? "") })), null);
   const part = !!p?.notif_coach && seanceAAnnoncer(change, seancePrevenue, (courues.data ?? []).length > 0);
 
@@ -209,7 +211,7 @@ export async function envoyerSeanceEnAttente(
     return false;
   }
   if (!part || !reserve?.length) return false;
-  const titre = lignes.map((l) => String((lang === "fr" ? null : l.data?.i18n?.[lang]?.title) ?? l.title ?? "").trim()).filter(Boolean).join(" + ");
+  const titre = nomsNeutres(lignes.map((l) => l.data?.sessionType), lang);
   const textes = TEXTES_ALERTES[lang];
   await (opts.envoyer ?? ENVOI_REEL)(opts.userId, { title: textes.seanceTitre, body: textes.seanceCorps.replace("{titre}", titre), url: adresse(opts.appUrl), tag: "seance-changee" }).catch(rate(admin, opts.userId));
   return true;

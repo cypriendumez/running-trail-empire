@@ -1052,12 +1052,10 @@ export async function autoCoachForUser(
   // séance du jour changée, charge qui monte trop vite. Passages AUTOMATIQUES seulement (`alertes`,
   // posé par la synchro et le plan du matin) : après une action du coureur, il voit déjà le changement.
   // Les marques (dernière séance annoncée, dernière alerte de charge) sont recopiées à chaque passage.
-  const titresDuJour = Object.fromEntries((["fr", "en", "de", "es", "pt"] as const).map((l) => [l,
-    aEcrire.filter((d) => d.date === today).map((d) => (l === "fr" ? d.title : d.i18n?.[l]?.title ?? d.title).slice(0, 80)).join(" + ")]));
   // ⚠️ État précédent illisible : pas d'alerte, ses marques anti-répétition sont inconnues.
   const marquesAlertes = premium && !dayZeroFrozen && opts.alertes === true && !ePrevState
     ? await alertesDuCoach(admin, {
-        userId, jour: today, fuseau: ctx.fuseau, etatAvant: prevState?.data, titres: titresDuJour,
+        userId, jour: today, fuseau: ctx.fuseau, etatAvant: prevState?.data, typesDuJour: aEcrire.filter((d) => d.date === today).map((d) => d.type),
         changeDuJour: planAvant ? recalageDeLaNuit(today, planAvant, aEcrire.map((d) => ({ date: d.date, title: d.title.slice(0, 80) })), ctx.readiness.level) : null,
       }).catch(async (e: unknown) => {
         await journaliserEchecUneFois(admin, { source: "alertes-coach", userId, message: `Alertes du coach non envoyées (exception) : ${causeStable(e)}` });
