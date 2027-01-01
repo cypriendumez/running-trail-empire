@@ -1270,6 +1270,47 @@ async function main() {
     }
   });
 
+  await test("le manifeste, la fiche et les réponses publiées chez Apple (01/01/2027) disent la même chose, finalités comprises", () => {
+    // Relevé dans App Store Connect après publication. F = Fonctionnement, P = Personnalisation, S = Statistiques, M = marketing.
+    const PUBLIE: Record<string, [ligneFiche: string, finalites: string]> = {
+      Name: ["Coordonnées : nom", "F"], EmailAddress: ["Coordonnées : adresse e-mail", "FM"],
+      Health: ["Santé et forme : santé", "FP"], Fitness: ["Santé et forme : forme", "FP"],
+      PreciseLocation: ["Position : position précise", "FP"], CoarseLocation: ["Position : position approximative", "FP"],
+      SensitiveInfo: ["Informations sensibles", "FP"], Contacts: ["Contacts", "F"],
+      PhotosorVideos: ["Contenu utilisateur : photos", "F"], CustomerSupport: ["Contenu utilisateur : assistance", "F"],
+      EmailsOrTextMessages: ["Contenu utilisateur : e-mails ou SMS", "F"], OtherUserContent: ["Contenu utilisateur : autre", "F"],
+      UserID: ["Identifiants : identifiant d'utilisateur", "FS"], DeviceID: ["Identifiants : identifiant d'appareil", "F"],
+      PurchaseHistory: ["Achats : historique d'achats", "FS"], OtherDiagnosticData: ["Diagnostic : autres données de diagnostic", "F"],
+      OtherDataTypes: ["Autres données", "FP"],
+    };
+    const LETTRES: [lettre: string, apple: string, fiche: RegExp][] = [
+      ["F", "AppFunctionality", /Fonctionnement de l'app/], ["P", "ProductPersonalization", /Personnalisation du produit/],
+      ["S", "Analytics", /Statistiques/], ["M", "DeveloperAdvertising", /marketing du développeur/],
+    ];
+    const attendu = Object.fromEntries(Object.entries(PUBLIE).map(([t, [, f]]) => [t, [...f].sort().join("")]));
+    const manifeste = Object.fromEntries(dictsDe(readFileSync(MANIFESTE, "utf8").replace(/<!--[\s\S]*?-->/g, ""), "NSPrivacyCollectedDataTypes").map((d) => [
+      /<string>NSPrivacyCollectedDataType([^<]+)<\/string>/.exec(d)?.[1] ?? "?",
+      [...d.matchAll(/<string>NSPrivacyCollectedDataTypePurpose([^<]+)<\/string>/g)]
+        .map((m) => LETTRES.find((l) => l[1] === m[1])?.[0] ?? `?${m[1]}`).sort().join(""),
+    ]));
+    assert.deepEqual(manifeste, attendu, "le manifeste ne dit plus ce qui est publié dans App Store Connect : corriger les deux ensemble");
+    const fiche = readFileSync("appli/store/fiche-app-store.md", "utf8");
+    const section = fiche.slice(fiche.indexOf("## 7. Confidentialité"), fiche.indexOf("\n## 8"));
+    const lignes = section.split("\n").filter((l) => l.startsWith("| ") && !l.startsWith("| Catégorie")).map((l) => l.split(" | "));
+    assert.equal(lignes.length, Object.keys(PUBLIE).length, "le tableau de la section 7 n'a plus autant de lignes que le formulaire publié");
+    for (const [t, [titre]] of Object.entries(PUBLIE)) {
+      const ligne = lignes.find((l) => l[0].slice(2).startsWith(titre));
+      assert.ok(ligne, `${t} : aucune ligne « ${titre} » dans la section 7`);
+      // Ce qui est entre parenthèses est un commentaire, pas une finalité déclarée.
+      const cellule = ligne[ligne.length - 1].replace(/\([^)]*\)/g, "");
+      const lues = LETTRES.filter((l) => l[2].test(cellule)).map((l) => l[0]).sort().join("");
+      const reste = LETTRES.reduce((c, l) => c.replace(l[2], ""), cellule.replace("Publicité ou ", ""));
+      assert.match(reste, /^[\s|]*(et[\s|]*)?$/, `${t} : finalité de la section 7 inconnue du formulaire publié (« ${reste.trim()} »)`);
+      assert.equal(ligne[ligne.length - 2].trim(), "oui", `${t} : la section 7 ne le dit plus lié au compte`);
+      assert.equal(lues, attendu[t], `${t} : la section 7 n'annonce pas les mêmes finalités que le formulaire publié`);
+    }
+  });
+
   await test("le manifeste déclare l'API à motif requis réellement appelée (UserDefaults, module d'achat RevenueCat) et rien d'autre", () => {
     // Relu dans les sources iOS des modules installés par appli/package.json (17/12/2026) :
     // seul PurchasesHybridCommon 19.12.0 (dépendance de @revenuecat/purchases-capacitor 13.7.4,

@@ -5,8 +5,10 @@ validation, aide d'App Store Connect, inscription au programme, abonnements) et 
 **Dernière revue : 22/12/2026** (audit complet avant l'inscription, branche
 `feat/appstore-ecran-verrouille`) : ce qui est daté du 22/12/2026 n'est ni fusionné ni en ligne ; le
 reste l'est (production `5d54fdb3`, lue dans `pacevo.fr/version.json` le 22/12/2026).
-**Rien n'est saisi chez Apple** : le compte développeur n'existe pas encore. Ce fichier prépare
-ce qu'il faudra coller dans App Store Connect, et note ce qui reste à trancher. Chaque texte est
+**Saisi chez Apple au 01/01/2027** : le compte développeur, l'appli, les deux abonnements (créés,
+pas soumis), la classification 18+, la déclaration « pas un dispositif médical » et les étiquettes
+de confidentialité (publiées, section 7). Rien n'est envoyé en examen. Ce fichier prépare le reste
+de ce qu'il faudra coller dans App Store Connect, et note ce qui reste à trancher. Chaque texte est
 donné avec la limite d'Apple.
 
 Les textes décrivent l'application telle qu'elle est (droits par formule : `src/lib/billing/access.ts`,
@@ -561,9 +563,11 @@ créer chaque abonnement à l'intérieur du groupe.
 
 ## 7. Confidentialité de l'app (les « étiquettes » de la fiche)
 
-Brouillon tiré de la politique de confidentialité du site (`src/app/legalI18n.ts`, §2 à §5,
-relue le 18/12/2026) et du code. À relire ligne par ligne dans le formulaire d'Apple, dont les
-catégories ne recoupent pas exactement les nôtres. Les réponses couvrent aussi ce que collectent
+**Publié dans App Store Connect le 01/01/2027** : les 17 types du tableau, tous liés au compte, sans
+suivi. Toute modification ici se reporte aussi dans le formulaire, et se publie de nouveau.
+
+Tiré de la politique de confidentialité du site (`src/app/legalI18n.ts`, §2 à §5,
+relue le 18/12/2026) et du code (recontrôlé le 01/01/2027). Les réponses couvrent aussi ce que collectent
 les services intégrés (RevenueCat). **Le formulaire d'App Store Connect et le manifeste de
 l'appli (`appli/ios/App/App/PrivacyInfo.xcprivacy`) doivent dire la même chose** : chaque ligne du tableau ci-dessous a son
 type dans le manifeste, lié au compte, sans suivi, avec les mêmes finalités
@@ -572,37 +576,39 @@ inversement.
 
 **Suivi publicitaire (« tracking ») : non.** Aucune régie, aucun traceur tiers, aucun
 identifiant publicitaire. Il n'y a pas de question à part sur l'identifiant publicitaire (IDFA) :
-il se déclare ici, dans « Identifiants : identifiant d'appareil », à laisser vide. La mesure
+Pacevo ne le lit pas. La ligne « Identifiants : identifiant d'appareil » ne couvre que le jeton de
+notification, sans suivi. La mesure
 d'audience est faite maison, sans cookie.
 
 | Catégorie d'Apple | Ce que Pacevo collecte | Liée au compte | Finalité |
 |---|---|---|---|
 | Coordonnées : nom | Prénom ou pseudo du compte | oui | Fonctionnement de l'app |
 | Coordonnées : adresse e-mail | Compte ; lettre et annonces de Pacevo à qui s'y inscrit | oui | Fonctionnement de l'app et Publicité ou marketing du développeur |
-| Santé et forme : santé | FC de repos et max, VFC, sommeil, poids et pesées, bilan du matin (fatigue, jambes, stress), douleurs déclarées et leur évolution, consignes du kiné et note santé, questionnaire d'aptitude ; **phase du cycle menstruel** si la synchro du cycle est activée (`is_female_cycle_sync`) ; **objectifs du mode poids** s'il est activé (poids visé, calories et protéines calculées) | oui | Fonctionnement de l'app |
-| Santé et forme : forme | Séances (distance, durée, allure, dénivelé, cadence, puissance), ressenti après une séance, tests de lactate saisis | oui | Fonctionnement de l'app |
-| Position : position précise | Tracé GPS d'une sortie enregistrée au téléphone (y compris écran verrouillé, avec la seule autorisation « Pendant l'utilisation ») ; point de départ de la dernière sortie importée, gardé au profil pour la météo du plan et les courses « autour de moi » ; **suivi en direct** si le coureur le partage : sa position part en temps réel, par Supabase Realtime, à **toute personne qui a le lien** (le canal ne la garde pas et se ferme à l'arrêt du partage) | oui | Fonctionnement de l'app |
-| Position : position approximative | (1) Position arrondie au centième de degré (environ 1 km) envoyée pour la météo (`/api/meteo`, puis MET Norway) et pour trier les parcours (`/api/parcours?near=`), non conservée par Pacevo ; et, par le serveur, à l'API Géo de l'État pour le nom de la commune. La mesure d'audience (et son pays déduit de l'adresse IP) ne tourne pas dans l'appli depuis le 22/12/2026 | oui | Fonctionnement de l'app |
-| Informations sensibles | Antécédents déclarés au questionnaire d'aptitude (cardiaques, grossesse, mort subite dans la famille) | oui | Fonctionnement de l'app |
-| Contacts | Contact d'urgence facultatif (nom, téléphone d'un tiers). La recherche d'amis par le carnet d'adresses n'existe pas sur iPhone : elle passe par le sélecteur de contacts du navigateur, absent de Safari (le site le dit, `AjouterAmis.tsx`) ; la fiche Google Play, elle, la déclare | oui | Fonctionnement de l'app |
+| Santé et forme : santé | FC de repos et max, VFC, sommeil, poids et pesées, bilan du matin (fatigue, jambes, stress), douleurs déclarées et leur évolution, consignes du kiné et note santé, questionnaire d'aptitude ; **phase du cycle menstruel** si la synchro du cycle est activée (`is_female_cycle_sync`) ; **objectifs du mode poids** s'il est activé (poids visé, calories et protéines calculées) | oui | Fonctionnement de l'app et Personnalisation du produit |
+| Santé et forme : forme | Séances (distance, durée, allure, dénivelé, cadence, puissance), ressenti après une séance, tests de lactate saisis | oui | Fonctionnement de l'app et Personnalisation du produit |
+| Position : position précise | Tracé GPS d'une sortie enregistrée au téléphone (y compris écran verrouillé, avec la seule autorisation « Pendant l'utilisation ») ; point de départ de la dernière sortie importée, gardé au profil pour la météo du plan et les courses « autour de moi » ; **suivi en direct** si le coureur le partage : sa position part en temps réel, par Supabase Realtime, à **toute personne qui a le lien** (le canal ne la garde pas et se ferme à l'arrêt du partage) | oui | Fonctionnement de l'app et Personnalisation du produit |
+| Position : position approximative | (1) Position arrondie au centième de degré (environ 1 km) envoyée pour la météo (`/api/meteo`, puis MET Norway) et pour trier les parcours (`/api/parcours?near=`), non conservée par Pacevo ; et, par le serveur, à l'API Géo de l'État pour le nom de la commune. La mesure d'audience (et son pays déduit de l'adresse IP) ne tourne pas dans l'appli depuis le 22/12/2026 | oui | Fonctionnement de l'app et Personnalisation du produit |
+| Informations sensibles | Antécédents déclarés au questionnaire d'aptitude (cardiaques, grossesse, mort subite dans la famille) | oui | Fonctionnement de l'app et Personnalisation du produit |
+| Contacts | Contact d'urgence facultatif (nom, téléphone d'un tiers) ; abonnements entre coureurs et comptes bloqués (le « graphe social » d'Apple). La recherche d'amis par le carnet d'adresses n'existe pas sur iPhone : elle passe par le sélecteur de contacts du navigateur, absent de Safari (le site le dit, `AjouterAmis.tsx`) ; la fiche Google Play, elle, la déclare | oui | Fonctionnement de l'app |
 | Contenu utilisateur : photos | Photo de profil, photos de séance et de publication, pièces jointes des messages | oui | Fonctionnement de l'app |
 | Contenu utilisateur : assistance | Questions posées à l'assistant d'aide | oui | Fonctionnement de l'app |
 | Contenu utilisateur : e-mails ou SMS (« Emails or Text Messages ») | Messages privés entre coureurs | oui | Fonctionnement de l'app |
 | Contenu utilisateur : autre | Publications, commentaires, avis, parcours partagés, signalements | oui | Fonctionnement de l'app |
 | Identifiants : identifiant d'utilisateur | Identifiant du compte, transmis aussi à RevenueCat pour rattacher les achats | oui | Fonctionnement de l'app et Statistiques (« Analytics ») |
+| Identifiants : identifiant d'appareil | Jeton de notification de l'iPhone (APNs), gardé dans `push_natifs` | oui | Fonctionnement de l'app |
 | Achats : historique d'achats | Formule d'abonnement en cours ; l'historique d'achats de l'appli est tenu par RevenueCat (et Apple), Pacevo ne garde que la formule | oui | Fonctionnement de l'app et Statistiques (« Analytics » : RevenueCat demande de cocher les deux) |
 | Diagnostic : autres données de diagnostic | Journal d'erreurs du serveur (`error_logs`), rapports d'erreur du navigateur (`/api/log-error`) et de la CSP, rattachés au compte quand l'erreur le concerne | oui | Fonctionnement de l'app |
-| Autres données | Âge, sexe, taille, chaussures, objectifs de course, records déclarés, PPS | oui | Fonctionnement de l'app |
+| Autres données | Âge, sexe, taille, chaussures, objectifs de course, records déclarés, PPS | oui | Fonctionnement de l'app et Personnalisation du produit |
 
 **Jeton de notification (APNs).** Les notifications gardent un jeton d'appareil, lié au compte
 (table `push_natifs`, créée en production le 03/12/2026), pour la seule finalité Fonctionnement
-de l'app ; Apple le reçoit avec le texte de la notification « plan prêt » (prochaine séance et
-prénom, jamais de donnée de santé). Le manifeste (17/12/2026) ne le déclare **pas** comme
-« Identifiants : identifiant d'appareil » : ce jeton est propre à l'appli et ne sert ni au
-suivi ni à reconnaître l'appareil. Apple ne tranche pas ce cas : si, en remplissant le
-formulaire, on choisit de le déclarer (la réponse la plus prudente), l'ajouter aussi au
-manifeste (`NSPrivacyCollectedDataTypeDeviceID`, lié au compte, Fonctionnement de l'app), pour
-que les deux disent la même chose.
+de l'app ; Apple le reçoit avec le texte des notifications (plan prêt, séance changée, charge). Apple ne cite pas ce jeton dans sa définition de
+l'« identifiant d'appareil », mais y range tout identifiant propre à un appareil : il est
+déclaré depuis le 01/01/2027, réponse la plus prudente, dans le formulaire et dans le manifeste.
+
+**Personnalisation du produit.** Apple la définit comme l'adaptation de ce que voit l'utilisateur
+(recommandations, suggestions). Le plan construit sur la santé, les séances, les antécédents,
+l'âge et les objectifs en relève, comme les courses et parcours triés par position.
 
 **Ce qui est en ligne** (vérifié le 18/12/2026, commit servi `716d8558`) : la demande de
 position de la météo expliquée avant la fenêtre du système (règle 5.1.1 : « Autoriser » d'abord,
@@ -866,7 +872,7 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
 - [x] Type de compte Apple tranché : particulier (choix du 03/12/2026, section 1, règle 5.1.1(ix)).
 - [x] Rendez-vous « Meet with Apple » : facultatif, seulement en cas de refus sur la règle 5.1.1(ix) (décidé le 22/12/2026).
 - [x] Première compilation réussie du projet iPhone : le contrôle du flux GitHub (compilation et lancement dans un simulateur d'iPhone) est au vert depuis le 03/12/2026, dernier passage le 17/12/2026 (branche `fix/nuit-17-12`, fusionnée dans `main`). Les changements de la branche `fix/appstore-18-12` (manifeste de confidentialité, signature de l'archive, « Pendant l'utilisation ») n'ont pas encore eu le leur : il partira avec leur pull request.
-- [ ] Compte Apple Developer, accords, banque, statut de commerçant et son justificatif.
+- [ ] Compte Apple Developer (actif), accords, banque ; statut de commerçant et son justificatif : en attente chez Apple au 01/01/2027.
 - [ ] Nom de la fiche accepté par Apple. Aucune marque de montre dans la description (section 1).
 - [x] Notifications natives et GPS écran verrouillé branchés dans le code (03/12/2026, section 12, première ligne).
 - [ ] Capacité Push Notifications cochée, clé APNs posée sur Vercel (section 11, étapes 7 et 10). La table `push_natifs` existe (créée par Cyprien le 03/12/2026).
@@ -875,7 +881,7 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
 - [x] Filtre des insultes étendu aux messages privés, aux clubs, aux défis, au nom saisi à l'inscription et aux profils (03/12/2026 ; pour le profil, verdict du serveur mais écriture depuis la page, section 12, règle 1.2).
 - [x] Lien direct vers la gestion des abonnements d'Apple sur l'écran de suppression du compte (03/12/2026, règle 5.1.1(v)).
 - [ ] Demande d'accès à l'API App Store Connect acceptée, clé posée dans GitHub (section 11, étape 8).
-- [ ] Abonnements créés chez Apple (disponibilité par pays comprise), clé d'achat intégré et réglages de RevenueCat (webhook production et bac à sable, restauration), clés posées sur Vercel, vente ouverte (section 6).
+- [ ] Abonnements chez Apple (créés le 01/01/2027, France seulement, pas soumis), clé d'achat intégré et réglages de RevenueCat (webhook production et bac à sable, restauration), clés posées sur Vercel, vente ouverte (section 6).
 - [x] RevenueCat et Apple nommés dans la politique de confidentialité, Apple parmi les destinataires (encaissement et notifications) sans être qualifié de sous-traitant ; achats de l'appli ajoutés aux données collectées (03/12/2026, section 6). En ligne (vérifié le 18/12/2026). La demande d'effacement à RevenueCat à la suppression du compte : en ligne depuis la branche `fix/appstore-18-12`, fusionnée.
 - [x] Garde contre le double abonnement, site et appli (03/12/2026, section 6).
 - [x] Mentions d'Android de l'agenda et de la boutique retirées sur iPhone (03/12/2026).
@@ -889,7 +895,8 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
 - [ ] Captures d'écran aux deux tailles (section 5).
 - [ ] Essai complet par TestFlight sur un vrai iPhone et sur un iPad, connexion (contrôle anti-robot) comprise.
 - [ ] Notes d'examen : les appareils essayés (à compléter par Cyprien après TestFlight).
-- [ ] Manifeste de confidentialité (`PrivacyInfo.xcprivacy`) et formulaire « Confidentialité de l'app » d'App Store Connect identiques (section 7) ; le manifeste est prêt.
+- [x] Manifeste de confidentialité (`PrivacyInfo.xcprivacy`) et formulaire « Confidentialité de l'app » d'App Store Connect identiques (section 7, formulaire publié le 01/01/2027).
+- [ ] Une construction neuve avec ce manifeste : la 13.1, sur TestFlight, porte encore l'ancien (sans identifiant d'appareil ni personnalisation). Ne pas soumettre la 13.1.
 - [x] Textes en allemand, en espagnol et en portugais (03/12/2026 ; une relecture par quelqu'un dont c'est la langue reste conseillée).
 
 ### Ce que seul Cyprien peut faire (liste du 18/12/2026)
@@ -897,7 +904,7 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
 Rien de ceci ne peut être fait par une session ou une routine : un compte, une signature, une
 clé secrète ou une écriture en production.
 
-1. **Compte Apple Developer de particulier** (99 USD par an, section 11, étapes 1 à 6), et,
+1. **Fait : compte actif.** **Compte Apple Developer de particulier** (99 USD par an, section 11, étapes 1 à 6), et,
    seulement en cas de refus, le rendez-vous **« Meet with Apple »**, sur la règle 5.1.1(ix)
    (section 1).
 2. **Facturation de Gemini** (projet Google de `GEMINI_API_KEY`) : aujourd'hui sur le quota
@@ -910,7 +917,7 @@ clé secrète ou une écriture en production.
    consommation nommé (convention à signer début janvier, avant le 14/01/2027), début d'activité
    le 01/01/2027 (`DEBUT_ACTIVITE`), et jour d'ouverture choisi par Cyprien (`OUVERTURE_VENTE`,
    non choisi au 22/12/2026). Sans elle, pas de bouton d'achat, donc pas de soumission.
-4. **Les deux abonnements chez Apple**, la clé d'achat intégré, le compte **RevenueCat**
+4. **Les deux abonnements chez Apple** (créés le 01/01/2027, pas soumis), la clé d'achat intégré, le compte **RevenueCat**
    (section 6), puis `NEXT_PUBLIC_REVENUECAT_IOS` et `REVENUECAT_WEBHOOK_SECRET` sur Vercel.
 5. **Notifications** : la clé APNs (`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_KEY_P8` sur Vercel) et,
    avant de les activer, la **décision sur la garantie du transfert** à Apple (section 6,
@@ -929,7 +936,7 @@ clé secrète ou une écriture en production.
    « DEVICES TESTED » des notes d'examen.
 10. **Les captures** (section 5), sur un compte Premium distinct, relié à une montre, sans
     donnée réelle ni prix.
-11. **Le nouveau questionnaire d'âge d'Apple** (2026 : « Shared Location », « Dating and
+11. **Fait le 01/01/2027.** **Le nouveau questionnaire d'âge d'Apple** (2026 : « Shared Location », « Dating and
     Relationships »), à remplir **avant le 12/01/2027** (section 8).
-12. **Les étiquettes de confidentialité** dans App Store Connect (section 7), identiques au
+12. **Fait le 01/01/2027.** **Les étiquettes de confidentialité** dans App Store Connect (section 7), identiques au
     manifeste de l'appli.
