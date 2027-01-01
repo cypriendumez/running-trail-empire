@@ -91,6 +91,7 @@ import { absencesDe, dateAbsence, jourDeRecourse, jourDeRetour, joursDeLAbsence,
 import { joursDeCourse as fixerJoursDeCourse } from "@/lib/coach/joursDeCourse";
 import { choixSansObjectif, datesBloquees, departAVenir, joursLibres, partDesJoursLibres, TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
 import type { PausesSeance } from "@/lib/activities/pauses";
+import { courseAuCatalogue, estTrail, surSentier } from "@/lib/coach/courseCatalogue";
 import { DECALAGE_TOLERE_JOURS, estQualitePrescrite, joursDeplaces, joursTenus, qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
 import { phaseDeSemaine, specifiqueEnTete, semainesAffutage, partAffutage, allegementDuBloc } from "@/lib/coach/phase";
 import { lireSeancesVma, derniereBlessureDeclaree, derniereBlessureNonGuerie } from "@/lib/dashboard/seancesVma";
@@ -486,7 +487,7 @@ export type AthleteContext = {
    *  que l'allure visée, sinon `null`. Optionnel : les contextes sérialisés avant le 21/12/2026 ne l'ont pas. */
   allureCourse?: { pace: string | null; ramenee: boolean; depart?: string | null; /** Chrono visé hors de portée aujourd'hui (`ecartObjectif`). */ ecart?: { visee: string } & EcartObjectif };
   /** Objectif trail : le D+ à viser sur la sortie longue, ou `null` quand on ne sait pas le chiffrer. */
-  trail?: { dplusLongueM: number | null };
+  trail?: { dplusLongueM: number | null; /** Le même, pour une sortie longue posée après J+2. */ dplusLoinM?: number | null; /** Faux : une route qui monte. */ sentier?: boolean };
   /**
    * Les cibles de FC MESURÉES de l'athlète (`ciblesFcAthlete`) : battements envoyés à la
    * montre pour l'endurance et la récupération, et plafond au-delà duquel un footing compte
@@ -1581,9 +1582,18 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // La MÊME règle que l'étiquette affichée sous le nom (lib/running/niveau). VMA inconnue :
   // le coach la traite en débutant, l'écran dit « à évaluer » — il ne l'invente pas.
   const libLevel: Level = niveauDeVma(vma) ?? "debutant";
-  const libGoal: Goal = !objective ? "general"
-    : (/trail|utmb|ultra|vertical|\bkv\b|montagne/i.test(objective.race) || (objective.distanceKm ?? 0) > 45) ? ((objective.distanceKm ?? 0) > 60 ? "ultra" : "trail")
+  // Un défi personnel n'est pas au catalogue : un homonyme le même jour y serait pris pour lui.
+  const courseCible = objective && estOfficielle(objective) ? await courseAuCatalogue(sb, objective) : null;
+  const dplusCourse = courseCible ? num(courseCible.elevation_gain_m) : null;
+  const dplusConnu = Number(dplusCourse) > 0; // 0 est la valeur par défaut de la colonne, pas une mesure.
+  const trailPlat = dplusConnu && Number(dplusCourse) < 15 * (objective?.distanceKm ?? 0);
+  const butDe = (trail: boolean): Goal => !objective ? "general"
+    : trail ? ((objective.distanceKm ?? 0) > 60 ? "ultra" : "trail")
     : (objective.distanceKm ?? 99) <= 5 ? "5k" : (objective.distanceKm ?? 99) <= 10 ? "10k" : (objective.distanceKm ?? 99) <= 21.5 ? "semi" : "marathon";
+  const libGoal: Goal = butDe(estTrail(objective?.race, objective?.distanceKm, courseCible));
+  // ⚠️ LE CATALOGUE CHANGE QUELLE SÉANCE EST POSÉE, JAMAIS COMBIEN (@HeadCoach, 01/01/2027) : le marathon retire une séance dure, « le volume
+  // prime », pas le trail. Un coureur de 20 km par semaine, reconnu en trail de 42 km, en gagnait une qu'il n'avait pas.
+  const butBudget: Goal = butDe(estTrail(objective?.race, objective?.distanceKm, null));
 
   // Phase de périodisation (selon l'échéance) → oriente l'emphase des séances.
   const phase = objective?.raceDate && weeksToRace != null
@@ -1760,7 +1770,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const allureCourse = ramenee != null ? enAllure(ramenee) : goalPace;
   const departSec = allureDepartSec(objective, vma);
   const raceShort = objective?.race ? objective.race.replace(/\s*\d{4}.*$/, "").trim() : null;
-  const isShortGoal = libGoal === "5k" || libGoal === "10k" || libGoal === "semi";
+  const isShortGoal = butBudget === "5k" || butBudget === "10k" || butBudget === "semi";
   // Budget de qualité de base selon le niveau.
   // ── ÉCONOMIE DE COURSE & RÉCUPÉRATION CARDIAQUE ─────────────────────────────
   // Deux signaux qui bougent AVANT le chrono. On ne regarde pas la valeur absolue mais
@@ -2316,7 +2326,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // la charge comptée deux fois (ratio ET TSB) et le plancher de préparation qui ne
   // s'appliquait jamais en cas de fatigue. Voir l'en-tête du module.
   const entreeQualite: Parameters<typeof computeQualityBudget>[0] = {
-    level: libLevel, goal: libGoal, phase, noHistory, pains,
+    level: libLevel, goal: butBudget, phase, noHistory, pains,
     // Ce qu'on a VU, pas ce qui a été déclaré : le budget de qualité ne peut pas
     // dépasser ce que l'historique observé justifie.
     departDeclare: p?.km_semaine_declare != null,
@@ -2680,6 +2690,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // osseuse et tendineuse n'a rien de comparable entre 65 et 110 kg.
   const antecedents = Array.isArray(p?.injury_zones) ? (p.injury_zones as unknown[]).map(String) : [];
   /** Fracture de fatigue ou première année : jamais de volume tenu malgré une douleur. L'antécédent au tibia, lui, n'empêche pas de tenir pour un genou. */
+  /** Ce qui ne passera pas d'une semaine à l'autre : cadre de santé, course à la sensation, effort maximal déconseillé, fracture de fatigue passée. */
+  const santeDurable = cadre != null || sensation || noMaxEffort || antecedents.includes("fracture_fatigue");
   const jamaisTenir = (runYears != null && runYears < 1) || antecedents.includes("fracture_fatigue") || !!weightLoss && weightLoss.rules.maxWeeklyProgressPct < 10;
   const growthBase = (runYears != null && runYears < 1) || antecedents.includes("fracture_fatigue") || antecedents.includes("tibia") ? 1.05 : 1.10;
   const progressionMax = weightLoss ? Math.min(growthBase, 1 + weightLoss.rules.maxWeeklyProgressPct / 100) : growthBase;
@@ -2852,7 +2864,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // Après une très longue course, la plus longue sortie DITE à l'inscription ne vaut plus : on repart de ce qu'il a couru depuis.
   const derniereAPart = declare ? coursesLues.filter(aPart).reduce((m, w) => (jourDe(w) > m ? jourDe(w) : m), "") : "";
   const longueDepuisKm = derniereAPart ? plusLongueSortieKm(courses, decaleJour(derniereAPart, 1), todayStr) : 0;
-  const longueRecenteKm = bikeLong ? 0 : longueDepuisKm > 0 ? longueDepuisKm : Math.max(plusLongueSortieKm(courses, decaleJour(todayStr, -SAUT_JOURS), todayStr), declare?.longueKm ?? 0);
+  const plusLongue30Km = plusLongueSortieKm(courses, decaleJour(todayStr, -SAUT_JOURS), todayStr);
+  const longueRecenteKm = bikeLong ? 0 : longueDepuisKm > 0 ? longueDepuisKm : Math.max(plusLongue30Km, declare?.longueKm ?? 0);
   /** L'allure moyenne qu'il court vraiment (28 derniers jours) : sert à compter, jamais affichée. Elle existe même sans VMA. */
   const allureVecue = (() => {
     const s = courses.filter((w) => jourDe(w) > decaleJour(todayStr, -28) && (w.distance_km ?? 0) > 0 && (w.duration_seconds ?? 0) > 0);
@@ -3073,8 +3086,11 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const qCote = quali("VMA", pickT<(l: Lang) => string>([
     (l) => QUALITE_T[l].cotesCourtes(prog(8)),
     (l) => QUALITE_T[l].cotesMoyennes(prog(6)),
-    (l) => QUALITE_T[l].cotesLongues(prog(4)),
-    (l) => QUALITE_T[l].cotesDescente(prog(4)),
+    // Un antécédent de genou : des montées de 45 s au plus, ni longue côte ni descente travaillée (@HeadCoach, 01/01/2027 ; choix de Pacevo).
+    ...(antecedents.includes("genou") ? [] : [
+      (l: Lang) => QUALITE_T[l].cotesLongues(prog(4)),
+      (l: Lang) => QUALITE_T[l].cotesDescente(prog(4)),
+    ]),
   ]));
   // MARATHON, SEMAINES D'AFFÛTAGE (@HeadCoach, 26/12/2026) : un rappel d'allure en répétitions, au plus un cinquième de la
   // semaine et 8 km. « 40 min d'un seul tenant » sortait à dix jours du départ.
@@ -3092,7 +3108,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   if (libGoal === "5k" || libGoal === "10k") menu = [qVMA, qSpec, qSeuil];
   else if (libGoal === "semi") menu = [qSeuil, qSpec, qVMA];
   else if (libGoal === "marathon") menu = [qSeuil, qMara, qVMA];
-  else if (libGoal === "trail" || libGoal === "ultra") menu = [qCote, qSeuil, qVMA];
+  else if (libGoal === "trail" || libGoal === "ultra") menu = trailPlat ? [qSeuil, qVMA, qCote] : [qCote, qSeuil, qVMA]; // Un trail presque plat (même seuil que `jourJ`) n'appelle pas de côtes en premier.
   else menu = [qVMA, qSeuil, qSpec];
   // LE DÉNIVELÉ DÉCLARÉ décide de la place des côtes (voir lib/coach/denivele) — AVANT le
   // facteur limitant et la phase : à l'approche de la course, l'objectif garde le dernier mot.
@@ -3227,7 +3243,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
     const baseKm = targetFrom(20);
     const menuTypes = (libGoal === "5k" || libGoal === "10k") ? ["VMA", "Allure spé", "Seuil"]
       : libGoal === "marathon" ? ["Seuil", "Allure mara", "VMA"]
-      : (libGoal === "trail" || libGoal === "ultra") ? ["Côtes", "Seuil", "Spécifique"]
+      : (libGoal === "trail" || libGoal === "ultra") ? (trailPlat ? ["Seuil", "VMA", "Côtes"] : ["Côtes", "Seuil", "Spécifique"])
       : libGoal === "semi" ? ["Seuil", "Allure spé", "VMA"]
       : ["VMA", "Seuil", "Allure spé"];
     // Point de départ de la sortie longue : ce qu'il court DÉJÀ. Sans cette ancre, le plan
@@ -3457,22 +3473,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // au catalogue par son nom ET sa date — un nom seul est ambigu, il existe plusieurs
   // « Course de Bondues ». ⚠️ Un dénivelé ABSENT (null) n'est pas un dénivelé NUL : on
   // ne prescrit alors rien, et on le dit.
-  // ⚠️ NOM + DATE NE SUFFISENT PAS. Une même épreuve publie plusieurs formats le même
-  // jour : « Foulées de Bondues » existe en 1,5 km, 5 km et 10 km à la même date. Sans
-  // le filtre de DISTANCE, la recherche rendait 3 lignes, était jugée ambiguë, et le
-  // dénivelé passait pour inconnu alors qu'il était là.
-  // Un défi personnel n'est pas au catalogue : un homonyme le même jour y serait pris pour lui.
-  const courseCible = objective?.race && objective?.raceDate && num(objective.distanceKm) != null && estOfficielle(objective)
-    ? (await sb.from("races").select("elevation_gain_m, terrain, difficulty, distance_km")
-        .ilike("name", objective.race).eq("date", objective.raceDate)
-        .gte("distance_km", objective.distanceKm - 0.5).lte("distance_km", objective.distanceKm + 0.5)
-        .limit(2)).data
-    : null;
-  const dplusCourse = Array.isArray(courseCible) && courseCible.length === 1
-    ? num((courseCible[0] as { elevation_gain_m?: number | null }).elevation_gain_m)
-    : null;
-  const dplusConnu = Array.isArray(courseCible) && courseCible.length === 1
-    && (courseCible[0] as { elevation_gain_m?: number | null }).elevation_gain_m != null;
+  // La course est relue au début (`lib/coach/courseCatalogue`) : c'est aussi elle qui dit s'il s'agit d'un trail.
   const terrain = objective
     ? exigenceTerrain(dplusCourse, objective.distanceKm, denivelePartSemaine(coursesForme, now))
     : null;
@@ -3786,6 +3787,8 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // revient avant la vitesse (George 2024) : jusqu'au volume d'avant, une séance dure n'est posée que si TOUTES les autres
   // sorties gardent leur place (`qualitesSansPerdreDeSortie`).
   const petitRetour = !enRepriseArret && !enAffutage && retourVersKm > 0 && targetKmDuPlan < Math.round(retourVersKm);
+  /** Le dénivelé ne monte pas : santé fragile, genou (il descend autant qu'il monte), ou volume pas encore revenu après une douleur (@HeadCoach, 01/01/2027). */
+  const tientDplus = santeDurable || antecedents.includes("genou") || petitRetour;
   const semaineChiffree = {
     targetKm: targetKmDuPlan, longRunKm, reserveKm: longRunReserveKm, easyPace: allureCalcul, warmMin: warmCool.warm, coolMin: warmCool.cool };
   const qualitesTenables = consignes ? Infinity : enRepriseArret ? qualitesTenablesAvecFooting(semaineChiffree)
@@ -4524,8 +4527,14 @@ ${catalog}`;
       depart: departSec != null ? enAllure(departSec) : null,
       // L'objectif hors de portée se dit dans le plan, pas seulement dans l'encadré du tableau de bord (26/12/2026).
       ...(!cadre && !sensation && goalPace ? (() => { const e = ecartObjectif(objective, vma); return e ? { ecart: { visee: goalPace, ...e } } : {}; })() : {}) },
-    ...(libGoal === "trail" || libGoal === "ultra" ? { trail: { dplusLongueM: dplusSortieLongue({
-      courses: coursesForme.map((w) => ({ date: String(w.date), dplusM: num(w.elevation_gain_m) })), aujourdhui: todayStr, dplusCourseM: dplusCourse, affutage: taper, fatigue: longRunEase < 1 }) } } : {}),
+    ...(libGoal === "trail" || libGoal === "ultra" ? { trail: { sentier: surSentier(objective?.race, courseCible) || (courseCible == null && (objective?.distanceKm ?? 0) > 45), ...(() => {
+      const faits = coursesForme.map((w) => ({ date: String(w.date), dplusM: num(w.elevation_gain_m), km: w.distance_km }));
+      const pour = (km: number, allege: number) => dplusSortieLongue({ courses: faits, aujourdhui: todayStr, dplusCourseM: dplusCourse, courseKm: objective?.distanceKm, affutage: taper, km, distanceMonte: km > plusLongue30Km + 0.4,
+        // Ce qui dure TIENT le dénivelé ; ce qui passe le baisse. Retiré d'un quart chaque mois, il fondait de 650 à 200 m en quatorze semaines (relecture, 01/01/2027).
+        tient: tientDplus, fatigue: pains.length > 0 || semaineAllegeeDuBloc || !!repriseIntensite || !!marcheSortie || (allege < 1 && !santeDurable) });
+      // Posée après J+2, elle ne se lit ni sur la nuit ni sur la VFC du jour : ni ses kilomètres (`longueLoin`), ni son dénivelé.
+      return { dplusLongueM: pour(longRunKm, longRunEase), dplusLoinM: pour(Math.max(longRunKm, longueLoinKm), longRunEaseLoin) };
+    })() } } : {}),
     ciblesFc,
     hillyTraining: elevWeek >= 400 || terr.paceMeaningless || preferenceDenivele(p?.elevation_pref) === "specialiste",
     thresholdPace,
