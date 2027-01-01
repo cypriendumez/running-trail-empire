@@ -78,12 +78,15 @@ export function AdminDashboard({ users }: { users: User[] }) {
 
   // Détail client (séances récentes + charge) affiché dans la fiche Utilisateurs.
   const [detail, setDetail] = useState<{ workouts: DetailWk[] } | null>(null);
+  const [detailRefus, setDetailRefus] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   useEffect(() => {
-    if (!selected) { setDetail(null); return; }
-    setDetail(null); setDetailLoading(true);
+    if (!selected) { setDetail(null); setDetailRefus(null); return; }
+    setDetail(null); setDetailRefus(null); setDetailLoading(true);
+    let actuel = true; // la réponse tardive d'un autre coureur ne s'affiche pas ici
     fetch("/api/admin/client-detail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: selected.id }) })
-      .then(r => r.json()).then(j => { if (!j.error) setDetail(j); }).catch(() => { /* ignore */ }).finally(() => setDetailLoading(false));
+      .then(r => r.json()).then(j => { if (!actuel) return; if (j.error) setDetailRefus(j.error); else setDetail(j); }).catch(() => { if (actuel) setDetailRefus("Fiche illisible pour le moment."); }).finally(() => { if (actuel) setDetailLoading(false); });
+    return () => { actuel = false; };
   }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function generatePlan() {
@@ -463,6 +466,8 @@ export function AdminDashboard({ users }: { users: User[] }) {
                   </div>
                   {detailLoading ? (
                     <div className="text-sm text-zinc-400 py-8 text-center">Chargement des séances…</div>
+                  ) : detailRefus ? (
+                    <p role="status" className="text-sm text-amber-700">{detailRefus}</p>
                   ) : !detail?.workouts?.length ? (
                     <div className="text-sm text-zinc-400 py-8 text-center">Aucune séance sur les 60 derniers jours.</div>
                   ) : (

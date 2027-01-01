@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { Loader2, Moon, HeartPulse, Activity, Search, Users, ChevronRight, Library, MessagesSquare } from "lucide-react";
 
 export type CoachClient = {
-  id: string; name: string; email: string; league: string; score: number;
+  id: string; name: string; email: string; league: string; score: number | null;
   lastRun: { title: string; date: string; km: number } | null;
-  weekKm: number; sleepScore: number | null; load14: number | null;
+  /** L'accord santé du coureur : sans lui, ou s'il est illisible, ni séance, ni sommeil, ni VFC, ni course objectif ne sont lus. */
+  accord: "oui" | "non" | "inconnu";
+  weekKm: number | null; sleepScore: number | null; load14: number | null;
   hrv: number | null; state: string | null;
   /** La mesure de `hrv` : la SDNN (Apple Watch par défaut) n'a pas l'échelle d'une rMSSD. */
   hrvMetrique?: "rmssd" | "sdnn" | null;
@@ -19,6 +21,7 @@ const STATE: Record<string, { l: string; c: string; dot: string }> = {
   optimal: { l: "Optimal", c: "bg-emerald-100 text-emerald-700", dot: "#059669" },
   competition: { l: "Haute intensité", c: "bg-orange-100 text-orange-700", dot: "#ea580c" },
 };
+const ACCORD = { non: "pas d'accord santé en vigueur", inconnu: "accord santé illisible" };
 const ago = (d: string) => {
   const days = Math.floor((Date.now() - new Date(d).getTime()) / 86400000);
   return days <= 0 ? "aujourd'hui" : days === 1 ? "hier" : `il y a ${days} j`;
@@ -39,23 +42,30 @@ type Detail = {
   plan: { race_date?: string; goal?: string } | null;
 };
 
-export function CoachPanel({ clients, unread = 0 }: { clients: CoachClient[]; unread?: number }) {
+export function CoachPanel({ clients, unread = 0, panne = false }: { clients: CoachClient[]; unread?: number; panne?: boolean }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<CoachClient | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
+  const [refus, setRefus] = useState<string | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   const filtered = clients.filter((c) => `${c.name} ${c.email}`.toLowerCase().includes(q.toLowerCase()));
   const attention = clients.filter((c) => c.priority > 0).sort((a, b) => b.priority - a.priority);
 
+  // La fiche demandée en dernier : la réponse tardive d'un autre coureur ne s'affiche pas sous son nom.
+  const demande = useRef(0);
   const select = async (c: CoachClient) => {
+    const n = ++demande.current;
     setSel(c);
-    setDetail(null); setLoadingDetail(true);
+    setDetail(null); setRefus(null); setLoadingDetail(true);
     try {
       const r = await fetch("/api/admin/client-detail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: c.id }) });
-      setDetail(await r.json());
-    } catch { /* ignore */ }
-    finally { setLoadingDetail(false); }
+      const j = await r.json();
+      if (n !== demande.current) return;
+      // Un refus n'est pas une fiche : le prendre pour telle ferait planter l'écran.
+      if (!r.ok || j.error) setRefus(j.error || "Fiche illisible pour le moment."); else setDetail(j);
+    } catch { if (n === demande.current) setRefus("Fiche illisible pour le moment."); }
+    finally { if (n === demande.current) setLoadingDetail(false); }
   };
 
   return (
@@ -75,6 +85,8 @@ export function CoachPanel({ clients, unread = 0 }: { clients: CoachClient[]; un
           </Link>
         </div>
       </header>
+
+      {panne && <p role="alert" className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">Certaines données sont illisibles pour le moment : cet écran est incomplet. Recharge la page dans une minute.</p>}
 
       {/* Aujourd'hui — triage : qui a besoin d'attention */}
       {attention.length > 0 && (
@@ -102,7 +114,7 @@ export function CoachPanel({ clients, unread = 0 }: { clients: CoachClient[]; un
             })}
           </div>
           {clients.length - attention.length > 0 && (
-            <p className="mt-2.5 text-xs text-zinc-400">🟢 {clients.length - attention.length} autre(s) client(s) — rien à signaler.</p>
+            <p className="mt-2.5 text-xs text-zinc-400">🟢 {clients.length - attention.length} autre(s) client(s) — {panne || clients.some((c) => c.accord !== "oui") ? "rien à signaler dans les données lues." : "rien à signaler."}</p>
           )}
         </div>
       )}
@@ -125,10 +137,10 @@ export function CoachPanel({ clients, unread = 0 }: { clients: CoachClient[]; un
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: st?.dot ?? "#d4d4d8" }} />
                       <span className="font-semibold text-zinc-900 text-sm truncate flex-1">{c.name}</span>
-                      <span className="text-xs text-zinc-400">{c.weekKm} km/sem</span>
+                      <span className="text-xs text-zinc-400">{c.weekKm != null ? `${c.weekKm} km/sem` : "—"}</span>
                     </div>
                     <div className="text-xs text-zinc-400 mt-0.5 pl-4.5">
-                      {c.lastRun ? `${c.lastRun.title} · ${ago(c.lastRun.date)}` : "aucune séance"}
+                      {c.lastRun ? `${c.lastRun.title} · ${ago(c.lastRun.date)}` : c.accord === "oui" ? "aucune séance" : ACCORD[c.accord]}
                     </div>
                   </button>
                 );
@@ -158,7 +170,7 @@ export function CoachPanel({ clients, unread = 0 }: { clients: CoachClient[]; un
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <Stat icon={<HeartPulse className="w-4 h-4 text-red-400" />} label="VFC" value={sel.hrv != null ? `${sel.hrv} ms${sel.hrvMetrique === "sdnn" ? " (SDNN)" : ""}` : "—"} />
                   <Stat icon={<Moon className="w-4 h-4 text-indigo-400" />} label="Sommeil" value={sel.sleepScore != null ? `${sel.sleepScore}/100` : "—"} />
-                  <Stat icon={<Activity className="w-4 h-4 text-emerald-500" />} label="Volume 7j" value={`${sel.weekKm} km`} />
+                  <Stat icon={<Activity className="w-4 h-4 text-emerald-500" />} label="Volume 7j" value={sel.weekKm != null ? `${sel.weekKm} km` : "—"} />
                   <Stat icon={<span className="text-sm">📊</span>} label="Charge 14j" value={sel.load14 != null ? `${sel.load14} TSS` : "—"} />
                 </div>
                 {sel.lastRun && (
@@ -173,6 +185,8 @@ export function CoachPanel({ clients, unread = 0 }: { clients: CoachClient[]; un
                 <h3 className="font-semibold text-zinc-900 mb-3">Toutes les données</h3>
                 {loadingDetail ? (
                   <div className="flex items-center gap-2 text-sm text-zinc-400 py-4"><Loader2 className="w-4 h-4 animate-spin" /> Chargement…</div>
+                ) : refus ? (
+                  <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{refus}</p>
                 ) : (
                   <>
                     {detail && (detail.vma != null || detail.vmaPanne || detail.baseline?.max_hr != null) && (

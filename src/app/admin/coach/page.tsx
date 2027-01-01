@@ -5,20 +5,32 @@ import { CoachPanel, type CoachClient } from "@/components/admin/CoachPanel";
 import { seriesParAthlete } from "@/lib/health/vfc";
 import { statsVfc } from "@/lib/dashboard/discipline";
 import { plusRecentParCoureur } from "@/lib/coach/objectifRecent";
+import { comptesAvecAccord } from "@/lib/auth/accordsComptes";
+import { lireParComptes } from "@/lib/admin/lectureSante";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 
 export const metadata = { title: "Coach — mes clients" };
 
 export default async function CoachPage() {
   const sb = createAdminClient();
-  const [profilesRes, workoutsRes, sleepRes, hrvRes, unreadRes, objRes, msgRes] = await Promise.all([
-    sb.from("profiles").select("id, full_name, email, league, discipline_score"),
-    sb.from("workouts").select("user_id, title, type, sport, date, distance_km, tss").order("date", { ascending: false }).limit(3000),
-    sb.from("sleep_data").select("user_id, sleep_score, body_battery_end, date").order("date", { ascending: false }).limit(1500),
-    sb.from("hrv_data").select("user_id, date, rmssd, sdnn").order("date", { ascending: false }).limit(1500),
+  const profilesRes = await sb.from("profiles").select("id, full_name, email, league, discipline_score");
+  // L'ACCORD D'ABORD (01/01/2027) : séances, sommeil, VFC et course objectif ne se lisent que pour les comptes dont l'accord est en
+  // vigueur. Accords illisibles : aucune de ces données n'est lue, et l'écran le dit.
+  const accords = await comptesAvecAccord(sb, (profilesRes.data ?? []).map((p) => p.id as string));
+  const avecAccord = accords.ok ? accords.ids : new Set<string>();
+  const ids = [...avecAccord];
+  const [workoutsRes, sleepRes, hrvRes, unreadRes, objRes, msgRes] = await Promise.all([
+    lireParComptes<Record<string, unknown>>(ids, (t) => sb.from("workouts").select("user_id, title, type, sport, date, distance_km, tss").in("user_id", t).order("date", { ascending: false }).limit(3000)),
+    lireParComptes<Record<string, unknown>>(ids, (t) => sb.from("sleep_data").select("user_id, sleep_score, body_battery_end, date").in("user_id", t).order("date", { ascending: false }).limit(1500)),
+    lireParComptes<Record<string, unknown>>(ids, (t) => sb.from("hrv_data").select("user_id, date, rmssd, sdnn").in("user_id", t).order("date", { ascending: false }).limit(1500)),
     sb.from("notifications").select("id", { count: "exact", head: true }).eq("type", "client_message").eq("read", false),
-    sb.from("notifications").select("user_id, data, created_at").eq("type", "race_objective"),
+    lireParComptes<Record<string, unknown>>(ids, (t) => sb.from("notifications").select("user_id, data, created_at").eq("type", "race_objective").in("user_id", t)),
     sb.from("notifications").select("user_id").eq("type", "client_message").eq("read", false),
   ]);
+
+  // Une lecture en panne n'est pas « rien à signaler » : elle se dit, et se journalise.
+  const panne = profilesRes.error ?? (accords.ok ? null : { message: accords.error }) ?? workoutsRes.error ?? sleepRes.error ?? hrvRes.error ?? objRes.error ?? msgRes.error ?? unreadRes.error;
+  if (panne) await journaliserEchecUneFois(sb, { source: "lecture-editeur", userId: null, url: "/admin/coach", message: `Espace coach incomplet : ${causeStable(panne)}` });
 
   // Index pour le triage : objectif (date course), messages non lus.
   const objByUser: Record<string, string> = {};
@@ -32,18 +44,19 @@ export default async function CoachPage() {
     for (const r of rows ?? []) if (!m[r.user_id]) m[r.user_id] = r;
     return m;
   };
-  const lastSleep = firstByUser(sleepRes.data as Row[] | null);
+  const lastSleep = firstByUser(sleepRes.data as Row[]);
   // UNE mesure par athlète (rMSSD, ou SDNN d'Apple Watch), état face à SA base : jamais
   // `hrv_ms` brut ni l'état stocké, tranché sur des seuils absolus (lib/health/vfc).
-  const vfcParAthlete = seriesParAthlete((hrvRes.data ?? []) as { user_id: string; date: string; rmssd: number | null; sdnn: number | null }[]);
+  const vfcParAthlete = seriesParAthlete(hrvRes.data as { user_id: string; date: string; rmssd: number | null; sdnn: number | null }[]);
   const wkByUser: Record<string, { date: string; distance_km: number | null; title: string | null; type: string | null; tss: number | null }[]> = {};
-  for (const w of (workoutsRes.data ?? []) as { user_id: string; date: string; distance_km: number | null; title: string | null; type: string | null; tss: number | null }[]) {
+  for (const w of workoutsRes.data as { user_id: string; date: string; distance_km: number | null; title: string | null; type: string | null; tss: number | null }[]) {
     (wkByUser[w.user_id] ??= []).push(w);
   }
   const weekAgo = Date.now() - 7 * 86400000;
 
   const now = Date.now();
   const clients: CoachClient[] = (profilesRes.data ?? []).map((p) => {
+    const accord = avecAccord.has(p.id);
     const ws = wkByUser[p.id] ?? [];
     const last = ws[0];
     const sleepScore = (lastSleep[p.id]?.sleep_score as number) ?? null;
@@ -67,14 +80,15 @@ export default async function CoachPage() {
 
     return {
       id: p.id,
+      accord: (accord ? "oui" : accords.ok ? "non" : "inconnu") as CoachClient["accord"],
       name: (p.full_name as string) || (p.email as string) || "Client",
       email: (p.email as string) ?? "",
       league: (p.league as string) ?? "bronze",
-      score: Math.round((p.discipline_score as number) ?? 0),
+      score: !accord ? null : Math.round((p.discipline_score as number) ?? 0),
       lastRun: last ? { title: last.title || last.type || "Séance", date: last.date, km: last.distance_km ?? 0 } : null,
       // Volume de COURSE, comme le coach : sinon la fiche client affiche un chiffre
       // que le plan d'entraînement contredit.
-      weekKm: Math.round(ws.filter((w) => isRun((w as { sport?: string | null }).sport) && new Date(w.date).getTime() > weekAgo).reduce((s, w) => s + (w.distance_km ?? 0), 0) * 10) / 10,
+      weekKm: !accord ? null : Math.round(ws.filter((w) => isRun((w as { sport?: string | null }).sport) && new Date(w.date).getTime() > weekAgo).reduce((s, w) => s + (w.distance_km ?? 0), 0) * 10) / 10,
       sleepScore,
       load14: Math.round(ws.filter((w) => new Date(w.date).getTime() > now - 14 * 86400000).reduce((s, w) => s + (w.tss ?? 0), 0)) || null,
       hrv: derniereVfc?.hrv_ms ?? null,
@@ -85,5 +99,5 @@ export default async function CoachPage() {
     };
   }).sort((a, b) => (b.lastRun ? new Date(b.lastRun.date).getTime() : 0) - (a.lastRun ? new Date(a.lastRun.date).getTime() : 0));
 
-  return <CoachPanel clients={clients} unread={unreadRes.count ?? 0} />;
+  return <CoachPanel clients={clients} unread={unreadRes.count ?? 0} panne={!!panne} />;
 }
