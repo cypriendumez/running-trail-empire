@@ -155,7 +155,8 @@ Chacun est gardé par `tests/appli-native.test.ts` (qui rejoue aussi la page de 
   « Pendant l'utilisation » dit le suivi écran verrouillé.
 - **Manifeste de confidentialité** (`PrivacyInfo.xcprivacy`, 17/12/2026) : aucun suivi, aucun
   domaine de suivi ; les données de la section 7 de `store/fiche-app-store.md`, toutes liées au
-  compte, avec ses finalités (« App Functionality », et « Analytics » là où la fiche le dit).
+  compte, avec ses finalités (« App Functionality », et « Product Personalization » ou
+  « Analytics » là où la fiche le dit) ; mêmes réponses que le formulaire publié le 01/01/2027.
   API à motif requis : `UserDefaults` (motif CA92.1) seulement, appelée par PurchasesHybridCommon
   (module d'achat RevenueCat, compilé dans l'appli) ; les sources iOS des autres modules et de
   l'appli n'en appellent aucune (relu le 17/12/2026). Capacitor, Cordova et RevenueCat portent
