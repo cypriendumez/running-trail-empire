@@ -28,4 +28,5 @@ export const SLUGS_BLOG: Record<string, string> = {
   p16: "courir-dans-le-froid-et-la-nuit",
   p17: "quelle-application-coaching-running-2027-six-questions",
   p18: "sommeil-et-performance-du-coureur",
+  p19: "seuil-lactique-pourquoi-le-coach-le-vise",
 };
