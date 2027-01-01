@@ -346,6 +346,43 @@ const N: Record<string, Bloc> = {
   },
 };
 
+/**
+ * L'avis envoyé quand la désactivation vient des RÉGLAGES (01/01/2027) : même message que `N`, sauf
+ * la cause et le pied (« à chaque retrait » serait faux, voir `desactiverDeuxFacteurs`). Sans parler de « seul mot de passe » : un compte peut aussi s'ouvrir avec Google.
+ */
+const DESACTIVEE: Record<string, Pick<Bloc, "objet" | "titre" | "p1" | "pied">> = {
+  fr: {
+    objet: "Double authentification désactivée — Pacevo",
+    titre: "Double authentification désactivée",
+    p1: "La double authentification vient d'être désactivée depuis les réglages de ton compte Pacevo. Le code à 6 chiffres n'est plus demandé à la connexion.",
+    pied: "Message de sécurité envoyé quand la double authentification est désactivée depuis les réglages.",
+  },
+  en: {
+    objet: "Two-factor authentication turned off — Pacevo",
+    titre: "Two-factor authentication turned off",
+    p1: "Two-factor authentication was just turned off from your Pacevo account settings. The 6-digit code is no longer asked for when you log in.",
+    pied: "Security message sent when two-factor authentication is turned off from the settings.",
+  },
+  de: {
+    objet: "Zwei-Faktor-Authentifizierung ausgeschaltet — Pacevo",
+    titre: "Zwei-Faktor-Authentifizierung ausgeschaltet",
+    p1: "Die Zwei-Faktor-Authentifizierung wurde gerade in den Einstellungen deines Pacevo-Kontos ausgeschaltet. Der 6-stellige Code wird bei der Anmeldung nicht mehr abgefragt.",
+    pied: "Sicherheitsnachricht, die gesendet wird, wenn die Zwei-Faktor-Authentifizierung in den Einstellungen ausgeschaltet wird.",
+  },
+  es: {
+    objet: "Verificación en dos pasos desactivada — Pacevo",
+    titre: "Verificación en dos pasos desactivada",
+    p1: "Se acaba de desactivar la verificación en dos pasos desde los ajustes de tu cuenta Pacevo. Ya no se pide el código de 6 cifras al iniciar sesión.",
+    pied: "Mensaje de seguridad enviado cuando se desactiva la verificación en dos pasos desde los ajustes.",
+  },
+  pt: {
+    objet: "Verificação em dois passos desativada — Pacevo",
+    titre: "Verificação em dois passos desativada",
+    p1: "A verificação em dois passos acabou de ser desativada nas definições da tua conta Pacevo. O código de 6 algarismos já não é pedido ao iniciar sessão.",
+    pied: "Mensagem de segurança enviada quando a verificação em dois passos é desativada nas definições.",
+  },
+};
+
 /** L'avis envoyé à CHAQUE activation : si quelqu'un l'active avec son téléphone, le titulaire le sait. */
 const A: Record<string, Bloc> = {
   fr: {
@@ -405,4 +442,8 @@ export function emailRetraitDeuxFacteurs(lang: string, base: string, lien: strin
 
 export function emailDeuxFacteursRetiree(lang: string, base: string): { objet: string; html: string; texte: string } {
   return rendreEmailLien(N[lang] ?? N.fr, base, `${base}/dashboard/settings`, lang);
+}
+
+export function emailDeuxFacteursDesactivee(lang: string, base: string): { objet: string; html: string; texte: string } {
+  return rendreEmailLien({ ...(N[lang] ?? N.fr), ...(DESACTIVEE[lang] ?? DESACTIVEE.fr) }, base, `${base}/dashboard/settings`, lang);
 }

@@ -383,7 +383,7 @@ test("le journal ne reçoit plus aucune adresse, d'où qu'elle vienne", () => {
   const SANS_ADRESSE_POSSIBLE = new Set(["src/app/api/csp-report/route.ts", "src/lib/intervals/refusSynchro.ts", "src/app/api/workouts/log/route.ts"]);
   const points = ["src/lib/email/envoyer.ts", "src/app/api/auth/confirmation/route.ts", "src/app/api/log-error/route.ts",
     "src/lib/journal/echecServeur.ts", "src/app/api/webhooks/intervals/route.ts", "src/app/api/intervals/oauth/callback/route.ts",
-    "src/lib/billing/revenuecat.ts", "src/lib/ai/rappelPremiumServeur.ts"];
+    "src/lib/billing/revenuecat.ts", "src/lib/ai/rappelPremiumServeur.ts", "src/app/api/auth/2fa/desactiver/route.ts"];
   for (const f of points) {
     const src = codeNu(f);
     const i = src.search(/from\("error_logs"\)\s*\.insert\(/);
