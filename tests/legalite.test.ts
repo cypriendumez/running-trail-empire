@@ -302,7 +302,7 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     assert.match(msg, /const cleanAtt = nettoyerPieces;/);
     assert.match(msg, /const atts = cleanAtt\(b\.attachments\);/);
     assert.match(code("src/app/api/admin/reply-message/route.ts"), /const atts = nettoyerPieces\(attachments\);/);
-    assert.match(lire("src/app/api/messages/route.ts"), /href="\$\{esc\(`\$\{APP_URL\}\$\{a\.url\}`\)\}"/, "le lien de l'e-mail au coach n'est plus absolu");
+    assert.match(lire("src/app/api/messages/route.ts"), /url: `\$\{APP_URL\}\$\{a\.url\}`/, "le lien de l'e-mail au coach n'est plus absolu");
   });
 
   // ── 8. FINISHERS ET JOGGING-PLUS : EN PAUSE TANT QU'ILS N'ONT PAS DIT OUI ───────

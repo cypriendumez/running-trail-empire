@@ -5,7 +5,7 @@ import { emailEditeur } from "@/lib/admin/acces";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { peutEcrire, type Lien } from "@/lib/social/amis";
 import { envoyerEmail } from "@/lib/email/envoyer";
-import { esc } from "@/lib/notify/gabarit";
+import { mailMessageCoureur } from "@/lib/messages/mailEditeur";
 import { nettoyerPieces } from "@/lib/messages/piecesJointes";
 import { verdictGrossierete } from "@/lib/social/moderation";
 import { TYPES_MESSAGES, validerEnvoi, cadenceDepassee, CADENCE_FENETRE_MS, CADENCE_MAX } from "@/lib/messages/conversation";
@@ -24,21 +24,6 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 // Seules NOS pièces jointes (dépôt privé, /api/messages/piece) sont acceptées : un lien
 // quelconque ne peut plus se faire passer pour un fichier joint.
 const cleanAtt = nettoyerPieces;
-
-/**
- * Le début d'un message, pour l'objet de l'e-mail au coach.
- *
- * ⚠️ LA MESSAGERIE NE DEMANDE PLUS D'OBJET (30/09/2026, refonte « messages privés »).
- * Sans cet extrait, la boîte Outlook du coach alignait des « 📩 Marie t'a écrit » tous
- * identiques : il fallait ouvrir chaque e-mail pour savoir de quoi il parlait.
- */
-function extrait(texte: string, max = 60): string {
-  const t = texte.replace(/\s+/g, " ").trim();
-  if (t.length <= max) return t;
-  const coupe = t.slice(0, max);
-  const espace = coupe.lastIndexOf(" ");
-  return `${(espace > max * 0.6 ? coupe.slice(0, espace) : coupe).trimEnd()}…`;
-}
 
 // GET = mes messages (les plus récents), pour le rafraîchissement en direct de l'écran.
 export async function GET() {
@@ -230,24 +215,17 @@ export async function POST(req: Request) {
     const { data: prof, error: eProf } = await admin.from("profiles").select("full_name, email").eq("id", user.id).single();
     if (eProf) console.error("[messages] profil illisible pour l'e-mail au coach :", eProf.message);
     const emailAthlete = String(user.email || prof?.email || "").trim();
-    const name = String(prof?.full_name ?? "").trim() || emailAthlete || "Un client";
-    const texte = String(b.body ?? "").trim();
-    const objet = String(b.subject ?? "").trim() || extrait(texte) || "pièce jointe";
-    const link = `${APP_URL}/admin/messages?client=${user.id}`;
-    // Les pièces jointes sont CLIQUABLES : le coach les ouvre depuis Outlook, sans
-    // passer par l'application. Seules les adresses web sont reprises en lien.
-    // Le lien mène à l'APPLICATION (/api/messages/piece), qui ne sert le fichier qu'au
-    // coach connecté : un e-mail transféré ou lu par un tiers n'ouvre rien.
-    const liens = atts
-      .map((a) => `<a href="${esc(`${APP_URL}${a.url}`)}" style="color:#047857">${esc(a.name)}</a>`).join("<br>");
-    const attLine = atts.length ? `<p style="color:#666;font-size:13px">${atts.length} pièce(s) jointe(s)${liens ? `<br>${liens}` : ""}</p>` : "";
-    const repondre = emailAthlete
-      ? `<p style="color:#999;font-size:12px;margin-top:18px">Répondre à cet e-mail écrit directement à ${esc(emailAthlete)} — hors de l'application. Le bouton, lui, répond dans la messagerie Pacevo.</p>`
-      : `<p style="color:#999;font-size:12px;margin-top:18px">Ce bouton ouvre directement la conversation dans ton espace coach.</p>`;
+    // Les pièces jointes sont CLIQUABLES : le coach les ouvre depuis Outlook, sans passer par
+    // l'application. Le lien mène à l'APPLICATION (/api/messages/piece), qui ne sert le fichier
+    // qu'au coach connecté : un e-mail transféré ou lu par un tiers n'ouvre rien.
+    const { subject, html } = mailMessageCoureur({
+      nom: prof?.full_name ?? null, email: emailAthlete,
+      sujet: String(b.subject ?? "").trim(), texte: String(b.body ?? "").trim(),
+      lien: `${APP_URL}/admin/messages?client=${user.id}`,
+      pieces: atts.map((a) => ({ nom: a.name, url: `${APP_URL}${a.url}` })),
+    });
     await envoyerEmail("messages", {
-      to: [COACH_EMAIL], reply_to: emailAthlete || undefined,
-      subject: `${name} t'a écrit : ${objet}`,
-      html: `<div style="font-family:system-ui,-apple-system,sans-serif;max-width:540px;color:#18181b"><p style="font-size:15px"><b>${esc(name)}</b> t'a envoyé un message via Pacevo :</p><blockquote style="border-left:3px solid #10b981;margin:14px 0;padding:8px 16px;color:#333;background:#f6fdf9;border-radius:0 8px 8px 0;white-space:pre-wrap">${esc(texte) || "(pièce jointe)"}</blockquote>${attLine}<p style="margin-top:20px"><a href="${link}" style="background:#059669;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600;display:inline-block">Répondre à ${esc(name)} →</a></p>${repondre}</div>`,
+      to: [COACH_EMAIL], reply_to: emailAthlete || undefined, subject, html,
     }, { userId: user.id, url: "/api/messages" });
   }
   return NextResponse.json({ ok: true, id: ins?.id });

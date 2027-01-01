@@ -6,6 +6,7 @@
 import { estCoupureReseau, fetchIntervals } from "@/lib/intervals/limite";
 import { MARCHE_ENCADRANTE_MIN } from "@/lib/coach/marcheCourse";
 import { enteteIntervals } from "@/lib/intervals/auth";
+import { titreMontre } from "@/lib/watch/titreMontre";
 import { LIMITE_NOM_MONTRE } from "@/lib/utils/activityName";
 import { plageEnPctMax, type CiblesFc, type PlageFc } from "@/lib/coach/fcCible";
 
@@ -1072,13 +1073,15 @@ export function buildWorkoutDescription(
   // Séance vélo (cross-training) → exporte un workout "Ride" sur la montre (sinon "Run").
   const isBike = /vélo|velo|bike|cycl|home ?trainer|\bride\b/i.test(`${title} ${type}`);
   const sport: "Run" | "Ride" = isBike ? "Ride" : "Run";
-  const nom = nomSeanceMontre(isBike ? "🚴" : "🏃", title || type, objectiveRace, creneau);
+  // Le nom et la note seulement : les étapes se lisent toujours dans le vrai titre.
+  const titre = titreMontre(title, type);
+  const nom = nomSeanceMontre(isBike ? "🚴" : "🏃", titre || type, objectiveRace, creneau);
   // L'objectif qui n'a pas tenu dans le nom reste lisible en tête de la description.
   const objectif = objectiveRace?.trim();
   const prepa = objectif && !nom.includes(`Prépa ${objectif}`) ? `Prépa ${objectif}` : "";
   // Un essai de reprise se fait SOUS CONDITION : en fin de texte, elle tombait à la coupe et la montre ne montrait que la séance (26/12/2026).
   const condition = detail.match(/À faire seulement si[^.]*\.\s*Arrête-toi[^.]*\./)?.[0] ?? "";
-  const note = [condition, prepa, title, condition ? detail.replace(condition, "") : detail].map((x) => (x || "").trim()).filter(Boolean).join(" · ").slice(0, 180);
+  const note = [condition, prepa, titre, condition ? detail.replace(condition, "") : detail].map((x) => (x || "").trim()).filter(Boolean).join(" · ").slice(0, 180);
   return { name: nom, description: `${note}\n\n${steps}`, sport };
 }
 

@@ -6,6 +6,7 @@
  * rien. Autoriser à écrire à quiconque on suit ouvrirait une boîte de réception à
  * n'importe qui — il suffirait de suivre un athlète pour lui écrire.
  */
+import { mailMessageCoureur } from "../src/lib/messages/mailEditeur";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { amisMutuels, peutEcrire, type Lien } from "../src/lib/social/amis";
@@ -171,7 +172,8 @@ test("messages privés (30/09/2026) : fils par conversation, Entrée envoie, e-m
   const route = readFileSync("src/app/api/messages/route.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
   assert.ok(/if \(COACH_EMAIL\) \{/.test(route) && !/RESEND_API_KEY && COACH_EMAIL/.test(route), "l'e-mail au coach dépend encore de la clé Resend (saut silencieux)");
   assert.ok(/await envoyerEmail\("messages", \{\s*to: \[COACH_EMAIL\], reply_to: emailAthlete \|\| undefined/.test(route), "l'e-mail au coach n'est plus envoyé, attendu, ou sans adresse de réponse");
-  assert.ok(/<b>\$\{esc\(name\)\}<\/b>/.test(route), "le nom de l'athlète part dans l'e-mail sans échappement");
+  const { html } = mailMessageCoureur({ nom: "<i>Lea</i>", email: "<u>@x.test", sujet: "<s>", texte: "<img>", lien: "https://x.test/?a=\"><em>", pieces: [{ nom: "<q>", url: "https://x.test/\"><dfn>" }] });
+  assert.ok(html.includes("&lt;i&gt;Lea&lt;/i&gt;") && !/<(i|u|s|img|em|q|dfn)>/.test(html), "un texte du coureur part dans l'e-mail sans échappement");
 });
 
 console.log(`\n${passed} test(s) de messagerie passé(s), ${fails.length} échec(s)`);
