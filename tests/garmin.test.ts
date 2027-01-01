@@ -18,6 +18,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccordEnvoi, CorpsGarmin, type StatutGarmin } from "../src/components/garmin/CarteGarmin";
 import { GARMIN_I18N, LIEN_GARMIN } from "../src/components/garmin/garminI18n";
+import { GARDES_T } from "../src/lib/coach/gardesSemaineI18n";
+import { TEXTES_DONNEES_DEMANDEES } from "../src/lib/intervals/donneesDemandeesI18n";
 import { metriquesDe, nuitDe, remplaceNuit } from "../src/lib/garmin/sante";
 import { passageGarmin } from "../src/lib/garmin/passage";
 import { recalerApresGarmin } from "../src/lib/intervals/syncAndCoach";
@@ -494,6 +496,20 @@ async function main() {
     assert.ok(rendu({ reliee: true, intervals: true, envoiAccepte: true }).includes(d.envoiNon), "en pause, l'accord ne peut plus être retiré"); assert.ok(rendu({ reliee: true, envoiAccepte: true, envoiRefuse: true }).includes(d.envoiBloque)); assert.ok(rendu({ reliee: true, seances: false }).includes(d.retSansSeances));
     // Un seul message par état : ni « relié » en vert sans les séances, ni « tes données arrivent » sous un accès coupé.
     assert.ok(!rendu({ reliee: true, seances: false }).includes(d.reliee)); assert.ok(!p.includes(d.jamais)); assert.ok(h.includes(d.jamais) && h.includes(d.reliee));
+  });
+  // 01/01/2027 : la condition d'un essai de reprise part au poignet (`condition`, lib/watch/intervals) ; elle cite une douleur.
+  await test("une consigne envoyée à la montre peut citer une douleur : dit pour intervals.icu, pour Garmin et avant l'accord, en 5 langues", () => {
+    const l = readFileSync(join(ROOT, "src/app/legalI18n.ts"), "utf8"), exemple = { fr: "la douleur dépasse 2 sur 10", en: "the pain goes above 2 out of 10", de: "der Schmerz über 2 von 10 steigt", es: "el dolor pase de 2 sobre 10", pt: "a dor passar de 2 em 10" };
+    for (const service of ["intervals\\.icu", "Garmin"]) {
+      const p = l.match(new RegExp(`"${service} — [^"]*"`, "g")) ?? [];
+      assert.equal(p.length, 5); Object.values(exemple).forEach((x, i) => assert.ok(p[i].includes(x), `${service} : ${x}`));
+    }
+    const mot = { fr: "douleur", en: "pain", de: "Schmerzen", es: "dolor", pt: "dor" };
+    for (const k of Object.keys(exemple) as (keyof typeof exemple)[]) {
+      assert.ok(GARDES_T[k].essaiCondition.includes(exemple[k]), `${k} : l'exemple n'est plus la consigne envoyée`);
+      assert.match(GARMIN_I18N[k].envoiQuoi, new RegExp(`\\([^)]*\\b${mot[k]}\\b[^)]*\\)`), `${k} : l'accord ne le dit pas`);
+      assert.match(TEXTES_DONNEES_DEMANDEES[k].calendrier, new RegExp(`\\b${mot[k]}\\b`), `${k} : l'écran d'autorisation d'intervals.icu ne le dit pas`);
+    }
   });
   await test("la politique de confidentialité et la suppression de compte nomment Garmin dans les 5 langues", () => {
     const l = readFileSync(join(ROOT, "src/app/legalI18n.ts"), "utf8"), g = l.match(/"Garmin — [^"]*"/g) ?? [];
