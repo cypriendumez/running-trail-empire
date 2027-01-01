@@ -6,15 +6,15 @@ import { Loader2, ShieldCheck, ShieldOff } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { AuthDict } from "@/components/auth/authI18n";
 import { deconnexion } from "@/lib/auth/deconnexion";
-import { aal2Exige, codeRefuse, sessionCoupee } from "@/lib/auth/mfaNavigateur";
+import { codeRefuse, sessionCoupee } from "@/lib/auth/mfaNavigateur";
 
 /**
  * DOUBLE AUTHENTIFICATION, FACULTATIVE (choix de Cyprien, 08/11/2026) — dans Réglages → Sécurité.
  *
  * Activer : `mfa.enroll` (TOTP) → QR code à scanner → code à 6 chiffres → `mfa.challengeAndVerify`.
  * Le facteur n'est actif qu'une fois ce premier code vérifié ; la session passe alors en `aal2`.
- * Désactiver : `mfa.unenroll`, que GoTrue n'accepte que d'une session `aal2` — un mot de passe volé
- * ne suffit donc pas à la retirer.
+ * Désactiver : `/api/auth/2fa/desactiver`, qui appelle `mfa.unenroll` avec la session de la personne
+ * (GoTrue exige `aal2` : un mot de passe volé ne suffit pas) puis prévient le titulaire par e-mail.
  *
  * ⚠️ LA CLÉ SECRÈTE N'EST PAS AFFICHÉE D'OFFICE (leçon du 23/08/2026 : la clé TOTP de l'admin a
  * fuité dans une capture d'écran). Le QR code suffit dans presque tous les cas ; la clé ne s'affiche
@@ -98,11 +98,18 @@ export function DeuxFacteurs({ L, lang }: { L: AuthDict["deuxFacteurs"]; lang: s
   async function desactiver() {
     if (!actif || !window.confirm(L.confirmDesactiver)) return;
     setOccupe(true);
-    const { error } = await createClient().auth.mfa.unenroll({ factorId: actif });
+    // Par le SERVEUR (01/01/2027) : il retire le facteur avec cette session ET prévient le titulaire.
+    const r = await fetch("/api/auth/2fa/desactiver", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang }) }).catch(() => null);
     setOccupe(false);
-    if (error && sessionCoupee(error)) { await versConnexion(); return; }
-    // GoTrue refuse depuis une session `aal1` (`insufficient_aal`) : session ouverte avant l'activation.
-    if (error) { toast.error(aal2Exige(error) ? L.reconnexion : L.erreur, { duration: 8000 }); return; }
+    if (r?.status === 401) { await versConnexion(); return; }
+    if (!r?.ok) {
+      const e = (await r?.json().catch(() => null)) as { error?: string } | null | undefined;
+      // `code_requis` : session ouverte avant l'activation, GoTrue veut d'abord le code.
+      toast.error(e?.error === "code_requis" ? L.reconnexion : L.erreur, { duration: 8000 });
+      // Réponse perdue ou échec partiel : on relit l'état RÉEL au lieu de laisser « Activée ».
+      await relire();
+      return;
+    }
     toast.success(L.desactivee);
     await relire();
   }

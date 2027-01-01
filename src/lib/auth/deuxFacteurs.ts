@@ -1,5 +1,6 @@
 import { aUnSecondFacteur } from "@/lib/auth/mfa";
 import { sessionDeLienRecente } from "@/lib/auth/sessionLien";
+import { aal2Exige, facteurRetire, lectureSessionEnPanne, sessionCoupee } from "@/lib/auth/mfaNavigateur";
 
 /**
  * DOUBLE AUTHENTIFICATION — « J'AI PERDU MON TÉLÉPHONE » (08/11/2026).
@@ -105,4 +106,81 @@ export async function avertirActivation(d: {
   return (await d.prevenir(user.email))
     ? { status: 200, body: { ok: true } }
     : { status: 502, body: { ok: false, error: "envoi_impossible" } };
+}
+
+/**
+ * DÉSACTIVER DEPUIS LES RÉGLAGES, ET LE DIRE AU TITULAIRE (01/01/2027).
+ *
+ * Le défaut : la carte des réglages appelait GoTrue depuis le navigateur et personne n'était
+ * prévenu. Le retrait passe désormais par le serveur : l'avis part avec lui, et ne dépend plus d'un
+ * second appel du navigateur (onglet fermé, réseau coupé).
+ *
+ * La limite porte sur l'AVIS (une boucle activer / désactiver viderait le quota d'e-mails de tous),
+ * jamais sur le retrait : le titulaire a alors déjà reçu plusieurs avis dans l'heure.
+ *
+ * ⚠️ LIMITE, À DIRE : qui possède déjà une session `aal2` et appelle GoTrue directement retire le
+ * facteur sans passer par ici, et AUCUN avis ne part (même trou que `avertirActivation`).
+ */
+export async function desactiverDeuxFacteurs(d: {
+  /** `user: null` SANS erreur = la garde du second facteur attend encore le code (`lib/supabase/server`). */
+  session: () => Promise<{ user: Utilisateur | null; erreur: unknown }>;
+  /** Par GoTrue, avec la session de la personne : il refuse tout ce qui n'est pas `aal2`. Rend l'erreur, ou `null`. */
+  retirerFacteur: (id: string) => Promise<unknown>;
+  autoriserAvis: (cle: string) => Promise<boolean>;
+  prevenir: (email: string, userId: string) => Promise<void>;
+  journaliser: (userId: string | null, message: string) => Promise<void>;
+}): Promise<Reponse> {
+  const { user, erreur: eSession } = await d.session();
+  // Une panne n'est pas une session absente : un 401 renverrait la personne à la connexion.
+  if (lectureSessionEnPanne(eSession)) {
+    await d.journaliser(null, `Désactivation 2FA : session illisible — ${decrire(eSession)}`);
+    return { status: 503, body: { ok: false, error: "indisponible" } };
+  }
+  if (eSession) return { status: 401, body: { ok: false, error: "non_connecte" } };
+  if (!user) return { status: 403, body: { ok: false, error: "code_requis" } };
+
+  let retires = 0;
+  let refus: Reponse | null = null;
+  for (const f of user.factors ?? []) {
+    if (f.status !== "verified" || !f.id) continue;
+    const erreur = await d.retirerFacteur(f.id);
+    if (!erreur) { retires++; continue; }
+    if (facteurRetire(erreur)) continue; // déjà retiré ailleurs : rien à faire
+    if (sessionCoupee(erreur)) refus = { status: 401, body: { ok: false, error: "non_connecte" } };
+    else if (aal2Exige(erreur)) refus = { status: 403, body: { ok: false, error: "code_requis" } };
+    else {
+      // ⚠️ RÉPONSE PERDUE ≠ RETRAIT REFUSÉ (relecture du 01/01/2027) : GoTrue a pu supprimer le
+      // facteur avant la coupure. On relit ; sinon la protection tomberait sans avis, et un second
+      // essai ne trouverait plus rien à annoncer.
+      const relu = await d.session();
+      const tombe = !!relu.user && !(relu.user.factors ?? []).some((g) => g.id === f.id);
+      if (tombe) { retires++; continue; }
+      await d.journaliser(user.id, `Désactivation 2FA : ${relu.user ? "facteur non retiré" : "état du facteur inconnu"} — ${decrire(erreur)}`);
+      refus = { status: 502, body: { ok: false, error: "echec" } };
+    }
+    break;
+  }
+  // Dès qu'UN facteur est tombé, le titulaire est prévenu, même si la suite a échoué. ⚠️ Deux
+  // facteurs vérifiés (deux onglets des réglages ouverts avant l'activation) : si le second résiste,
+  // l'e-mail dit « désactivée » alors qu'il en reste un. Rare, et du bon côté : l'écran relit l'état.
+  if (retires) await avertirDesactivation(user, d);
+  return refus ?? { status: 200, body: { ok: true, retires } };
+}
+
+/** Ne lève jamais : le facteur est déjà retiré, et un avis manqué doit se lire au journal. */
+async function avertirDesactivation(user: Utilisateur, d: Pick<Parameters<typeof desactiverDeuxFacteurs>[0], "autoriserAvis" | "prevenir" | "journaliser">): Promise<void> {
+  const nonEnvoye = (cause: string) => d.journaliser(user.id, `Avis de désactivation 2FA non envoyé : ${cause}`);
+  try {
+    if (!user.email) return await nonEnvoye("compte sans adresse");
+    if (!(await d.autoriserAvis(`2fa-desactivee:${user.id}`))) return await nonEnvoye("trop d'avis dans l'heure");
+    await d.prevenir(user.email, user.id);
+  } catch (e) {
+    await nonEnvoye(decrire(e));
+  }
+}
+
+/** L'erreur de GoTrue pour le journal : classe, statut, code et texte. */
+function decrire(e: unknown): string {
+  const x = e as { name?: string; status?: number; code?: string; message?: string };
+  return [x.name, x.status, x.code, x.message].filter((v) => v !== undefined && v !== "").join(" ") || String(e);
 }

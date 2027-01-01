@@ -14,8 +14,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { aalDuJeton, aUnSecondFacteur, secondFacteurEnAttente } from "../src/lib/auth/mfa";
 import { avecGardeSecondFacteur } from "../src/lib/supabase/server";
-import { demanderRetrait, retirerDeuxFacteurs, avertirActivation } from "../src/lib/auth/deuxFacteurs";
-import { emailRetraitDeuxFacteurs, emailDeuxFacteursRetiree, emailDeuxFacteursActivee } from "../src/lib/auth/emailConfirmation";
+import { demanderRetrait, retirerDeuxFacteurs, avertirActivation, desactiverDeuxFacteurs } from "../src/lib/auth/deuxFacteurs";
+import { emailRetraitDeuxFacteurs, emailDeuxFacteursRetiree, emailDeuxFacteursActivee, emailDeuxFacteursDesactivee } from "../src/lib/auth/emailConfirmation";
 import { AUTH } from "../src/components/auth/authI18n";
 
 let passes = 0;
@@ -181,6 +181,85 @@ void (async () => {
     assert.match(v, /if \(error\) \{ toast\.error\(L\.erreur, \{ duration: 8000 \}\); return; \}/, "une panne de GoTrue renvoie en silence vers la connexion");
   });
 
+  await test("désactivation depuis les réglages : le titulaire est TOUJOURS prévenu, et seulement si un facteur est tombé", async () => {
+    const { AuthSessionMissingError, AuthApiError, AuthRetryableFetchError } = await import("@supabase/supabase-js");
+    const essai = async (user: unknown, o: { erreur?: unknown; refus?: (id: string) => unknown; relu?: { user: unknown; erreur: unknown }; autorise?: boolean; envoi?: () => void } = {}) => {
+      const avis: string[] = [], notes: string[] = [], demandes: string[] = [], limites: string[] = [];
+      let lectures = 0;
+      const r = await desactiverDeuxFacteurs({
+        session: async () => (lectures++ && o.relu ? o.relu as never : { user: user as never, erreur: o.erreur ?? null }),
+        retirerFacteur: async (id) => { demandes.push(id); return o.refus?.(id) ?? null; },
+        autoriserAvis: async (cle) => { limites.push(cle); return o.autorise ?? true; },
+        prevenir: async (email, userId) => { o.envoi?.(); avis.push(`${userId}:${email}`); },
+        journaliser: async (_u, m) => { notes.push(m); },
+      });
+      return { statut: r.status, erreur: r.body.error, retires: r.body.retires, avis, notes, demandes, limites };
+    };
+    const marie = (factors: unknown[]) => ({ id: "u1", email: "marie@exemple.fr", factors });
+    const UN = [{ id: "f1", status: "verified" }, { id: "f0", status: "unverified" }];
+    const DEUX = [{ id: "f1", status: "verified" }, { id: "f2", status: "verified" }];
+
+    const ok = await essai(marie(UN));
+    assert.deepEqual([ok.statut, ok.retires, ok.demandes, ok.avis], [200, 1, ["f1"], ["u1:marie@exemple.fr"]], "désactivée sans prévenir le titulaire");
+    const deux = await essai(marie(DEUX));
+    assert.deepEqual([deux.demandes, deux.avis.length], [["f1", "f2"], 1], "un facteur reste, ou deux avis partent");
+
+    // Rien n'est tombé : aucun avis (sinon la route enverrait des e-mails trompeurs).
+    const rien = await essai(marie([{ id: "f0", status: "unverified" }]));
+    assert.deepEqual([rien.statut, rien.avis.length, rien.demandes.length], [200, 0, 0]);
+    const deja = await essai(marie(UN), { refus: () => new AuthApiError("Factor not found", 404, "mfa_factor_not_found") });
+    assert.deepEqual([deja.statut, deja.retires, deja.avis.length, deja.notes.length], [200, 0, 0, 0], "un facteur déjà retiré ailleurs passe pour une panne, ou déclenche un avis");
+    const sansCode = await essai(marie(UN), { refus: () => new AuthApiError("AAL2 required", 422, "insufficient_aal") });
+    assert.deepEqual([sansCode.statut, sansCode.erreur, sansCode.avis.length], [403, "code_requis", 0], "GoTrue refuse, et l'écran ne dit pas de redonner le code");
+    const coupee = await essai(marie(UN), { refus: () => new AuthApiError("x", 403, "session_not_found") });
+    assert.deepEqual([coupee.statut, coupee.avis.length], [401, 0]);
+    const panne = await essai(marie(UN), { refus: () => new AuthRetryableFetchError("fetch failed", 0) });
+    assert.deepEqual([panne.statut, panne.avis.length, panne.notes.length], [502, 0, 1], "un échec du retrait est muet, ou dit réussi");
+
+    assert.match(panne.notes[0], /facteur non retiré/);
+
+    // Réponse PERDUE après un retrait réussi : GoTrue a supprimé le facteur, le titulaire doit le savoir.
+    const coupure = () => new AuthRetryableFetchError("fetch failed", 0);
+    const perdue = await essai(marie(UN), { refus: coupure, relu: { user: marie([]), erreur: null } });
+    assert.deepEqual([perdue.statut, perdue.retires, perdue.avis.length, perdue.notes.length], [200, 1, 1, 0], "réponse perdue : la protection est tombée et personne n'est prévenu");
+    const inconnu = await essai(marie(UN), { refus: coupure, relu: { user: null, erreur: coupure() } });
+    assert.deepEqual([inconnu.statut, inconnu.avis.length], [502, 0], "un état inconnu est annoncé comme un retrait");
+    assert.match(inconnu.notes[0], /état du facteur inconnu/, "le journal affirme un état que personne n'a lu");
+
+    // L'avis est limité, jamais le retrait ; et un avis qui échoue ne fait pas tomber la réponse en silence.
+    assert.deepEqual(ok.limites, ["2fa-desactivee:u1"]);
+    const trop = await essai(marie(UN), { autorise: false });
+    assert.deepEqual([trop.statut, trop.retires, trop.avis.length, trop.notes.length], [200, 1, 0, 1], "la limite bloque le retrait, ou tait l'avis manqué");
+    const leve = await essai(marie(UN), { envoi: () => { throw new Error("rendu impossible"); } });
+    assert.deepEqual([leve.statut, leve.notes.length], [200, 1], "un avis qui lève fait échouer la réponse sans trace");
+    assert.match(leve.notes[0], /rendu impossible/);
+
+    // Échec au second facteur : le premier est tombé, le titulaire le sait ; la réponse reste un échec.
+    const moitie = await essai(marie(DEUX), { refus: (id) => (id === "f2" ? new AuthApiError("x", 500, "unexpected_failure") : null) });
+    assert.deepEqual([moitie.statut, moitie.avis.length, moitie.notes.length], [502, 1, 1], "un retrait partiel n'avertit personne");
+
+    // La session : absente, en attente du code, illisible. Trois cas, trois réponses, aucun retrait.
+    const absente = await essai(null, { erreur: new AuthSessionMissingError() });
+    assert.deepEqual([absente.statut, absente.demandes.length], [401, 0]);
+    const attente = await essai(null);
+    assert.deepEqual([attente.statut, attente.erreur], [403, "code_requis"], "la garde du second facteur passe pour une session absente : tous les appareils seraient déconnectés");
+    const illisible = await essai(null, { erreur: new AuthRetryableFetchError("fetch failed", 0) });
+    assert.deepEqual([illisible.statut, illisible.notes.length], [503, 1], "une panne de GoTrue déconnecte le coureur");
+    const sansAdresse = await essai({ id: "u1", factors: UN });
+    assert.deepEqual([sansAdresse.statut, sansAdresse.notes.length], [200, 1], "un avis impossible ne laisse aucune trace");
+
+    // La route : la session de la personne (GoTrue exige le code), pas la clé de service.
+    const route = code("src/app/api/auth/2fa/desactiver/route.ts");
+    assert.match(route, /const supabase = await createClient\(\);/, "la session est lue sans la garde du second facteur");
+    assert.ok(route.includes("retirerFacteur: async (id) => (await supabase.auth.mfa.unenroll({ factorId: id })).error,"), "le retrait ne passe plus par la session de la personne, ou son erreur n'est plus lue");
+    assert.match(route, /const \{ data, error \} = await supabase\.auth\.getUser\(\);\s*return \{ user: data\.user, erreur: error \};/, "l'erreur de lecture de la session est perdue : une panne passerait pour un code manquant");
+    assert.ok(route.includes("const langue = normLang(lang);"), "une langue inconnue vide l'e-mail : le retrait se fait sans avis");
+    assert.ok(route.includes("autoriserAvis: (cle) => autoriserPartage(createAdminClient(), cle, 5, 60 * 60_000),"), "la limite des avis n'est plus branchée : aucun ne part, ou tous");
+    assert.ok(!/auth\.admin/.test(route), "l'API d'administration retire un facteur sans exiger le code");
+    assert.match(route, /emailDeuxFacteursDesactivee\(langue, BASE\);\s*await envoyerEmail\("2fa", \{ from: FROM, to: \[email\]/, "l'avis ne part plus à l'adresse du compte, ou n'est plus attendu");
+    assert.match(route, /if \(!process\.env\.RESEND_API_KEY \|\| !FROM \|\| !BASE\) \{\s*await journaliser\(/, "un avis impossible ne laisse aucune trace");
+  });
+
   await test("/auth/confirm ne redirige que vers un chemin du site", () => {
     // Avant : `${origin}${next}` avec `next=@site-tiers.fr` = https://pacevo.fr@site-tiers.fr, hors du site.
     assert.match(code("src/app/auth/confirm/route.ts"), /const next = cheminSur\(searchParams\.get\("next"\)\);/, "redirection ouverte depuis un lien e-mail");
@@ -197,12 +276,14 @@ void (async () => {
   });
 
   // ── 4. L'ÉCRAN DES RÉGLAGES ─────────────────────────────────────────────────────────────
-  await test("réglages : activation par QR, clé cachée par défaut, désactivation par GoTrue", () => {
+  await test("réglages : activation par QR, clé cachée par défaut, désactivation par le serveur", () => {
     const c = code("src/components/settings/DeuxFacteurs.tsx");
     assert.match(c, /auth\.mfa\.enroll\(\{ factorType: "totp"/);
     assert.match(c, /auth\.mfa\.challengeAndVerify\(\{ factorId: enrolement\.id, code \}\)/, "le facteur serait actif sans premier code vérifié");
     assert.match(c, /const \[voirCle, setVoirCle\] = useState\(false\);/, "la clé secrète s'affiche d'office (capture d'écran = fuite, vu le 23/08)");
-    assert.match(c, /auth\.mfa\.unenroll\(\{ factorId: actif \}\)/);
+    assert.ok(!/unenroll\(\{ factorId: actif/.test(c), "la désactivation repasse par le navigateur : le titulaire n'est plus prévenu");
+    assert.match(c, /const r = await fetch\("\/api\/auth\/2fa\/desactiver", \{ method: "POST"[^;]{0,120}body: JSON\.stringify\(\{ lang \}\) \}\)\.catch\(\(\) => null\);\s*setOccupe\(false\);\s*if \(r\?\.status === 401\) \{ await versConnexion\(\); return; \}\s*if \(!r\?\.ok\) \{[\s\S]{0,500}?await relire\(\);\s*return;\s*\}\s*toast\.success\(L\.desactivee\);/,
+      "la désactivation ne passe plus par le serveur, ou un échec est dit réussi");
     // Relecture du 08/11 : une lecture en échec affichait « Désactivée » — un faux état de sécurité.
     assert.match(c, /setActif\(error \? false : /, "une lecture des facteurs en échec s'affiche comme « double authentification désactivée »");
     assert.match(c, /if \(actif === false\) \{[\s\S]{0,200}\{L\.illisible\}/, "l'état illisible n'est pas dit à l'écran");
@@ -240,6 +321,16 @@ void (async () => {
       assert.ok(lien.html.includes("https://pacevo.fr/auth/confirm?x=1") && lien.objet, `${lg} : e-mail de retrait sans lien`);
       assert.ok(emailDeuxFacteursRetiree(lg, "https://pacevo.fr").html.includes("/dashboard/settings"), `${lg} : avis de retrait sans renvoi aux réglages`);
       assert.ok(emailDeuxFacteursActivee(lg, "https://pacevo.fr").html.includes("/dashboard/settings"), `${lg} : avis d'activation absent`);
+      const arret = emailDeuxFacteursDesactivee(lg, "https://pacevo.fr");
+      assert.ok(arret.html.includes("/dashboard/settings"), `${lg} : avis de désactivation sans renvoi aux réglages`);
+      assert.ok(arret.texte.includes("6"), `${lg} : avis de désactivation sans la cause`);
+      assert.notEqual(arret.objet, emailDeuxFacteursRetiree(lg, "https://pacevo.fr").objet, `${lg} : l'avis parle d'un lien que personne n'a cliqué`);
+      if (lg !== "fr") {
+        const fr = emailDeuxFacteursDesactivee("fr", "https://pacevo.fr");
+        assert.notEqual(arret.objet, fr.objet, `${lg} : objet de l'avis de désactivation en français`);
+        const [titre, cause] = arret.texte.split("\n\n"), [titreFr, causeFr] = fr.texte.split("\n\n");
+        assert.ok(titre !== titreFr && cause !== causeFr, `${lg} : avis de désactivation en français`);
+      }
     }
     // Relecture du 08/11 : l'e-mail de retrait dit D'ABORD de ne pas cliquer si on n'a rien demandé.
     assert.match(emailRetraitDeuxFacteurs("fr", "b", "l").texte, /^Téléphone perdu \?\n\nSi tu n'as rien demandé, ne clique pas/, "l'avertissement n'est plus en tête");
@@ -311,9 +402,9 @@ void (async () => {
     assert.ok(carte.includes("if (sessionCoupee(e)) { await versConnexion(); return; }"), "Réglages : l'échec d'un appel ignore la session coupée");
     for (const e of ["eListe", "eRetrait"]) assert.ok(carte.includes(`if (${e}) { await echec(${e}); return; }`), `Réglages : « ${e} » ne passe plus par la règle`);
     assert.ok(carte.includes("if (error) { await echec(error); return; }"), "Réglages : l'activation ne passe plus par la règle");
-    assert.equal(carte.match(/if \(error && sessionCoupee\(error\)\) \{ await versConnexion\(\); return; \}/g)?.length, 3, "Réglages : lecture, validation et retrait doivent reconnaître une session coupée");
+    assert.equal(carte.match(/if \(error && sessionCoupee\(error\)\) \{ await versConnexion\(\); return; \}/g)?.length, 2, "Réglages : lecture et validation doivent reconnaître une session coupée");
     assert.ok(carte.includes("toast.error(codeRefuse(error) ? L.codeFaux : L.erreur)"), "Réglages : une panne dite « code incorrect »");
-    assert.ok(carte.includes("toast.error(aal2Exige(error) ? L.reconnexion : L.erreur"), "Réglages : « reconnecte-toi » ne suit plus le code d'erreur");
+    assert.ok(carte.includes('toast.error(e?.error === "code_requis" ? L.reconnexion : L.erreur'), "Réglages : « reconnecte-toi » ne suit plus le code d'erreur");
     assert.ok(!/error\.message/.test(carte), "Réglages : une décision sur le TEXTE de l'erreur est revenue");
   });
 
