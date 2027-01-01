@@ -115,13 +115,14 @@ test("la course est retrouvée par NOM, DATE ET DISTANCE", () => {
   // ⚠️ Une même épreuve publie plusieurs formats le même jour : « Foulées de Bondues »
   // existe en 1,5 / 5 / 10 km à la même date. Sans le filtre de distance, la recherche
   // rendait 3 lignes, était jugée ambiguë, et le dénivelé passait pour inconnu.
-  const src = codeOf("src/lib/ai/coachContext.ts");
-  assert.match(src, /\.gte\("distance_km", objective\.distanceKm - 0\.5\)\.lte\("distance_km", objective\.distanceKm \+ 0\.5\)/,
+  const src = codeOf("src/lib/coach/courseCatalogue.ts");
+  assert.match(src, /\.gte\("distance_km", km - 0\.5\)\.lte\("distance_km", km \+ 0\.5\)/,
     "la recherche ne filtre plus sur la distance : plusieurs formats la rendront ambiguë");
-  // ⚠️ Le test EXIGE les deux occurrences : le dénivelé et le drapeau « connu » en
-  // dépendent tous deux, et n'en muter qu'une laissait ce test au vert.
-  const n = (src.match(/courseCible\.length === 1/g) ?? []).length;
-  assert.equal(n, 2, `${n} contrôle(s) d'unicité : une recherche ambiguë serait exploitée`);
+  assert.match(src, /data\.length === 1 \? /, "une recherche ambiguë serait exploitée");
+  // Le dénivelé vient de cette ligne unique ; le drapeau « connu » en découle, et 0 (valeur par défaut de la colonne) ne le lève pas.
+  const ctx = codeOf("src/lib/ai/coachContext.ts");
+  assert.equal((ctx.match(/courseCible\?\.elevation_gain_m|courseCible\.elevation_gain_m/g) ?? []).length, 1);
+  assert.match(ctx, /const dplusConnu = Number\(dplusCourse\) > 0;/, "un dénivelé à 0 passerait pour une course plate");
 });
 
 test("le prompt distingue les TROIS cas", () => {

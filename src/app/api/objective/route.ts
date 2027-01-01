@@ -11,6 +11,7 @@ import { aConsenti } from "@/lib/auth/consentement";
 import { emailEditeur } from "@/lib/admin/acces";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { setRaceObjective } from "@/lib/coach/objective";
+import { courseAuCatalogue, estTrail } from "@/lib/coach/courseCatalogue";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { emailObjectifCoach } from "@/lib/notify/objectifCoach";
@@ -114,7 +115,7 @@ export async function POST(req: Request) {
         ? (p!.preferred_language as typeof langues[number]) : "fr";
       return avertissementsAge({
         age, distanceKm, lang,
-        trail: /trail|utmb|ultra|vertical|\bkv\b|montagne/i.test(race) || distanceKm > 45,
+        trail: estTrail(race, distanceKm, officielle ? await courseAuCatalogue(sb, { race, raceDate, distanceKm }) : null),
       // Le règlement fédéral encadre l'inscription aux épreuves : un défi couru seul n'en a
       // pas. L'avis médical, lui, reste.
       }).filter((a) => officielle || a.niveau !== "reglement");

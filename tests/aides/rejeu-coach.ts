@@ -17,17 +17,23 @@ globalThis.Date = class extends Vraie { constructor(...a: unknown[]) { super(...
 export const J = (n: number) => decaleJour(DEPART, n), wd = (n: number) => new Date(`${J(n)}T12:00:00Z`).getUTCDay();
 
 export type L = Record<string, unknown>;
-function faux(tables: Record<string, L[]>) {
+export function faux(tables: Record<string, L[]>) {
   return { from(t: string) {
     let l = [...(tables[t] ?? [])]; const q: L = {};
     const lire = (x: L, c: string) => (c.startsWith("data->>") ? (x.data as L | undefined)?.[c.slice(7)] : x[c]);
-    for (const m of ["select", "not", "ilike", "or", "neq", "is", "in"]) q[m] = () => q;
-    const b = (ok: (a: string, z: string) => boolean) => (c: string, v: unknown) => { l = l.filter((x) => lire(x, c) === undefined || ok(String(lire(x, c)), String(v))); return q; };
+    for (const m of ["not", "ilike", "or", "neq", "is"]) q[m] = () => q;
+    // SEULES LES COLONNES DEMANDÉES REVIENNENT, comme en production : il les rendait toutes, et un dénivelé jamais lu passait pour lu (01/01/2027).
+    let cols: string[] | null = null;
+    q.select = (c?: string) => { if (c && !/[*(>]/.test(c)) cols = c.split(",").map((x) => x.trim()); return q; };
+    const rend = (x: L): L => (cols ? Object.fromEntries(cols.filter((k) => k in x).map((k) => [k, x[k]])) : x);
+    q.in = (c: string, v: unknown[]) => { l = l.filter((x) => lire(x, c) === undefined || v.map(String).includes(String(lire(x, c)))); return q; };
+    // Deux nombres se comparent en nombres : en texte, « 10 » passait avant « 9.5 » et une course de 10 km sortait du catalogue (01/01/2027).
+    const b = (ok: (a: string | number, z: string | number) => boolean) => (c: string, v: unknown) => { l = l.filter((x) => { const a = lire(x, c); return a === undefined || (typeof a === "number" && typeof v === "number" ? ok(a, v) : ok(String(a), String(v))); }); return q; };
     q.eq = b((a, z) => a === z); q.gte = b((a, z) => a >= z); q.lte = b((a, z) => a <= z); q.gt = b((a, z) => a > z); q.lt = b((a, z) => a < z);
     q.order = (c: string, o?: { ascending?: boolean }) => { l.sort((a, z) => String(lire(a, c) ?? "").localeCompare(String(lire(z, c) ?? "")) * (o?.ascending === false ? -1 : 1)); return q; };
     q.limit = (n: number) => { l = l.slice(0, n); return q; };
-    q.single = q.maybeSingle = async () => ({ data: l[0] ?? null, error: null });
-    q.then = (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => Promise.resolve({ data: l, error: null }).then(ok, ko);
+    q.single = q.maybeSingle = async () => ({ data: l[0] ? rend(l[0]) : null, error: null });
+    q.then = (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => Promise.resolve({ data: l.map(rend), error: null }).then(ok, ko);
     return q;
   } } as unknown as Parameters<typeof buildAthleteContext>[0];
 }
@@ -37,7 +43,7 @@ let lenteur = 1; // 1 = VMA 17 ; un débutant court le même kilomètre plus len
 export const sortie = (j: number, km: number, dure = false, id = `s${j}`): L => ({ id, user_id: "u", date: J(j), type: "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * (dure ? 270 : 300) * lenteur),
   avg_hr: dure ? 165 : 135, max_hr: dure ? 182 : 150, tss: km * (dure ? 7 : 5), hr_zone_seconds: dure ? [900, 500, 300, 700, 300] : [km * 150, km * 140, km * 10, 0, 0] });
 
-export const contexte = (courses: L[], regle: number | null, o: { notifications?: L[]; jours?: number[]; j?: number; profil?: L; vma?: number; nuits?: L[]; vfc?: L[] } = {}) => buildAthleteContext(faux({ workouts: [...courses].reverse(), hrv_data: o.vfc ?? [], notifications: o.notifications ?? [],
+export const contexte = (courses: L[], regle: number | null, o: { notifications?: L[]; jours?: number[]; j?: number; profil?: L; vma?: number; nuits?: L[]; vfc?: L[]; /** Le catalogue des courses. */ catalogue?: L[] } = {}) => buildAthleteContext(faux({ races: o.catalogue ?? [], workouts: [...courses].reverse(), hrv_data: o.vfc ?? [], notifications: o.notifications ?? [],
   sleep_data: o.nuits ?? Array.from({ length: 14 }, (_, k) => ({ user_id: "u", date: J((o.j ?? 0) - k), total_sleep_min: 450, sleep_score: 84 })), performance_baselines: [{ user_id: "u", vma_kmh: o.vma ?? 17, tested_at: J(-20) }],
   profiles: [{ id: "u", preferred_language: "fr", age: 32, gender: "male", weight_kg: 68, height_cm: 178, max_hr: 188, resting_hr: 50, level: "confirme", days_per_week: regle, available_days: o.jours ?? [0, 1, 2, 3, 4, 5, 6], health_conditions: [], injury_zones: [], health_declared: true, running_years: 8, ...o.profil }] }), "u");
 
