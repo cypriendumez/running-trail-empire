@@ -2,7 +2,7 @@
  * L'ÉDITEUR NE LIT LES DONNÉES DE SANTÉ D'UN COUREUR QUE SI SON ACCORD EST EN VIGUEUR (01/01/2027).
  *
  * La synchro, le coach de nuit et les envois de l'éditeur lisent déjà cet accord (`lib/auth/accordsComptes`).
- * La fiche d'un coureur, le détail de ses séances et l'espace coach suivent la même règle : l'accord se lit AVANT la moindre donnée, et sans
+ * La fiche d'un coureur, le détail de ses séances, l'espace coach et l'accueil de l'admin suivent la même règle : l'accord se lit AVANT la moindre donnée, et sans
  * réponse rien ne se lit. Le coureur garde tout : rien n'est effacé, et l'écran se remplit dès qu'il a répondu.
  */
 import { NextResponse } from "next/server";
@@ -31,4 +31,23 @@ export async function lireParComptes<T>(ids: string[], lire: (tranche: string[])
   for (let i = 0; i < ids.length; i += PAR_LECTURE) tranches.push(ids.slice(i, i + PAR_LECTURE));
   const lus = await Promise.all(tranches.map((t) => lire(t)));
   return { data: lus.flatMap((r) => (r.data ?? []) as T[]), error: lus.find((r) => r.error)?.error ?? null };
+}
+
+/** Comptages simultanés au plus. */
+const COMPTAGES = 10;
+
+/**
+ * Le nombre de séances de ces comptes et d'eux seuls, compté par la base : lire les lignes pour les compter s'arrêtait à 1000 au
+ * total (plafond de PostgREST). Un comptage en panne laisse son compte absent : inconnu n'est pas zéro. Une réponse
+ * `head` n'a pas de corps, donc pas de message : on dit au moins quelle lecture a manqué.
+ */
+export async function compterSeances(admin: SupabaseClient, ids: string[]): Promise<{ parCompte: Map<string, number>; error: { message: string } | null }> {
+  const parCompte = new Map<string, number>();
+  let erreur: { message: string } | null = null;
+  for (let i = 0; i < ids.length; i += COMPTAGES) {
+    const tranche = ids.slice(i, i + COMPTAGES);
+    const lus = await Promise.all(tranche.map((id) => admin.from("workouts").select("id", { count: "exact", head: true }).eq("user_id", id)));
+    lus.forEach((r, k) => { if (r.error || r.count == null) erreur ??= { message: r.error?.message || "comptage des séances refusé, sans message" }; else parCompte.set(tranche[k], r.count); });
+  }
+  return { parCompte, error: erreur };
 }

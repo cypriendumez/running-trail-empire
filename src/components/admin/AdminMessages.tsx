@@ -26,19 +26,81 @@ function Atts({ atts, dark }: { atts: Attachment[]; dark?: boolean }) {
 
 const draftKey = (uid: string) => `rte:draft:coach:${uid}`;
 
+/** Le brouillon gardé par le navigateur pour CE coureur. */
+export const lireBrouillon = (userId: string): string => { try { return localStorage.getItem(draftKey(userId)) || ""; } catch { return ""; } };
+/** Garde les brouillons qui viennent de changer, et eux seuls : réécrire les autres effacerait ce qu'un second onglet y a mis. */
+export function garderBrouillons(avant: Record<string, Saisie>, apres: Record<string, Saisie>) {
+  for (const [id, { texte }] of Object.entries(apres)) {
+    if (!avant[id] || avant[id].texte === texte) continue; // un fil qui s'ouvre vient d'être lu
+    try { if (texte.trim()) localStorage.setItem(draftKey(id), texte); else localStorage.removeItem(draftKey(id)); } catch { /* ignore */ }
+  }
+}
+
+/** La réponse en cours pour UN coureur : texte, pièces jointes, chargement et envoi. */
+export type Saisie = { texte: string; pieces: Attachment[]; charge: boolean; envoi: boolean };
+export const SAISIE_VIDE: Saisie = { texte: "", pieces: [], charge: false, envoi: false };
+type MajSaisie = (changer: (s: Saisie) => Partial<Saisie>) => void;
+
+/**
+ * Les réponses en cours, rangées par coureur. Une seule saisie pour tous les fils mettait une pièce jointe chargée pour
+ * l'un dans la réponse au coureur ouvert ensuite, et la fin d'un envoi effaçait le brouillon de l'autre (02/01/2027).
+ */
+export const majSaisie = (toutes: Record<string, Saisie>, id: string, changer: (s: Saisie) => Partial<Saisie>): Record<string, Saisie> => {
+  const s = toutes[id] ?? SAISIE_VIDE;
+  return { ...toutes, [id]: { ...s, ...changer(s) } };
+};
+
+type Dire = { success: (t: string) => void; error: (t: string) => void };
+type Coureur = { userId: string; name: string };
+
+/** Charge un fichier dans la réponse au coureur pour qui il a été choisi. Un échec le nomme. */
+export async function joindreFichier(f: File, { name }: Coureur, maj: MajSaisie, dire: Dire) {
+  const echec = (e: string) => dire.error(`${e} (fichier pour ${name})`);
+  maj(() => ({ charge: true }));
+  try {
+    const fd = new FormData(); fd.append("file", f);
+    const r = await fetch("/api/upload", { method: "POST", body: fd });
+    const j = await r.json();
+    if (j.ok) maj((s) => ({ pieces: [...s.pieces, { url: j.url, name: j.name, type: j.type }] })); else echec(j.error || "Upload échoué");
+  } catch { echec("Upload impossible"); }
+  finally { maj(() => ({ charge: false })); }
+}
+
+/** Envoie la réponse à ce coureur et ne vide que la sienne. Seule une réponse partie s'ajoute au fil ; un échec nomme le coureur. */
+export async function envoyerReponse({ userId, name }: Coureur, saisie: Saisie, maj: MajSaisie, ajouter: (m: Msg) => void, dire: Dire) {
+  const echec = (e: string) => dire.error(`${e} (réponse à ${name})`);
+  maj(() => ({ envoi: true }));
+  try {
+    const r = await fetch("/api/admin/reply-message", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: userId, body: saisie.texte, attachments: saisie.pieces }) });
+    const j = await r.json();
+    if (!j.ok) { echec(j.error || "Échec"); return; }
+    maj(() => ({ texte: "", pieces: [] }));
+    // Ici aussi, pas seulement par l'effet : si l'éditeur a quitté la page, le message parti reviendrait comme un brouillon.
+    garderBrouillons({ [userId]: saisie }, { [userId]: SAISIE_VIDE });
+    ajouter({ from: "coach", subject: "", body: saisie.texte, ts: new Date().toISOString(), attachments: saisie.pieces });
+    dire.success(`Réponse envoyée à ${name} ✅`);
+  } catch { echec("Envoi impossible"); }
+  finally { maj(() => ({ envoi: false })); }
+}
+
 export function AdminMessages({ conversations, initialClient }: { conversations: Conv[]; initialClient?: string }) {
   const [convs, setConvs] = useState<Conv[]>(conversations);
   const [sel, setSel] = useState<string | null>(
     initialClient && conversations.some((c) => c.userId === initialClient) ? initialClient : (conversations[0]?.userId ?? null));
-  const [reply, setReply] = useState("");
-  const [pending, setPending] = useState<Attachment[]>([]);
-  const [sending, setSending] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [saisies, setSaisies] = useState<Record<string, Saisie>>({});
   const [query, setQuery] = useState("");
   const [, setTick] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const current = convs.find((c) => c.userId === sel);
+  const saisie = (sel && saisies[sel]) || SAISIE_VIDE;
+  const occupe = saisie.charge || saisie.envoi; // envoyer pendant un chargement laisserait la pièce de côté
+  const majPour = (userId: string): MajSaisie => (changer) => setSaisies((toutes) => majSaisie(toutes, userId, changer));
+  // Le brouillon gardé par le navigateur, à la première ouverture du fil seulement : ensuite, la saisie en cours fait foi.
+  const ouvrirSaisie = (userId: string) => {
+    const texte = lireBrouillon(userId);
+    setSaisies((toutes) => toutes[userId] ? toutes : majSaisie(toutes, userId, () => ({ texte })));
+  };
 
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }); }, [sel, convs]);
 
@@ -48,53 +110,34 @@ export function AdminMessages({ conversations, initialClient }: { conversations:
   };
   const selectConv = (userId: string) => {
     setSel(userId);
-    try { setReply(localStorage.getItem(draftKey(userId)) || ""); } catch { setReply(""); }
-    setPending([]);
+    ouvrirSaisie(userId);
     if ((convs.find((x) => x.userId === userId)?.unread ?? 0) > 0) markRead(userId);
   };
   // Montage : restaure le brouillon de la conversation présélectionnée + permission notif ; marque lu si besoin.
   useEffect(() => {
     if (sel) {
-      try { const d = localStorage.getItem(draftKey(sel)); if (d) setReply(d); } catch { /* ignore */ }
+      ouvrirSaisie(sel);
       if ((conversations.find((x) => x.userId === sel)?.unread ?? 0) > 0) markRead(sel);
     }
     try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {}); } catch { /* ignore */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Auto-sauvegarde du brouillon de réponse, par conversation.
-  useEffect(() => {
-    if (!sel) return;
-    try { if (reply.trim()) localStorage.setItem(draftKey(sel), reply); else localStorage.removeItem(draftKey(sel)); } catch { /* ignore */ }
-  }, [reply, sel]);
+  const gardees = useRef<Record<string, Saisie>>({});
+  useEffect(() => { garderBrouillons(gardees.current, saisies); gardees.current = saisies; }, [saisies]);
   // Rafraîchit « il y a … » chaque minute.
   useEffect(() => { const i = setInterval(() => setTick((t) => t + 1), 60000); return () => clearInterval(i); }, []);
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0]; if (!f) return;
-    setUploading(true);
-    try {
-      const fd = new FormData(); fd.append("file", f);
-      const r = await fetch("/api/upload", { method: "POST", body: fd });
-      const j = await r.json();
-      if (j.ok) setPending((p) => [...p, { url: j.url, name: j.name, type: j.type }]); else toast.error(j.error || "Upload échoué");
-    } catch { toast.error("Upload impossible"); }
-    finally { setUploading(false); if (fileRef.current) fileRef.current.value = ""; }
+    const f = e.target.files?.[0]; if (!f || !current || occupe) return;
+    if (fileRef.current) fileRef.current.value = "";
+    await joindreFichier(f, current, majPour(current.userId), toast);
   };
 
   const send = async () => {
-    if (!current || (!reply.trim() && pending.length === 0) || sending) return;
-    setSending(true);
-    try {
-      const r = await fetch("/api/admin/reply-message", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: current.userId, body: reply, attachments: pending }) });
-      const j = await r.json();
-      if (j.ok) {
-        setConvs((cs) => cs.map((c) => c.userId === sel ? { ...c, msgs: [...c.msgs, { from: "coach", subject: "", body: reply, ts: new Date().toISOString(), attachments: pending }], lastTs: new Date().toISOString() } : c));
-        setReply(""); setPending([]);
-        try { if (sel) localStorage.removeItem(draftKey(sel)); } catch { /* ignore */ }
-        toast.success("Réponse envoyée ✅");
-      } else toast.error(j.error || "Échec");
-    } catch { toast.error("Envoi impossible"); }
-    finally { setSending(false); }
+    if (!current || (!saisie.texte.trim() && saisie.pieces.length === 0) || occupe) return;
+    const { userId } = current;
+    await envoyerReponse(current, saisie, majPour(userId), (m) => setConvs((cs) => cs.map((c) => c.userId === userId ? { ...c, msgs: [...c.msgs, m], lastTs: m.ts } : c)), toast);
   };
 
   const q = query.trim().toLowerCase();
@@ -176,19 +219,19 @@ export function AdminMessages({ conversations, initialClient }: { conversations:
               })}
             </div>
             <div className="flex-shrink-0 space-y-2 border-t border-zinc-100 p-3">
-              {pending.length > 0 && (
+              {saisie.pieces.length > 0 && (
                 <div className="flex flex-wrap gap-2">
-                  {pending.map((a, i) => (
-                    <span key={i} className="flex items-center gap-1.5 rounded-lg bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-600"><FileText className="h-3.5 w-3.5 text-emerald-600" /><span className="max-w-[120px] truncate">{a.name}</span><button onClick={() => setPending((p) => p.filter((_, j) => j !== i))} className="text-zinc-400 hover:text-red-500"><X className="h-3 w-3" /></button></span>
+                  {saisie.pieces.map((a, i) => (
+                    <span key={i} className="flex items-center gap-1.5 rounded-lg bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-600"><FileText className="h-3.5 w-3.5 text-emerald-600" /><span className="max-w-[120px] truncate">{a.name}</span><button disabled={saisie.envoi} onClick={() => majPour(current.userId)((s) => ({ pieces: s.pieces.filter((_, j) => j !== i) }))} className="text-zinc-400 hover:text-red-500"><X className="h-3 w-3" /></button></span>
                   ))}
                 </div>
               )}
               <div className="flex items-end gap-2">
                 <input ref={fileRef} type="file" onChange={onFile} className="hidden" accept={ACCEPT_FICHIERS} />
-                <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl border border-zinc-200 text-zinc-500 hover:bg-zinc-50 disabled:opacity-50" title="Joindre">{uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}</button>
-                <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={2} placeholder={`Répondre à ${current.name.split(" ")[0]}…`}
+                <button type="button" onClick={() => fileRef.current?.click()} disabled={occupe} className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl border border-zinc-200 text-zinc-500 hover:bg-zinc-50 disabled:opacity-50" title="Joindre">{saisie.charge ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}</button>
+                <textarea key={current.userId} value={saisie.texte} disabled={saisie.envoi} onChange={(e) => { const texte = e.target.value; majPour(current.userId)(() => ({ texte })); }} rows={2} placeholder={`Répondre à ${current.name.split(" ")[0]}…`}
                   className="flex-1 resize-none rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100" />
-                <button onClick={send} disabled={sending || (!reply.trim() && pending.length === 0)} className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</button>
+                <button onClick={send} disabled={occupe || (!saisie.texte.trim() && saisie.pieces.length === 0)} className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40">{saisie.envoi ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</button>
               </div>
             </div>
           </>

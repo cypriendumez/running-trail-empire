@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Loader2, Moon, HeartPulse, Activity, Search, Users, ChevronRight, Library, MessagesSquare } from "lucide-react";
 
 export type CoachClient = {
-  id: string; name: string; email: string; league: string; score: number | null;
+  id: string; name: string; email: string; league: string | null; score: number | null;
   lastRun: { title: string; date: string; km: number } | null;
   /** L'accord santé du coureur : sans lui, ou s'il est illisible, ni séance, ni sommeil, ni VFC, ni course objectif ne sont lus. */
   accord: "oui" | "non" | "inconnu";
@@ -40,9 +40,68 @@ type Detail = {
   /** La VMA de partout (`getEffectiveVma`) : `null` = inconnue (à mesurer), `vmaPanne` = lecture en panne. */
   vma?: number | null; vmaPanne?: boolean;
   plan: { race_date?: string; goal?: string } | null;
+  /** Les parties dont la lecture a échoué : vides ici, mais pas « rien ». */
+  pannes: string[];
 };
 
-export function CoachPanel({ clients, unread = 0, panne = false }: { clients: CoachClient[]; unread?: number; panne?: boolean }) {
+const PARTIES: Record<string, string> = { profile: "profil", workouts: "séances", hrv: "VFC", sleep: "sommeil", baseline: "FC et FTP de référence", plan: "objectif" };
+
+/** Les données d'un coureur, une fois lues. Une partie en panne se dit : ni « aucune séance », ni « non synchronisé ». */
+export function DonneesCoureur({ detail, userId }: { detail: Detail; userId: string }) {
+  const illisible = (partie: string) => detail.pannes.includes(partie), sansSeances = illisible("workouts");
+  return (
+    <>
+      {detail.pannes.length > 0 && (
+        <p role="alert" className="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Fiche incomplète. Illisible pour le moment : {detail.pannes.map((p) => PARTIES[p] ?? p).join(", ")}.</p>
+      )}
+      {(detail.vma != null || detail.vmaPanne || detail.baseline?.max_hr != null) && (
+        <div className="flex flex-wrap gap-2 mb-3 text-xs">
+          {(detail.vma != null || detail.vmaPanne) && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">VMA <b>{detail.vmaPanne ? "illisible" : detail.vma}</b>{detail.vmaPanne ? "" : " km/h"}</span>}
+          {detail.baseline?.max_hr != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">FC max <b>{detail.baseline.max_hr}</b></span>}
+          {detail.baseline?.resting_hr != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">FC repos <b>{detail.baseline.resting_hr}</b></span>}
+          {detail.baseline?.ftp_watts != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">FTP <b>{detail.baseline.ftp_watts}</b> W</span>}
+          {detail.profile?.age != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">{detail.profile.age} ans · {detail.profile.weight_kg ?? "?"} kg</span>}
+        </div>
+      )}
+      {detail.plan?.goal && <div className="text-xs text-zinc-500 mb-3">🎯 Objectif : {detail.plan.goal}{detail.plan.race_date ? ` · course le ${fmtDate(detail.plan.race_date)}` : ""}</div>}
+
+      <div className="flex items-center justify-between mb-2">
+        <div className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">Séances · 60 derniers jours ({sansSeances ? "—" : detail.workouts.length})</div>
+        <div className="text-[10px] text-zinc-300">clique une séance → page complète</div>
+      </div>
+      {detail.workouts.length > 0 ? (
+        <div className="space-y-0.5 max-h-[34rem] overflow-y-auto">
+          {detail.workouts.map((w, i) => (
+            <Link key={i}
+              href={`/admin/coach/session?user=${userId}&date=${encodeURIComponent(w.date)}${w.distance_km != null ? `&dist=${w.distance_km}` : ""}&title=${encodeURIComponent(w.title || w.type || "Séance")}`}
+              className="group flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-sm transition-colors hover:bg-emerald-50">
+              <span className="text-xs text-zinc-400 w-12 flex-shrink-0">{fmtDate(w.date)}</span>
+              <span className="flex-1 min-w-0 truncate text-zinc-800 group-hover:text-emerald-800">{w.title || w.type || "Séance"}</span>
+              <span className="text-zinc-600 flex-shrink-0 w-16 text-right">{w.distance_km != null ? `${w.distance_km.toFixed(1)} km` : "—"}</span>
+              {w.elevation_gain_m ? <span className="text-zinc-400 text-xs flex-shrink-0 w-12 text-right hidden sm:inline">+{w.elevation_gain_m}m</span> : <span className="w-12 flex-shrink-0 hidden sm:inline" />}
+              {w.avg_hr ? <span className="text-zinc-400 text-xs flex-shrink-0 w-14 text-right">{w.avg_hr} bpm</span> : <span className="w-14 flex-shrink-0" />}
+              <span className="text-zinc-400 text-xs flex-shrink-0 w-12 text-right">{fmtDur(w.duration_seconds)}</span>
+              <ChevronRight className="w-4 h-4 flex-shrink-0 text-zinc-300 group-hover:text-emerald-500 transition-colors" />
+            </Link>
+          ))}
+        </div>
+      ) : <p className="text-sm text-zinc-400">{sansSeances ? "Séances illisibles pour le moment." : "Aucune séance synchronisée."}</p>}
+
+      <div className="grid grid-cols-2 gap-4 mt-4">
+        <div>
+          <div className="text-[11px] font-semibold text-zinc-400 mb-1 first-letter:uppercase">VFC — 7 derniers j</div>
+          {detail.hrv.length ? <div className="text-sm text-zinc-600">{detail.hrv.slice(0, 7).map((h) => h.hrv_ms).join(" · ")} ms{detail.hrvMetrique === "sdnn" ? " (SDNN)" : ""}</div> : <p className="text-sm text-zinc-400">{illisible("hrv") ? "illisible" : "non synchronisée"}</p>}
+        </div>
+        <div>
+          <div className="text-[11px] font-semibold text-zinc-400 mb-1 first-letter:uppercase">Sommeil — 7 dernières nuits</div>
+          {detail.sleep.length ? <div className="text-sm text-zinc-600">{detail.sleep.slice(0, 7).map((s) => s.sleep_score ?? "?").join(" · ")}/100</div> : <p className="text-sm text-zinc-400">{illisible("sleep") ? "illisible" : "non synchronisé"}</p>}
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function CoachPanel({ clients, unread = 0, panne = false, profilsIllisibles = false }: { clients: CoachClient[]; /** `null` : comptage en panne. */ unread?: number | null; panne?: boolean; profilsIllisibles?: boolean }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<CoachClient | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -73,12 +132,12 @@ export function CoachPanel({ clients, unread = 0, panne = false }: { clients: Co
       <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-zinc-900 flex items-center gap-2"><Users className="w-6 h-6 text-emerald-600" /> Espace Coach</h1>
-          <p className="text-sm text-zinc-500 mt-1">Tes <b>{clients.length}</b> clients · données en temps réel · analyse IA + envoi de la séance du jour.</p>
+          <p className="text-sm text-zinc-500 mt-1">Tes <b>{profilsIllisibles ? "—" : clients.length}</b> clients · données en temps réel · analyse IA + envoi de la séance du jour.</p>
         </div>
         <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
           <Link href="/admin/messages" className="relative inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-sm font-semibold text-zinc-700 ring-1 ring-zinc-200 transition-colors hover:bg-zinc-50">
             <MessagesSquare className="h-4 w-4 text-emerald-600" /> Messages
-            {unread > 0 && <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-emerald-600 px-1.5 text-[11px] font-semibold text-white shadow-sm">{unread > 99 ? "99+" : unread}</span>}
+            {(unread == null || unread > 0) && <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-emerald-600 px-1.5 text-[11px] font-semibold text-white shadow-sm">{unread == null ? "?" : unread > 99 ? "99+" : unread}</span>}
           </Link>
           <Link href="/admin/entrainements" className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700">
             <Library className="h-4 w-4" /> Bibliothèque
@@ -128,7 +187,7 @@ export function CoachPanel({ clients, unread = 0, panne = false }: { clients: Co
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher un client…" className="bg-transparent text-sm outline-none flex-1" />
             </div>
             <div className="space-y-1 max-h-[70vh] overflow-y-auto">
-              {filtered.length === 0 && <p className="text-sm text-zinc-400 text-center py-6">Aucun client.</p>}
+              {filtered.length === 0 && <p className="text-sm text-zinc-400 text-center py-6">{profilsIllisibles ? "Liste illisible." : "Aucun client."}</p>}
               {filtered.map((c) => {
                 const st = c.state ? STATE[c.state] : null;
                 return (
@@ -140,7 +199,7 @@ export function CoachPanel({ clients, unread = 0, panne = false }: { clients: Co
                       <span className="text-xs text-zinc-400">{c.weekKm != null ? `${c.weekKm} km/sem` : "—"}</span>
                     </div>
                     <div className="text-xs text-zinc-400 mt-0.5 pl-4.5">
-                      {c.lastRun ? `${c.lastRun.title} · ${ago(c.lastRun.date)}` : c.accord === "oui" ? "aucune séance" : ACCORD[c.accord]}
+                      {c.lastRun ? `${c.lastRun.title} · ${ago(c.lastRun.date)}` : c.accord === "oui" ? (c.weekKm == null ? "séances illisibles" : "aucune séance") : ACCORD[c.accord]}
                     </div>
                   </button>
                 );
@@ -188,51 +247,7 @@ export function CoachPanel({ clients, unread = 0, panne = false }: { clients: Co
                 ) : refus ? (
                   <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{refus}</p>
                 ) : (
-                  <>
-                    {detail && (detail.vma != null || detail.vmaPanne || detail.baseline?.max_hr != null) && (
-                      <div className="flex flex-wrap gap-2 mb-3 text-xs">
-                        {(detail.vma != null || detail.vmaPanne) && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">VMA <b>{detail.vmaPanne ? "illisible" : detail.vma}</b>{detail.vmaPanne ? "" : " km/h"}</span>}
-                        {detail.baseline?.max_hr != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">FC max <b>{detail.baseline.max_hr}</b></span>}
-                        {detail.baseline?.resting_hr != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">FC repos <b>{detail.baseline.resting_hr}</b></span>}
-                        {detail.baseline?.ftp_watts != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">FTP <b>{detail.baseline.ftp_watts}</b> W</span>}
-                        {detail.profile?.age != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">{detail.profile.age} ans · {detail.profile.weight_kg ?? "?"} kg</span>}
-                      </div>
-                    )}
-                    {detail?.plan?.goal && <div className="text-xs text-zinc-500 mb-3">🎯 Objectif : {detail.plan.goal}{detail.plan.race_date ? ` · course le ${fmtDate(detail.plan.race_date)}` : ""}</div>}
-
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">Séances · 60 derniers jours ({detail?.workouts?.length ?? 0})</div>
-                      <div className="text-[10px] text-zinc-300">clique une séance → page complète</div>
-                    </div>
-                    {detail && detail.workouts.length > 0 ? (
-                      <div className="space-y-0.5 max-h-[34rem] overflow-y-auto">
-                        {detail.workouts.map((w, i) => (
-                          <Link key={i}
-                            href={`/admin/coach/session?user=${sel.id}&date=${encodeURIComponent(w.date)}${w.distance_km != null ? `&dist=${w.distance_km}` : ""}&title=${encodeURIComponent(w.title || w.type || "Séance")}`}
-                            className="group flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-sm transition-colors hover:bg-emerald-50">
-                            <span className="text-xs text-zinc-400 w-12 flex-shrink-0">{fmtDate(w.date)}</span>
-                            <span className="flex-1 min-w-0 truncate text-zinc-800 group-hover:text-emerald-800">{w.title || w.type || "Séance"}</span>
-                            <span className="text-zinc-600 flex-shrink-0 w-16 text-right">{w.distance_km != null ? `${w.distance_km.toFixed(1)} km` : "—"}</span>
-                            {w.elevation_gain_m ? <span className="text-zinc-400 text-xs flex-shrink-0 w-12 text-right hidden sm:inline">+{w.elevation_gain_m}m</span> : <span className="w-12 flex-shrink-0 hidden sm:inline" />}
-                            {w.avg_hr ? <span className="text-zinc-400 text-xs flex-shrink-0 w-14 text-right">{w.avg_hr} bpm</span> : <span className="w-14 flex-shrink-0" />}
-                            <span className="text-zinc-400 text-xs flex-shrink-0 w-12 text-right">{fmtDur(w.duration_seconds)}</span>
-                            <ChevronRight className="w-4 h-4 flex-shrink-0 text-zinc-300 group-hover:text-emerald-500 transition-colors" />
-                          </Link>
-                        ))}
-                      </div>
-                    ) : <p className="text-sm text-zinc-400">Aucune séance synchronisée.</p>}
-
-                    <div className="grid grid-cols-2 gap-4 mt-4">
-                      <div>
-                        <div className="text-[11px] font-semibold text-zinc-400 mb-1 first-letter:uppercase">VFC — 7 derniers j</div>
-                        {detail && detail.hrv.length ? <div className="text-sm text-zinc-600">{detail.hrv.slice(0, 7).map((h) => h.hrv_ms).join(" · ")} ms{detail.hrvMetrique === "sdnn" ? " (SDNN)" : ""}</div> : <p className="text-sm text-zinc-400">non synchronisée</p>}
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-semibold text-zinc-400 mb-1 first-letter:uppercase">Sommeil — 7 dernières nuits</div>
-                        {detail && detail.sleep.length ? <div className="text-sm text-zinc-600">{detail.sleep.slice(0, 7).map((s) => s.sleep_score ?? "?").join(" · ")}/100</div> : <p className="text-sm text-zinc-400">non synchronisé</p>}
-                      </div>
-                    </div>
-                  </>
+                  detail && <DonneesCoureur detail={detail} userId={sel.id} />
                 )}
               </div>
 

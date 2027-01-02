@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Users, Activity, Crown, Search, Mail, BarChart3, TrendingUp, Watch, Send, CheckCircle2, AlertCircle, ChevronRight, Zap, UserCheck, RefreshCw, Calendar, Hash, Wallet, Bug, Eye, Landmark,
+import { Users, Activity, Crown, Search, BarChart3, TrendingUp, Watch, CheckCircle2, ChevronRight, UserCheck, Calendar, Hash, Wallet, Bug, Eye, Landmark,
 } from "lucide-react";
 
 import { Logo } from "@/components/brand/Logo";
 import { ConversationClient } from "@/components/admin/ConversationClient";
+import { EmailCoureur, EchecsCourriel, majCourriel, COURRIEL_VIDE, type Courriel } from "@/components/admin/EmailCoureur";
 import { ComptaClient } from "@/components/admin/ComptaClient";
 import { BugsPanel } from "@/components/admin/BugsPanel";
 import { VisitesPanel } from "@/components/admin/VisitesPanel";
@@ -21,13 +22,32 @@ interface User {
   gender: string | null;
   subscription_tier: string | null;
   league: string | null;
-  discipline_score: number | null;
   onboarding_completed: boolean | null;
   created_at: string;
   intervals_athlete_id: string | null;
   avatar_url: string | null;
   mode: string | null;
-  workout_count: number;
+  /** L'accord santé du coureur : sans lui, ou s'il est illisible, ses séances ne sont pas comptées. */
+  accord: "oui" | "non" | "inconnu";
+  /** `null` : pas compté (accord absent ou illisible, ou comptage en panne). Jamais un zéro. */
+  workout_count: number | null;
+}
+
+/** Le nombre de séances, ou pourquoi il manque. */
+const nbSeances = (u: User): string => u.workout_count != null ? String(u.workout_count) : u.accord === "non" ? "Sans accord" : "Illisible";
+
+/** Les chiffres de l'accueil. Une liste illisible n'est pas une liste vide, et un total amputé par une panne ne s'affiche pas. */
+export function chiffresAccueil(users: User[], panne: boolean, profilsIllisibles: boolean) {
+  const compte = (n: number): number | string => profilsIllisibles ? "—" : n;
+  return {
+    total: compte(users.length),
+    onboarded: compte(users.filter(u => u.onboarding_completed).length),
+    withWatch: compte(users.filter(u => u.intervals_athlete_id).length),
+    elite: compte(users.filter(u => u.subscription_tier === "elite").length),
+    active: panne ? "—" : users.filter(u => (u.workout_count ?? 0) > 0).length,
+    totalWorkouts: panne ? "—" : users.reduce((t, u) => t + (u.workout_count ?? 0), 0),
+    sansAccord: users.filter(u => u.accord === "non").length,
+  };
 }
 
 type DetailWk = { date: string; title: string | null; type: string | null; distance_km: number | null; duration_seconds: number | null; avg_hr: number | null };
@@ -44,16 +64,12 @@ function Avatar({ user, size = "md" }: { user: User; size?: "sm" | "md" | "lg" }
   );
 }
 
-export function AdminDashboard({ users, photosAValider }: { users: User[]; /** `null` : file illisible. */ photosAValider: number | null }) {
+export function AdminDashboard({ users, panne = false, profilsIllisibles = false, ongletInitial = "users", photosAValider }: { users: User[]; panne?: boolean; profilsIllisibles?: boolean; ongletInitial?: Onglet; /** `null` : file illisible. */ photosAValider: number | null }) {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<User | null>(users[0] ?? null);
-  const [tab, setTab] = useState<Onglet>("users");
-  const [emailSubject, setEmailSubject] = useState("");
-  const [emailBody, setEmailBody] = useState("");
-  const [sending, setSending] = useState(false);
-  const [emailSent, setEmailSent] = useState(false);
-  const [emailError, setEmailError] = useState<string | null>(null);
-
+  const [tab, setTab] = useState<Onglet>(ongletInitial);
+  const [courriels, setCourriels] = useState<Record<string, Courriel>>({});
+  const [messages, setMessages] = useState<Record<string, Courriel>>({});
   // Coaching AI state
   const [coachingUser, setCoachingUser] = useState<User | null>(null);
   const [coachingSessions, setCoachingSessions] = useState(5);
@@ -85,7 +101,7 @@ export function AdminDashboard({ users, photosAValider }: { users: User[]; /** `
     setDetail(null); setDetailRefus(null); setDetailLoading(true);
     let actuel = true; // la réponse tardive d'un autre coureur ne s'affiche pas ici
     fetch("/api/admin/client-detail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: selected.id }) })
-      .then(r => r.json()).then(j => { if (!actuel) return; if (j.error) setDetailRefus(j.error); else setDetail(j); }).catch(() => { if (actuel) setDetailRefus("Fiche illisible pour le moment."); }).finally(() => { if (actuel) setDetailLoading(false); });
+      .then(r => r.json()).then(j => { if (!actuel) return; if (j.error) setDetailRefus(j.error); else if (j.pannes?.includes("workouts")) setDetailRefus("Séances illisibles pour le moment."); else setDetail(j); }).catch(() => { if (actuel) setDetailRefus("Fiche illisible pour le moment."); }).finally(() => { if (actuel) setDetailLoading(false); });
     return () => { actuel = false; };
   }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -140,34 +156,7 @@ export function AdminDashboard({ users, photosAValider }: { users: User[]; /** `
     u.email?.toLowerCase().includes(search.toLowerCase())
   );
 
-  const stats = {
-    total: users.length,
-    onboarded: users.filter(u => u.onboarding_completed).length,
-    withWatch: users.filter(u => u.intervals_athlete_id).length,
-    elite: users.filter(u => u.subscription_tier === "elite").length,
-    active: users.filter(u => u.workout_count > 0).length,
-    totalWorkouts: users.reduce((s, u) => s + u.workout_count, 0),
-  };
-
-  async function sendEmail() {
-    if (!selected?.email || !emailSubject || !emailBody) return;
-    setSending(true); setEmailError(null);
-    try {
-      const res = await fetch("/api/admin/send-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to: selected.email, subject: emailSubject, body: emailBody }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Erreur envoi");
-      setEmailSent(true); setEmailSubject(""); setEmailBody("");
-      setTimeout(() => setEmailSent(false), 4000);
-    } catch (err) {
-      setEmailError(String(err).replace("Error: ", ""));
-    } finally {
-      setSending(false);
-    }
-  }
+  const stats = chiffresAccueil(users, panne, profilsIllisibles);
 
   const tierBadge: Record<string, string> = {
     elite: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
@@ -232,9 +221,14 @@ export function AdminDashboard({ users, photosAValider }: { users: User[]; /** `
         </div>
 
         <div className="text-xs text-zinc-400 bg-zinc-50 border border-zinc-200 rounded-lg px-3 py-1.5">
-          {users.length} compte{users.length > 1 ? "s" : ""}
+          {stats.total} compte{users.length > 1 ? "s" : ""}
         </div>
       </header>
+
+      {panne && (tab === "users" || tab === "stats") && <p role="alert" className="mx-8 mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">Certaines données sont illisibles pour le moment : cet écran est incomplet. Recharge la page dans une minute.</p>}
+
+      <EchecsCourriel quoi="E-mail" courriels={courriels} users={users} />
+      <EchecsCourriel quoi="Message" courriels={messages} users={users} />
 
       {/* ⚠️ Monté SEULEMENT quand l'onglet est actif : ce panneau interroge le journal
           comptable au montage. Le rendre en permanence ferait une requête sur le chiffre
@@ -272,11 +266,13 @@ export function AdminDashboard({ users, photosAValider }: { users: User[]; /** `
             ))}
           </div>
 
+          {stats.sansAccord > 0 && <p className="-mt-4 mb-8 text-xs text-zinc-500">« Actifs » et « Activités total » ne comptent pas {stats.sansAccord} compte(s) sans accord santé en vigueur.</p>}
+
           {/* Users table */}
           <div className="bg-white border border-zinc-100 rounded-2xl shadow-sm overflow-hidden">
             <div className="px-6 py-4 border-b border-zinc-100 flex items-center justify-between">
               <h2 className="font-semibold text-zinc-900">Tous les comptes</h2>
-              <span className="text-xs text-zinc-400">{users.length} total</span>
+              <span className="text-xs text-zinc-400">{stats.total} total</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full">
@@ -319,7 +315,7 @@ export function AdminDashboard({ users, photosAValider }: { users: User[]; /** `
                         </span>
                       </td>
                       <td className="px-6 py-3.5">
-                        <span className="font-semibold text-zinc-800 text-sm">{u.workout_count}</span>
+                        <span className="font-semibold text-zinc-800 text-sm">{nbSeances(u)}</span>
                       </td>
                       <td className="px-6 py-3.5">
                         {u.intervals_athlete_id
@@ -361,7 +357,7 @@ export function AdminDashboard({ users, photosAValider }: { users: User[]; /** `
             </div>
             <div className="flex-1 overflow-y-auto">
               {filtered.length === 0 && (
-                <div className="text-center text-zinc-400 py-12 text-sm">Aucun résultat</div>
+                <div className="text-center text-zinc-400 py-12 text-sm">{profilsIllisibles ? "Liste illisible" : "Aucun résultat"}</div>
               )}
               {filtered.map(u => (
                 <button key={u.id} onClick={() => setSelected(u)}
@@ -432,8 +428,8 @@ export function AdminDashboard({ users, photosAValider }: { users: User[]; /** `
                 {/* Info grid */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
                   {[
-                    { label: "Activités", value: selected.workout_count, icon: Activity },
-                    { label: "Score discipline", value: selected.discipline_score ?? 0, icon: Zap },
+                    { label: "Activités", value: nbSeances(selected), icon: Activity },
+                    // Pas de « Score discipline » : rien ne calcule cette colonne, elle vaut 0 pour tous.
                     { label: "Ligue", value: selected.league ?? "—", icon: Crown },
                     { label: "Âge", value: selected.age ? `${selected.age} ans` : "—", icon: Calendar },
                     { label: "Genre", value: selected.gender ?? "—", icon: Users },
@@ -457,7 +453,8 @@ export function AdminDashboard({ users, photosAValider }: { users: User[]; /** `
                     c'est-à-dire exactement ce dont on lui parle. Répondre « ta séance de
                     jeudi » sans l'avoir sous les yeux, c'est répondre de mémoire. */}
                 <div className="mb-6">
-                  <ConversationClient userId={selected.id} nom={selected.full_name || selected.email || "ce coureur"} />
+                  {/* `key` : message en cours, brouillon et erreur d'envoi restent à leur coureur. */}
+                  <ConversationClient key={selected.id} userId={selected.id} nom={selected.full_name || selected.email || "ce coureur"} courriel={messages[selected.id] ?? COURRIEL_VIDE} maj={(champs) => setMessages((tous) => majCourriel(tous, selected.id, champs))} />
                 </div>
 
                 {/* Séances récentes + graphique de charge */}
@@ -512,47 +509,7 @@ export function AdminDashboard({ users, photosAValider }: { users: User[]; /** `
                   )}
                 </div>
 
-                {/* Email composer */}
-                <div className="bg-white border border-zinc-100 rounded-2xl p-6 shadow-sm">
-                  <div className="flex items-center gap-3 mb-5">
-                    <div className="w-8 h-8 bg-violet-50 rounded-xl flex items-center justify-center">
-                      <Mail className="w-4 h-4 text-violet-600" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-zinc-900 text-sm">Envoyer un email</h3>
-                      <p className="text-xs text-zinc-400">→ {selected.email}</p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3">
-                    <input type="text" value={emailSubject} onChange={e => setEmailSubject(e.target.value)}
-                      placeholder="Sujet..."
-                      className="w-full border border-zinc-200 rounded-xl px-4 py-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent" />
-                    <textarea value={emailBody} onChange={e => setEmailBody(e.target.value)}
-                      placeholder="Écris ton message ici..."
-                      rows={5}
-                      className="w-full border border-zinc-200 rounded-xl px-4 py-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent resize-none" />
-
-                    {emailError && (
-                      <div className="flex items-center gap-2 text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-4 py-3">
-                        <AlertCircle className="w-4 h-4 flex-shrink-0" />{emailError}
-                      </div>
-                    )}
-                    {emailSent && (
-                      <div className="flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-xl px-4 py-3">
-                        <CheckCircle2 className="w-4 h-4 flex-shrink-0" />Email envoyé avec succès !
-                      </div>
-                    )}
-
-                    <button onClick={sendEmail}
-                      disabled={sending || !emailSubject || !emailBody}
-                      className="w-full flex items-center justify-center gap-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium py-3 rounded-xl transition text-sm">
-                      {sending
-                        ? <><RefreshCw className="w-4 h-4 animate-spin" /> Envoi en cours...</>
-                        : <><Send className="w-4 h-4" /> Envoyer l&apos;email</>}
-                    </button>
-                  </div>
-                </div>
+                <EmailCoureur key={selected.id} email={selected.email} courriel={courriels[selected.id] ?? COURRIEL_VIDE} maj={(champs) => setCourriels((tous) => majCourriel(tous, selected.id, champs))} />
               </div>
             )}
           </main>
