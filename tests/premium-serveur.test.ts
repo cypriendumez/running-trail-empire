@@ -8,6 +8,7 @@ import { alertesDuCoach, envoyerSeanceEnAttente, heureCalme } from "../src/lib/c
 import { fuseauDuCoureur, retenirFuseau } from "../src/lib/time/fuseauCoureur";
 import { mesureArretee, mesuresArretees } from "../src/lib/health/mesureArretee";
 import { champsAccordIA, champsConsentement } from "../src/lib/auth/consentement";
+import { _fixerPauseIA } from "../src/lib/ai/pauseIA";
 import { T } from "../src/lib/i18n/translations";
 import { decaleJour } from "../src/lib/streak/compute";
 
@@ -74,6 +75,8 @@ const VIDE: Rep = { data: [], error: null };
       : a.table === "profiles" ? { data: [{ subscription_tier: tier, created_at: "2020-01-01T00:00:00Z" }], error: null }
       : a.table === "notifications" && faite ? { data: [{ data: { workout_id: "a" } }], error: null } : VIDE;
     const go = (tier: string, faite = false) => analyserSeancesArrivees(base(rep(tier, faite), { app_metadata: meta }).admin, { userId: "u", nouvelles: true, jusquA: T0 + 50_000, maintenant: T0, analyser });
+    assert.equal(await go("pro"), 0, "textes IA en pause (02/01/2027)"); assert.equal(vus.length, 0);
+    _fixerPauseIA(false);
     assert.equal(await go("pro"), 1); assert.deepEqual(vus.map((v) => [v.workoutId, v.jusquA]), [["a", T0 + 50_000]]);
     assert.equal(await go("starter"), 0); assert.equal(await go("pro", true), 0); assert.equal(vus.length, 1);
   });

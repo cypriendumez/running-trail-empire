@@ -1,5 +1,6 @@
 import { profilPeut, type ProfilAcces } from "@/lib/billing/access";
 import { aAccordIA, aConsenti } from "@/lib/auth/consentement";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { isRun } from "@/lib/intervals/sport";
 
 /**
@@ -15,7 +16,7 @@ import { isRun } from "@/lib/intervals/sport";
  * Ce module ne décide que de DEMANDER. Sans l'un des deux accords, rien ne part.
  */
 export function analyseAutoPermise(profil: ProfilAcces | null | undefined, appMetadata: Record<string, unknown> | null | undefined): boolean {
-  return !!profil && profilPeut(profil, "analyse_complete") && aConsenti(appMetadata) && aAccordIA(appMetadata);
+  return !textesIAEnPause() && !!profil && profilPeut(profil, "analyse_complete") && aConsenti(appMetadata) && aAccordIA(appMetadata);
 }
 
 /** Au plus deux séances par synchro : un premier import de six semaines ne déclenche pas six semaines d'appels. */

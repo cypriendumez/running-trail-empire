@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { exigeAcces } from "@/lib/billing/guard";
 import { generateContent, budget } from "@/lib/ai/gemini";
 import { refusSansAccordIA } from "@/lib/ai/accordIA";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { prochaineCourse } from "@/lib/coach/prochaineCourse";
@@ -36,6 +37,10 @@ export async function POST(req: Request) {
   // facture, parce que c'est la seule partie du produit dont le coût grandit avec
   // le nombre d'athlètes. Masquer le bouton côté interface ne suffirait pas — la
   // route resterait appelable à la main, et c'est l'appel qui coûte.
+  // Textes IA en pause (lib/ai/pauseIA) : dit AVANT l'abonnement et le compteur du jour. Rien à débloquer, rien à décompter.
+  const pause = textesIAEnPause() ? refusSansAccordIA(user.app_metadata) : null;
+  if (pause) return pause;
+
   const refus = await exigeAcces(supabase, user.id, "ia");
   if (refus) return refus.reponse;
 

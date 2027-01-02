@@ -1,5 +1,6 @@
 "use client";
 
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, User, Settings, LogOut, ChevronLeft, Crown, ShieldCheck } from "lucide-react";
@@ -22,6 +23,15 @@ const PREMIUM_CARD: Record<string, { title: string; sub: string }> = {
   de: { title: "Schalte deinen Coach frei", sub: "Mit Premium: ein Plan, der sich an deine Daten anpasst, deine Einheiten auf der Uhr und der erweiterte KI-Coach." },
   es: { title: "Desbloquea tu coach", sub: "Con Premium: un plan adaptado a tus datos, tus sesiones en el reloj y el coach IA avanzado." },
   pt: { title: "Desbloqueia o teu coach", sub: "Com Premium: um plano adaptado aos teus dados, os teus treinos no relógio e o coach IA avançado." },
+};
+
+/** Textes IA en pause (lib/ai/pauseIA) : l'encart ne vend pas un coach IA à l'arrêt. */
+const PREMIUM_SANS_IA: Record<string, string> = {
+  fr: "Avec Premium : un plan adapté à tes données et tes séances sur ta montre.",
+  en: "With Premium: a plan adapted to your data and your sessions on your watch.",
+  de: "Mit Premium: ein Plan, der sich an deine Daten anpasst, und deine Einheiten auf der Uhr.",
+  es: "Con Premium: un plan adaptado a tus datos y tus sesiones en el reloj.",
+  pt: "Com Premium: um plano adaptado aos teus dados e os teus treinos no relógio.",
 };
 
 /**
@@ -127,7 +137,7 @@ export function Sidebar({ profile, unreadMessages = 0, estEditeur }: { profile: 
               <Crown className="h-4 w-4 flex-shrink-0 text-zinc-400" strokeWidth={1.5} />
               <span className="text-sm font-medium text-zinc-900">{pc.title}</span>
             </div>
-            <p className="mt-1 text-xs leading-snug text-zinc-500">{pc.sub}</p>
+            <p className="mt-1 text-xs leading-snug text-zinc-500">{textesIAEnPause() ? PREMIUM_SANS_IA[lang] ?? PREMIUM_SANS_IA.fr : pc.sub}</p>
           </Link>
         </div>
       )}

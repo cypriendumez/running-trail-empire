@@ -5,6 +5,7 @@ import { AccordIA } from "@/components/auth/AccordIA";
 import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
 import { erreurServeur } from "@/lib/i18n/erreurServeur";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 
 /**
  * L'ANALYSE DE LA SÉANCE, rédigée par l'IA (Gemini).
@@ -133,7 +134,7 @@ export function AnalyseCoach({ workoutId, textes, auto = false }: {
             </div>
             {memorise && <p className="text-xs text-zinc-400">{textes.memorise}</p>}
             {/* L'écart Starter / Premium, au moment où il se voit : sous l'analyse elle-même. */}
-            {!complete && (
+            {!complete && !textesIAEnPause() && (
               <p className="mt-2 rounded-xl bg-zinc-50 px-3 py-2.5 text-xs leading-relaxed text-zinc-600 ring-1 ring-zinc-100 dark:bg-zinc-800 dark:text-zinc-400 dark:ring-zinc-700">
                 {textes.essentielle}{" "}
                 <a href="/pricing" className="font-semibold text-emerald-700 underline-offset-2 hover:underline">{textes.essentielleCta}</a>

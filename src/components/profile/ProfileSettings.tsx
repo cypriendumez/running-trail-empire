@@ -33,6 +33,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthLabel } from "@/data/healthCatalog";
 import { TERRAINS, terrainLabel } from "@/data/terrainCatalog";
 import type { Lang } from "@/lib/i18n/translations";
+import { NotePauseIA } from "@/components/auth/NotePauseIA";
 import { antecedentsQuiRelancent, pathologieMaladieConnue } from "@/lib/health/aptitude";
 import { APTITUDE_UI } from "@/lib/health/aptitudeI18n";
 import { fonctionsVisibles } from "@/lib/shop/fonctionsFormule";
@@ -2403,6 +2404,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                   </li>
                 ))}
               </ul>
+              <NotePauseIA lang={lang as Lang} className="mt-3 text-xs leading-relaxed text-zinc-500" />
               <Link href="/pricing" className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 underline-offset-2 hover:underline">
                 {tr("sub.comparer")} <ChevronRight className="h-4 w-4" />
               </Link>

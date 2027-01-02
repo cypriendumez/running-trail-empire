@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, XCircle, RotateCcw, Trophy, ArrowRight, MessageCircleQuestion, Zap, BookOpen } from "lucide-react";
 import type { QuizQuestion, CoursUI } from "@/data/cours/types";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 
 const fill = (s: string, p: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k) => (k in p ? String(p[k]) : m));
 
@@ -183,7 +184,7 @@ export function CoursQuiz({ bank, ui }: { bank: QuizQuestion[]; ui: CoursUI["qui
                 <button onClick={next} className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-zinc-700">
                   {idx + 1 >= qs.length ? ui.seeScore : ui.next} <ArrowRight className="h-4 w-4" />
                 </button>
-                {picked !== q.answer && (
+                {picked !== q.answer && !textesIAEnPause() && (
                   <button onClick={() => askCoach(q)} className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-semibold text-zinc-600 transition-colors hover:border-emerald-300 hover:text-emerald-700">
                     <MessageCircleQuestion className="h-4 w-4" /> {ui.askCoach}
                   </button>

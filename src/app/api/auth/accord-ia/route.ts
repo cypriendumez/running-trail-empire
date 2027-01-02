@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aConsenti, champsAccordIA, recoitGarminDirect, recoitWahooDirect } from "@/lib/auth/consentement";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
 
 /**
@@ -26,6 +27,8 @@ export async function POST(req: Request) {
   // Séances reçues en direct de Garmin : les textes IA restent fermés, on le dit au lieu d'enregistrer un oui sans effet.
   if (corps.accord && recoitGarminDirect(user.app_metadata)) return NextResponse.json({ ok: false, error: "ia_garmin" }, { status: 409 });
   if (corps.accord && recoitWahooDirect(user.app_metadata)) return NextResponse.json({ ok: false, error: "ia_wahoo" }, { status: 409 });
+  // Pendant la pause, pas de nouvel oui : il porterait sur un fournisseur qui va changer. Un non passe toujours.
+  if (corps.accord && textesIAEnPause()) return NextResponse.json({ ok: false, error: "ia_pause" }, { status: 409 });
 
   const { error } = await createAdminClient().auth.admin.updateUserById(user.id, { app_metadata: champsAccordIA(corps.accord) });
   if (error) {

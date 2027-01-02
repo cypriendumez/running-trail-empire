@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { generateContent } from "@/lib/ai/gemini";
 import { aAccordIA } from "@/lib/auth/consentement";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { HELP_PAGES, HELP_FACTS, HELP_PROBLEMS, HEALTH_TABS } from "@/data/helpKb";
 import { diagnoseAccount, findingsBlock, type AccountState } from "@/lib/support/diagnose";
 import { T, normLang } from "@/lib/i18n/translations";
@@ -80,6 +81,22 @@ const SANS_IA_SEUL: Record<string, string> = {
   pt: "As respostas redigidas por IA estão desativadas na tua conta e a ajuda não tem uma resposta pronta para esta pergunta. Podes ativá-las em Definições › Conta ou escrever à equipa a partir da página de Contacto.",
 };
 
+/** Pendant la pause (lib/ai/pauseIA) : la même base de connaissances, sans dire que le compte a refusé quoi que ce soit. */
+const IA_EN_PAUSE: Record<string, string> = {
+  fr: "Les réponses rédigées par IA sont en pause pour le moment. Voici ce que dit l'aide :\n\n",
+  en: "AI-written answers are paused for now. Here is what the help says:\n\n",
+  de: "KI-verfasste Antworten sind derzeit pausiert. Das sagt die Hilfe:\n\n",
+  es: "Las respuestas redactadas por IA están en pausa por ahora. Esto dice la ayuda:\n\n",
+  pt: "As respostas redigidas por IA estão em pausa por agora. Eis o que diz a ajuda:\n\n",
+};
+const IA_EN_PAUSE_SEUL: Record<string, string> = {
+  fr: "Les réponses rédigées par IA sont en pause pour le moment, et l'aide n'a pas de réponse toute prête à cette question. Tu peux écrire à l'équipe depuis la page Contact.",
+  en: "AI-written answers are paused for now, and the help has no ready-made answer to this question. You can write to the team from the Contact page.",
+  de: "KI-verfasste Antworten sind derzeit pausiert, und die Hilfe hat keine fertige Antwort auf diese Frage. Du kannst dem Team über die Kontaktseite schreiben.",
+  es: "Las respuestas redactadas por IA están en pausa por ahora y la ayuda no tiene una respuesta preparada para esta pregunta. Puedes escribir al equipo desde la página de Contacto.",
+  pt: "As respostas redigidas por IA estão em pausa por agora e a ajuda não tem uma resposta pronta para esta pergunta. Podes escrever à equipa a partir da página de Contacto.",
+};
+
 export async function POST(req: Request) {
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
@@ -107,6 +124,12 @@ export async function POST(req: Request) {
   //  appel, et aucune question de dépannage ni hors-sujet n'est capturée.
   const immediate = reponseImmediate(message, lang);
   if (immediate) return NextResponse.json({ reply: immediate, source: "base" });
+
+  // Textes IA en pause : la base de connaissances seule, aucun appel au modèle.
+  if (textesIAEnPause()) {
+    const secours = fallbackAnswer(message, lang);
+    return NextResponse.json({ reply: secours ? (IA_EN_PAUSE[lang] ?? IA_EN_PAUSE.fr) + secours : (IA_EN_PAUSE_SEUL[lang] ?? IA_EN_PAUSE_SEUL.fr), degraded: true, source: "base", accordIA: false });
+  }
 
   // Sans l'accord IA : la base de connaissances seule, aucun appel au modèle (voir SANS_IA).
   if (!aAccordIA(user.app_metadata)) {

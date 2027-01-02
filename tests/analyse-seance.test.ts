@@ -231,7 +231,7 @@ test("l'affichage suit le verrou, il ne le remplace pas", () => {
   assert.match(src, /tronquee/, "une réponse coupée serait affichée comme complète");
   // Starter voit, sous son analyse, ce que Premium y ajouterait — et Premium ne le voit pas.
   assert.match(src, /setComplete\(j\.complete !== false\)/, "l'écran ne sait plus si l'analyse est l'essentielle");
-  assert.match(src, /\{!complete && \(/, "l'analyse essentielle ne dit plus ce que Premium ajoute");
+  assert.match(src, /\{!complete && !textesIAEnPause\(\) && \(/, "l'analyse essentielle ne dit plus ce que Premium ajoute");
   const route = codeAnalyse();
   assert.match(route, /memorise: true, complete: memoComplet \}/, "une analyse mémorisée ne dit plus si elle est complète");
   assert.match(route, /tronquee: false, complete: complet \}/, "une analyse fraîche ne dit plus si elle est complète");

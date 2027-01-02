@@ -21,6 +21,7 @@ import { useCoursesAVenir } from "@/components/auth/CoursesAVenir";
 import { fmtNombre } from "@/lib/i18n/nombres";
 // Les montants et le formatage viennent de `lib/billing/prix` — ils étaient
 // recopiés ici, dans /pricing, et une TROISIÈME fois (faux) dans les réglages.
+import { NotePauseIA } from "@/components/auth/NotePauseIA";
 import { fonctionsVisibles } from "@/lib/shop/fonctionsFormule";
 import { PRIX_AFFICHES as PRIX, euros, moisOfferts, MOIS_OFFERTS_MAX } from "@/lib/billing/prix";
 import { StoreBadges } from "@/components/layout/StoreBadges";
@@ -869,6 +870,7 @@ export default function LandingPage() {
             ))}
           </div>
           <p className="mt-6 max-w-3xl text-sm leading-relaxed text-zinc-600">{L.features.note.replace("{n}", String(JOURS_ESSAI))}</p>
+          <NotePauseIA lang={lang} className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-600" />
         </Container>
       </Section>
 
@@ -906,6 +908,7 @@ export default function LandingPage() {
           </div>
 
           <p className="mt-4 text-center text-sm text-zinc-500">{L.pricing.essai.replace("{n}", String(JOURS_ESSAI))}</p>
+          <NotePauseIA lang={lang} className="mx-auto mt-2 max-w-2xl text-center text-sm text-zinc-500" />
 
           <div className="mx-auto mt-10 grid max-w-4xl items-start gap-6 md:grid-cols-2">
             {L.pricing.plans.map((plan) => {

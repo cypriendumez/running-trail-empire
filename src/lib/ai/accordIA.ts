@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { aAccordIA, aConsenti } from "@/lib/auth/consentement";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 
 /**
@@ -18,6 +19,8 @@ import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
  */
 export function refusSansAccordIA(appMetadata: Record<string, unknown> | null | undefined): NextResponse | null {
   if (!aConsenti(appMetadata)) return NextResponse.json({ ok: false, error: "accord_sante_requis" }, { status: 403 });
+  // En pause : même code, l'écran affiche la pause au lieu du bouton d'activation (`AccordIA`).
+  if (textesIAEnPause()) return NextResponse.json({ ok: false, error: "accord_ia_requis", pause: true }, { status: 403 });
   if (!aAccordIA(appMetadata)) return NextResponse.json({ ok: false, error: "accord_ia_requis" }, { status: 403 });
   return null;
 }
@@ -28,6 +31,7 @@ export function refusSansAccordIA(appMetadata: Record<string, unknown> | null | 
  * part chez Google (le plan, lui, est fait sans IA et part quand même).
  */
 export async function accordIADuCompte(admin: SupabaseClient, userId: string): Promise<boolean> {
+  if (textesIAEnPause()) return false;
   try {
     const { data, error } = await admin.auth.admin.getUserById(userId);
     if (error) {
@@ -40,4 +44,11 @@ export async function accordIADuCompte(admin: SupabaseClient, userId: string): P
     await journaliserEchecUneFois(admin, { source: "accord-ia", userId, message: `accord IA illisible : ${e instanceof Error ? e.message : String(e)}` });
     return false;
   }
+}
+
+/** Ce que l'éditeur lit quand `accordIADuCompte` dit non : la pause n'est pas un refus du coureur. */
+export function motifSansIA(): string {
+  return textesIAEnPause()
+    ? "Les textes rédigés par IA sont en pause pour tout le monde : rien n'est envoyé à Gemini."
+    : "Ce coureur n'a pas donné son accord pour les textes rédigés par IA : rien n'est envoyé à Gemini.";
 }

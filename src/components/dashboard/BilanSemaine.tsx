@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { AccordIA } from "@/components/auth/AccordIA";
 import Link from "next/link";
+import type { EtatAccordIA } from "@/lib/auth/consentement";
+import { textesIAEnPause } from "@/lib/ai/pauseIA";
 import { CalendarRange, Loader2, Lock } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
@@ -25,10 +27,10 @@ const T: Record<string, { titre: string; sous: string; bouton: string; charge: s
   pt: { titre: "Balanço da semana", sous: "As tuas sessões lidas em conjunto: tendências, deriva cardíaca, preparação para o teu objetivo.", bouton: "Ler o meu balanço", charge: "A IA está a ler a tua semana…", indispo: "Não foi possível escrever o balanço. Tenta de novo daqui a pouco.", quota: "Atingiste o teu limite diário de IA.", verrou: "O balanço da semana faz parte do plano Premium.", verrouCta: "Ver os planos", mention: "Redigido por IA (Gemini, da Google) a partir dos teus dados. Pode conter erros." },
 };
 
-export function BilanSemaine({ ouvert }: { ouvert: boolean }) {
+export function BilanSemaine({ ouvert, etatIA = "non" }: { ouvert: boolean; etatIA?: EtatAccordIA }) {
   const { lang } = useT();
   const t = T[lang] ?? T.fr;
-  const [etat, setEtat] = useState<"pret" | "charge" | "fait" | "verrou" | "accord">(ouvert ? "pret" : "verrou");
+  const [etat, setEtat] = useState<"pret" | "charge" | "fait" | "verrou" | "accord">(textesIAEnPause() ? "accord" : ouvert ? "pret" : "verrou");
   const [texte, setTexte] = useState<string | null>(null);
   // Vrai quand `texte` vient du modèle, faux pour nos propres messages (quota, panne) :
   // seul un texte rédigé par l'IA porte la mention « Rédigé par IA » (règlement IA, art. 50 ;
@@ -65,7 +67,8 @@ export function BilanSemaine({ ouvert }: { ouvert: boolean }) {
           <Link href="/pricing" className="text-xs font-semibold text-emerald-700 underline-offset-2 hover:underline">{t.verrouCta}</Link>
         </p>
       ) : etat === "accord" ? (
-        <div className="mt-2.5"><AccordIA etat="inconnu" variante="demande" onReponse={(oui) => { if (oui) lire(); }} /></div>
+        // En pause : dit d'emblée, avant le verrou (rien à vendre). L'état vient du serveur : « inconnu » chargerait le client Supabase pour rien.
+        <div className="mt-2.5"><AccordIA etat={!textesIAEnPause() ? "inconnu" : etatIA === "inconnu" ? "non" : etatIA} variante="demande" onReponse={(oui) => { if (oui) lire(); }} /></div>
       ) : etat === "fait" && texte ? (
         parIa ? (
           <div data-ai-generated>

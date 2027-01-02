@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getEffectiveVma } from "@/lib/ai/coachContext";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { accordIADuCompte } from "@/lib/ai/accordIA";
+import { accordIADuCompte, motifSansIA } from "@/lib/ai/accordIA";
 import { buildAthleteContext, classifyRun, type AthleteContext } from "@/lib/ai/coachContext";
 import { contexteSansPrenom } from "@/lib/ai/sansPrenom";
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthCoachLines } from "@/data/healthCatalog";
@@ -76,7 +76,7 @@ export async function POST(req: Request) {
   const admin = createAdminClient();
   // Un outil de l'admin n'envoie pas non plus le dossier d'un coureur à Gemini sans son accord IA (06/12/2026).
   if (!(await accordIADuCompte(admin, user_id))) {
-    return NextResponse.json({ error: "Ce coureur n'a pas donné son accord pour les textes rédigés par IA : rien n'est envoyé à Gemini." }, { status: 409 });
+    return NextResponse.json({ error: motifSansIA() }, { status: 409 });
   }
   // Course suspendue en attendant un avis : ni analyse envoyée à Gemini, ni séance proposée. Le cadre de santé, plus bas,
   // ne voit pas une lecture du profil en panne : il laissait alors passer (24/12/2026).

@@ -1,6 +1,7 @@
 // La page tarifs ne promet que ce que le code fait (20/12/2026).
 // « Analyse de chaque course à pied » (Premium) : l'analyse ne part que sur un bouton, avec l'accord IA,
 // et compte dans le quota du jour. Starter la demande d'un bouton ; Premium la reçoit d'office depuis le 21/12/2026 (lib/ai/analyseAuto).
+import { _fixerPauseIA } from "../src/lib/ai/pauseIA";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { analyseAutoPermise, aAnalyserDOffice, ANALYSES_AUTO_MAX } from "../src/lib/ai/analyseAuto";
@@ -51,6 +52,8 @@ test("Premium promet l'analyse de chaque course à pied, sans bouton, dans les 5
 test("l'analyse d'office : Premium avec ses deux accords seulement ; deux séances de course au plus", () => {
   const accords = { consentement_sante_le: "2026-12-01", consentement_version: VERSION_CONSENTEMENT_EXIGEE, consentement_ia_le: "2026-12-01" };
   const premium = { subscription_tier: "pro", created_at: "2025-01-01T00:00:00Z" };
+  assert.equal(analyseAutoPermise(premium, accords), false, "textes IA en pause (02/01/2027) : aucune analyse d'office");
+  _fixerPauseIA(false);
   assert.equal(analyseAutoPermise(premium, accords), true);
   assert.equal(analyseAutoPermise({ subscription_tier: "starter", created_at: "2025-01-01T00:00:00Z" }, accords), false, "Starter garde le bouton");
   assert.equal(analyseAutoPermise(premium, { ...accords, consentement_ia_le: undefined }), false, "sans accord IA, rien ne part chez Google");
