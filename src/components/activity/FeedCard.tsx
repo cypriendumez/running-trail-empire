@@ -60,7 +60,7 @@ export type LigneFil = {
   appareil?: string | null;
   /** « Lambersart, France », déjà mise en forme ; inconnue ou masquée : rien. */
   lieu?: string | null;
-  photos?: { id: string; url: string }[];
+  photos?: { id: string; url: string; statut?: "attente" | "refusee" }[];
   /** La carte, les photos ou le texte n'ont pas pu être lus : on le dit, jamais « rien ». */
   panne?: boolean;
 };

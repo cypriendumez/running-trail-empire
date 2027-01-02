@@ -12,6 +12,7 @@ import { ChevronLeft, ChevronRight, ImagePlus, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { SOCIAL_I18N, remplir } from "./socialI18n";
+import { AidePhotos, EtiquettePhoto } from "@/components/moderation/StatutPhoto";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 
 const MAX = 10;
@@ -88,7 +89,7 @@ export function AjoutPhotos({ workoutId, deja, compact = false }: { workoutId: s
   );
 }
 
-export function GrillePhotos({ photos, mien }: { photos: { id: string; url: string }[]; mien: boolean }) {
+export function GrillePhotos({ photos, mien }: { photos: { id: string; url: string; statut?: "attente" | "refusee" }[]; mien: boolean }) {
   const { lang } = useT();
   const L = SOCIAL_I18N[lang] ?? SOCIAL_I18N.fr;
   const router = useRouter();
@@ -146,6 +147,7 @@ export function GrillePhotos({ photos, mien }: { photos: { id: string; url: stri
               className="block h-full w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p.url} alt="" loading="lazy" className="h-full w-full object-cover transition hover:scale-[1.03]" />
+              {p.statut && <EtiquettePhoto statut={p.statut} />}
             </button>
             {mien && (
               // Cible de 44 px (le doigt), pastille de 28 px (l'œil).
@@ -159,6 +161,7 @@ export function GrillePhotos({ photos, mien }: { photos: { id: string; url: stri
           </li>
         ))}
       </ul>
+      <AidePhotos statuts={visibles.map((p) => p.statut)} className="mt-2" />
       {grande && ouverte !== null && (
         <div ref={boite} role="dialog" aria-modal="true" aria-label={`${L.visionneuse}, ${libelle(ouverte)}`} onClick={() => setOuverte(null)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/90 p-4">

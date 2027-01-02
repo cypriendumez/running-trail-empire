@@ -592,7 +592,7 @@ test("un code d'erreur se traduit dans les 5 langues (objectif, envoi de fichier
 });
 
 test("les routes du calendrier et des envois ne renvoient jamais `error.message` (Postgres, Storage) : le détail va dans error_logs", () => {
-  const routes = { "src/app/api/calendar-entry/route.ts": 4, "src/app/api/profile/upload-avatar/route.ts": 2, "src/app/api/upload/route.ts": 1 } as const;
+  const routes = { "src/app/api/calendar-entry/route.ts": 4, "src/app/api/profile/upload-avatar/route.ts": 1, "src/app/api/upload/route.ts": 1 } as const;
   for (const [r, n] of Object.entries(routes)) {
     const code = sansCommentaires(readFileSync(join(ROOT, r), "utf8"));
     const fuites = [...code.matchAll(/error:\s*(?:\w+\??\.message\b|"[^"]*"\s*\+\s*\w+\??\.message\b|`[^`]*\$\{\w+\??\.message\})/g)].map((m) => m[0]);

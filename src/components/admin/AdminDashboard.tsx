@@ -44,7 +44,7 @@ function Avatar({ user, size = "md" }: { user: User; size?: "sm" | "md" | "lg" }
   );
 }
 
-export function AdminDashboard({ users }: { users: User[] }) {
+export function AdminDashboard({ users, photosAValider }: { users: User[]; /** `null` : file illisible. */ photosAValider: number | null }) {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<User | null>(users[0] ?? null);
   const [tab, setTab] = useState<Onglet>("users");
@@ -207,6 +207,8 @@ export function AdminDashboard({ users }: { users: User[] }) {
           <a href="/admin/courses-proposees" className="ml-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100">🏁 Courses proposées</a>
           {/* Vues et clics par source partenaire (bilan promis à Top Chrono, migration 055). */}
           <a href="/admin/sources-courses" className="ml-2 inline-flex items-center gap-1.5 rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100">📊 Sources de courses</a>
+          {/* Une photo de coureur reste cachée aux autres jusqu'à la validation (02/01/2027). */}
+          <a href="/admin/photos" className="ml-2 inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-200">📷 Photos{photosAValider === null ? " (?)" : photosAValider > 0 ? ` (${photosAValider})` : ""}</a>
           {/* Les contenus signalés par les inscrits (30/11/2026, audit des stores B1). */}
           <a href="/admin/signalements" className="ml-2 inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100">🚩 Signalements</a>
         </div>

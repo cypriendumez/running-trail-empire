@@ -25,6 +25,7 @@ import { nomLigue } from "@/components/gamification/leaguesI18n";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 import { PROFIL_I18N, avecPrenom, type ProfilDict } from "./profilI18n";
 import { SOCIAL_I18N, remplir } from "@/components/activity/socialI18n";
+import { AidePhotos, EtiquettePhoto } from "@/components/moderation/StatutPhoto";
 
 /** Une séance telle qu'un autre athlète la voit : les colonnes publiques, rien d'autre. */
 export type ActivitePublique = {
@@ -37,7 +38,7 @@ export type ActivitePublique = {
 };
 
 /** Une photo de la galerie : l'adresse servie après contrôle, et la séance qu'elle illustre. */
-export type PhotoDeGalerie = { id: string; url: string; workoutId: string };
+export type PhotoDeGalerie = { id: string; url: string; workoutId: string; statut?: "attente" | "refusee" };
 
 export type ProfilVu = {
   id: string; nom: string | null; avatar: string | null; ligue: string | null;
@@ -151,15 +152,17 @@ function Galerie({ photos, soiMeme }: { photos: PhotoDeGalerie[] | null | undefi
         <>
           <ul className="grid grid-cols-3 gap-1 overflow-hidden rounded-2xl">
             {montrees.map((p, k) => (
-              <li key={p.id} className="aspect-square bg-zinc-100">
+              <li key={p.id} className="relative aspect-square bg-zinc-100">
                 <Link href={`/dashboard/activites?seance=${encodeURIComponent(p.workoutId)}`} className="block h-full w-full"
                   aria-label={remplir(S.photoN, { n: k + 1, t: photos.length })}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p.url} alt="" loading="lazy" className="h-full w-full object-cover transition hover:opacity-90" />
+                  {p.statut && <EtiquettePhoto statut={p.statut} />}
                 </Link>
               </li>
             ))}
           </ul>
+          <AidePhotos statuts={photos.map((p) => p.statut)} className="mt-2" />
           {!tout && photos.length > 9 && (
             <button type="button" onClick={() => setTout(true)} className="mt-2 w-full rounded-full py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
               {S.toutVoir} ({photos.length})

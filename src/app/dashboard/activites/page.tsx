@@ -105,7 +105,7 @@ function ligneDe(w: Brut, e: Enrichi, auteur: Auteur, lang: Lang): LigneFil {
     description: e.description,
     appareil: e.appareil,
     lieu: lieuAffiche(e.lieu),
-    photos: e.photos.map((p) => ({ id: p.id, url: urlPhotoSeance(p.id) })),
+    photos: e.photos.map((p) => ({ ...p, url: urlPhotoSeance(p.id) })),
     panne: e.panne,
   };
 }

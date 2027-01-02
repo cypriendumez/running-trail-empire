@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { SEAU_PJ, cheminDeUrl, urlPiece } from "@/lib/messages/piecesJointes";
+import { prevenirPhotoAControler } from "@/lib/moderation/filePhotos";
 import { estUuid } from "@/lib/social/amisLiens";
 import { estAbsente, MAX_PHOTOS_SEANCE } from "@/lib/social/seanceRiche";
 import { journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
@@ -49,6 +50,7 @@ export async function POST(req: Request) {
   if (estAbsente(error)) return indisponible();
   if (error?.code === "23505") return NextResponse.json({ error: "Photo déjà jointe.", motif: "doublon" }, { status: 409 });
   if (error || !data) return panne(user.id, "photo non enregistrée", error ?? { message: "aucune ligne" });
+  await prevenirPhotoAControler(createAdminClient(), user.id, [chemin]);
   return NextResponse.json({ id: String(data.id) });
 }
 

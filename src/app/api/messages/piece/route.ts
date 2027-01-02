@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
+import { photoRetenue } from "@/lib/moderation/photosControle";
 import { photoVueDansClub } from "@/lib/social/photosClub";
 import { SEAU_PJ, cheminValide, peutOuvrir, urlPiece } from "@/lib/messages/piecesJointes";
 
@@ -41,6 +42,8 @@ export async function GET(req: Request) {
       .limit(1);
     if (error) { console.error("[piece] contrôle d'accès illisible :", error.message); return introuvable(); }
     recu = (data ?? []).length > 0;
+    // Reçue ou non, une photo de séance, du Club ou de profil pas encore validée reste fermée.
+    if (recu && (await photoRetenue(admin, chemin)) !== false) return introuvable();
     // Une photo publiée dans le Club : l'ouvre qui voit la publication (mêmes règles que le fil).
     if (!recu) {
       const vue = await photoVueDansClub(admin, user.id, chemin);

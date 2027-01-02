@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { AdminDashboard } from "@/components/admin/AdminDashboard";
 import { Metadata } from "next";
 import { Automatisation } from "@/components/admin/Automatisation";
+import { lirePhotosAControler } from "@/lib/moderation/filePhotos";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 
 export const metadata: Metadata = { title: "Admin" };
@@ -37,12 +38,14 @@ export default async function AdminPage() {
     workout_count: (workoutCounts as Record<string, number>)?.[p.id] ?? 0,
   }));
 
+  const photos = await lirePhotosAControler(supabase);
+
   return (
     <div className="space-y-5">
       {/* L'état de l'automatisation en tête : c'est la première question qu'on se pose
           en ouvrant cet écran, et la seule à laquelle rien ne répondait. */}
       <Automatisation />
-      <AdminDashboard users={users} />
+      <AdminDashboard users={users} photosAValider={photos.ok ? photos.total : null} />
     </div>
   );
 }
