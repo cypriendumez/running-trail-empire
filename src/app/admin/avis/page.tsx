@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { gardeAdmin } from "@/lib/admin/acces";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { TYPE_AVIS, litAvis } from "@/lib/avis/store";
 import { AvisModeration } from "@/components/admin/AvisModeration";
@@ -6,7 +7,8 @@ import { AvisModeration } from "@/components/admin/AvisModeration";
 export const metadata = { title: "Avis — Admin" };
 
 export default async function AdminAvisPage() {
-  // L'accès est déjà restreint à l'admin par le layout /admin.
+  // Un layout ne protège pas ses pages : Next les rend en parallèle. Chaque page vérifie elle-même, avant toute lecture.
+  if (!(await gardeAdmin())) return null;
   const { data } = await createAdminClient()
     .from("notifications").select("id, data, created_at")
     .eq("type", TYPE_AVIS).order("created_at", { ascending: false });

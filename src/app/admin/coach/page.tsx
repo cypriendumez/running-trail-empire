@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { gardeAdmin } from "@/lib/admin/acces";
 import { isRun } from "@/lib/intervals/sport";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CoachPanel, type CoachClient } from "@/components/admin/CoachPanel";
@@ -12,6 +13,8 @@ import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur
 export const metadata = { title: "Coach — mes clients" };
 
 export default async function CoachPage() {
+  // Un layout ne protège pas ses pages : Next les rend en parallèle. Chaque page vérifie elle-même, avant toute lecture.
+  if (!(await gardeAdmin())) return null;
   const sb = createAdminClient();
   const profilesRes = await sb.from("profiles").select("id, full_name, email, league, discipline_score");
   // L'ACCORD D'ABORD (01/01/2027) : séances, sommeil, VFC et course objectif ne se lisent que pour les comptes dont l'accord est en

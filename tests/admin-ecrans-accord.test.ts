@@ -64,7 +64,7 @@ const base = { auth: { getUser: async () => ({ data: { user: { id: "editeur", em
 const poser = (module: string, exports: object) => { const c = require.resolve(module); require.cache[c] = { id: c, filename: c, loaded: true, exports } as never; };
 poser("../src/lib/supabase/server", { createClient: async () => base });
 poser("../src/lib/supabase/admin", { createAdminClient: () => base });
-poser("../src/lib/admin/acces", { estAdmin: () => true, appareilRefuse: async () => false });
+poser("../src/lib/admin/acces", { estAdmin: () => true, appareilRefuse: async () => false, gardeAdmin: async () => ({ id: "editeur", email: "editeur@exemple.test" }) });
 
 const SANTE = ["workouts", "race_objective", "sleep_data", "hrv_data", "performance_baselines"];
 const raz = (c: Record<string, unknown>, t = "") => { comptes = c; lus = []; journal = []; appels = 0; panneTable = t; };

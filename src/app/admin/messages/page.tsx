@@ -1,3 +1,4 @@
+import { gardeAdmin } from "@/lib/admin/acces";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AdminMessages } from "@/components/admin/AdminMessages";
@@ -9,6 +10,8 @@ export const metadata = { title: "Messages clients · Coach" };
 type Msg = { from: "client" | "coach"; subject: string; body: string; ts: string; attachments: { url: string; name: string; type: string }[] };
 
 export default async function AdminMessagesPage({ searchParams }: { searchParams: Promise<{ client?: string }> }) {
+  // Un layout ne protège pas ses pages : Next les rend en parallèle. Chaque page vérifie elle-même, avant toute lecture.
+  if (!(await gardeAdmin())) return null;
   const initialClient = (await searchParams).client;
   const sb = createAdminClient();
   const [msgRes, profRes] = await Promise.all([

@@ -1,3 +1,4 @@
+import { gardeAdmin } from "@/lib/admin/acces";
 import Link from "next/link";
 import { Activity, Gauge, Zap, Target, Dumbbell, Moon, Footprints, Timer, ArrowLeft, Library, Award } from "lucide-react";
 
@@ -152,7 +153,9 @@ const CATALOG: Cat[] = [
 
 const total = CATALOG.reduce((s, c) => s + c.workouts.length, 0);
 
-export default function EntrainementsPage() {
+export default async function EntrainementsPage() {
+  // Un layout ne protège pas ses pages : Next les rend en parallèle. Chaque page vérifie elle-même, avant toute lecture.
+  if (!(await gardeAdmin())) return null;
   return (
     <div className="min-h-screen ">
       <div className="relative overflow-hidden text-white" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>
