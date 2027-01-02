@@ -18,16 +18,23 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { joursEssaiStripe, JOURS_ESSAI, COLONNES_ACCES } from "@/lib/billing/access";
-import { etatVente } from "@/lib/billing/vente";
+import { etatVente, etatVenteAppli } from "@/lib/billing/vente";
 import { abonnementEnCours } from "@/lib/billing/abonnementEnCours";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { stripeConfigured } from "@/lib/stripe/client";
+import { estAppliNativeUA } from "@/lib/natif/appli";
 
-export async function GET() {
+export async function GET(req: Request) {
   // ⚠️ `vente` : LE VERROU UNIQUE, tel que le serveur le lit (`lib/billing/vente`). Le bouton
   // de /pricing et des réglages, web ET appli des stores, s'y règle : vente fermée, il laisse
   // place à un message honnête au lieu d'ouvrir Stripe ou l'achat intégré. Un booléen, rien
   // de plus : la raison (SIREN, médiateur, date) reste dans le journal du serveur.
-  const vente = etatVente().ouverte;
+  // ⚠️ L'APPLI ET LE SITE N'OUVRENT PAS FORCÉMENT ENSEMBLE (01/01/2027). L'appli a son achat intégré
+  // et sa date (`etatVenteAppli`) ; le site exige aussi les clés Stripe, sinon il montrerait un
+  // bouton « S'abonner » que `/api/stripe/checkout` refuse.
+  const vente = estAppliNativeUA(req.headers.get("user-agent"))
+    ? etatVenteAppli().ouverte
+    : etatVente().ouverte && stripeConfigured;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ connecte: false, jours: JOURS_ESSAI, vente });

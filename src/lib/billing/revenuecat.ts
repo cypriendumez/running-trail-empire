@@ -6,7 +6,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { formuleDuProduit } from "@/lib/billing/stores";
 import { sansAdresse } from "@/lib/journal/sansAdresse";
-import { etatVente, raisonVenteFermee, type EtatVente } from "@/lib/billing/vente";
+import { etatVenteAppli, raisonVenteFermee, type EtatVente } from "@/lib/billing/vente";
 import { TYPE_ETAT_ABO, litEtatAbo } from "@/lib/billing/etatAbonnement";
 import { etatStoreApres, estRemboursement, magasinDe, remboursementSansFin, visaUnAncienContrat } from "@/lib/billing/etatStore";
 import { TYPE_RETRACTATION } from "@/lib/billing/retractation";
@@ -80,7 +80,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type ReponseStore = { statut: number; corps: Record<string, unknown> };
 
-export async function traiterEvenementStore(admin: SupabaseClient, ev: Record<string, unknown>, vente: EtatVente = etatVente(), maintenant: Date = new Date()): Promise<ReponseStore> {
+export async function traiterEvenementStore(admin: SupabaseClient, ev: Record<string, unknown>, vente: EtatVente = etatVenteAppli(), maintenant: Date = new Date()): Promise<ReponseStore> {
   const type = String(ev.type ?? "");
   const userId = String(ev.app_user_id ?? "");
   const ok = (corps: Record<string, unknown>): ReponseStore => ({ statut: 200, corps: { ok: true, ...corps } });

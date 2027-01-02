@@ -23,7 +23,7 @@ import { causeSansValeur } from "@/lib/journal/causeSansValeur";
 import { ecrireLangueInscription } from "@/lib/i18n/langueInscription";
 import { SupprimerInscription } from "@/components/auth/SupprimerInscription";
 import { AUTH } from "@/components/auth/authI18n";
-import { COLONNES_REPRISE, BORNES_MESURE, brouillon, kmAEnregistrer, kmDemandes, kmSaisis, longueDemandee, longueSaisie, defautJours, mesureValide, nombreSaisi, refusEncoreVrais, reprendre, SEANCES_MIN, type EtapeReponses } from "@/lib/onboarding/reprise";
+import { COLONNES_REPRISE, BORNES_MESURE, brouillon, kmAEnregistrer, kmDemandes, kmSaisis, longueDemandee, longueSaisie, defautJours, mesureValide, nombreSaisi, mesuresAEnregistrer, refusEncoreVrais, reprendre, SEANCES_MIN, type EtapeReponses } from "@/lib/onboarding/reprise";
 
 /**
  * LE QUESTIONNAIRE D'INSCRIPTION — refondu le 11/10/2026.
@@ -232,7 +232,7 @@ export default function OnboardingPage() {
     height_cm: "",
     weight_kg: "",
     // Pas de valeur par défaut sur le sexe : un défaut « male » silencieux fausserait tout le
-    // coaching d'une athlète qui n'aurait pas touché au champ. On l'oblige à choisir.
+    // coaching d'une athlète qui n'aurait pas touché au champ. Vide = pas répondu (facultatif depuis le 01/01/2027).
     gender: "" as "" | "male" | "female" | "other",
     // Contexte d'entraînement : aucun défaut, ces réponses changent radicalement la prescription.
     running_years: null as number | null,
@@ -296,6 +296,8 @@ export default function OnboardingPage() {
   // du serveur au bout de 4 s, il s'affiche vide, et une réponse tardive n'écrase plus la saisie.
   const [pret, setPret] = useState(false);
   const [repris, setRepris] = useState(false);
+  /** Les réponses en base ont été relues et affichées : une case vide est alors un choix. `repris`, lui, s'éteint avec le bandeau. */
+  const repriseReussie = useRef(false);
   // Vrai seulement quand le serveur a répondu « pas encore terminé ». Questionnaire déjà fini et page
   // rouverte, ou lecture en échec : le profil ne change qu'à « Terminer », pas en route.
   const brouillonPermis = useRef(false);
@@ -324,6 +326,7 @@ export default function OnboardingPage() {
         setHealthNone(r.rienASignaler);
         setStep(r.etape);
         setRepris(true);
+        repriseReussie.current = true;
       } catch { /* hors ligne : le questionnaire s'ouvre vide, comme avant */ }
       finally { ouvrir(); }
     })();
@@ -382,12 +385,11 @@ export default function OnboardingPage() {
         [ageIllisible, `${cid}-age`, tr("ageIllisible")],
         // Réservé aux personnes majeures (lib/legal/age : conditions de Gemini, 09/11/2026).
         [!!profile.age && !ageIllisible && !estMajeur(profile.age), `${cid}-age`, tr("ageMin")],
-        [!profile.height_cm, `${cid}-taille`, sansUnite(tr("height"))],
+        // Taille, poids et genre FACULTATIFS (01/01/2027) : l'écran dit qu'ils ne servent qu'à la nutrition,
+        // et Apple interdit d'exiger une donnée qui n'est pas nécessaire au service (règle 5.1.1(v)).
         // Une valeur hors bornes (une taille de « 17 ») passait, puis faisait échouer TOUTE l'écriture.
         [!!profile.height_cm && !mesureValide(profile.height_cm, BORNES_MESURE.taille), `${cid}-taille`, tr("tailleBornes")],
-        [!profile.weight_kg, `${cid}-poids`, sansUnite(tr("weight"))],
         [!!profile.weight_kg && !mesureValide(profile.weight_kg, BORNES_MESURE.poids), `${cid}-poids`, tr("poidsBornes")],
-        [!profile.gender, `${cid}-genre`, tr("gender")],
       ] : s === "training" ? [
         // Des NOMS COURTS dans la barre du bas : « Il reste à renseigner : Depuis combien de temps cours-tu ?,
         // Séances de course par semaine, … » ne se lisait pas (24/12/2026). Toujours dans l'ordre de l'écran.
@@ -472,9 +474,7 @@ export default function OnboardingPage() {
 
     const { error: profileError } = await supabase.from("profiles").update({
       age: ageEntier(profile.age), // la valeur contrôlée par `estMajeur`, pas un autre parseInt
-      height_cm: Math.round(nombreSaisi(profile.height_cm) ?? NaN),
-      weight_kg: nombreSaisi(profile.weight_kg) ?? NaN,
-      gender: profile.gender,
+      ...mesuresAEnregistrer(profile, repriseReussie.current),
       // Pas de VMA à l'inscription → mode par défaut prudent ; le coach l'affine ensuite.
       mode: "ludique",
       onboarding_completed: true,

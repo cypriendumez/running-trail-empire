@@ -138,7 +138,7 @@ async function main() {
     const page = codeNu("src/app/pricing/page.tsx");
     assert.match(page, /<p data-hors-appli className="[^"]*">\{P\.essai\.replace/, "la ligne d'essai de l'inscription s'affiche dans l'appli");
     assert.match(page, /const achatSansPrix = natif && plan\.cle !== "gratuit" && !prixDuStore;/);
-    assert.match(page, /disabled=\{loading !== null \|\| achatSansPrix\}/, "dans l'appli, « S'abonner » reste actif sur une carte sans prix");
+    assert.match(page, /disabled=\{loading !== null \|\| restauration \|\| achatSansPrix \|\| /, "dans l'appli, « S'abonner » reste actif sur une carte sans prix");
   });
 
   await test("prix du store : connexion demandée sans compte, message et « Réessayer » sans prix, jamais d'attente sans fin", async () => {
@@ -156,8 +156,8 @@ async function main() {
     assert.deepEqual(await chargerPrixStore(async () => "u", async () => ({ "pacevo.premium.mois": "9,99 €" }), 50), { etat: "pret", prix: { "pacevo.premium.mois": "9,99 €" } });
     const page = codeNu("src/app/pricing/page.tsx");
     assert.ok(!page.includes('"…"'), "le « … » sans fin est revenu à la place du prix");
-    assert.match(page, /\{etatPrix === "vide" && \(\s*<p data-seul-appli[^>]*>\s*\{N\.prixIndispo\}\{" "\}\s*<button type="button" onClick=\{\(\) => void chargerPrix\(\)\}[^>]*>\{N\.reessayer\}<\/button>/, "sans prix du store : pas de message ni de « Réessayer »");
-    assert.match(page, /\{etatPrix === "deconnecte" && \(\s*<p data-seul-appli[^>]*>\s*\{N\.prixConnexion\}\{" "\}\s*<Link href="\/login\?next=\/pricing"/, "non connecté dans l'appli : pas de lien de connexion");
+    assert.match(page, /\{etatPrix === "vide" && !fermeeAppli && \(\s*<p data-seul-appli[^>]*>\s*\{N\.prixIndispo\}\{" "\}\s*<button type="button" onClick=\{\(\) => void chargerPrix\(\)\}[^>]*>\{N\.reessayer\}<\/button>/, "sans prix du store : pas de message ni de « Réessayer »");
+    assert.match(page, /\{etatPrix === "deconnecte" && !fermeeAppli && \(\s*<p data-seul-appli[^>]*>\s*\{N\.prixConnexion\}\{" "\}\s*<Link href="\/login\?next=\/pricing"/, "non connecté dans l'appli : pas de lien de connexion");
     assert.match(page, /chargerPrixStore\(idUtilisateur, prixDansLAppli, DELAI_PRIX_MS\)/);
     for (const l of LANGUES) {
       const n = ACHAT_NATIF[l];
@@ -190,7 +190,7 @@ async function main() {
       if (avantCle === undefined) delete process.env.NEXT_PUBLIC_REVENUECAT_IOS; else process.env.NEXT_PUBLIC_REVENUECAT_IOS = avantCle;
     }
     const page = codeNu("src/app/pricing/page.tsx");
-    assert.match(page, /if \(r === "restaure"\) toast\.success\(N\.restaure\);\s*else if \(r === "rien"\) toast\(N\.rien\);/, "la page ne distingue plus « restauré » de « rien à restaurer »");
+    assert.match(page, /if \(r === "restaure"\) \{[\s\S]{0,220}?toast\.success\(N\.restaure\);[\s\S]{0,200}?else \{ noterAchat\(id\); setActivation\(true\);[^\n]*\}\s*\}\s*else if \(r === "rien"\) toast\(N\.rien\);/, "la page ne distingue plus « restauré » de « rien à restaurer »");
     for (const l of LANGUES) assert.doesNotMatch(ACHAT_NATIF[l].rien, /\b(apple|google|iphone|android|play|store)\b/i, `${l} : le message nomme une plateforme (règle 2.3.10)`);
   });
 

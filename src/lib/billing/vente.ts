@@ -40,6 +40,19 @@ import { PRIX_AFFICHES, euros } from "@/lib/billing/prix";
  */
 export const OUVERTURE_VENTE: string | null = null;
 
+/**
+ * L'ACHAT DANS L'APPLI DES STORES, OUVERT À PART (01/01/2027). `null` = suit `OUVERTURE_VENTE`.
+ *
+ * Apple n'approuve une appli à abonnement que si son examinateur peut acheter (en bac à sable,
+ * sans argent réel). Avec un seul verrou, il fallait ouvrir la vente sur le SITE, donc à de vrais
+ * clients, pour passer l'examen. Ici, une date ouvre l'achat de l'appli SEULEMENT (iPhone ET Android) ; SIREN, médiateur
+ * et début d'activité restent exigés.
+ *
+ * ⚠️ UNE APPLI PUBLIÉE VEND POUR DE VRAI. N'écrire une date qu'avec l'accord de Cyprien, et envoyer
+ * l'appli en « Manually release this version » : approuvée, elle attend qu'il la publie.
+ */
+export const OUVERTURE_VENTE_APPLI: string | null = null;
+
 export type ManqueVente = "siren" | "mediateur" | "debut_activite" | "ouverture";
 export type EtatVente = { ouverte: boolean; manques: ManqueVente[]; essaiLocal?: true };
 
@@ -66,7 +79,7 @@ const RAISON: Record<ManqueVente, string> = {
   siren: "aucun SIREN plausible publié dans EDITEUR_STATUT",
   mediateur: "aucun médiateur de la consommation (MEDIATEUR_NOM / MEDIATEUR_SITE)",
   debut_activite: `avant le début d'activité déclaré (${DEBUT_ACTIVITE})`,
-  ouverture: "Cyprien n'a pas ouvert la vente, ou le jour choisi n'est pas atteint (OUVERTURE_VENTE)",
+  ouverture: "Cyprien n'a pas ouvert la vente, ou le jour choisi n'est pas atteint (OUVERTURE_VENTE pour le site, OUVERTURE_VENTE_APPLI pour l'appli seule)",
 };
 
 /** L'état de la vente. `env`, `maintenant` et `ouverture` sont injectables pour les tests. */
@@ -84,6 +97,17 @@ export function etatVente(
   if (!ouverture || !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(ouverture) || jour < ouverture) manques.push("ouverture");
   if (manques.length > 0 && venteEssaiLocal(env)) return { ouverte: true, manques, essaiLocal: true };
   return { ouverte: manques.length === 0, manques };
+}
+
+/** La vente DANS L'APPLI : ouverte avec celle du site, ou à sa propre date. */
+export function etatVenteAppli(
+  env: Record<string, string | undefined> = process.env,
+  maintenant: Date = new Date(),
+  ouvertureAppli: string | null = OUVERTURE_VENTE_APPLI,
+  ouverture: string | null = OUVERTURE_VENTE,
+): EtatVente {
+  const site = etatVente(env, maintenant, ouverture);
+  return site.ouverte ? site : etatVente(env, maintenant, ouvertureAppli);
 }
 
 /** La raison d'un refus, pour le journal (jamais affichée telle quelle à l'acheteur). */

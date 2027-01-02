@@ -257,7 +257,7 @@ async function main() {
     assert.match(src, /if \(natif\) return souscrireDansLAppli\(formule\);/, "le bouton d'abonnement de l'appli ouvrirait Stripe");
     assert.match(src, /onClick=\{restaurer\}/, "pas de « Restaurer mes achats » (exigé par Apple)");
     // Depuis le 17/12/2026, les deux prix sont rendus et le SERVEUR choisit lequel se voit (`data-appli`).
-    assert.match(src, /prixDuStore = plan\.cle === "gratuit" \? undefined : prixStore\[PRODUITS_STORES\[plan\.cle\]\[periode\]\]/, "l'appli afficherait le prix du site au lieu de celui du store");
+    assert.match(src, /prixDuStore = plan\.cle === "gratuit" \|\| fermeeAppli \? undefined : prixStore\[PRODUITS_STORES\[plan\.cle\]\[periode\]\]/, "l'appli afficherait le prix du site au lieu de celui du store");
     assert.match(src, /<span data-seul-appli className="text-5xl[^"]*">\s*\{prixDuStore \?\?/, "le prix du store n'est plus réservé à l'appli");
   });
 
@@ -1029,12 +1029,12 @@ async function main() {
     const admis = new Set(formules.flatMap((f) => periodes.map((p) => enEuros(PRIX_AFFICHES[f][p]))));
     assert.deepEqual((fiche.match(/\d+,\d{2} €/g) ?? []).filter((m) => !admis.has(m)), [], "un montant de la fiche n'est pas un prix de lib/billing/prix");
     // L'essai annoncé dans les deux descriptions.
-    assert.equal(JOURS_ESSAI, 7, "la durée de l'essai a changé : corriger « Sept jours » et « seven-day » dans la fiche du store, puis ce test");
-    assert.match(fiche, /\nSept jours d'essai /, "la description française n'annonce plus l'essai");
-    assert.match(fiche, /\nA seven-day trial /, "la description anglaise n'annonce plus l'essai");
-    assert.match(fiche, /\nSieben Tage lang die Premium-Funktionen testen/, "la description allemande n'annonce plus l'essai");
-    assert.match(fiche, /\nSiete días de prueba /, "la description espagnole n'annonce plus l'essai");
-    assert.match(fiche, /\nSete dias de teste /, "la description portugaise n'annonce plus l'essai");
+    assert.equal(JOURS_ESSAI, 7, "la durée de l'essai a changé : corriger « sept jours » et « seven days » dans la fiche du store, puis ce test");
+    assert.match(fiche, /\nÀ la création du compte, sept jours des fonctions Premium sont offerts, sans achat\./, "la description française n'annonce plus l'essai");
+    assert.match(fiche, /\nWhen you create your account, you get seven days of the Premium features, with no purchase\./, "la description anglaise n'annonce plus l'essai");
+    assert.match(fiche, /\nMit der Erstellung des Kontos bekommst du sieben Tage lang die Premium-Funktionen, ohne Kauf\./, "la description allemande n'annonce plus l'essai");
+    assert.match(fiche, /\nAl crear tu cuenta tienes siete días de las funciones Premium, sin ninguna compra\./, "la description espagnole n'annonce plus l'essai");
+    assert.match(fiche, /\nAo criares a tua conta tens sete dias das funções Premium, sem qualquer compra\./, "la description portugaise n'annonce plus l'essai");
     // Chaque description renvoie aux conditions et à la confidentialité (règle 3.1.2 d'Apple).
     const descriptions = textes.filter(([, titre]) => /^Description\b/.test(titre));
     assert.equal(descriptions.length, 5);

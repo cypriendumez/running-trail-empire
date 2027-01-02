@@ -470,13 +470,13 @@ test("l'allemand de la messagerie dit « du » et « ihr », jamais un « Sie »
 
 console.log("\nFINITIONS DU 16/12/2026 — ce qui était en dur, en français, ou mal formaté");
 
-test("l'encart d'attente de la page amis (SocleEnAttente) parle les 5 langues", () => {
+test("l'encart « momentanément indisponible » de la page amis parle les 5 langues", () => {
   for (const l of ["fr", "en", "de", "es", "pt"] as const) {
     assert.ok(SOCLE_T[l]?.titre && SOCLE_T[l]?.texte, `${l} : texte manquant`);
     if (l !== "fr") assert.notEqual(SOCLE_T[l].texte, SOCLE_T.fr.texte, `${l} : le texte est resté en français`);
   }
   const code = sansCommentaires(readFileSync(join(ROOT, "src/components/social/SocialHub.tsx"), "utf8"));
-  assert.match(code, /function SocleEnAttente\(\) \{\s*const \{ lang \} = useT\(\);\s*const s = SOCLE_T\[lang as Lang\]/, "l'encart ne lit plus la langue du coureur");
+  assert.match(code, /function SocleIndisponible\(\) \{\s*const \{ lang \} = useT\(\);\s*const s = SOCLE_T\[lang as Lang\]/, "l'encart ne lit plus la langue du coureur");
 });
 
 test("le Trail Builder nomme chaque activité par sa clé traduite, dans les 5 langues", () => {

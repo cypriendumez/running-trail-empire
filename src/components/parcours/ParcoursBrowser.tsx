@@ -524,7 +524,8 @@ function ParcoursCard({ p, near, loading, disabled, onLoad, exportGpx }: { p: Pa
         )}
       </div>
 
-      <div className="p-4">
+      {/* Au doigt, le bouton GPX est toujours visible : sa place est réservée, il ne couvre plus la source ni le propriétaire. */}
+      <div className="p-4 [@media(hover:none)]:pb-14">
         <h3 className="font-semibold text-zinc-900 leading-snug line-clamp-2 min-h-[2.6em]">{p.nom}</h3>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[13px] text-zinc-700 font-semibold">
           {p.distance_km > 0 ? (
@@ -574,7 +575,7 @@ function ParcoursCard({ p, near, loading, disabled, onLoad, exportGpx }: { p: Pa
           type="button" onClick={downloadGpx} disabled={dl}
           aria-label={pr("gpxAria", { name: p.nom })}
           title={L["gpxTitle"]}
-          className="absolute bottom-3.5 right-3.5 z-10 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-white bg-zinc-900/90 backdrop-blur hover:bg-emerald-600 shadow-lg opacity-0 group-hover:opacity-100 focus:opacity-100 transition disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          className="absolute bottom-3.5 right-3.5 z-10 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-white bg-zinc-900/90 backdrop-blur hover:bg-emerald-600 shadow-lg [@media(hover:hover)]:opacity-0 group-hover:!opacity-100 focus:!opacity-100 transition disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           {dl ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} GPX
         </button>
@@ -583,7 +584,7 @@ function ParcoursCard({ p, near, loading, disabled, onLoad, exportGpx }: { p: Pa
           href="/pricing"
           aria-label={L["gpxVerrou"]}
           title={L["gpxVerrou"]}
-          className="absolute bottom-3.5 right-3.5 z-10 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-white bg-zinc-900/90 backdrop-blur hover:bg-zinc-700 shadow-lg opacity-0 group-hover:opacity-100 focus:opacity-100 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          className="absolute bottom-3.5 right-3.5 z-10 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-white bg-zinc-900/90 backdrop-blur hover:bg-zinc-700 shadow-lg [@media(hover:hover)]:opacity-0 group-hover:!opacity-100 focus:!opacity-100 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           <Lock className="w-3.5 h-3.5" /> GPX
         </Link>

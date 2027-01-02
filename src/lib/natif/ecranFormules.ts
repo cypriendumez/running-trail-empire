@@ -19,6 +19,50 @@ export function carteGratuite(essai: EtatEssai): "creer" | "actuelle" | "rien" |
   return essai.abonnement === null && essai.jours === 0 ? "actuelle" : "rien";
 }
 
+/**
+ * L'ACCÈS EST-IL VRAIMENT OUVERT ? (01/01/2027). Le store dit « payé », mais c'est le webhook
+ * RevenueCat qui ouvre l'accès, quelques secondes plus tard. L'écran annonçait « Ton abonnement est
+ * actif » puis rechargeait un tableau de bord encore gratuit. On relit donc le serveur jusqu'à ce
+ * qu'il le confirme ; `false` après le dernier essai : l'écran dit alors que l'activation est en
+ * cours, il n'affirme rien. Une lecture ratée vaut « pas encore », jamais « oui ».
+ */
+export const PAUSES_ACCES_MS = [0, 1000, 2000, 3000, 4000, 5000, 5000];
+export async function attendreAcces(lire: () => Promise<boolean>, pauses: readonly number[] = PAUSES_ACCES_MS, delaiLectureMs = 5000): Promise<boolean> {
+  for (const ms of pauses) {
+    if (ms) await new Promise((ok) => setTimeout(ok, ms));
+    // Une requête qui ne répond jamais laissait tourner le sablier sans fin.
+    let minuterie: ReturnType<typeof setTimeout> | undefined;
+    const ouvert = await Promise.race([
+      lire().catch(() => false),
+      new Promise<boolean>((ok) => { minuterie = setTimeout(() => ok(false), delaiLectureMs); }),
+    ]);
+    clearTimeout(minuterie);
+    if (ouvert) return true;
+  }
+  return false;
+}
+
+/** La réponse de `/api/billing/essai` dit-elle un ABONNEMENT en cours ? L'essai gratuit n'en est pas un. */
+export function abonnementOuvert(reponse: unknown): boolean {
+  const a = (reponse as { abonnement?: unknown } | null | undefined)?.abonnement;
+  return a === "site" || a === "autre";
+}
+
+/**
+ * L'ACHAT PAYÉ DONT L'ACCÈS N'EST PAS ENCORE OUVERT survit à la fermeture de l'appli. Le message dit
+ * « rouvre l'appli » : au retour, le bouton d'achat réapparaissait sans un mot, à quelqu'un qui avait
+ * payé. Lié au compte, et oublié après 24 h : le coureur a alors écrit, ou l'accès est ouvert.
+ */
+export const CLE_ACHAT_EN_ATTENTE = "pacevo_achat_en_attente";
+export const ecrireAchatEnAttente = (id: string, maintenant: number): string => JSON.stringify({ id, le: maintenant });
+export function achatEnAttente(brut: string | null, id: string | null, maintenant: number): boolean {
+  if (!brut || !id) return false;
+  try {
+    const v = JSON.parse(brut) as { id?: unknown; le?: unknown } | null;
+    return v?.id === id && typeof v.le === "number" && maintenant >= v.le && maintenant - v.le < 24 * 3600_000;
+  } catch { return false; }
+}
+
 export type EtatPrix = "attente" | "pret" | "vide" | "deconnecte";
 
 /**

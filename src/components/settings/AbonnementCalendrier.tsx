@@ -59,7 +59,7 @@ const L: Record<Lang, Record<string, string>> = {
     outlookAppli: "Appli Outlook installée (Mac, Windows) : elle ne sait pas ajouter ce calendrier elle-même. Touche le bouton « Outlook » ci-dessus : le calendrier arrivera ensuite tout seul dans l'appli. N'utilise pas « Importer ICS », qui ferait une copie qui ne se met jamais à jour.",
     outlookConnexion: "Outlook te demande de te connecter ? Connecte-toi : le calendrier devrait s'ajouter juste après.",
     arreter: "Arrêter l'envoi", confirmeArret: "Ton agenda ne recevra plus tes séances. Continuer ?", arrete: "Envoi arrêté. Tu peux supprimer le calendrier « Pacevo · séances » de ton agenda.",
-    indispo: "Bientôt disponible.", erreur: "Échec, réessaie.", illisible: "État illisible pour le moment, réessaie plus tard.",
+    indispo: "Momentanément indisponible, réessaie plus tard.", erreur: "Échec, réessaie.", illisible: "État illisible pour le moment, réessaie plus tard.",
   },
   en: {
     titre: "My sessions in my calendar", desc: "Your sessions are added automatically to your calendar, at noon, and update when your plan changes (from a few minutes to a few hours depending on the calendar). Choose your calendar:",
@@ -87,7 +87,7 @@ const L: Record<Lang, Record<string, string>> = {
     outlookAppli: "Outlook app installed (Mac, Windows): it can't add this calendar by itself. Tap the “Outlook” button above: it will then show up in the app on its own. Don't use “Import ICS”, which makes a copy that never updates.",
     outlookConnexion: "Outlook asks you to sign in? Sign in: the calendar should be added right after.",
     arreter: "Stop sending", confirmeArret: "Your calendar will no longer receive your sessions. Continue?", arrete: "Sending stopped. You can delete the “Pacevo · sessions” calendar from your calendar app.",
-    indispo: "Coming soon.", erreur: "Failed, try again.", illisible: "Status unavailable for now, try again later.",
+    indispo: "Temporarily unavailable, try again later.", erreur: "Failed, try again.", illisible: "Status unavailable for now, try again later.",
   },
   de: {
     titre: "Meine Einheiten im Kalender", desc: "Deine Einheiten landen automatisch mittags in deinem Kalender und aktualisieren sich, wenn sich dein Plan ändert (je nach Kalender nach wenigen Minuten bis einigen Stunden). Wähle deinen Kalender:",
@@ -115,7 +115,7 @@ const L: Record<Lang, Record<string, string>> = {
     outlookAppli: "Installierte Outlook-App (Mac, Windows): Sie kann diesen Kalender nicht selbst hinzufügen. Tippe oben auf „Outlook“: Danach erscheint er von selbst in der App. Nutze nicht „ICS importieren“, das wäre eine Kopie, die sich nie aktualisiert.",
     outlookConnexion: "Outlook bittet dich um Anmeldung? Melde dich an: Der Kalender sollte gleich danach hinzugefügt werden.",
     arreter: "Senden beenden", confirmeArret: "Dein Kalender erhält deine Einheiten nicht mehr. Fortfahren?", arrete: "Senden beendet. Du kannst den Kalender „Pacevo · Einheiten“ aus deiner Kalender-App löschen.",
-    indispo: "Bald verfügbar.", erreur: "Fehlgeschlagen, versuch es erneut.", illisible: "Status gerade nicht lesbar, versuch es später.",
+    indispo: "Vorübergehend nicht verfügbar, versuch es später erneut.", erreur: "Fehlgeschlagen, versuch es erneut.", illisible: "Status gerade nicht lesbar, versuch es später.",
   },
   es: {
     titre: "Mis sesiones en mi calendario", desc: "Tus sesiones se añaden solas a tu calendario, a mediodía, y se actualizan cuando cambia tu plan (de unos minutos a unas horas según el calendario). Elige tu calendario:",
@@ -143,7 +143,7 @@ const L: Record<Lang, Record<string, string>> = {
     outlookAppli: "App de Outlook instalada (Mac, Windows): no puede añadir este calendario por sí sola. Toca el botón «Outlook» de arriba: luego aparecerá solo en la app. No uses «Importar ICS», que haría una copia que nunca se actualiza.",
     outlookConnexion: "¿Outlook te pide iniciar sesión? Hazlo: el calendario debería añadirse justo después.",
     arreter: "Dejar de enviar", confirmeArret: "Tu calendario dejará de recibir tus sesiones. ¿Continuar?", arrete: "Envío detenido. Puedes borrar el calendario «Pacevo · sesiones» de tu app de calendario.",
-    indispo: "Próximamente.", erreur: "Error, inténtalo de nuevo.", illisible: "Estado no disponible por ahora, inténtalo más tarde.",
+    indispo: "No disponible por el momento, inténtalo más tarde.", erreur: "Error, inténtalo de nuevo.", illisible: "Estado no disponible por ahora, inténtalo más tarde.",
   },
   pt: {
     titre: "As minhas sessões no meu calendário", desc: "As tuas sessões entram sozinhas no teu calendário, ao meio-dia, e atualizam-se quando o teu plano muda (de alguns minutos a algumas horas, conforme o calendário). Escolhe o teu calendário:",
@@ -171,7 +171,7 @@ const L: Record<Lang, Record<string, string>> = {
     outlookAppli: "App do Outlook instalada (Mac, Windows): não consegue adicionar este calendário sozinha. Toca no botão «Outlook» acima: depois aparece sozinho na app. Não uses «Importar ICS», que faria uma cópia que nunca se atualiza.",
     outlookConnexion: "O Outlook pede-te para iniciar sessão? Inicia sessão: o calendário deve ser adicionado logo a seguir.",
     arreter: "Parar o envio", confirmeArret: "O teu calendário deixará de receber as tuas sessões. Continuar?", arrete: "Envio parado. Podes apagar o calendário «Pacevo · sessões» da tua app de calendário.",
-    indispo: "Disponível em breve.", erreur: "Falhou, tenta de novo.", illisible: "Estado indisponível de momento, tenta mais tarde.",
+    indispo: "Temporariamente indisponível, tenta mais tarde.", erreur: "Falhou, tenta de novo.", illisible: "Estado indisponível de momento, tenta mais tarde.",
   },
 };
 

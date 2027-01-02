@@ -13,8 +13,9 @@
  * dans les deux applis. Le site garde cette phrase double (`resil.store`), l'appli n'affiche
  * que le chemin de son store. La dernière phrase couvre l'abonnement pris ailleurs (autre compte,
  * autre téléphone) sans nommer l'autre plateforme.
- * Le prix et la date du premier prélèvement ne sont PAS écrits ici : c'est la feuille d'achat
- * du store qui les donne, et elle seule connaît une éventuelle offre de lancement.
+ * Le prix n'est PAS écrit ici : c'est la feuille d'achat du store qui le donne. Le moment du
+ * paiement l'est depuis le 01/01/2027 : un coureur en essai lisait « il te reste 5 jours » puis
+ * payait tout de suite. ⚠️ À retirer si une offre d'essai est un jour activée chez Apple ou Google.
  */
 import type { Lang } from "@/lib/i18n/translations";
 
@@ -35,6 +36,8 @@ export type TextesAchat = {
   indispo: string;
   erreur: string;
   merci: string;
+  /** Le store a encaissé, le serveur n'a pas encore ouvert l'accès (01/01/2027, `attendreAcces`). `{email}` : `EDITEUR.email`. */
+  activation: string;
   restaurer: string;
   restaure: string;
   note: Record<PlateformeStore, string>;
@@ -64,14 +67,15 @@ export type TextesAchat = {
 
 export const ACHAT_NATIF: Record<Lang, TextesAchat> = {
   fr: {
-    indispo: "L'abonnement dans l'appli n'est pas encore ouvert. Reviens très bientôt.",
+    indispo: "L'abonnement n'est pas disponible dans l'appli pour le moment. Réessaie plus tard.",
     erreur: "L'achat n'a pas abouti. Aucun montant n'a été prélevé par Pacevo.",
     merci: "Merci ! Ton abonnement est actif.",
+    activation: "Achat reçu. L'activation de ton abonnement prend plus de temps que prévu : n'achète pas une seconde fois, rouvre l'appli dans quelques minutes. Si rien ne change, écris à {email}.",
     restaurer: "Restaurer mes achats",
     restaure: "Achats restaurés.",
     note: {
-      ios: "Paiement par ton compte Apple, au prix affiché au moment de l'achat. L'abonnement se renouvelle automatiquement, sauf résiliation au moins 24 heures avant l'échéance : Réglages → ton nom → Abonnements.",
-      android: "Paiement par ton compte Google Play, au prix affiché au moment de l'achat. L'abonnement se renouvelle automatiquement, sauf résiliation avant l'échéance : Play Store → ta photo → Paiements et abonnements → Abonnements.",
+      ios: "Paiement par ton compte Apple, au prix affiché au moment de l'achat. L'abonnement se renouvelle automatiquement, sauf résiliation au moins 24 heures avant l'échéance : Réglages → ton nom → Abonnements. Le paiement est débité dès la confirmation de l'achat : les jours d'essai offerts à l'inscription ne le repoussent pas.",
+      android: "Paiement par ton compte Google Play, au prix affiché au moment de l'achat. L'abonnement se renouvelle automatiquement, sauf résiliation avant l'échéance : Play Store → ta photo → Paiements et abonnements → Abonnements. Le paiement est débité dès la confirmation de l'achat : les jours d'essai offerts à l'inscription ne le repoussent pas.",
     },
     resilier: {
       ios: "Abonnement pris dans cette application ? Il se résilie sur ton iPhone : Réglages → ton nom → Abonnements. S'il n'y figure pas, il a été pris avec un autre compte ou sur un autre appareil : c'est là qu'il se résilie.",
@@ -89,14 +93,15 @@ export const ACHAT_NATIF: Record<Lang, TextesAchat> = {
     formuleActuelle: "Ta formule actuelle",
   },
   en: {
-    indispo: "In-app subscriptions aren't open yet. Check back very soon.",
+    indispo: "The subscription isn't available in the app right now. Try again later.",
     erreur: "The purchase didn't go through. Pacevo charged nothing.",
     merci: "Thank you! Your subscription is active.",
+    activation: "Purchase received. Activating your subscription is taking longer than expected: don't buy it again, reopen the app in a few minutes. If nothing changes, write to {email}.",
     restaurer: "Restore purchases",
     restaure: "Purchases restored.",
     note: {
-      ios: "Payment through your Apple account, at the price shown at the time of purchase. The subscription renews automatically unless you cancel at least 24 hours before the renewal date: Settings → your name → Subscriptions.",
-      android: "Payment through your Google Play account, at the price shown at the time of purchase. The subscription renews automatically unless you cancel before the renewal date: Play Store → your photo → Payments & subscriptions → Subscriptions.",
+      ios: "Payment through your Apple account, at the price shown at the time of purchase. The subscription renews automatically unless you cancel at least 24 hours before the renewal date: Settings → your name → Subscriptions. Payment is charged as soon as you confirm the purchase: the free trial days given at sign-up do not delay it.",
+      android: "Payment through your Google Play account, at the price shown at the time of purchase. The subscription renews automatically unless you cancel before the renewal date: Play Store → your photo → Payments & subscriptions → Subscriptions. Payment is charged as soon as you confirm the purchase: the free trial days given at sign-up do not delay it.",
     },
     resilier: {
       ios: "Subscribed in this app? You cancel it on your iPhone: Settings → your name → Subscriptions. If it isn't listed there, it was taken with another account or on another device, and that is where you cancel it.",
@@ -114,14 +119,15 @@ export const ACHAT_NATIF: Record<Lang, TextesAchat> = {
     formuleActuelle: "Your current plan",
   },
   de: {
-    indispo: "Abos in der App sind noch nicht verfügbar. Schau bald wieder vorbei.",
+    indispo: "Das Abo ist in der App gerade nicht verfügbar. Versuch es später erneut.",
     erreur: "Der Kauf wurde nicht abgeschlossen. Pacevo hat nichts abgebucht.",
     merci: "Danke! Dein Abo ist aktiv.",
+    activation: "Kauf eingegangen. Die Aktivierung deines Abos dauert länger als erwartet: Kaufe es nicht noch einmal, öffne die App in ein paar Minuten erneut. Wenn sich nichts ändert, schreib an {email}.",
     restaurer: "Käufe wiederherstellen",
     restaure: "Käufe wiederhergestellt.",
     note: {
-      ios: "Zahlung über dein Apple-Konto, zum beim Kauf angezeigten Preis. Das Abo verlängert sich automatisch, sofern du nicht mindestens 24 Stunden vor Ablauf kündigst: Einstellungen → dein Name → Abonnements.",
-      android: "Zahlung über dein Google-Play-Konto, zum beim Kauf angezeigten Preis. Das Abo verlängert sich automatisch, sofern du nicht vor Ablauf kündigst: Play Store → dein Profilbild → Zahlungen und Abos → Abos.",
+      ios: "Zahlung über dein Apple-Konto, zum beim Kauf angezeigten Preis. Das Abo verlängert sich automatisch, sofern du nicht mindestens 24 Stunden vor Ablauf kündigst: Einstellungen → dein Name → Abonnements. Die Zahlung wird sofort bei der Kaufbestätigung abgebucht: Die Gratistage nach der Anmeldung verschieben sie nicht.",
+      android: "Zahlung über dein Google-Play-Konto, zum beim Kauf angezeigten Preis. Das Abo verlängert sich automatisch, sofern du nicht vor Ablauf kündigst: Play Store → dein Profilbild → Zahlungen und Abos → Abos. Die Zahlung wird sofort bei der Kaufbestätigung abgebucht: Die Gratistage nach der Anmeldung verschieben sie nicht.",
     },
     resilier: {
       ios: "In dieser App abonniert? Du kündigst auf deinem iPhone: Einstellungen → dein Name → Abonnements. Steht das Abo dort nicht, wurde es mit einem anderen Konto oder auf einem anderen Gerät abgeschlossen: Dort kündigst du es.",
@@ -139,14 +145,15 @@ export const ACHAT_NATIF: Record<Lang, TextesAchat> = {
     formuleActuelle: "Dein aktueller Tarif",
   },
   es: {
-    indispo: "La suscripción en la app aún no está disponible. Vuelve muy pronto.",
+    indispo: "La suscripción no está disponible en la app por el momento. Inténtalo más tarde.",
     erreur: "La compra no se completó. Pacevo no ha cobrado nada.",
     merci: "¡Gracias! Tu suscripción está activa.",
+    activation: "Compra recibida. La activación de tu suscripción tarda más de lo previsto: no la compres otra vez, vuelve a abrir la app en unos minutos. Si nada cambia, escribe a {email}.",
     restaurer: "Restaurar compras",
     restaure: "Compras restauradas.",
     note: {
-      ios: "Pago con tu cuenta de Apple, al precio mostrado en el momento de la compra. La suscripción se renueva automáticamente, salvo cancelación al menos 24 horas antes del vencimiento: Ajustes → tu nombre → Suscripciones.",
-      android: "Pago con tu cuenta de Google Play, al precio mostrado en el momento de la compra. La suscripción se renueva automáticamente, salvo cancelación antes del vencimiento: Play Store → tu foto → Pagos y suscripciones → Suscripciones.",
+      ios: "Pago con tu cuenta de Apple, al precio mostrado en el momento de la compra. La suscripción se renueva automáticamente, salvo cancelación al menos 24 horas antes del vencimiento: Ajustes → tu nombre → Suscripciones. El pago se cobra en cuanto confirmas la compra: los días de prueba ofrecidos al registrarte no lo retrasan.",
+      android: "Pago con tu cuenta de Google Play, al precio mostrado en el momento de la compra. La suscripción se renueva automáticamente, salvo cancelación antes del vencimiento: Play Store → tu foto → Pagos y suscripciones → Suscripciones. El pago se cobra en cuanto confirmas la compra: los días de prueba ofrecidos al registrarte no lo retrasan.",
     },
     resilier: {
       ios: "¿Te suscribiste en esta app? Se cancela en tu iPhone: Ajustes → tu nombre → Suscripciones. Si no aparece ahí, se contrató con otra cuenta o en otro dispositivo: es ahí donde se cancela.",
@@ -164,14 +171,15 @@ export const ACHAT_NATIF: Record<Lang, TextesAchat> = {
     formuleActuelle: "Tu plan actual",
   },
   pt: {
-    indispo: "A subscrição na app ainda não está disponível. Volta muito em breve.",
+    indispo: "A subscrição não está disponível na app de momento. Tenta mais tarde.",
     erreur: "A compra não foi concluída. A Pacevo não cobrou nada.",
     merci: "Obrigado! A tua subscrição está ativa.",
+    activation: "Compra recebida. A ativação da tua subscrição está a demorar mais do que o previsto: não compres outra vez, volta a abrir a app dentro de alguns minutos. Se nada mudar, escreve para {email}.",
     restaurer: "Restaurar compras",
     restaure: "Compras restauradas.",
     note: {
-      ios: "Pagamento pela tua conta Apple, ao preço indicado no momento da compra. A subscrição renova-se automaticamente, salvo cancelamento pelo menos 24 horas antes do fim do período: Definições → o teu nome → Subscrições.",
-      android: "Pagamento pela tua conta Google Play, ao preço indicado no momento da compra. A subscrição renova-se automaticamente, salvo cancelamento antes do fim do período: Play Store → a tua foto → Pagamentos e subscrições → Subscrições.",
+      ios: "Pagamento pela tua conta Apple, ao preço indicado no momento da compra. A subscrição renova-se automaticamente, salvo cancelamento pelo menos 24 horas antes do fim do período: Definições → o teu nome → Subscrições. O pagamento é cobrado assim que confirmas a compra: os dias de teste oferecidos no registo não o adiam.",
+      android: "Pagamento pela tua conta Google Play, ao preço indicado no momento da compra. A subscrição renova-se automaticamente, salvo cancelamento antes do fim do período: Play Store → a tua foto → Pagamentos e subscrições → Subscrições. O pagamento é cobrado assim que confirmas a compra: os dias de teste oferecidos no registo não o adiam.",
     },
     resilier: {
       ios: "Subscreveste nesta app? Cancela-se no teu iPhone: Definições → o teu nome → Subscrições. Se não aparecer aí, foi feita com outra conta ou noutro dispositivo: é aí que se cancela.",

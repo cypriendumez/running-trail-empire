@@ -16,7 +16,7 @@ import { journaliserEchec } from "@/lib/journal/echecServeur";
  * bloqué continuerait de recevoir mes activités. La base refuse ensuite tout nouvel
  * abonnement entre les deux comptes (déclencheur de 045).
  */
-const PAS_ENCORE = "Le blocage arrive très bientôt : réessaie plus tard.";
+const PAS_ENCORE = "Le blocage est momentanément indisponible : réessaie plus tard.";
 
 export async function GET() {
   const sb = await createClient();

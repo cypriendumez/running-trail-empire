@@ -60,25 +60,26 @@ function Avatar({ author, size = 40 }: { author?: Author | null; size?: number }
 }
 
 /**
- * État honnête : on DIT que la fonctionnalité attend son activation, au lieu
- * d'afficher un fil vide qui laisserait croire que personne ne publie.
+ * LA PAGE AMIS QUAND SA LECTURE ÉCHOUE. Jusqu'au 01/01/2027, TOUTE erreur affichait « Les amis
+ * arrivent bientôt, cette page attend l'activation de sa base de données » : écrit pour une table
+ * alors absente, faux depuis, et une panne d'un instant passait pour une fonction inachevée.
  */
-/** Textes de l'état d'attente, dans les 5 langues (ils étaient en dur, en français, jusqu'au 16/12/2026). */
-export const SOCLE_T: Record<Lang, { titre: string; texte: string }> = {
-  fr: { titre: "Les amis arrivent bientôt", texte: "Cette page attend l'activation de sa base de données. Le reste de l'appli fonctionne normalement." },
-  en: { titre: "Friends are coming soon", texte: "This page is waiting for its database to be switched on. The rest of the app works as usual." },
-  de: { titre: "Freunde kommen bald", texte: "Diese Seite wartet auf die Freischaltung ihrer Datenbank. Der Rest der App funktioniert ganz normal." },
-  es: { titre: "Los amigos llegan pronto", texte: "Esta página espera la activación de su base de datos. El resto de la app funciona con normalidad." },
-  pt: { titre: "Os amigos chegam em breve", texte: "Esta página aguarda a ativação da sua base de dados. O resto da app funciona normalmente." },
+export const SOCLE_T: Record<Lang, { titre: string; texte: string; reessayer: string }> = {
+  fr: { titre: "Page momentanément indisponible", texte: "Tes amis n'ont pas pu être chargés. Le reste de l'appli fonctionne normalement.", reessayer: "Réessayer" },
+  en: { titre: "Page temporarily unavailable", texte: "Your friends couldn't be loaded. The rest of the app works as usual.", reessayer: "Try again" },
+  de: { titre: "Seite vorübergehend nicht verfügbar", texte: "Deine Freunde konnten nicht geladen werden. Der Rest der App funktioniert ganz normal.", reessayer: "Erneut versuchen" },
+  es: { titre: "Página no disponible por el momento", texte: "No se han podido cargar tus amigos. El resto de la app funciona con normalidad.", reessayer: "Reintentar" },
+  pt: { titre: "Página temporariamente indisponível", texte: "Não foi possível carregar os teus amigos. O resto da app funciona normalmente.", reessayer: "Tentar de novo" },
 };
 
-export function SocleEnAttente() {
+export function SocleIndisponible() {
   const { lang } = useT();
   const s = SOCLE_T[lang as Lang] ?? SOCLE_T.fr;
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-16 text-center">
+    <div role="status" className="mx-auto w-full max-w-2xl px-4 py-16 text-center">
       <p className="text-lg font-semibold text-zinc-900">{s.titre}</p>
       <p className="mx-auto mt-2 max-w-md text-sm text-zinc-500">{s.texte}</p>
+      <button type="button" onClick={() => window.location.reload()} className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-zinc-900 px-5 text-sm font-semibold text-white hover:bg-zinc-700">{s.reessayer}</button>
     </div>
   );
 }

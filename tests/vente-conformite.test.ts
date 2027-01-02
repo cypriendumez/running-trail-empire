@@ -202,12 +202,12 @@ async function main() {
 
   await t("les écrans se règlent sur le verrou du serveur : message honnête à la place du bouton", () => {
     const essai = code("src/app/api/billing/essai/route.ts");
-    assert.match(essai, /const vente = etatVente\(\)\.ouverte/, "[A21] /api/billing/essai ne lit pas le verrou");
+    assert.match(essai, /const vente = estAppliNativeUA\(req\.headers\.get\("user-agent"\)\)\s*\? etatVenteAppli\(\)\.ouverte\s*: etatVente\(\)\.ouverte && stripeConfigured;/, "[A21] /api/billing/essai ne lit pas le verrou (appli : sa date ; site : la vente ET Stripe)");
     assert.equal((essai.match(/jours: [^,}]+, vente \}/g) ?? []).length, 2, "[A22] une des deux réponses (connecté ou non) ne porte pas `vente`");
     const page = code("src/app/pricing/page.tsx");
     assert.match(page, /vente: j\.vente === true/, "[A23] /pricing ne tient pas une réponse sans `vente` pour fermée");
     assert.match(page, /essai\?\.vente === false \? \(/, "[A24] /pricing n'affiche pas le message à la place du bouton");
-    assert.match(page, /\{P\.venteFermee\}/, "[A25] /pricing n'affiche pas le texte de vente fermée");
+    assert.match(page, /\{natif \? N\.indispo : P\.venteFermee\}/, "[A25] /pricing n'affiche pas le texte de vente fermée");
     assert.match(page, /acheterDansLAppli\(formule, periode, id, essai\?\.vente === true\)/, "[A26] l'achat intégré ne reçoit pas l'état de la vente");
     for (const lg of LANGUES) assert.ok(LANDING[lg].pricing.venteFermee.length > 40, `[A27] ${lg} : message de vente fermée absent`);
   });
