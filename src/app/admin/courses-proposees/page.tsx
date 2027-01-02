@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { gardeAdmin } from "@/lib/admin/acces";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { TYPE_PROPOSITION, litProposition, type Proposition } from "@/lib/races/proposition";
 import { listerConnexions } from "@/lib/races/helloassoConnexions";
@@ -8,7 +9,8 @@ import { ConnexionsHelloAsso } from "@/components/admin/ConnexionsHelloAsso";
 export const metadata = { title: "Courses proposées — Admin" };
 
 export default async function AdminCoursesProposeesPage() {
-  // L'accès est déjà restreint à l'admin (et à l'appareil de confiance) par le layout /admin.
+  // Un layout ne protège pas ses pages : Next les rend en parallèle. Chaque page vérifie elle-même, avant toute lecture.
+  if (!(await gardeAdmin())) return null;
   const admin = createAdminClient();
   const [{ data, error }, connexions] = await Promise.all([
     admin.from("notifications").select("id, data, created_at")

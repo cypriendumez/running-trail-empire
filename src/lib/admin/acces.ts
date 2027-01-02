@@ -16,8 +16,8 @@
  * des virgules, changeables depuis le tableau de bord d'hébergement.
  *
  * ⚠️ CE N'EST PAS UN VERROU DE SÉCURITÉ À LUI SEUL. Masquer un lien ne protège rien : la
- * vraie barrière est le `redirect()` du layout `/admin` et le refus des routes
- * `api/admin`, tous exécutés côté serveur.
+ * vraie barrière est `gardeAdmin`, appelée en tête de CHAQUE page de `/admin`, et le refus des
+ * routes `api/admin`, tous exécutés côté serveur. Le `redirect()` du layout ne fait qu'orienter.
  *
  * ⚠️ NE PAS IMPORTER DEPUIS UN COMPOSANT CLIENT. Dans le navigateur `process.env` est
  * vide : la fonction retomberait silencieusement sur le seul propriétaire historique et

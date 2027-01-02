@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { gardeAdmin } from "@/lib/admin/acces";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AdminDashboard } from "@/components/admin/AdminDashboard";
 import { Metadata } from "next";
@@ -8,6 +9,8 @@ import { identifiantsDe } from "@/lib/intervals/identifiants";
 export const metadata: Metadata = { title: "Admin" };
 
 export default async function AdminPage() {
+  // Un layout ne protège pas ses pages : Next les rend en parallèle. Chaque page vérifie elle-même, avant toute lecture.
+  if (!(await gardeAdmin())) return null;
   const supabase = createAdminClient();
 
   // Fetch all profiles

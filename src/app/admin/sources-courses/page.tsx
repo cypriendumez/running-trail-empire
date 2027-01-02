@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { gardeAdmin } from "@/lib/admin/acces";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { lireBilanSources } from "@/lib/races/bilanSources";
 import { PLAFOND_JOUR } from "@/lib/races/sourcesSuivies";
@@ -7,9 +8,11 @@ export const metadata = { title: "Sources de courses — Admin" };
 
 /**
  * Bilan par source partenaire et par mois : vues des fiches, clics vers leur site.
- * L'accès est restreint à l'admin (et à l'appareil de confiance) par le layout /admin.
+ * L'accès est restreint à l'admin (et à l'appareil de confiance) par `gardeAdmin`.
  */
 export default async function AdminSourcesCoursesPage() {
+  // Un layout ne protège pas ses pages : Next les rend en parallèle. Chaque page vérifie elle-même, avant toute lecture.
+  if (!(await gardeAdmin())) return null;
   const bilan = await lireBilanSources(createAdminClient());
   return (
     <main className="mx-auto max-w-4xl px-5 py-8">

@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { gardeAdmin } from "@/lib/admin/acces";
 import { getPublicLang } from "@/lib/i18n/serverLang";
 import { texteCourses } from "@/app/courses/coursesI18n";
 import { dateEnClair } from "@/lib/races/publique";
@@ -15,10 +16,12 @@ export const metadata = { title: "Aperçu HelloAsso (bac à sable) — Admin", r
  * `HELLOASSO_SANDBOX_CLIENT_SECRET`, `HELLOASSO_SANDBOX_ORG`, présentes seulement dans `.env.local` du
  * Mac de Cyprien), convertit avec les MÊMES fonctions que la publication réelle, et rend chaque course
  * comme sa fiche publique (même bloc HelloAsso, mêmes textes). N'ÉCRIT RIEN en base.
- * Accès : layout /admin (admin + appareil de confiance). Voir : `npm run dev`, puis
+ * Accès : `gardeAdmin` (admin + appareil de confiance). Voir : `npm run dev`, puis
  * http://localhost:3000/admin/courses-proposees/apercu-helloasso
  */
 export default async function ApercuHelloAssoPage() {
+  // Un layout ne protège pas ses pages : Next les rend en parallèle. Chaque page vérifie elle-même, avant toute lecture.
+  if (!(await gardeAdmin())) return null;
   const lang = await getPublicLang();
   const t = (k: string, p?: Record<string, string | number>) => texteCourses(lang, k, p);
   const clientId = process.env.HELLOASSO_SANDBOX_CLIENT_ID;
