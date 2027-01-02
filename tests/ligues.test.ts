@@ -7,9 +7,11 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { classer, palierDuScore, palierDesSeances, scoreDeLaSemaine, detailDeLaSemaine, cibleDeLaSemaine, scoreTotal, SEUILS_PALIER, weekBounds } from "../src/lib/leagues/engine";
+import { classer, palierDuScore, palierDesSeances, scoreDeLaSemaine, detailDeLaSemaine, cibleDeLaSemaine, scoreTotal, SEUILS_PALIER, weekBounds, runLeagueUpdate, scoresEnDirect } from "../src/lib/leagues/engine";
 import { pointsDesActions, lireActions, BAREME, PLAFOND_ACTIONS, type Action } from "../src/lib/leagues/actions";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { champsConsentement } from "../src/lib/auth/consentement";
+import { MESSAGE_SANS_ACCORD } from "../src/lib/auth/accordsComptes";
 import { formaterAllure, lignesDuDetail } from "../src/components/gamification/LeaguesHub";
 
 let passed = 0; const fails: string[] = [];
@@ -381,6 +383,133 @@ test("trophées : le nom du palier suit la langue (« Gold », pas « Or », 17/
   assert.match(page, /paliers: PALIERS\[/, "les paliers ne sont plus passés au mur");
   const mur = code("src/components/trophies/TrophyWall.tsx");
   assert.match(mur, /\{paliers\[t\.tier\] \?\? t\.tier\}/, "le mur affiche la clé française du palier");
+});
+
+// ── L'ACCORD SANTÉ AVANT LE CALCUL (02/01/2027) ─────────────────────────────
+// Base factice qui FILTRE vraiment (eq, in, gte, range) et garde la trace de ce qui est lu et écrit.
+function baseAccord(o: { accords: Record<string, unknown>; panneAuth?: string; panneRetrait?: boolean; panneLigues?: boolean; panneTable?: string }) {
+  const t: Record<string, Lignes> = {
+    profiles: ["a", "s", "b"].map((id) => ({ id, league: "bronze", email: `${id}@example.test` })),
+    workouts: [["a", 10], ["s", 30], ["b", 5]].map(([u, km]) => ({ id: `w${u}`, user_id: u, date: "2026-12-08", sport: "Run", type: "Run", distance_km: km, elevation_gain_m: 0 })),
+    leagues: [{ id: "cette", tier: "bronze", week_start: "2026-12-07" }, { id: "passee", tier: "bronze", week_start: "2026-11-30" }],
+    league_members: [
+      { league_id: "cette", user_id: "a", score: 1, rank: 2 }, { league_id: "cette", user_id: "s", score: 42, rank: 1 },
+      { league_id: "passee", user_id: "s", score: 42, rank: 1 },
+    ],
+    error_logs: [],
+  };
+  const avant = JSON.stringify(t.league_members);
+  const lus = new Set<string>(), ecrits: string[] = [], retires: unknown[] = [];
+  const from = (table: string) => {
+    const filtres: ((l: Record<string, unknown>) => boolean)[] = [];
+    let action = "select", un = false, corps: unknown, bornes: [number, number] = [0, 999];
+    const fait = () => {
+      const toutes = (t[table] ??= []);
+      if (action === "insert") { toutes.push(corps as Record<string, unknown>); return { data: corps, error: null }; }
+      if (action === "upsert") {
+        ecrits.push(table);
+        for (const n of corps as Lignes) {
+          t[table] = t[table].filter((l) => l.league_id !== n.league_id || l.user_id !== n.user_id);
+          t[table].push(n);
+        }
+        return { data: null, error: null };
+      }
+      const vise = toutes.filter((l) => filtres.every((f) => f(l)));
+      if (action === "delete") {
+        if (o.panneRetrait) return { data: null, error: { message: "refus du retrait" } };
+        ecrits.push(table); retires.push(...vise.map((l) => l.user_id)); t[table] = toutes.filter((l) => !vise.includes(l));
+        return { data: null, error: null };
+      }
+      if (action === "update") { ecrits.push(table); vise.forEach((l) => Object.assign(l, corps)); return { data: null, error: null }; }
+      if (table === o.panneTable) return { data: null, error: { message: "panne" } };
+      if (table === "leagues" && o.panneLigues) return { data: null, error: { message: "ligues illisibles" } };
+      return { data: un ? vise[0] ?? null : vise.slice(bornes[0], bornes[1] + 1), error: null };
+    };
+    const sansFiltre = () => { if (action === "select" && table === "workouts" && !filtres.length) lus.add("s"); };
+    const note = (c: string, v: unknown[]) => { if (c === "user_id" && action === "select") v.forEach((x) => lus.add(String(x))); };
+    const q: unknown = new Proxy({}, { get: (_x, k) => {
+      if (k === "then") return (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => Promise.resolve().then(sansFiltre).then(fait).then(ok, ko);
+      return (...a: unknown[]) => {
+        if (k === "insert" || k === "upsert" || k === "update" || k === "delete") { action = String(k); corps = a[0]; }
+        if (k === "eq") { note(String(a[0]), [a[1]]); filtres.push((l) => l[String(a[0])] === a[1]); }
+        if (k === "in") { const v = a[1] as unknown[]; note(String(a[0]), v); filtres.push((l) => v.includes(l[String(a[0])])); }
+        if (k === "gte" && a[0] === "date") filtres.push((l) => String(l.date) >= String(a[1]));
+        if (k === "range") bornes = [Number(a[0]), Number(a[1])];
+        if (k === "single" || k === "maybeSingle") un = true;
+        return q;
+      };
+    } });
+    return q;
+  };
+  const getUserById = async (id: string) => id === o.panneAuth
+    ? { data: { user: null }, error: { message: "service indisponible", status: 503 } }
+    : { data: { user: { id, app_metadata: o.accords[id] ?? {} } }, error: null };
+  return { admin: { from, auth: { admin: { getUserById } } } as unknown as SupabaseClient, t, lus, ecrits, retires, avant };
+}
+const MARDI = new Date("2026-12-08T03:00:00Z");
+const OUI = champsConsentement("ecran", new Date("2026-12-01T10:00:00Z"));
+testAsync("accord santé : sans accord, aucune séance lue et plus de place dans la ligue de la semaine", async () => {
+  const b = baseAccord({ accords: { a: OUI, b: OUI, s: { ...OUI, consentement_version: "2026-10-11" } } });
+  const r = await runLeagueUpdate(b.admin, MARDI);
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.members, 2);
+  assert.ok(b.lus.has("a") && b.lus.has("b"), "le faux client ne voit plus ce qui est lu");
+  assert.ok(!b.lus.has("s"), "les données d'un coureur sans accord sont lues");
+  const semaine = b.t.league_members.filter((m) => m.league_id === "cette").map((m) => [m.user_id, m.rank]).sort();
+  assert.deepEqual(semaine, [["a", 1], ["b", 2]], "le coureur sans accord garde une place, ou les rangs des autres l'attendent");
+  assert.deepEqual(b.t.league_members.filter((m) => m.league_id === "cette").map((m) => [m.user_id, m.score]).sort(), [["a", 22], ["b", 10]], "les points des coureurs avec accord ont changé");
+  assert.deepEqual(b.retires, ["s"], "le retrait vide la ligue des autres : une panne ensuite, et le classement disparaît");
+  assert.ok(b.t.league_members.some((m) => m.league_id === "passee" && m.user_id === "s"), "les semaines passées ne sont pas touchées");
+  const note = b.t.error_logs.find((l) => l.message === MESSAGE_SANS_ACCORD);
+  assert.ok(note, "les comptes sautés ne sont pas journalisés");
+  assert.deepEqual(note!.meta, { comptes: 1 }, "le journal ne dit qu'un nombre");
+  assert.equal(note!.user_id ?? null, null);
+});
+testAsync("accord santé : personne n'a d'accord, la ligue de la semaine se vide sans rien lire", async () => {
+  const b = baseAccord({ accords: {} });
+  const r = await runLeagueUpdate(b.admin, MARDI);
+  assert.deepEqual([r.ok, r.members, b.lus.size], [true, 0, 0]);
+  assert.ok(!b.t.league_members.some((m) => m.league_id === "cette"));
+});
+testAsync("accord santé : une panne arrête tout, le classement de la veille reste, et l'admin le voit", async () => {
+  const b = baseAccord({ accords: { a: OUI, b: OUI, s: OUI }, panneAuth: "b" });
+  const r = await runLeagueUpdate(b.admin, MARDI);
+  assert.equal(r.ok, false);
+  assert.deepEqual([b.lus.size, b.ecrits.length], [0, 0], "une panne de lecture de l'accord a lu ou écrit quelque chose");
+  assert.equal(JSON.stringify(b.t.league_members), b.avant);
+  assert.ok(b.t.error_logs.some((l) => /accords santé injoignables/.test(String(l.message)) && l.url === "/api/cron/leagues"), "panne non journalisée");
+});
+testAsync("accord santé : un retrait refusé ne passe jamais pour une réussite", async () => {
+  for (const panne of [{ panneRetrait: true }, { panneLigues: true }]) {
+    const b = baseAccord({ accords: { a: OUI, b: OUI }, ...panne });
+    const r = await runLeagueUpdate(b.admin, MARDI);
+    assert.equal(r.ok, false, JSON.stringify(panne));
+    assert.ok(b.t.error_logs.some((l) => /retrait des comptes sans accord/.test(String(l.message))), "retrait en échec non journalisé");
+  }
+});
+testAsync("accord santé : le classement en direct ne relit pas un membre sans accord, et la page l'écarte", async () => {
+  const b = baseAccord({ accords: { a: OUI, b: OUI } });
+  const { scores: d, accords } = await scoresEnDirect(b.admin, ["a", "s", "b"], "2026-12-07", "2026-12-08");
+  assert.deepEqual([...d!.keys()], ["a", "b"]);
+  assert.deepEqual([...accords!].sort(), ["a", "b"]);
+  assert.equal(d!.get("a"), 22, "10 km + 5 (un jour) + 7 (sortie longue)");
+  assert.ok(b.lus.has("a") && !b.lus.has("s"), "les données d'un membre sans accord sont relues à chaque visite");
+  const vide = baseAccord({ accords: {} });
+  assert.deepEqual([(await scoresEnDirect(vide.admin, ["s"], "2026-12-07", "2026-12-08")).scores!.size, vide.lus.size], [0, 0]);
+  const p = baseAccord({ accords: { a: OUI, b: OUI, s: OUI }, panneAuth: "b" });
+  assert.deepEqual(await scoresEnDirect(p.admin, ["a", "s", "b"], "2026-12-07", "2026-12-08"), { accords: null, scores: null });
+  assert.equal(p.lus.size, 0, "accord illisible : des séances sont lues quand même");
+  // Scores en panne, accords lus : on sait toujours qui ne doit pas être montré.
+  for (const panne of ["workouts", "user_routes"]) {
+    const x = baseAccord({ accords: { a: OUI, b: OUI }, panneTable: panne });
+    const r = await scoresEnDirect(x.admin, ["a", "s", "b"], "2026-12-07", "2026-12-08");
+    assert.equal(r.scores, null, `panne de ${panne} non signalée`);
+    assert.deepEqual([...(r.accords ?? [])].sort(), ["a", "b"], `panne de ${panne} : la page remontrerait un membre sans accord`);
+  }
+  const page = code("src/app/dashboard/leagues/page.tsx");
+  assert.match(page, /if \(accords\) \{\s*const presents = lignes\.filter\(\(m\) => accords\.has\(m\.user_id\)\);\s*totalMembres -= lignes\.length - presents\.length;\s*lignes = presents\.length < lignes\.length \? classer\(presents\) : presents;\s*\}\s*if \(direct === null\)/, "les membres sans accord s'écartent AVANT le repli sur les scores de la nuit");
+  const porte = page.indexOf("if (!aConsenti(user.app_metadata)) return null;");
+  assert.ok(porte > 0 && porte < page.indexOf("createAdminClient()") && porte < page.indexOf('.from("'), "la page lit des séances avant de regarder l'accord du visiteur");
 });
 
 Promise.all(asynchrones).then(() => {

@@ -9,6 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fcDesFootings } from "../src/lib/coach/ciblesFcServeur";
 import { ZONES_FC, bornesZone, cibleGuidee, ecartCible } from "../src/lib/coach/zonesFc";
 import { cibleEndurance, ciblesFcAthlete, plageFc, type ReferencesFc } from "../src/lib/coach/fcCible";
+import { champsConsentement } from "../src/lib/auth/consentement";
 import { estCompteDemo } from "../src/lib/brand/compteDemo";
 import { runLeagueUpdate } from "../src/lib/leagues/engine";
 import { athletesMasques } from "../src/lib/social/visibilite";
@@ -160,7 +161,9 @@ async function main() {
       } });
       return q;
     };
-    const admin = { from: requete } as unknown as SupabaseClient;
+    // Les deux comptes ont donné leur accord santé : seul le compte démo doit être écarté ici.
+    const getUserById = async () => ({ data: { user: { app_metadata: champsConsentement("ecran") } }, error: null });
+    const admin = { from: requete, auth: { admin: { getUserById } } } as unknown as SupabaseClient;
     const r = await runLeagueUpdate(admin, new Date("2026-12-23T03:00:00Z"));
     assert.equal(r.ok, true, r.error);
     assert.match(colonnes, /\bemail\b/, "l'adresse n'est plus lue : le compte démo repasserait");

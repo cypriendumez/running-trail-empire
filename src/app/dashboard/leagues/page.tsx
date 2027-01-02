@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { cookies } from "next/headers";
 import { fuseauOuDefaut } from "@/lib/time/fuseau";
 import { isRun } from "@/lib/intervals/sport";
+import { aConsenti } from "@/lib/auth/consentement";
 import { createClient } from "@/lib/supabase/server";
 import { lireReglages } from "@/lib/social/confidentialite";
 import { bloquesPour } from "@/lib/social/blocages";
@@ -30,6 +31,8 @@ export default async function LeaguesPage() {
   const aujourdhuiAthlete = jourLocal(new Date(), fuseauAthlete);
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
+  // La redirection du layout n'empêche pas cette page de se calculer : sans accord santé, rien n'est lu.
+  if (!aConsenti(user.app_metadata)) return null;
 
   // L'année, le mois et la semaine se lisent sur le jour DU COUREUR, pas sur l'horloge du
   // serveur (UTC) : le 1er janvier à 0 h 30 à Paris, la page montrait encore l'année passée.
@@ -177,7 +180,14 @@ export default async function LeaguesPage() {
     // « 3 » dans le classement). Mon score est exactement celui de la carte (mêmes séances, mêmes
     // actions) ; celui des autres, la même formule sur leurs séances de la semaine.
     if (!error && lignes.length) {
-      const direct = await scoresEnDirect(admin, lignes.map((m) => m.user_id), weekStart, aujourdhuiAthlete, fuseauAthlete);
+      const { accords, scores: direct } = await scoresEnDirect(admin, lignes.map((m) => m.user_id), weekStart, aujourdhuiAthlete, fuseauAthlete);
+      // Plus d'accord santé en vigueur : ni score, ni place, ni nom, même si les scores en direct
+      // sont en panne. Accord illisible (`null`) : le classement de la nuit, tel quel.
+      if (accords) {
+        const presents = lignes.filter((m) => accords.has(m.user_id));
+        totalMembres -= lignes.length - presents.length;
+        lignes = presents.length < lignes.length ? classer(presents) : presents;
+      }
       if (direct === null) await journaliserEchecUneFois(null, { source: "ligues", message: "classement en direct: lecture en échec, scores de la nuit", userId: user.id, url: "/dashboard/leagues" });
       else {
         const monScore = palierRes.error || eActions ? direct.get(user.id) ?? 0 : scoreTotal(coursesPalier, mesActions, weekStart);
