@@ -24,18 +24,18 @@ const PK: Record<string, string> = { photos_controle: "cle" };
 function base(tables: Record<string, Ligne[]>, fichiers: Record<string, string[]> = {}, panne: (t: string, action: string) => Err | null = () => null) {
   const admin = {
     from(t: string) {
-      const filtres: ((l: Ligne) => boolean)[] = []; let action = "select", v: Ligne = {}, borne = Infinity, de = 0;
+      const filtres: ((l: Ligne) => boolean)[] = []; let action = "select", rendu = false, v: Ligne = {}, borne = Infinity, de = 0;
       const faire = () => {
         const e = panne(t, action); if (e) return { data: null, error: e };
         const table = (tables[t] ??= []); const vus = table.filter((l) => filtres.every((f) => f(l)));
         if (action === "insert") { table.push({ created_at: new Date().toISOString(), ...v }); return { data: null, error: null }; }
         if (action === "upsert") { const k = PK[t]; const d = table.find((l) => l[k] === v[k]); if (d) Object.assign(d, v); else table.push({ ...v }); return { data: null, error: null }; }
-        if (action === "update") { vus.forEach((l) => Object.assign(l, v)); return { data: null, error: null }; }
+        if (action === "update") { vus.forEach((l) => Object.assign(l, v)); return { data: rendu ? vus.map((l) => ({ ...l })) : null, error: null }; }
         if (action === "delete") { tables[t] = table.filter((l) => !vus.includes(l)); return { data: null, error: null }; }
         return { data: vus.slice(de, de + borne).map((l) => ({ ...l })), error: null };
       };
       const q: Record<string, unknown> = {
-        select: () => q, order: () => q,
+        select: () => { rendu = true; return q; }, order: () => q,
         eq: (c: string, x: unknown) => { filtres.push((l) => l[c] === x); return q; },
         neq: (c: string, x: unknown) => { filtres.push((l) => l[c] !== x); return q; },
         in: (c: string, x: unknown[]) => { filtres.push((l) => x.includes(l[c])); return q; },
@@ -77,7 +77,7 @@ async function test(nom: string, fn: () => void | Promise<void>) {
 
 void (async () => {
   const { decisionsPhotos, photoValidee, photoProfilEnCours, photoRetenue } = await import("../src/lib/moderation/photosControle");
-  const { lirePhotosAControler, deciderPhoto, deposerPhotoProfil, prevenirPhotoAControler, cheminAvatar } = await import("../src/lib/moderation/filePhotos");
+  const { lirePhotosAControler, annulerDecision, deciderPhoto, deposerPhotoProfil, prevenirPhotoAControler, cheminAvatar } = await import("../src/lib/moderation/filePhotos");
   const { enrichirSeances, galerieDe } = await import("../src/lib/social/seanceRiche");
   const { avecPhotosValidees, photoVueDansClub } = await import("../src/lib/social/photosClub");
   const { urlPiece } = await import("../src/lib/messages/piecesJointes");
@@ -195,7 +195,7 @@ void (async () => {
     assert.deepEqual([un.attendait, deux.attendait], [false, true], "un e-mail à chaque essai de photo");
     assert.deepEqual(await photoProfilEnCours(b.admin, A), { chemin: deux.chemin, statut: "attente" });
     assert.equal((await deciderPhoto(b.admin, { editeur: ED, cle: un.chemin, decision: "validee" })).ok, false, "une photo remplacée se valide encore");
-    assert.deepEqual(await deciderPhoto(b.admin, { editeur: ED, cle: deux.chemin, decision: "validee" }), { ok: true });
+    assert.deepEqual(await deciderPhoto(b.admin, { editeur: ED, cle: deux.chemin, decision: "validee" }), { ok: true, enLigne: `https://x.supabase.co/storage/v1/object/public/avatars/${deux.chemin}` });
     assert.equal(cheminAvatar(b.tables.profiles[0].avatar_url), deux.chemin);
     assert.deepEqual(b.fichiers, { avatars: [deux.chemin], "pieces-jointes": [] }, "un fichier d'avant reste accessible");
     const f = await lirePhotosAControler(b.admin); assert.ok(f.ok); assert.equal(f.total, 0, "validée, elle revient dans la file");
@@ -208,6 +208,7 @@ void (async () => {
     assert.deepEqual(await deciderPhoto(b.admin, { editeur: ED, cle: d.chemin, decision: "refusee" }), { ok: true });
     assert.equal(b.tables.profiles[0].avatar_url, null);
     assert.deepEqual(await photoProfilEnCours(b.admin, A), { chemin: d.chemin, statut: "refusee" });
+    assert.deepEqual(await deciderPhoto(b.admin, { editeur: ED, cle: d.chemin, decision: "refusee" }), { ok: true }, "réponse perdue : le second essai perd « Annuler »");
     assert.equal((await deciderPhoto(b.admin, { editeur: ED, cle: d.chemin, decision: "validee" })).ok, false, "une photo refusée se met en ligne par un second clic");
     assert.equal(b.tables.profiles[0].avatar_url, null);
     // Validation arrêtée juste avant la fin, puis changement d'avis : la photo ne reste pas en ligne.
@@ -219,8 +220,70 @@ void (async () => {
     assert.equal((await deciderPhoto(p.admin, { editeur: ED, cle: q.chemin, decision: "refusee" })).ok, true);
     assert.equal(p.tables.profiles[0].avatar_url, null, "refusée, elle est encore en ligne"); assert.deepEqual(p.fichiers.avatars, []);
     const e = base(monde({ profiles: [{ id: A, full_name: "Ada", avatar_url: AVATAR }] }), { avatars: [`${A}/avatar.jpg`] });
-    assert.deepEqual(await deciderPhoto(e.admin, { editeur: ED, cle: AVATAR, decision: "refusee" }), { ok: true });
+    assert.deepEqual(await deciderPhoto(e.admin, { editeur: ED, cle: AVATAR, decision: "refusee" }), { ok: true, retiree: true });
     assert.equal(e.tables.profiles[0].avatar_url, null); assert.deepEqual(e.fichiers.avatars, []);
+  });
+
+  await test("annuler : la photo redevient cachée et à valider, sans jamais dire annulée une photo restée en ligne", async () => {
+    const b = base(monde());
+    const annuler = (x: ReturnType<typeof base>, cle: string) => annulerDecision(x.admin, { editeur: ED, cle });
+    for (const [cle, decision] of [[c[1], "validee"], [c[2], "refusee"]] as const) {
+      assert.ok((await deciderPhoto(b.admin, { editeur: ED, cle, decision })).ok);
+      const avant = await lirePhotosAControler(b.admin); assert.ok(avant.ok && !avant.photos.some((p) => p.cle === cle));
+      assert.deepEqual(await annuler(b, cle), { ok: true });
+      assert.equal(await photoValidee(b.admin, cle), false, "annulée, elle reste visible des autres");
+      const apres = await lirePhotosAControler(b.admin); assert.ok(apres.ok && apres.photos.some((p) => p.cle === cle), "annulée, elle ne revient pas dans la file");
+      assert.deepEqual(await annuler(b, cle), { ok: true }, "un second clic affiche une erreur");
+    }
+    const r = base(monde({ seance_photos: [], activity_posts: [] }), { "pieces-jointes": [] });
+    const d = await deposerPhotoProfil(r.admin, A, Buffer.from("x"), "image/jpeg"); assert.ok(d.ok);
+    assert.ok((await deciderPhoto(r.admin, { editeur: ED, cle: d.chemin, decision: "refusee" })).ok);
+    assert.deepEqual(await annuler(r, d.chemin), { ok: true });
+    assert.deepEqual(await photoProfilEnCours(r.admin, A), { chemin: d.chemin, statut: "attente" }, "la photo de profil refusée est perdue");
+    const v = await deciderPhoto(r.admin, { editeur: ED, cle: d.chemin, decision: "validee" }); assert.ok(v.ok && v.enLigne);
+    for (const cle of [d.chemin, v.enLigne]) { const x = await annuler(r, cle); assert.equal(x.ok === false && x.status, 409, "dite annulée, elle est en ligne"); }
+    assert.ok((await deciderPhoto(r.admin, { editeur: ED, cle: v.enLigne, decision: "refusee" })).ok);
+    assert.equal(r.tables.profiles[0].avatar_url, null, "« Retirer » la laisse en ligne"); assert.deepEqual(r.fichiers.avatars, []);
+    for (const l of [{ cle: c[1], genre: "seance", statut: "validee" }, { cle: d.chemin, genre: "profil", statut: "refusee" }]) {
+      const panne = base(monde({ photos_controle: [{ ...l, user_id: A }] }), {}, (t, a) => (t === "photos_controle" && a === "update" ? PANNE : null));
+      const x = await annuler(panne, l.cle); assert.equal(x.ok === false && x.status, 500, "panne dite réussie"); assert.equal(panne.tables.error_logs.length, 1);
+    }
+    // Refusée, retirée de la séance mais gardée par un message, puis annulée : elle reste fermée.
+    const m = base(monde({ seance_photos: [], activity_posts: [], photos_controle: [{ cle: c[1], user_id: A, genre: "seance", statut: "refusee" }] }));
+    assert.deepEqual(await annuler(m, c[1]), { ok: true }); assert.equal(await photoRetenue(m.admin, c[1]), true, "annuler rouvre une photo refusée au destinataire d'un message");
+  });
+
+  await test("réponse perdue en publiant une photo de profil : redite en ligne, et toujours retirable", async () => {
+    const publier = async () => {
+      const b = base(monde({ seance_photos: [], activity_posts: [] }), { "pieces-jointes": [] });
+      const d = await deposerPhotoProfil(b.admin, A, Buffer.from("x"), "image/jpeg"); assert.ok(d.ok);
+      const v = await deciderPhoto(b.admin, { editeur: ED, cle: d.chemin, decision: "validee" }); assert.ok(v.ok && v.enLigne);
+      return { b, cle: d.chemin, url: v.enLigne };
+    };
+    const x = await publier();
+    assert.deepEqual(await deciderPhoto(x.b.admin, { editeur: ED, cle: x.cle, decision: "validee" }), { ok: true, enLigne: x.url });
+    assert.equal(x.b.tables.profiles[0].avatar_url, x.url);
+    assert.deepEqual(await deciderPhoto(x.b.admin, { editeur: ED, cle: x.cle, decision: "refusee" }), { ok: true, retiree: true }, "l'écran proposerait d'annuler une photo détruite");
+    assert.equal(x.b.tables.profiles[0].avatar_url, null, "refusée, elle est encore en ligne"); assert.deepEqual(x.b.fichiers.avatars, []);
+  });
+
+  await test("la carte : elle garde son état en panne, et offre le bon retour", async () => {
+    const { jugementApres, retourPossible } = await import("../src/lib/moderation/jugementPhoto");
+    const s = { cle: "s", genre: "seance" } as const, p = { cle: "p", genre: "profil" } as const, vieux = { cle: "http://v", genre: "profil" } as const;
+    const ok = { ok: true, status: 200, enLigne: null, retiree: false }, ko = { ...ok, ok: false };
+    for (const d of ["validee", "refusee"] as const) {
+      const j = jugementApres(undefined, d, ok); assert.equal(j?.statut, d);
+      assert.deepEqual(retourPossible(s, j), { libelle: "Annuler", cle: "s", decision: "annuler" });
+      assert.equal(jugementApres(j, "annuler", ok), undefined);
+      for (const status of [0, 500]) assert.equal(jugementApres(j, "annuler", { ...ko, status }), j, "une panne efface la décision à l'écran");
+      for (const status of [404, 409]) assert.equal(jugementApres(j, "annuler", { ...ko, status })?.statut, "partie");
+    }
+    const publiee = jugementApres(undefined, "validee", { ...ok, enLigne: "http://p" });
+    assert.deepEqual(retourPossible(p, publiee), { libelle: "Retirer", cle: "http://p", decision: "refusee" });
+    assert.equal(retourPossible(p, jugementApres(undefined, "refusee", ok))?.libelle, "Annuler");
+    assert.deepEqual(retourPossible(vieux, jugementApres(undefined, "validee", ok)), { libelle: "Retirer", cle: "http://v", decision: "refusee" });
+    for (const j of [jugementApres(publiee, "refusee", { ...ok, retiree: true }), jugementApres(undefined, "refusee", { ...ok, retiree: true })]) { assert.equal(j?.statut, "retiree"); assert.equal(retourPossible(p, j), null); }
+    assert.equal(retourPossible(s, undefined), null); assert.equal(retourPossible(s, { statut: "partie", enLigne: null }), null);
   });
 
   await test("photo de profil : un échec en route ne se dit pas réussi et ne laisse rien en ligne", async () => {
@@ -304,6 +367,16 @@ void (async () => {
     const api = code("src/app/api/admin/photos/route.ts");
     const g = api.indexOf("if (!user || !estAdmin(user?.email) || await appareilRefuse(user.id)) {");
     assert.ok(g > 0 && g < api.indexOf("deciderPhoto(createAdminClient()"), "n'importe qui validerait ses photos");
+    assert.ok(g < api.indexOf("annulerDecision(createAdminClient()"), "n'importe qui annulerait une décision");
+    // Essai réel du 02/01/2027 : la photo jugée sortait de la liste, la suivante glissait sous la souris.
+    const ecran = code("src/components/admin/PhotosAdmin.tsx");
+    assert.match(ecran, /\{initial\.map\(\(p\) => \{\s*const j = jugees\[p\.cle\], [^;]*;\s*return \(\s*<li/, "une photo jugée quitte sa place : un second clic valide la suivante");
+    assert.match(ecran, /\{j \? \(\s*<p role="status"[^\n]*\{DIT\[j\.statut\]\}<\/p>\s*\) : \(\s*<div className="mt-3 flex gap-2">/, "une photo jugée garde ses boutons Valider et Refuser");
+    assert.equal(ecran.match(/disabled=\{enCours !== null\}/g)?.length, 3);
+    assert.ok(ecran.indexOf("envoyer(p, r.cle, r.decision)") > 0 && ecran.indexOf("envoyer(p, r.cle, r.decision)") < ecran.indexOf('envoyer(p, p.cle, "validee")'), "« Annuler » est sous Valider ou Refuser");
+    assert.ok(ecran.indexOf('role="alert"') > ecran.indexOf('envoyer(p, p.cle, "refusee")'), "le message d'erreur décale les cartes");
+    assert.match(ecran, /if \(r\.libelle === "Annuler" \|\| window\.confirm\(/, "« Retirer » sans confirmation");
+    assert.match(ecran, /enLigne: j\?\.enLigne \?\? null, retiree: j\?\.retiree === true \}\)/); assert.match(api, /ok: true, enLigne: r\.enLigne \?\? null, retiree: !!r\.retiree \}/, "« Retirer » viserait la mauvaise adresse");
     for (const r of ["src/app/api/seance/photos/route.ts", "src/app/api/social/post/route.ts", "src/app/api/profile/upload-avatar/route.ts"]) assert.match(code(r), /await prevenirPhotoAControler\(/, r);
     assert.equal(code("src/app/api/social/post/route.ts").match(/await prevenir\(\);\s*return NextResponse\.json\(\{ id:/g)?.length, 2, "une publication ne prévient plus l'éditeur");
     assert.match(av, /if \(!depot\.attendait\) await prevenirPhotoAControler\(/);
