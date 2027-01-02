@@ -22,6 +22,8 @@ export type TextesAjout = {
   autorisation: string; donnees: string;
   envoyer: string; envoi: string;
   succesTitre: string; succesTexte: string; autre: string;
+  /** Montré quand l'envoi échoue ou traîne (case anti-robot) : suivi de l'adresse mail, cliquable. */
+  secours: string; secoursObjet: string;
   erreurs: Record<string, string>;
   piege: string;
 };
@@ -50,6 +52,7 @@ export const AJOUT: Record<LangAjout, TextesAjout> = {
     succesTitre: "Merci, votre course est bien reçue !",
     succesTexte: "Nous la vérifions sur votre site officiel avant de la publier. Si une information manque, nous vous écrirons à l'adresse indiquée.",
     autre: "Proposer une autre course",
+    secours: "L'envoi bloque ? Écrivez-nous, votre course sera étudiée de la même façon :", secoursObjet: "Ajouter ma course",
     erreurs: {
       nom: "Indiquez le nom de la course.", date: "La date n'est pas valide.", date_passee: "Cette date est déjà passée.",
       date_lointaine: "La date est à plus de deux ans : proposez la course plus près de son édition.",
@@ -89,6 +92,7 @@ export const AJOUT: Record<LangAjout, TextesAjout> = {
     succesTitre: "Thank you, your race has been received!",
     succesTexte: "We check it on your official website before publishing it. If anything is missing, we will write to the address you gave.",
     autre: "Submit another race",
+    secours: "Having trouble sending the form? Write to us and your race will be reviewed in the same way:", secoursObjet: "Add my race",
     erreurs: {
       nom: "Enter the race name.", date: "The date is not valid.", date_passee: "This date has already passed.",
       date_lointaine: "The date is more than two years away: submit the race closer to its edition.",
@@ -128,6 +132,7 @@ export const AJOUT: Record<LangAjout, TextesAjout> = {
     succesTitre: "Danke, Ihr Lauf ist angekommen!",
     succesTexte: "Wir prüfen ihn auf Ihrer offiziellen Website, bevor wir ihn veröffentlichen. Fehlt etwas, schreiben wir an die angegebene Adresse.",
     autre: "Einen weiteren Lauf vorschlagen",
+    secours: "Das Absenden klappt nicht? Schreiben Sie uns, Ihr Lauf wird genauso geprüft:", secoursObjet: "Meinen Lauf eintragen",
     erreurs: {
       nom: "Geben Sie den Namen des Laufs an.", date: "Das Datum ist ungültig.", date_passee: "Dieses Datum liegt in der Vergangenheit.",
       date_lointaine: "Das Datum liegt mehr als zwei Jahre entfernt: Schlagen Sie den Lauf näher an seiner Austragung vor.",
@@ -167,6 +172,7 @@ export const AJOUT: Record<LangAjout, TextesAjout> = {
     succesTitre: "¡Gracias, hemos recibido tu carrera!",
     succesTexte: "La verificamos en tu web oficial antes de publicarla. Si falta algún dato, te escribiremos a la dirección indicada.",
     autre: "Proponer otra carrera",
+    secours: "¿El envío no funciona? Escríbenos y revisaremos tu carrera de la misma manera:", secoursObjet: "Añadir mi carrera",
     erreurs: {
       nom: "Indica el nombre de la carrera.", date: "La fecha no es válida.", date_passee: "Esta fecha ya ha pasado.",
       date_lointaine: "La fecha está a más de dos años: propón la carrera más cerca de su edición.",
@@ -206,6 +212,7 @@ export const AJOUT: Record<LangAjout, TextesAjout> = {
     succesTitre: "Obrigado, recebemos a sua prova!",
     succesTexte: "Verificamo-la no seu site oficial antes de a publicar. Se faltar alguma informação, escrevemos para o endereço indicado.",
     autre: "Propor outra prova",
+    secours: "O envio não funciona? Escreva-nos e a sua prova será analisada da mesma forma:", secoursObjet: "Adicionar a minha prova",
     erreurs: {
       nom: "Indique o nome da prova.", date: "A data não é válida.", date_passee: "Esta data já passou.",
       date_lointaine: "A data está a mais de dois anos: proponha a prova mais perto da sua edição.",

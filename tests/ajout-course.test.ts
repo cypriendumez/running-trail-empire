@@ -253,6 +253,28 @@ const refus = (patch: Record<string, unknown>) => { const r = lire(patch); retur
     assert.match(code("src/components/layout/SiteFooter.tsx"), /href: "\/courses\/ajouter"/);
   });
 
+  // Défaut réel du 02/01/2027 : un organisateur bloqué sur la case anti-robot est parti sans confirmation.
+  await test("envoi bloqué ou lent : l'adresse mail de secours s'affiche, dans les 5 langues", () => {
+    const f = code("src/components/races/FormulaireAjoutCourse.tsx");
+    assert.match(f, /if \(CLE_TURNSTILE && !jeton\) \{ setSecours\(true\); return; \}/, "captcha sans jeton : pas de secours");
+    assert.match(f, /const lent = setTimeout\(\(\) => setSecours\(true\), DELAI_SECOURS_MS\);\s*try \{/, "envoi lent : pas de secours");
+    assert.match(f, /finally \{\s*clearTimeout\(lent\);/, "minuterie jamais arrêtée : secours affiché après un envoi réussi");
+    const delai = Number(f.match(/DELAI_SECOURS_MS = ([\d_]+);/)?.[1].replace(/_/g, ""));
+    assert.ok(delai > 0 && delai <= 15_000, `secours trop tardif : ${delai} ms`);
+    assert.match(f, /setSecours\(!j\?\.error \|\| ECHECS_SANS_ISSUE\.has\(j\.error\) \|\| !t\.erreurs\[j\.error\]\);/, "panne : pas de secours, ou champ mal rempli : secours resté affiché");
+    assert.match(f, /\[secours, setSecours\] = useState\(false\)/, "secours affiché dès l'ouverture");
+    assert.match(f, /setEnvoye\(true\); setSecours\(false\);/, "secours resté affiché après un envoi réussi");
+    assert.equal((f.match(/setSecours\(/g) ?? []).length, 4, "un autre endroit du formulaire change le secours : vérifier qu'il ne s'affiche pas à tort");
+    assert.ok(f.indexOf('<button type="submit"') < f.indexOf("{secours ?"), "le secours sépare la case anti-robot du bouton");
+    // Liste EXACTE : un code de champ (« nom », « date »…) n'a rien à y faire.
+    const sansIssue = [...(f.match(/ECHECS_SANS_ISSUE = new Set\(\[([^\]]*)\]/)?.[1] ?? "").matchAll(/"(\w+)"/g)].map((m) => m[1]).sort();
+    assert.deepEqual(sansIssue, ["captcha_refuse", "indisponible", "trop_de_demandes"]);
+    assert.match(f, /<div role="status"[^>]*>\{secours \? \([\s\S]*?\{t\.secours\}[\s\S]*?href=\{`mailto:\$\{EDITEUR\.email\}\?subject=[\s\S]*?>\{EDITEUR\.email\}<\/a>/, "l'adresse n'est pas affichée");
+    const textes = (["fr", "en", "de", "es", "pt"] as const).map((l) => AJOUT[l].secours);
+    assert.ok(textes.every((x) => x?.length > 30), "texte de secours manquant");
+    assert.equal(new Set(textes).size, 5, "texte de secours non traduit");
+  });
+
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
   if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }
 })();

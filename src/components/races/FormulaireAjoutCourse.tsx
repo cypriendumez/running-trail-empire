@@ -6,6 +6,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, exigerCaptchaAppli, type TurnstileRef } from "@/components/auth/Turnstile";
 import { AUTH } from "@/components/auth/authI18n";
 import { AJOUT, type LangAjout } from "./ajoutCourseI18n";
+import { EDITEUR } from "@/lib/brand/editeur";
 
 /**
  * Formulaire « Ajouter ma course » (30/11/2026). Tout est revalidé côté serveur (`lireProposition`) :
@@ -18,6 +19,15 @@ const VIDE = {
   message: "", site_web: "",
 };
 
+/**
+ * L'ADRESSE DE SECOURS (02/01/2027). Un organisateur a quitté le formulaire 32 s après l'apparition de la
+ * case de Cloudflare, sans savoir si sa course était partie ; il a fallu qu'il trouve seul notre adresse.
+ * L'envoi attend la case jusqu'à 90 s : l'adresse se montre donc dès que l'envoi traîne, sans attendre l'échec.
+ */
+const DELAI_SECOURS_MS = 8_000;
+/** Les échecs que l'organisateur ne peut pas corriger lui-même. Un champ mal rempli, lui, a son propre message. */
+const ECHECS_SANS_ISSUE = new Set(["captcha_refuse", "trop_de_demandes", "indisponible"]);
+
 export function FormulaireAjoutCourse() {
   const { lang } = useT();
   const t = AJOUT[(lang as LangAjout)] ?? AJOUT.fr;
@@ -27,6 +37,7 @@ export function FormulaireAjoutCourse() {
   const [captcha, setCaptcha] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
   const [envoye, setEnvoye] = useState(false);
+  const [secours, setSecours] = useState(false);
   const widget = useRef<TurnstileRef>(null);
   /** Identifiants uniques : chaque libellé est relié à son champ (lecteurs d'écran, tests/accessibilite). */
   const uid = useId();
@@ -37,9 +48,10 @@ export function FormulaireAjoutCourse() {
     if (envoi) return;
     if (!autorisation) { toast.error(t.erreurs.autorisation); return; }
     setEnvoi(true);
+    const lent = setTimeout(() => setSecours(true), DELAI_SECOURS_MS);
     try {
       const jeton = CLE_TURNSTILE ? await jetonPourEnvoi(widget, captcha, C) : null;
-      if (CLE_TURNSTILE && !jeton) return;
+      if (CLE_TURNSTILE && !jeton) { setSecours(true); return; }
       const rep = await fetch("/api/courses/proposer", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...f, autorisation: true, langue: lang, captcha: jeton }),
@@ -47,10 +59,14 @@ export function FormulaireAjoutCourse() {
       widget.current?.reinitialiser();
       setCaptcha(null);
       const j = (await rep?.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (rep?.ok && j?.ok) { setEnvoye(true); setF(VIDE); setAutorisation(false); return; }
+      if (rep?.ok && j?.ok) { setEnvoye(true); setSecours(false); setF(VIDE); setAutorisation(false); return; }
       if (j?.error === "captcha_refuse") exigerCaptchaAppli();
+      // Ni réponse ni code connu (réseau coupé, panne) : sans issue non plus. Un champ à corriger EFFACE
+      // l'adresse montrée par un essai précédent ou par l'attente : là, l'organisateur sait quoi faire.
+      setSecours(!j?.error || ECHECS_SANS_ISSUE.has(j.error) || !t.erreurs[j.error]);
       toast.error(t.erreurs[j?.error ?? ""] ?? t.erreurs.defaut, { duration: 8000 });
     } finally {
+      clearTimeout(lent);
       setEnvoi(false);
     }
   }
@@ -171,6 +187,15 @@ export function FormulaireAjoutCourse() {
       <button type="submit" disabled={envoi} className="w-full rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60">
         {envoi ? t.envoi : t.envoyer}
       </button>
+
+      {/* Conteneur toujours présent : un lecteur d'écran n'annonce pas une zone créée avec son texte.
+          SOUS le bouton : la consigne de la case dit « juste au-dessus du bouton », rien ne s'y intercale. */}
+      <div role="status" className={secours ? undefined : "!mt-0"}>{secours ? (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-950">
+          {t.secours}{" "}
+          <a href={`mailto:${EDITEUR.email}?subject=${encodeURIComponent(t.secoursObjet)}`} className="font-semibold underline">{EDITEUR.email}</a>
+        </p>
+      ) : null}</div>
     </form>
   );
 }
