@@ -5,6 +5,9 @@ import { AdminDashboard } from "@/components/admin/AdminDashboard";
 import { Metadata } from "next";
 import { Automatisation } from "@/components/admin/Automatisation";
 import { lirePhotosAControler } from "@/lib/moderation/filePhotos";
+import { compterSeances } from "@/lib/admin/lectureSante";
+import { comptesAvecAccord } from "@/lib/auth/accordsComptes";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 
 export const metadata: Metadata = { title: "Admin" };
@@ -14,28 +17,30 @@ export default async function AdminPage() {
   if (!(await gardeAdmin())) return null;
   const supabase = createAdminClient();
 
-  // Fetch all profiles
-  const { data: profiles } = await supabase
+  const profilsRes = await supabase
     .from("profiles")
-    .select("id, full_name, email, age, gender, subscription_tier, league, discipline_score, onboarding_completed, created_at, intervals_athlete_id, intervals_api_key, avatar_url, mode")
+    .select("id, full_name, email, age, gender, subscription_tier, league, onboarding_completed, created_at, intervals_athlete_id, intervals_api_key, avatar_url, mode")
     .order("created_at", { ascending: false });
+  const profiles = profilsRes.data ?? [];
 
-  // Fetch workout counts per user
-  const { data: workoutCounts } = await supabase
-    .from("workouts")
-    .select("user_id")
-    .then(({ data }) => {
-      const counts: Record<string, number> = {};
-      for (const w of data ?? []) counts[w.user_id] = (counts[w.user_id] ?? 0) + 1;
-      return { data: counts };
-    });
+  // L'ACCORD D'ABORD (02/01/2027) : les séances ne se comptent que pour les comptes dont l'accord santé est en vigueur.
+  const accords = await comptesAvecAccord(supabase, profiles.map((p) => p.id as string));
+  const avecAccord = accords.ok ? accords.ids : new Set<string>();
+  const seances = await compterSeances(supabase, [...avecAccord]);
+
+  // Une lecture en panne n'est pas un zéro : elle se dit, et se journalise.
+  const panne = profilsRes.error ?? (accords.ok ? null : { message: accords.error }) ?? seances.error;
+  if (panne) await journaliserEchecUneFois(supabase, { source: "lecture-editeur", userId: null, url: "lib/admin/accueil", message: `Accueil de l'admin incomplet : ${causeStable(panne)}` });
 
   // La clé ne part JAMAIS au navigateur : elle ne sert qu'à juger la montre, comme partout
   // (`identifiantsDe` : une clé API collée ne relie plus la montre à partir du 31/12/2026).
-  const users = (profiles ?? []).map(({ intervals_api_key: _cle, ...p }) => ({
+  const users = profiles.map(({ intervals_api_key: _cle, ...p }) => ({
     ...p,
     intervals_athlete_id: identifiantsDe({ intervals_athlete_id: p.intervals_athlete_id, intervals_api_key: _cle }) ? p.intervals_athlete_id : null,
-    workout_count: (workoutCounts as Record<string, number>)?.[p.id] ?? 0,
+    // La ligue se calcule sur les séances : elle suit le même accord.
+    league: avecAccord.has(p.id) ? p.league : null,
+    accord: (avecAccord.has(p.id) ? "oui" : accords.ok ? "non" : "inconnu") as "oui" | "non" | "inconnu",
+    workout_count: seances.parCompte.get(p.id) ?? null,
   }));
 
   const photos = await lirePhotosAControler(supabase);
@@ -45,7 +50,7 @@ export default async function AdminPage() {
       {/* L'état de l'automatisation en tête : c'est la première question qu'on se pose
           en ouvrant cet écran, et la seule à laquelle rien ne répondait. */}
       <Automatisation />
-      <AdminDashboard users={users} photosAValider={photos.ok ? photos.total : null} />
+      <AdminDashboard users={users} panne={!!panne} profilsIllisibles={!!profilsRes.error} photosAValider={photos.ok ? photos.total : null} />
     </div>
   );
 }

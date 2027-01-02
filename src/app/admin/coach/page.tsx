@@ -32,8 +32,8 @@ export default async function CoachPage() {
   ]);
 
   // Une lecture en panne n'est pas « rien à signaler » : elle se dit, et se journalise.
-  const panne = profilesRes.error ?? (accords.ok ? null : { message: accords.error }) ?? workoutsRes.error ?? sleepRes.error ?? hrvRes.error ?? objRes.error ?? msgRes.error ?? unreadRes.error;
-  if (panne) await journaliserEchecUneFois(sb, { source: "lecture-editeur", userId: null, url: "/admin/coach", message: `Espace coach incomplet : ${causeStable(panne)}` });
+  const panne = profilesRes.error ?? (accords.ok ? null : { message: accords.error }) ?? workoutsRes.error ?? sleepRes.error ?? hrvRes.error ?? objRes.error ?? msgRes.error ?? (unreadRes.error ? { message: unreadRes.error.message || "comptage des messages refusé, sans message" } : null);
+  if (panne) await journaliserEchecUneFois(sb, { source: "lecture-editeur", userId: null, url: "lib/admin/coach", message: `Espace coach incomplet : ${causeStable(panne)}` });
 
   // Index pour le triage : objectif (date course), messages non lus.
   const objByUser: Record<string, string> = {};
@@ -60,7 +60,8 @@ export default async function CoachPage() {
   const now = Date.now();
   const clients: CoachClient[] = (profilesRes.data ?? []).map((p) => {
     const accord = avecAccord.has(p.id);
-    const ws = wkByUser[p.id] ?? [];
+    // Séances illisibles : aucune ne compte, même celles d'une tranche lue. Un volume amputé passerait pour une mesure.
+    const ws = workoutsRes.error ? [] : wkByUser[p.id] ?? [];
     const last = ws[0];
     const sleepScore = (lastSleep[p.id]?.sleep_score as number) ?? null;
     const vfc = vfcParAthlete.get(p.id);
@@ -86,12 +87,12 @@ export default async function CoachPage() {
       accord: (accord ? "oui" : accords.ok ? "non" : "inconnu") as CoachClient["accord"],
       name: (p.full_name as string) || (p.email as string) || "Client",
       email: (p.email as string) ?? "",
-      league: (p.league as string) ?? "bronze",
+      league: !accord ? null : (p.league as string) ?? "bronze",
       score: !accord ? null : Math.round((p.discipline_score as number) ?? 0),
       lastRun: last ? { title: last.title || last.type || "Séance", date: last.date, km: last.distance_km ?? 0 } : null,
       // Volume de COURSE, comme le coach : sinon la fiche client affiche un chiffre
       // que le plan d'entraînement contredit.
-      weekKm: !accord ? null : Math.round(ws.filter((w) => isRun((w as { sport?: string | null }).sport) && new Date(w.date).getTime() > weekAgo).reduce((s, w) => s + (w.distance_km ?? 0), 0) * 10) / 10,
+      weekKm: !accord || workoutsRes.error ? null : Math.round(ws.filter((w) => isRun((w as { sport?: string | null }).sport) && new Date(w.date).getTime() > weekAgo).reduce((s, w) => s + (w.distance_km ?? 0), 0) * 10) / 10,
       sleepScore,
       load14: Math.round(ws.filter((w) => new Date(w.date).getTime() > now - 14 * 86400000).reduce((s, w) => s + (w.tss ?? 0), 0)) || null,
       hrv: derniereVfc?.hrv_ms ?? null,
@@ -102,5 +103,5 @@ export default async function CoachPage() {
     };
   }).sort((a, b) => (b.lastRun ? new Date(b.lastRun.date).getTime() : 0) - (a.lastRun ? new Date(a.lastRun.date).getTime() : 0));
 
-  return <CoachPanel clients={clients} unread={unreadRes.count ?? 0} panne={!!panne} />;
+  return <CoachPanel clients={clients} unread={unreadRes.error ? null : unreadRes.count ?? 0} panne={!!panne} profilsIllisibles={!!profilesRes.error} />;
 }
