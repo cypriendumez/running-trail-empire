@@ -23,6 +23,7 @@ import { membreAnonyme } from "../src/lib/social/visibilite";
 import { classer, semaineDuCalcul, cibleDeLaSemaine, palierDuScore, scoresEnDirect, SEUILS_PALIER, PALIERS } from "../src/lib/leagues/engine";
 import { rangOrdinal } from "../src/components/gamification/LeaguesHub";
 import { LX } from "../src/components/gamification/leaguesI18n";
+import { champsConsentement } from "../src/lib/auth/consentement";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AMI_I18N, textesInvitation } from "../src/app/amis/[id]/amiI18n";
 
@@ -39,7 +40,8 @@ function fausseBase(tables: Record<string, unknown[]>, panne?: string): Supabase
       return () => q;
     } });
     return q;
-  } } as unknown as SupabaseClient;
+  // L'accord santé de chacun est en vigueur : son absence se teste dans `ligues.test.ts`.
+  }, auth: { admin: { getUserById: async () => ({ data: { user: { app_metadata: champsConsentement("ecran") } }, error: null }) } } } as unknown as SupabaseClient;
 }
 function test(nom: string, fn: () => void) {
   try { fn(); passed++; console.log(`  OK ${nom}`); }
@@ -256,15 +258,15 @@ testAsync("ligues : le classement se recalcule avec la formule de la carte, et u
     { id: 1, user_id: "a", date: "2026-12-14", sport: "run", distance_km: 10, elevation_gain_m: 72 },
     { id: 2, user_id: "b", date: "2026-12-15", sport: "bike", distance_km: 60, elevation_gain_m: 500 },
   ] };
-  const s = await scoresEnDirect(fausseBase(base), ["a", "b"], "2026-12-14", "2026-12-16", "Europe/Paris");
+  const { scores: s } = await scoresEnDirect(fausseBase(base), ["a", "b"], "2026-12-14", "2026-12-16", "Europe/Paris");
   assert.ok(s);
   assert.equal(s!.get("a"), 22.72, "10 km + 0,72 (D+) + 5 (un jour) + 7 (sortie longue)");
   assert.equal(s!.get("b"), 0, "le vélo ne compte pas dans la ligue de course");
-  assert.equal(await scoresEnDirect(fausseBase(base, "workouts"), ["a"], "2026-12-14", "2026-12-16"), null, "une panne se lisait « 0 point »");
+  assert.equal((await scoresEnDirect(fausseBase(base, "workouts"), ["a"], "2026-12-14", "2026-12-16")).scores, null, "une panne se lisait « 0 point »");
   // `lireActions` relit aussi les séances : la lecture du classement doit lire SA propre erreur.
-  assert.match(code("src/lib/leagues/engine.ts"), /\.order\("id", \{ ascending: true \}\)\.range\(page \* 1000, page \* 1000 \+ 999\);\s*if \(error\) return null;/);
+  assert.match(code("src/lib/leagues/engine.ts"), /\.order\("id", \{ ascending: true \}\)\.range\(page \* 1000, page \* 1000 \+ 999\);\s*if \(error\) return \{ accords, scores: null \};/);
   const p = code("src/app/dashboard/leagues/page.tsx");
-  assert.match(p, /const direct = await scoresEnDirect\(admin, lignes\.map\(\(m\) => m\.user_id\), weekStart, aujourdhuiAthlete, fuseauAthlete\);/);
+  assert.match(p, /const \{ accords, scores: direct \} = await scoresEnDirect\(admin, lignes\.map\(\(m\) => m\.user_id\), weekStart, aujourdhuiAthlete, fuseauAthlete\);/);
   assert.match(p, /scoreTotal\(coursesPalier, mesActions, weekStart\)/, "mon score doit être celui de la carte");
   assert.match(p, /myMembership = \{ \.\.\.myMembership, score: moi\.score, rank: moi\.rank \}/, "« Ton classement » gardait le rang de la nuit");
   assert.match(code("src/components/gamification/LeaguesHub.tsx"), /\{classementEnDirect \? d\["lb\.live"\] : d\["lb\.fresh"\]\}/, "le sous-titre doit dire d'où viennent les points");

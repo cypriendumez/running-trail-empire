@@ -11,6 +11,7 @@ import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur
 import { lireActions, pointsDesActions, type Action } from "@/lib/leagues/actions";
 import { jourLocal } from "@/lib/streak/compute";
 import { estCompteDemo } from "@/lib/brand/compteDemo";
+import { comptesAvecAccord, separerParAccord, MESSAGE_SANS_ACCORD } from "@/lib/auth/accordsComptes";
 
 const TIER_NAMES: Record<string, string> = {
   bronze: "Ligue Bronze", silver: "Ligue Argent", gold: "Ligue Or", platinum: "Ligue Platine", diamond: "Ligue Diamant",
@@ -169,29 +170,57 @@ export function semaineDuCalcul(maintenant: Date = new Date()): { jour: string; 
  * semaine » affichait 33,7 pts, calculés à l'instant, et le classement « 3 », écrit par le calcul
  * de nuit — deux chiffres pour la même semaine, sans que rien ne dise lequel croire. La page
  * recalcule donc le score de chaque membre de SA ligue avec la même formule (`scoreTotal` : course
- * + actions plafonnées), sur les mêmes lectures. `null` = une lecture a échoué : la page retombe
+ * + actions plafonnées), sur les mêmes lectures. `scores: null` = une lecture a échoué : la page retombe
  * alors sur les scores de la nuit, et le dit.
+ *
+ * L'accord santé se lit ici aussi, avant les séances : le retrait de la nuit ne vaut que jusqu'à la
+ * nuit suivante. `accords` = les membres à montrer, rendu même quand les scores sont en panne
+ * (sinon le repli sur la nuit remontrerait les autres) ; `null` si l'accord est illisible, et alors
+ * aucune séance n'est lue.
  */
+export type ScoresEnDirect = { accords: Set<string> | null; scores: Map<string, number> | null };
 export async function scoresEnDirect(
   admin: SupabaseClient, ids: readonly string[], weekStart: string, aujourdhui: string, tz?: string,
-): Promise<Map<string, number> | null> {
+): Promise<ScoresEnDirect> {
   const scores = new Map<string, number>();
-  if (!ids.length) return scores;
+  if (!ids.length) return { accords: new Set(), scores };
+  const lus = await comptesAvecAccord(admin, [...ids]);
+  if (!lus.ok) return { accords: null, scores: null };
+  const accords = lus.ids;
+  const membres = ids.filter((id) => accords.has(id));
+  if (!membres.length) return { accords, scores };
   const parAthlete = new Map<string, SeanceLigue[]>();
   for (let page = 0; ; page++) {
     const { data, error } = await admin.from("workouts")
       .select("id, user_id, date, sport, distance_km, elevation_gain_m")
-      .in("user_id", [...ids]).gte("date", weekStart)
+      .in("user_id", membres).gte("date", weekStart)
       .order("id", { ascending: true }).range(page * 1000, page * 1000 + 999);
-    if (error) return null;
+    if (error) return { accords, scores: null };
     const lignes = (data ?? []) as (SeanceLigue & { user_id: string; sport?: string | null })[];
     for (const w of lignes) if (isRun(w.sport)) parAthlete.set(w.user_id, [...(parAthlete.get(w.user_id) ?? []), w]);
     if (lignes.length < 1000) break;
   }
-  const { actions, erreur } = await lireActions(admin, ids, weekStart, aujourdhui, tz);
-  if (erreur) return null;
-  for (const id of ids) scores.set(id, scoreTotal(parAthlete.get(id) ?? [], actions.get(id) ?? [], weekStart));
-  return scores;
+  const { actions, erreur } = await lireActions(admin, membres, weekStart, aujourdhui, tz);
+  if (erreur) return { accords, scores: null };
+  for (const id of membres) scores.set(id, scoreTotal(parAthlete.get(id) ?? [], actions.get(id) ?? [], weekStart));
+  return { accords, scores };
+}
+
+/**
+ * Sort ces comptes des ligues de la semaine `weekStart`. Ne plus les calculer ne suffit pas : leur
+ * ligne déjà écrite resterait, et la page recalcule en direct le score de chaque membre
+ * (`scoresEnDirect`), donc relirait leurs séances. Par paquets : une URL trop longue est refusée.
+ */
+async function retirerDeLaSemaine(admin: SupabaseClient, ids: readonly string[], weekStart: string): Promise<{ message: string } | null> {
+  const { data, error } = await admin.from("leagues").select("id").eq("week_start", weekStart);
+  if (error) return error;
+  const ligues = ((data ?? []) as { id: string }[]).map((l) => l.id);
+  if (!ligues.length) return null;
+  for (let i = 0; i < ids.length; i += 50) {
+    const { error: e } = await admin.from("league_members").delete().in("league_id", ligues).in("user_id", ids.slice(i, i + 50));
+    if (e) return e;
+  }
+  return null;
 }
 
 export async function runLeagueUpdate(admin: SupabaseClient, maintenant: Date = new Date()): Promise<{ ok: boolean; week: string; tiers: number; members: number; error?: string }> {
@@ -200,7 +229,7 @@ export async function runLeagueUpdate(admin: SupabaseClient, maintenant: Date = 
   // 1) Tous les athlètes + leur palier.
   //    Paginé comme les séances : PostgREST tronque à 1000 lignes sans erreur, et les
   //    athlètes au-delà ne seraient ni reclassés ni classés.
-  const users: { id: string; league: string | null }[] = [];
+  const inscrits: { id: string; league: string | null }[] = [];
   for (let page = 0; ; page++) {
     const { data, error: pErr } = await admin.from("profiles").select("id, league, email")
       .order("id", { ascending: true }).range(page * 1000, page * 1000 + 999);
@@ -210,8 +239,28 @@ export async function runLeagueUpdate(admin: SupabaseClient, maintenant: Date = 
     }
     const lignes = (data ?? []) as { id: string; league: string | null; email?: string | null }[];
     // Le compte de démonstration court des séances inventées : hors du classement (23/12/2026).
-    users.push(...lignes.filter((l) => !estCompteDemo(l.email)).map(({ id, league }) => ({ id, league })));
+    inscrits.push(...lignes.filter((l) => !estCompteDemo(l.email)).map(({ id, league }) => ({ id, league })));
     if (lignes.length < 1000) break;
+  }
+  if (!inscrits.length) return { ok: true, week: weekStart, tiers: 0, members: 0 };
+
+  // 1 bis) L'ACCORD SANTÉ, AVANT TOUTE LECTURE DE SÉANCE (02/01/2027) : même règle que la
+  //    synchro et le coach de nuit (`lib/auth/accordsComptes`).
+  //    Accord illisible : on s'arrête sans rien écrire, le classement de la veille reste.
+  const accords = await comptesAvecAccord(admin, inscrits.map((u) => u.id));
+  if (!accords.ok) {
+    await journaliserEchecUneFois(admin, { source: "ligues", message: `accords santé ${accords.passager ? "injoignables" : "illisibles"}, classement inchangé : ${causeStable(accords.error)}`, url: "/api/cron/leagues" });
+    return { ok: false, week: weekStart, tiers: 0, members: 0, error: `accords : ${accords.error}` };
+  }
+  const { traites: users, sautes } = separerParAccord(inscrits, accords.ids);
+  if (sautes) {
+    await journaliserEchecUneFois(admin, { source: "ligues", message: MESSAGE_SANS_ACCORD, url: "/api/cron/leagues", meta: { comptes: sautes } });
+    const avec = accords.ids;
+    const eRetrait = await retirerDeLaSemaine(admin, inscrits.filter((u) => !avec.has(u.id)).map((u) => u.id), weekStart);
+    if (eRetrait) {
+      await journaliserEchecUneFois(admin, { source: "ligues", message: `retrait des comptes sans accord: ${causeStable(eRetrait)}`, url: "/api/cron/leagues" });
+      return { ok: false, week: weekStart, tiers: 0, members: 0, error: `retrait : ${eRetrait.message}` };
+    }
   }
   if (!users.length) return { ok: true, week: weekStart, tiers: 0, members: 0 };
 
