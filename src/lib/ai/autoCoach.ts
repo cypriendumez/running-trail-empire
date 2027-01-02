@@ -7,6 +7,7 @@
 //
 //  Déterministe (pas d'appel LLM) → fiable pour un cron qui tourne sans surveillance.
 // ─────────────────────────────────────────────────────────────────────────────
+import { courueHier, pourquoiPersonnels } from "@/lib/coach/pourquoiPerso";
 import { cibleAffichee, DETAIL_MAX } from "@/lib/coach/consignesPlan";
 import { coutQualiteKm } from "@/lib/coach/coutSeance";
 import { lignesRetireesParDouleur, lignesRetireesParReprise } from "@/lib/coach/footings";
@@ -743,11 +744,12 @@ export async function autoCoachForUser(
   // Le message d'une course C écartée est EN TÊTE du « pourquoi » : `composerPourquoi` garde le début et
   // coupe la fin du motif pour loger un conseil, puis l'écriture coupe à 700 (relectures du 16/11/2026).
   // Il est reposé après les conseils par précaution (`avecCourseCEcartee` est idempotente).
-  const semaineCoach = relecture?.conseils.length
+  // Les phrases génériques cèdent la place à celles de SA semaine, sur le plan fini (lib/coach/pourquoiPerso) ; `week` lui-même sert encore.
+  const semaineCoach: PlanDay[] = pourquoiPersonnels(ctx, relecture?.conseils.length
     ? planALaSensation(ctx, avecCourseCEcartee(ctx, appliquerConseils(week, relecture.conseils), jourPlan))
         // Le jour du test ne reçoit aucun conseil rédigé : c'est un effort maximal libre, sans allure.
         .map((d) => (testPose && d.date === testPose ? week.find((w) => w.date === testPose) ?? d : d))
-    : week;
+    : week, courueHier(ctx, from), from);
 
   // 2) Remplace le plan à venir. On n'efface QUE le futur : l'historique des séances
   //    déjà passées reste intact pour le suivi d'adhérence.

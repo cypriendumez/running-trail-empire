@@ -428,6 +428,8 @@ export type AthleteContext = {
   sortiesRecentes?: string[];
   /** Sorties longues faites hier ou aujourd'hui, avec ou sans plan (`sortiesLonguesCourues`). */
   longuesCourues?: string[];
+  /** Les séances dures prévues ces quatre derniers jours ET courues comme telles : le « pourquoi » du lendemain les nomme. */
+  duresCourues?: { date: string; type: string }[];
   /** Hier ou aujourd'hui, une journée longue pour lui (`longuesPourLui`) : rien de dur le lendemain. */
   longuesPourLui?: string[];
   /** Le bilan du matin de CE jour (lib/health/bilanMatin) et ce qu'il fait au plan ; `null` sans bilan. */
@@ -482,6 +484,8 @@ export type AthleteContext = {
   tooMuchIntensity: number | null;
   /** D'où vient ce temps : footings trop rapides, ou sorties rapides (`lib/coach/causeIntensite`). */
   causeIntensite?: CauseIntensite;
+  /** Sa plus longue sortie des trente derniers jours, pour situer la prochaine dans le « pourquoi ». */
+  plusLongue30Km?: number;
   /** `pace` : l'allure des séances à allure de course, plafonnée à sa forme (lib/coach/allureTenable). `ramenee` :
    *  l'objectif est hors de portée et la séance le dit. `depart` : l'allure de départ le jour J quand elle est plus lente
    *  que l'allure visée, sinon `null`. Optionnel : les contextes sérialisés avant le 21/12/2026 ne l'ont pas. */
@@ -2453,6 +2457,10 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const sortiesRecentes = runs.map((w) => String(w.date).slice(0, 10)).filter((x) => x >= decaleJour(todayStr, -7) && x <= todayStr);
   // Hier et aujourd'hui : le test VMA du départ ne se pose pas au lendemain d'une sortie longue, même faite sans plan.
   const longuesCourues = sortiesLonguesCourues(runs, decaleJour(todayStr, -1));
+  // Nommée au coureur le lendemain : trois kilomètres trop vite à la place de neuf au seuil ne sont pas « ta séance au seuil » (relectures, 02/01/2027).
+  const duresCourues = [0, 1, 2, 3].flatMap((n) => { const date = decaleJour(todayStr, -n), prevue = coachSessions.find((c) => String(c.date ?? "").slice(0, 10) === date && /^(VMA|Seuil|Spécifique|Côtes)$/.test(String(c.sessionType ?? "")));
+    const prevuKm = Number((Array.isArray(prevue?.tags) ? prevue.tags : []).map(String).find((t) => /^[\d,.]+ km$/.test(t))?.replace(",", ".").replace(" km", "") ?? 0);
+    return prevue && runs.some((w) => String(w.date).slice(0, 10) === date && estSeanceDure(w) && (w.distance_km ?? 0) >= prevuKm * 0.7) ? [{ date, type: String(prevue.sessionType) }] : []; });
   const bloquesDuPlan = joursBloques.filter((d) => d <= decaleJour(todayStr, 6));
   const kineSansEffort = testVmaAttendLeKine({ consignes }) || testVmaAttendUneSortieLibre({ consignes, sortiesRecentes, joursBloques: bloquesDuPlan }, todayStr);
   // Des JOURS de course, pas des activités : une sortie coupée en quatre n'en fait pas quatre.
@@ -4507,6 +4515,7 @@ ${catalog}`;
     cadreSante: cadre,
     sortiesRecentes,
     longuesCourues,
+    ...(duresCourues.length ? { duresCourues } : {}),
     longuesPourLui: longuesPourLui(runs, decaleJour(todayStr, -1), coachSessions),
     // Un nombre maximal de sorties fixé par le kinésithérapeute borne celles de la semaine.
     availability: { daysPerWeek: sortiesPosees, days: joursDuPlan, ...(espacer ? {} : fixerJoursDeCourse({ dispo: availDays, rates: skippedWeekdays, sorties: marcheCourse ? Math.max(2, Math.min(3, sortiesReglees)) : sortiesReglees, courus: joursArret.map(String), bloques: bloquesEtRecents, aujourdhui: todayStr })) },
@@ -4523,6 +4532,8 @@ ${catalog}`;
     heatAcclim,
     tooMuchIntensity: hardTimePct != null && hardTimePct > SEUIL_INTENSITE_PCT ? hardTimePct : null,
     causeIntensite: causeZ3,
+    // ⚠️ Montrée au coureur : une course mise à part (0 km pour le plan) l'a dépassée, alors on se tait. « 8,5 km » se lisait 29 jours après en avoir couru 32.
+    ...(plusLongue30Km > 0 && plusLongueSortieKm(coursesLues, decaleJour(todayStr, -SAUT_JOURS), todayStr) <= plusLongue30Km ? { plusLongue30Km } : {}),
     allureCourse: { pace: allureCourse, ramenee: ramenee != null && porteeObjectif(objective, vma)?.horsDePortee === true,
       depart: departSec != null ? enAllure(departSec) : null,
       // L'objectif hors de portée se dit dans le plan, pas seulement dans l'encadré du tableau de bord (26/12/2026).
