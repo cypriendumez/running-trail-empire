@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { estUuid } from "@/lib/social/amisLiens";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
 import { etatDeStatut } from "@/lib/social/confidentialite";
+import { athletesSansAccord } from "@/lib/social/visibilite";
 
 /**
  * LES DEMANDES D'ABONNEMENT D'UN COMPTE PRIVÉ (voir `lib/social/confidentialite`).
@@ -42,7 +43,12 @@ export async function GET() {
     await journaliserEchec(createAdminClient(), { source: "demandes", userId: user.id, message: `Demandeurs illisibles (${(eA ?? eS)?.code ?? "?"}) : ${(eA ?? eS)?.message}` });
     return NextResponse.json({ error: "Demandes momentanément indisponibles" }, { status: 503 });
   }
-  const parId = new Map((athletes ?? []).map((a) => [String((a as { id: string }).id), a]));
+  // Sans accord santé (ou accord illisible), la ligue du demandeur, tirée de ses séances, ne sort pas.
+  const sansAccord = await athletesSansAccord(createAdminClient(), ids);
+  const parId = new Map((athletes ?? []).map((a) => {
+    const id = String((a as { id: string }).id);
+    return [id, sansAccord === null || sansAccord.has(id) ? { ...a, league: null } : a];
+  }));
   const statuts = new Map((mesSuivis ?? []).map((f) => [String((f as { following_id: string }).following_id), String((f as { status: string }).status)]));
   return NextResponse.json({
     demandes: ids.map((id) => ({ ...(parId.get(id) ?? { id, full_name: null, avatar_url: null, league: null }), etat: etatDeStatut(statuts.get(id)) })),

@@ -175,6 +175,7 @@ export default async function LeaguesPage() {
       await journaliserEchecUneFois(null, { source: "ligues", message: `membres: ${causeStable(error)}`, userId: user.id, url: "/dashboard/leagues" });
     }
     totalMembres = count ?? (data ?? []).length;
+    let accordsLus = true;
     let lignes = (data ?? []) as { score: number; rank: number | null; user_id: string }[];
     // ⚠️ MÊME CHIFFRE QUE LA CARTE « TA SEMAINE » (constat du 16/12/2026 : 33,7 pts sur la carte,
     // « 3 » dans le classement). Mon score est exactement celui de la carte (mêmes séances, mêmes
@@ -182,7 +183,9 @@ export default async function LeaguesPage() {
     if (!error && lignes.length) {
       const { accords, scores: direct } = await scoresEnDirect(admin, lignes.map((m) => m.user_id), weekStart, aujourdhuiAthlete, fuseauAthlete);
       // Plus d'accord santé en vigueur : ni score, ni place, ni nom, même si les scores en direct
-      // sont en panne. Accord illisible (`null`) : le classement de la nuit, tel quel.
+      // sont en panne. Accord illisible (`null`) : le classement de la nuit, mais
+      // tous anonymes (plus bas), puisqu'on ne sait plus qui a encore le sien.
+      accordsLus = accords !== null;
       if (accords) {
         const presents = lignes.filter((m) => accords.has(m.user_id));
         totalMembres -= lignes.length - presents.length;
@@ -220,7 +223,8 @@ export default async function LeaguesPage() {
     // décoché cachait l'athlète partout (recherche, suggestions, invitation), sauf ici, où seul
     // `leaguePublic` comptait. Masqué = anonyme, même si `leaguePublic` est vrai. Réglages
     // illisibles : `*`, tout le monde anonyme (jamais exposer).
-    const masques = await athletesMasques(admin);
+    // L'accord santé des membres est lu plus haut (`scoresEnDirect`) ; illisible : tous anonymes aussi.
+    const masques = accordsLus ? await athletesMasques(admin, []) : new Set(["*"]);
     // ⚠️ ET L'IDENTIFIANT AUSSI (relecture du 29/11/2026) : retirer le nom en laissant
     // `user_id` dans la page ne cachait rien, l'identifiant ouvre le profil. Un membre
     // anonyme reçoit un identifiant neutre, propre à cette page.

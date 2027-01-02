@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { suggestable } from "@/lib/social/feed";
-import { athleteAccessible, athletesMasques, bloquesPour, dansAnnuaire } from "@/lib/social/visibilite";
+import { athletesSansAccord, athleteAccessible, athletesMasques, bloquesPour, dansAnnuaire } from "@/lib/social/visibilite";
 import { estUuid } from "@/lib/social/amisLiens";
 import { jetonValide } from "@/lib/social/jetonInvitation";
 import { estComptePrive, etatDeStatut, statutNouveauSuivi } from "@/lib/social/confidentialite";
@@ -66,7 +66,8 @@ export async function GET(req: Request) {
     // Toutes MES lignes, en attente comprises : une demande envoyée à un compte privé
     // s'affiche « Demande envoyée », pas « Suivre » (qui la renverrait en double).
     sb.from("follows").select("following_id, status").eq("follower_id", user.id),
-    athletesMasques(createAdminClient()),
+    // L'accord santé se lit plus bas, pour les seuls athlètes trouvés.
+    athletesMasques(createAdminClient(), []),
     // Comptes bloqués (29/11/2026), dans les deux sens : ni suggérés, ni trouvés.
     bloquesPour(createAdminClient(), user.id),
     // Mon nom, pour écarter mes homonymes des SUGGESTIONS (un second compte à mon nom).
@@ -114,9 +115,12 @@ export async function GET(req: Request) {
     const cache = is_private === true && !followingIds.has(a.id);
     return { ...a, ...(cache ? { league: null, discipline_score: null } : {}), following: followingIds.has(a.id), etat: etatDeStatut(statuts.get(a.id)) };
   };
-  const visible = ((rows ?? []) as { id: string; full_name?: string | null }[])
+  const trouves = ((rows ?? []) as { id: string; full_name?: string | null }[])
     .filter(garde)
     .slice(0, 30);
+  const sansAccord = await athletesSansAccord(createAdminClient(), trouves.map((a) => a.id));
+  if (sansAccord === null) return NextResponse.json({ error: "Liste momentanément indisponible, réessaie dans un instant." }, { status: 503 });
+  const visible = trouves.filter((a) => !sansAccord.has(a.id));
 
   if (id) {
     const a = visible[0];

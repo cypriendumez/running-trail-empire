@@ -166,10 +166,11 @@ export async function lireFilAmis(admin: SupabaseClient, moi: string, page: numb
   if (!ids.length) return { seances: [], reste: false, suivis: 0 };
 
   const [bloques, masques, reglages, fiches, { data: inscrits, error: eI }] = await Promise.all([
-    bloquesPour(admin, moi), athletesMasques(admin), lireReglages(admin, ids), fichesDe(admin, ids),
+    bloquesPour(admin, moi), athletesMasques(admin, ids), lireReglages(admin, ids), fichesDe(admin, ids),
     admin.from("athletes_publics").select("id, onboarding_completed").in("id", ids),
   ]);
-  if (bloques === null || reglages === null || fiches === null || eI) return null;
+  // Masqués ou accords illisibles (`*`) : une panne, pas un fil vide.
+  if (bloques === null || reglages === null || fiches === null || eI || masques.has("*")) return null;
   const finis = new Set((inscrits ?? []).filter((r) => (r as { onboarding_completed?: boolean | null }).onboarding_completed === true).map((r) => String((r as { id: string }).id)));
   // Suivi accepté : un compte privé me montre ses séances, sauf « moi seul ».
   const visibles = ids.filter((id) => peutVoirSeance({
@@ -266,9 +267,9 @@ export async function accesSeance(admin: SupabaseClient, lecteur: string, workou
     lireReglages(admin, [auteur]),
     bloqueEntre(admin, auteur, lecteur),
     admin.from("athletes_publics").select("onboarding_completed").eq("id", auteur).maybeSingle(),
-    athletesMasques(admin),
+    athletesMasques(admin, [auteur]),
   ]);
-  if (eA || eR || eF || prive === null || reglages === null || bloque === null) return { ok: false, statut: 503 };
+  if (eA || eR || eF || prive === null || reglages === null || bloque === null || masques.has("*")) return { ok: false, statut: 503 };
   const etat = etatDeStatut((aller as { status?: string } | null)?.status);
   const reglage = visibiliteDe(reglages.get(auteur));
   const voit = peutVoirSeance({

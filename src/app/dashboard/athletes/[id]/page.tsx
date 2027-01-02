@@ -61,7 +61,7 @@ export default async function ProfilAthletePage({ params, searchParams }: { para
   const admin = createAdminClient();
   const [{ data: athlete, error: eA }, masques, prive, { data: lien, error: eLien }, abonnes, abonnements, reglage, blocage] = await Promise.all([
     sb.from("athletes_publics").select("id, full_name, avatar_url, league, onboarding_completed").eq("id", id).maybeSingle(),
-    athletesMasques(admin),
+    athletesMasques(admin, vraiMoi ? [] : [id]),
     estComptePrive(admin, id),
     sb.from("follows").select("status").eq("follower_id", user.id).eq("following_id", id).maybeSingle(),
     admin.from("follows").select("follower_id", { count: "exact", head: true }).eq("following_id", id).eq("status", "accepted"),
@@ -74,7 +74,9 @@ export default async function ProfilAthletePage({ params, searchParams }: { para
   // ⚠️ ET UN LIEN ILLISIBLE N'EST PAS « JE NE LE SUIS PAS » (relecture du 29/11) : le
   // bouton afficherait « Suivre » à un abonné, et le clic (une BASCULE) le désabonnerait.
   // Même chose pour le réglage privé illisible : ni cadenas ni « public » inventés.
-  if (eA || eLien || prive === null || reglage === null || blocage === null) {
+  // Masqués ou accords illisibles (`*`) : une panne aussi, même par le lien de l'athlète
+  // (l'écran dirait qu'il s'est masqué), sauf chez soi.
+  if (eA || eLien || prive === null || reglage === null || blocage === null || (masques.has("*") && !soiMeme)) {
     return (
       <div className="mx-auto flex max-w-md flex-col items-center px-6 py-24 text-center">
         <p className="text-sm text-zinc-600">{L.indispo}</p>

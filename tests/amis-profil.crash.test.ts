@@ -9,6 +9,7 @@
  * personnelle ne doivent pas pouvoir disparaître sans qu'un test rougisse).
  */
 import assert from "node:assert/strict";
+import { authAccords } from "./aides/accords";
 import { readFileSync } from "node:fs";
 import { estComptePrive, etatDeStatut, peutVoirProfil, statutNouveauSuivi } from "../src/lib/social/confidentialite";
 import { actionPartage, ciblesPour, CIBLES, estApple, estMobile, repliWeb, type Cible } from "../src/lib/social/invitation";
@@ -158,7 +159,7 @@ test("un profil privé ne livre que le nom et la photo à un non-abonné", () =>
 test("pannes et réglage : jamais de faux « Suivre », de faux vide ni d'interrupteur menteur (2e relecture)", () => {
   const page = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
   assert.match(page, /\{ data: lien, error: eLien \}/, "le lien de suivi est lu sans son erreur");
-  assert.match(page, /if \(eA \|\| eLien \|\| prive === null \|\| reglage === null \|\| blocage === null\) \{/, "une panne affiche « Suivre » à un abonné (et le clic le désabonnerait)");
+  assert.match(page, /if \(eA \|\| eLien \|\| prive === null \|\| reglage === null \|\| blocage === null \|\| \(masques\.has\("\*"\) && !soiMeme\)\) \{/, "une panne affiche « Suivre » à un abonné (et le clic le désabonnerait)");
   const feed = codeNu("src/app/api/social/feed/route.ts");
   assert.match(feed, /if \(eSuivis\) return NextResponse\.json\(\{ error: "Fil indisponible" \}, \{ status: 503 \}\);/, "une panne des abonnements passe pour « compte privé »");
   // Depuis le profil « à la Strava » : des activités illisibles se disent, jamais « aucune activité ».
@@ -259,6 +260,7 @@ test("les publications d'un compte privé ne sortent pas pour un non-abonné", (
 test("un athlète masqué ou inachevé n'existe pas pour les autres : ni fil, ni abonnement (relecture du 29/11)", async () => {
   const { athleteAccessible } = await import("../src/lib/social/visibilite");
   const faux = (profil: { data: unknown; error: unknown }, reglages: unknown[]) => ({
+    auth: authAccords(),
     from: (t: string) => t === "athletes_publics"
       ? { select: () => ({ eq: () => ({ maybeSingle: async () => profil }) }) }
       : { select: () => ({ eq: async () => ({ data: reglages, error: null }) }) },

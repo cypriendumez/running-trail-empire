@@ -8,6 +8,7 @@
  * l'e-mail à l'éditeur (sans contenu ni nom), et la présence du bouton sur chaque type.
  */
 import assert from "node:assert/strict";
+import { authAccords } from "./aides/accords";
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { signaler, prevenirEditeur, nettoyerPrecisions, tableSignalementsAbsente, typeRefuseParLaBase, type DepsSignalement } from "../src/lib/moderation/signaler";
@@ -77,7 +78,7 @@ function monter(s: Scenario = {}) {
   const prevenus: unknown[] = [];
   const cles: string[] = [];
   const deps: DepsSignalement = {
-    sb: session.client, admin: admin.client, userId: MOI,
+    sb: session.client, admin: Object.assign(admin.client, { auth: authAccords() }) as unknown as SupabaseClient, userId: MOI,
     autoriser: async (cle) => { cles.push(cle); return s.autorise ?? true; },
     prevenir: async (x) => { prevenus.push(x); },
     ...(s.acces ? { acces: async (w: string) => s.acces!(w) } : {}),

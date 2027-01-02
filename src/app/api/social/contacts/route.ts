@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { athletesMasques, bloquesPour, estMasque } from "@/lib/social/visibilite";
+import { athletesSansAccord, athletesMasques, bloquesPour, estMasque } from "@/lib/social/visibilite";
 import { etatDeStatut } from "@/lib/social/confidentialite";
 import { normaliserEmails } from "@/lib/social/amisLiens";
 import { autoriserPartage } from "@/lib/auth/limiteur";
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
     admin.from("profiles").select("id, full_name, avatar_url, onboarding_completed").in("email", emails),
     // Toutes mes lignes, demandes comprises : « Demande envoyée », pas « Suivre ».
     sb.from("follows").select("following_id, status").eq("follower_id", user.id),
-    athletesMasques(admin),
+    athletesMasques(admin, []),
     bloquesPour(admin, user.id),
   ]);
   // ⚠️ Une panne des abonnements n'est pas « je ne suis personne » (29/11/2026) : le bouton
@@ -58,8 +58,11 @@ export async function POST(req: Request) {
   if (error || eSuivis || bloques === null || masques.has("*")) return NextResponse.json({ error: "Lecture impossible" }, { status: 503 });
 
   const statuts = new Map((following ?? []).map((f) => [String((f as { following_id: string }).following_id), String((f as { status: string }).status)]));
-  const athletes = ((profils ?? []) as { id: string; full_name?: string | null; avatar_url?: string | null; onboarding_completed?: boolean | null }[])
-    .filter((p) => p.id !== user.id && p.onboarding_completed === true && !estMasque(masques, p.id) && !bloques.has(p.id))
+  const trouves = ((profils ?? []) as { id: string; full_name?: string | null; avatar_url?: string | null; onboarding_completed?: boolean | null }[])
+    .filter((p) => p.id !== user.id && p.onboarding_completed === true && !estMasque(masques, p.id) && !bloques.has(p.id));
+  const sansAccord = await athletesSansAccord(admin, trouves.map((p) => p.id));
+  if (sansAccord === null) return NextResponse.json({ error: "Lecture impossible" }, { status: 503 });
+  const athletes = trouves.filter((p) => !sansAccord.has(p.id))
     .map((p) => ({ id: p.id, full_name: p.full_name ?? null, avatar_url: p.avatar_url ?? null, following: statuts.get(p.id) === "accepted", etat: etatDeStatut(statuts.get(p.id)) }));
 
   return NextResponse.json({ athletes, soumis: emails.length });

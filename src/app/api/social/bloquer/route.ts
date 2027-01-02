@@ -32,9 +32,10 @@ export async function GET() {
   if (!ids.length) return NextResponse.json({ bloques: [] });
   const [{ data: profils, error: eP }, masques] = await Promise.all([
     admin.from("athletes_publics").select("id, full_name, avatar_url").in("id", ids),
-    athletesMasques(admin),
+    athletesMasques(admin, ids),
   ]);
-  if (eP) return NextResponse.json({ error: "Liste momentanément indisponible" }, { status: 503 });
+  // Masqués ou accords illisibles (`*`) : une panne, pas une liste de comptes sans nom.
+  if (eP || masques.has("*")) return NextResponse.json({ error: "Liste momentanément indisponible" }, { status: 503 });
   const parId = new Map((profils ?? []).map((p) => [String((p as { id: string }).id), p as { id: string; full_name: string | null; avatar_url: string | null }]));
   // Un athlète masqué depuis reste débloquable, mais sans son nom ni sa photo : bloquer
   // ne doit pas servir à lire l'identité de quelqu'un qui s'est retiré de la communauté.
@@ -69,7 +70,7 @@ export async function POST(req: Request) {
 
   // On ne bloque que quelqu'un qu'on peut voir : un identifiant deviné ne doit rien
   // apprendre (ni existence, ni nom dans la liste des comptes bloqués).
-  const accessible = await athleteAccessible(admin, cible);
+  const accessible = await athleteAccessible(admin, cible, undefined, { memeSansAccord: true });
   if (accessible === null) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
   if (!accessible) return NextResponse.json({ error: "Athlète introuvable" }, { status: 404 });
 

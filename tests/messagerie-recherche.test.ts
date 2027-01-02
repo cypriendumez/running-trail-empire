@@ -64,7 +64,7 @@ test("la route du réseau ne rend que nom, avatar et lien, et écarte les bloqu�
   assert.match(src, /onboarding_completed === true && !estMasque\(masques, String\(p\.id\)\)/, "un athlète masqué se trouve par son nom");
   assert.match(src, /if \(!idsAmis\.has\(p\.id\) && !trouvable\.has\(p\.id\)\) return \[\];/, "le filtre « trouvable » n'est pas appliqué au réseau");
   assert.ok(!/email|intervals|weight|birth/i.test(src), "un champ sensible est nommé dans la route");
-  assert.match(src, /if \(eProfils\) return/, "des noms illisibles donneraient une recherche vide sans un mot");
+  assert.match(src, /if \(eProfils \|\| masques\.has\("\*"\)\) return/, "des noms illisibles donneraient une recherche vide sans un mot");
 });
 
 test("le coach n'est plus épinglé : son fil n'existe qu'avec un historique", () => {

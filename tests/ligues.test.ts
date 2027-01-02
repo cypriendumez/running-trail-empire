@@ -507,7 +507,7 @@ testAsync("accord santé : le classement en direct ne relit pas un membre sans a
     assert.deepEqual([...(r.accords ?? [])].sort(), ["a", "b"], `panne de ${panne} : la page remontrerait un membre sans accord`);
   }
   const page = code("src/app/dashboard/leagues/page.tsx");
-  assert.match(page, /if \(accords\) \{\s*const presents = lignes\.filter\(\(m\) => accords\.has\(m\.user_id\)\);\s*totalMembres -= lignes\.length - presents\.length;\s*lignes = presents\.length < lignes\.length \? classer\(presents\) : presents;\s*\}\s*if \(direct === null\)/, "les membres sans accord s'écartent AVANT le repli sur les scores de la nuit");
+  assert.match(page, /accordsLus = accords !== null;\s*if \(accords\) \{\s*const presents = lignes\.filter\(\(m\) => accords\.has\(m\.user_id\)\);\s*totalMembres -= lignes\.length - presents\.length;\s*lignes = presents\.length < lignes\.length \? classer\(presents\) : presents;\s*\}\s*if \(direct === null\)/, "les membres sans accord s'écartent AVANT le repli sur les scores de la nuit");
   const porte = page.indexOf("if (!aConsenti(user.app_metadata)) return null;");
   assert.ok(porte > 0 && porte < page.indexOf("createAdminClient()") && porte < page.indexOf('.from("'), "la page lit des séances avant de regarder l'accord du visiteur");
 });

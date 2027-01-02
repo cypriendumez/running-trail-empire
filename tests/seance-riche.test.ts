@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { authAccords } from "./aides/accords";
 import { buildWorkoutRow, nomAppareil } from "../src/lib/intervals/workoutRow";
 import { appliquerDetailsMasques, normaliserDetails } from "../src/lib/social/confidentialite";
 import { lieuAffiche, lieuDuDepart } from "../src/lib/social/lieu";
@@ -36,8 +37,9 @@ const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g,
 // ── Une fausse base qui APPLIQUE les filtres ; `panne` décide d'une erreur par table/colonnes ─
 type Ligne = Record<string, unknown>;
 type Erreur = { code?: string; message: string };
-function fausseBase(tables: Record<string, Ligne[]>, panne: (table: string, cols: string) => Erreur | null = () => null): SupabaseClient {
+function fausseBase(tables: Record<string, Ligne[]>, panne: (table: string, cols: string) => Erreur | null = () => null, accords: Parameters<typeof authAccords>[0] = {}): SupabaseClient {
   return {
+    auth: authAccords(accords),
     from(table: string) {
       const filtres: ((l: Ligne) => boolean)[] = [];
       let cols = "";

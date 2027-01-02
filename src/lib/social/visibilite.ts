@@ -1,12 +1,31 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { EMAIL_DEMO } from "@/lib/brand/compteDemo";
 import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { comptesAvecAccord } from "@/lib/auth/accordsComptes";
 import { bloqueEntre } from "./blocages";
 import type { EtatSuivi } from "./confidentialite";
 import type { ProfilVu } from "@/components/social/ProfilAthlete";
 
 /**
- * Les athlètes qui ont décoché « visible dans la communauté » (Paramètres).
+ * Parmi `ids`, les athlètes sans accord santé en vigueur : rien d'eux ne se montre à un autre.
+ * `null` = accord illisible (l'appelant ne montre alors personne).
+ */
+export async function athletesSansAccord(admin: SupabaseClient, ids: readonly string[]): Promise<Set<string> | null> {
+  if (!ids.length) return new Set();
+  const accords = await comptesAvecAccord(admin, [...ids]);
+  if (!accords.ok) {
+    await journaliserEchecUneFois(admin, { source: "visibilite", message: `accords santé ${accords.passager ? "injoignables" : "illisibles"}, athlètes masqués : ${causeStable(accords.error)}`, url: "lib/social/visibilite" });
+    return null;
+  }
+  return new Set(ids.filter((id) => !accords.ids.has(id)));
+}
+
+/**
+ * Les athlètes qui ont décoché « visible dans la communauté » (Paramètres), et, parmi `aMontrer`,
+ * ceux qui n'ont pas d'accord santé en vigueur (02/01/2027).
+ *
+ * `aMontrer` = les AUTRES athlètes que l'appelant s'apprête à montrer. Obligatoire, pour qu'aucun
+ * nouvel appelant n'oublie l'accord : il se lit compte par compte, jamais pour tous les inscrits.
  *
  * ⚠️ À LIRE AVEC LE CLIENT ADMIN, JAMAIS AVEC CELUI DE L'ATHLÈTE CONNECTÉ. Le réglage
  * vit dans `notifications` (type `user_settings`), dont la politique `notifs_all_own`
@@ -17,16 +36,17 @@ import type { ProfilVu } from "@/components/social/ProfilAthlete";
  * relisant la politique (migration 001, ligne 397), pas en le voyant : avec un seul
  * inscrit, une liste « complète » ressemble à une liste juste.
  */
-export async function athletesMasques(admin: SupabaseClient): Promise<Set<string>> {
-  const [{ data, error }, demo] = await Promise.all([
+export async function athletesMasques(admin: SupabaseClient, aMontrer: readonly string[]): Promise<Set<string>> {
+  const [{ data, error }, demo, sansAccord] = await Promise.all([
     admin.from("notifications").select("user_id, data").eq("type", "user_settings"),
     // Le compte de démonstration (examinateur d'Apple) n'est pas un coureur : toujours masqué (23/12/2026).
     // Lecture en échec : on n'en fait pas une panne de l'annuaire, aucune donnée réelle n'est exposée.
     admin.from("profiles").select("id").eq("email", EMAIL_DEMO),
+    athletesSansAccord(admin, aMontrer),
   ]);
   // Une lecture en échec ne doit pas EXPOSER : on masque tout le monde plutôt que personne.
-  if (error) return new Set(["*"]);
-  const masques = new Set<string>();
+  if (error || sansAccord === null) return new Set(["*"]);
+  const masques = new Set<string>(sansAccord);
   if (demo.error) await journaliserEchecUneFois(admin, { source: "compte-demo", message: `compte démo non masqué, lecture en échec : ${causeStable(demo.error)}` });
   else for (const p of (demo.data ?? []) as { id?: string }[]) if (p.id) masques.add(p.id);
   for (const row of data ?? []) {
@@ -48,10 +68,12 @@ export const estMasque = (masques: Set<string>, id: string) => masques.has("*") 
  * identifiant suffisait à lire les publications d'un athlète qui s'était masqué, ou à
  * s'abonner à lui. Une seule règle, appelée par les trois.
  */
-export async function athleteAccessible(admin: SupabaseClient, id: string, visiteur?: string, o?: { parLien?: boolean }): Promise<boolean | null> {
+export async function athleteAccessible(admin: SupabaseClient, id: string, visiteur?: string, o?: { parLien?: boolean; memeSansAccord?: boolean }): Promise<boolean | null> {
   const [{ data, error }, masques, bloque] = await Promise.all([
     admin.from("athletes_publics").select("onboarding_completed").eq("id", id).maybeSingle(),
-    athletesMasques(admin),
+    // `memeSansAccord` : bloquer ou signaler. Ses messages et commentaires restent visibles, il faut
+    // pouvoir s'en protéger ; ces deux routes ne montrent rien de lui.
+    athletesMasques(admin, o?.memeSansAccord ? [] : [id]),
     // 29/11/2026 : un blocage, dans un sens ou dans l'autre, efface aussi l'athlète.
     visiteur ? bloqueEntre(admin, id, visiteur) : Promise.resolve(false),
   ]);
@@ -62,6 +84,8 @@ export async function athleteAccessible(admin: SupabaseClient, id: string, visit
   // lui seul : ni l'inscription inachevée, ni un blocage. Masqué ou non, il mène à lui : la
   // liste des masqués n'a alors pas d'importance (même illisible).
   if (o?.parLien) return true;
+  // Liste illisible : une panne, pas « introuvable ».
+  if (masques.has("*")) return null;
   return !estMasque(masques, id);
 }
 
