@@ -9,7 +9,7 @@ import { estUuid } from "@/lib/social/amisLiens";
 import { appliquerDetailsMasques, DETAILS_MASQUABLES, estComptePrive, etatDeStatut, lireReglages, normaliserDetails, peutVoirProfil } from "@/lib/social/confidentialite";
 import { bloquesPour } from "@/lib/social/blocages";
 import { avecPhotosValidees } from "@/lib/social/photosClub";
-import { athleteAccessible, athletesMasques, estMasque } from "@/lib/social/visibilite";
+import { athletesSansAccord, athleteAccessible, athletesMasques, estMasque } from "@/lib/social/visibilite";
 
 /**
  * Fil d'actualité : ses propres publications et celles des athlètes suivis.
@@ -68,7 +68,8 @@ export async function GET(req: Request) {
     if (errMembres) return NextResponse.json({ error: "Club indisponible" }, { status: 400 });
     // Un membre qui s'est masqué de la communauté n'apparaît pas non plus dans le fil
     // de son club (relecture du 29/11/2026) ; liste des masqués illisible = personne.
-    const masques = await athletesMasques(createAdminClient());
+    // L'accord santé des auteurs se lit plus bas, pour tous les fils.
+    const masques = await athletesMasques(createAdminClient(), []);
     authors = (membres ?? []).map((m) => String((m as { user_id: string }).user_id)).filter((id) => id === user.id || !estMasque(masques, id));
     // Un club sans membre visible ne doit pas retomber sur le fil général : mieux
     // vaut un fil vide, qui dit la vérité, qu'un fil qui montre autre chose.
@@ -99,12 +100,12 @@ export async function GET(req: Request) {
   // l'être plutôt que de le laisser passer.
   const admin = createAdminClient();
   const auteursAutres = [...new Set(((rows ?? []) as { user_id: string }[]).map((r) => String(r.user_id)).filter((id) => id !== user.id))];
-  const [bloques, reglages] = await Promise.all([bloquesPour(admin, user.id), lireReglages(admin, auteursAutres)]);
-  if (bloques === null) return NextResponse.json({ error: "Fil indisponible" }, { status: 503 });
+  const [bloques, reglages, sansAccord] = await Promise.all([bloquesPour(admin, user.id), lireReglages(admin, auteursAutres), athletesSansAccord(admin, auteursAutres)]);
+  if (bloques === null || sansAccord === null) return NextResponse.json({ error: "Fil indisponible" }, { status: 503 });
   const visibles = ((rows ?? []) as unknown as (Post & Record<string, unknown>)[])
     // Les lignes VIDES sont le social des séances partagées d'office (07/12/2026) : ce ne
     // sont pas des publications, et elles suivent le réglage courant ailleurs (onglet Amis).
-    .filter((p) => !estLigneDeSeance(p) && canSee(p, user.id, followingIds) && !bloques.has(String(p.user_id)))
+    .filter((p) => !estLigneDeSeance(p) && canSee(p, user.id, followingIds) && !bloques.has(String(p.user_id)) && !sansAccord.has(String(p.user_id)))
     .map((p) => {
       const w = (p as { workout?: { title?: string | null; duration_seconds?: number | null; elevation_gain_m?: number | null } | null }).workout;
       if (!w || p.user_id === user.id) return p;

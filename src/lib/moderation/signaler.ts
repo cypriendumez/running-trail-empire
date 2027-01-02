@@ -162,7 +162,7 @@ async function auteurDe(d: DepsSignalement, type: TypeContenu, id: string): Prom
       return { auteur: estUuid(de) ? de.toLowerCase() : null };
     }
     case "profil": {
-      const ok = await athleteAccessible(d.admin, id);
+      const ok = await athleteAccessible(d.admin, id, undefined, { memeSansAccord: true });
       if (ok === null) return "panne";
       return ok ? { auteur: id } : "introuvable";
     }

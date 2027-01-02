@@ -248,7 +248,7 @@ test("ligues : un membre masqué de la communauté reste anonyme, même avec « 
   assert.equal(membreAnonyme({ ...base, id: "v", bloques: new Set(["v"]) }), true);
   assert.equal(membreAnonyme({ ...base, id: "x", reglages: new Map([["x", { leaguePublic: false }]]) }), true);
   const p = code("src/app/dashboard/leagues/page.tsx");
-  assert.match(p, /const masques = await athletesMasques\(admin\);/);
+  assert.match(p, /const masques = accordsLus \? await athletesMasques\(admin, \[\]\) : new Set\(\["\*"\]\);/);
   assert.match(p, /const cache = membreAnonyme\(\{ id, reglages, bloques, masques \}\);/);
 });
 

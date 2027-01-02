@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { authAccords } from "./aides/accords";
 
 process.exitCode = 1; // remis à 0 par le résumé : un arrêt en route ne passe pas pour un succès
 process.env.ADMIN_EMAILS = "editeur@exemple.test";
@@ -23,6 +24,7 @@ const PK: Record<string, string> = { photos_controle: "cle" };
 /** Une fausse base AVEC ÉTAT, qui applique les filtres et RETOURNE ses erreurs, et un faux stockage. */
 function base(tables: Record<string, Ligne[]>, fichiers: Record<string, string[]> = {}, panne: (t: string, action: string) => Err | null = () => null) {
   const admin = {
+    auth: authAccords(),
     from(t: string) {
       const filtres: ((l: Ligne) => boolean)[] = []; let action = "select", rendu = false, v: Ligne = {}, borne = Infinity, de = 0;
       const faire = () => {

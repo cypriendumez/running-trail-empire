@@ -24,11 +24,10 @@ export async function GET() {
   const admin = createAdminClient();
   // Les deux sens en une seule lecture, demandes comprises : « Demande envoyée » n'est ni
   // « suivi » ni « rien ». `amisMutuels` ne compte que les liens acceptés.
-  const [{ data, error }, bloques, masques] = await Promise.all([
+  const [{ data, error }, bloques] = await Promise.all([
     admin.from("follows").select("follower_id,following_id,status")
       .or(`follower_id.eq.${user.id},following_id.eq.${user.id}`),
     bloquesPour(admin, user.id),
-    athletesMasques(admin),
   ]);
   if (error || bloques === null) return NextResponse.json({ error: "Lecture impossible" }, { status: 500 });
   const liens = (data ?? []) as Lien[];
@@ -37,13 +36,17 @@ export async function GET() {
   const idsAmis = new Set(amisMutuels(user.id, liens).filter((id) => !bloques.has(id)));
   if (proches.length === 0) return NextResponse.json({ amis: [], reseau: [] });
 
-  const { data: profils, error: eProfils } = await admin.from("profiles")
-    .select("id, full_name, avatar_url, onboarding_completed").in("id", proches.map((p) => p.id));
+  const [{ data: profils, error: eProfils }, masques] = await Promise.all([
+    admin.from("profiles").select("id, full_name, avatar_url, onboarding_completed").in("id", proches.map((p) => p.id)),
+    // Un ami reste joignable quoi qu'il en soit (plus bas) : seuls les autres se vérifient.
+    athletesMasques(admin, proches.map((p) => p.id).filter((id) => !idsAmis.has(id))),
+  ]);
   // Sans les noms, la recherche ne trouverait personne : on le dit au lieu d'une liste vide.
-  if (eProfils) return NextResponse.json({ error: "Lecture impossible" }, { status: 500 });
+  // Masqués ou accords illisibles (`*`) : pareil.
+  if (eProfils || masques.has("*")) return NextResponse.json({ error: "Lecture impossible" }, { status: 500 });
   // ⚠️ MÊME RÈGLE QUE TOUTE LISTE D'ATHLÈTES (relecture du 06/12/2026) : un athlète MASQUÉ de la
   // communauté ou inscrit à moitié ne se TROUVE pas par son nom — sauf un ami, avec qui la
-  // conversation existe déjà. (`athletesMasques` en panne masque tout le monde.)
+  // conversation existe déjà.
   const trouvable = new Set((profils ?? [])
     .filter((p) => (p as { onboarding_completed?: boolean | null }).onboarding_completed === true && !estMasque(masques, String(p.id)))
     .map((p) => String(p.id)));

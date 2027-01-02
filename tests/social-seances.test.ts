@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { authAccords } from "./aides/accords";
 import { accesSeance, estLigneDeSeance, extraireMentions, lireFilAmis, lireSeanceVisible, peutVoirSeance, socialDesSeances, titreSocial, visibilitePostDe } from "../src/lib/social/seances";
 import { SOCIAL_I18N, phraseAimes } from "../src/components/activity/socialI18n";
 import { construirePanneau, lienSocial } from "../src/lib/notifications/panneau";
@@ -63,8 +64,9 @@ test("les titres de notification existent dans les 5 langues et nomment l'auteur
 
 // ── Une fausse base qui APPLIQUE les filtres (eq, in, order, range, maybeSingle) ─
 type Ligne = Record<string, unknown>;
-function fausseBase(tables: Record<string, Ligne[]>): SupabaseClient {
+function fausseBase(tables: Record<string, Ligne[]>, accords: Parameters<typeof authAccords>[0] = {}): SupabaseClient {
   return {
+    auth: authAccords(accords),
     from(table: string) {
       const filtres: ((l: Ligne) => boolean)[] = [];
       let tri: { col: string; asc: boolean } | null = null;
@@ -269,7 +271,7 @@ testAsync("séance ouverte depuis une notification : mêmes règles que le fil",
   const enPanne = (table: string, apres = 0): SupabaseClient => {
     const vraie = fausseBase(BASE) as unknown as { from: (t: string) => Record<string, unknown> };
     let appels = 0;
-    return { from(t: string) {
+    return { auth: authAccords(), from(t: string) {
       const q = vraie.from(t);
       if (t !== table || appels++ < apres) return q;
       const ko = { data: null, error: { message: "panne" } };

@@ -88,7 +88,7 @@ const ID = "6e390574-3290-4882-8cd5-e3e2f8924ea1";
     const iGarde = src.indexOf("!estUuid(id)");
     const iEq = src.indexOf('query.eq("id", id');
     assert.ok(iGarde > 0 && iEq > iGarde, "l'identifiant n'est pas vérifié avant le `.eq` sur la colonne uuid (PostgREST lèverait)");
-    assert.match(src, /athletesMasques\(createAdminClient\(\)\)/, "la visibilité « communauté » n'est plus lue avec le client admin : la case décochée par un autre athlète serait ignorée");
+    assert.match(src, /athletesMasques\(createAdminClient\(\), \[\]\)/, "la visibilité « communauté » n'est plus lue avec le client admin : la case décochée par un autre athlète serait ignorée");
     assert.ok(!/hiddenAthletes\(sb\)/.test(src), "l'ancienne lecture avec la session de l'athlète est revenue");
     // 16/12/2026 : le filtre vit dans `dansAnnuaire` (visibilite.ts), appelé avec MON identifiant.
     assert.match(src, /const garde = dansAnnuaire\(masques, bloques, user\.id\);/, "l'athlète peut se retrouver lui-même dans sa liste");
@@ -99,7 +99,7 @@ const ID = "6e390574-3290-4882-8cd5-e3e2f8924ea1";
 
   await test("la visibilité : une lecture en échec MASQUE tout le monde plutôt que personne", () => {
     const src = codeNu("src/lib/social/visibilite.ts");
-    assert.match(src, /if \(error\) return new Set\(\["\*"\]\)/, "une erreur de lecture rend un ensemble vide : tout le monde deviendrait visible");
+    assert.match(src, /if \(error \|\| sansAccord === null\) return new Set\(\["\*"\]\)/, "une erreur de lecture rend un ensemble vide : tout le monde deviendrait visible");
     assert.match(src, /masques\.has\("\*"\)/, "`estMasque` ne traite pas le joker « * »");
   });
 

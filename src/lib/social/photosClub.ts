@@ -14,6 +14,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { cheminDeUrl, urlPiece } from "@/lib/messages/piecesJointes";
 import { canSee, type Visibility } from "@/lib/social/feed";
 import { bloqueEntre } from "@/lib/social/blocages";
+import { athletesSansAccord } from "@/lib/social/visibilite";
 import { decisionsPhotos, photoValidee } from "@/lib/moderation/photosControle";
 
 export const MAX_PHOTOS_CLUB = 4;
@@ -56,7 +57,10 @@ export async function photoVueDansClub(admin: SupabaseClient, lecteur: string, c
   if (!posts.some((p) => canSee({ ...p, user_id: String(p.user_id) }, lecteur, suivis))) return false;
   const bloque = await bloqueEntre(admin, auteur, lecteur);
   if (bloque === null) return null;
-  return !bloque;
+  if (bloque) return false;
+  // Auteur sans accord santé en vigueur : ses photos ne se montrent à personne d'autre.
+  const sansAccord = await athletesSansAccord(admin, [auteur]);
+  return sansAccord === null ? null : !sansAccord.has(auteur);
 }
 
 type Publication = { user_id: string; body?: unknown; photo_urls?: unknown; workout?: unknown };

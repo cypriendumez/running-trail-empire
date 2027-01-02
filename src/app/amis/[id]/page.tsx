@@ -66,7 +66,7 @@ export default async function AmiPage({ params, searchParams }: { params: Promis
     const admin = createAdminClient();
     const [{ data, error }, masques] = await Promise.all([
       admin.from("profiles").select("full_name, avatar_url, onboarding_completed").eq("id", valide).maybeSingle(),
-      athletesMasques(admin),
+      athletesMasques(admin, [valide]),
     ]);
     // Les réglages illisibles masquent tout le monde (`*`, jamais exposer) : c'est aussi une
     // panne — sauf par le lien de l'athlète, qui mène à lui masqué ou non.

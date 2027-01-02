@@ -173,8 +173,8 @@ async function main() {
     const lit = (demoEnPanne: boolean) => ({ from: (t: string) => ({ insert: async (l: Record<string, unknown>) => { journal.push(l); return { error: null }; }, select: () => t === "error_logs" ? requete(t) : ({ eq: async (c: string, v: string) =>
       t !== "profiles" ? { data: [], error: null } : demoEnPanne ? { data: null, error: { message: "panne" } }
         : { data: c === "email" ? profils.filter((p) => p.email === v) : [], error: null } }) }) }) as unknown as SupabaseClient;
-    assert.deepEqual([...await athletesMasques(lit(false))], ["d"]);
-    assert.deepEqual([...await athletesMasques(lit(true))], [], "une panne sur le compte démo masquerait tout le monde");
+    assert.deepEqual([...await athletesMasques(lit(false), [])], ["d"]);
+    assert.deepEqual([...await athletesMasques(lit(true), [])], [], "une panne sur le compte démo masquerait tout le monde");
     // Et à la prochaine préparation du compte, ni recherche ni suggestions.
     const s = code("scripts/compte-demo.ts");
     assert.match(s, /communityVisible: false, leaguePublic: false/);

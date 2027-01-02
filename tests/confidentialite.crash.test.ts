@@ -8,6 +8,7 @@
  * avec des entrées absurdes ; ce qui protège une donnée se garde dans le code des routes.
  */
 import assert from "node:assert/strict";
+import { authAccords } from "./aides/accords";
 import { readFileSync } from "node:fs";
 import { appliquerDetailsMasques, DETAILS_MASQUABLES, normaliserDetails, visibiliteDe } from "../src/lib/social/confidentialite";
 import { blocageAvec, bloquesPour, tableBlocagesAbsente } from "../src/lib/social/blocages";
@@ -111,7 +112,7 @@ test("bloquer : une ligne atomique, seulement quelqu'un de visible, abonnements 
   assert.doesNotMatch(r, /from\("notifications"\)/, "le blocage repasse par la ligne de préférences réécrite en entier");
   assert.match(r, /if \(!estUuid\(athleteId\) \|\| typeof bloquer !== "boolean"\)/);
   assert.match(r, /if \(cible === user\.id\)/, "on peut se bloquer soi-même");
-  assert.match(r, /const accessible = await athleteAccessible\(admin, cible\);[\s\S]{0,250}status: 404/, "un identifiant deviné peut être bloqué (et son nom lu)");
+  assert.match(r, /const accessible = await athleteAccessible\(admin, cible, undefined, \{ memeSansAccord: true \}\);[\s\S]{0,250}status: 404/, "un identifiant deviné peut être bloqué (et son nom lu)");
   assert.match(r, /and\(follower_id\.eq\.\$\{user\.id\},following_id\.eq\.\$\{cible\}\),and\(follower_id\.eq\.\$\{cible\},following_id\.eq\.\$\{user\.id\}\)/, "les abonnements ne sont plus coupés dans les deux sens");
   assert.equal((r.match(/await journaliserEchec\(/g) ?? []).length, 3, "un échec d'écriture n'atteint plus error_logs");
   assert.match(r, /!estMasque\(masques, id\) \? \{ id, full_name: p\.full_name/, "la liste des bloqués dévoile le nom d'un athlète masqué");
@@ -148,7 +149,7 @@ test("un compte bloqué disparaît partout : profil, recherche, contacts, fil, a
   assert.match(codeNu("src/app/api/social/feed/route.ts"), /\.filter\(\(id\) => id === user\.id \|\| !estMasque\(masques, id\)\)/, "le fil de club montre un athlète masqué");
   const feed = codeNu("src/app/api/social/feed/route.ts");
   assert.match(feed, /canSee\(p, user\.id, followingIds\) && !bloques\.has\(String\(p\.user_id\)\)/, "le fil (club compris) montre les comptes bloqués");
-  assert.match(feed, /if \(bloques === null\) return NextResponse\.json\(\{ error: "Fil indisponible" \}, \{ status: 503 \}\);/);
+  assert.match(feed, /if \(bloques === null \|\| sansAccord === null\) return NextResponse\.json\(\{ error: "Fil indisponible" \}, \{ status: 503 \}\);/);
 });
 
 test("détails masqués appliqués côté SERVEUR, sauf pour soi-même — profil ET fil", () => {
@@ -213,7 +214,8 @@ test("l'onglet enregistre un choix à la fois (deux choix croisés s'écrasaient
 const CLE = "cle-de-test-du-serveur";
 const MASQUE_A = [{ user_id: A, data: { communityVisible: false } }];
 /** Un faux client admin : `athletes_publics`, préférences (`notifications`) et blocages. */
-const fauxAdmin = (o: { inscrit?: boolean; reglages?: unknown[]; blocages?: unknown[] }) => ({
+const fauxAdmin = (o: { inscrit?: boolean; reglages?: unknown[]; blocages?: unknown[]; accords?: Parameters<typeof authAccords>[0] }) => ({
+  auth: authAccords(o.accords),
   from: (t: string) => t === "athletes_publics"
     ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { onboarding_completed: o.inscrit ?? true }, error: null }) }) }) }
     : t === "blocages"
@@ -281,7 +283,7 @@ test("le jeton ne se devine pas : il n'ouvre que son coureur, et seulement avec 
 
 test("le coureur masqué reste absent de la recherche, des suggestions et des ligues, lien ou pas", async () => {
   const { dansAnnuaire, athletesMasques, membreAnonyme, athleteAccessible } = await import("../src/lib/social/visibilite");
-  const masques = await athletesMasques(fauxAdmin({ reglages: MASQUE_A }));
+  const masques = await athletesMasques(fauxAdmin({ reglages: MASQUE_A }), []);
   const garde = dansAnnuaire(masques, new Set(), B);
   const trouves = [{ id: A }, { id: "11111111-2222-4333-8444-555555555555" }].filter(garde).map((x) => x.id);
   assert.ok(!trouves.includes(A), "le coureur masqué apparaît dans la recherche ou les suggestions");
