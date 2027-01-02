@@ -110,7 +110,7 @@ export async function lirePhotosAControler(admin: SupabaseClient, o: { auteur?: 
   return { ok: true, photos: montrees.slice(0, limite), total: photos.length };
 }
 
-export type ResultatPhoto = { ok: true } | { ok: false; status: number; error: string };
+export type ResultatPhoto = { ok: true; /** Photo de profil publiée : son adresse, pour pouvoir la retirer aussitôt. */ enLigne?: string; /** Photo ôtée du profil : pas de retour possible. */ retiree?: true } | { ok: false; status: number; error: string };
 const ko = (status: number, error: string): ResultatPhoto => ({ ok: false, status, error });
 
 /** Le chemin d'un fichier du seau public `avatars`, d'après son adresse. */
@@ -141,7 +141,8 @@ export async function deciderPhoto(admin: SupabaseClient, o: { editeur: string; 
       await retirerFichiers(admin, SEAU_AVATARS, [sien ? cheminAvatar(o.cle) : null], o.editeur);
     }
     const { error: eD } = await ecrire(o.cle, id, "profil", o.decision);
-    return eD ? echec("décision", eD) : { ok: true };
+    if (eD) return echec("décision", eD);
+    return o.decision === "refusee" ? { ok: true, retiree: true } : { ok: true };
   }
 
   const auteur = o.cle.split("/")[0];
@@ -155,6 +156,8 @@ export async function deciderPhoto(admin: SupabaseClient, o: { editeur: string; 
 
   // 2. Une photo de profil déposée : la valider la COPIE dans l'espace public et la pose au profil.
   if (connue?.genre === "profil") {
+    // Réponse perdue, même demande : c'est déjà fait, et la carte garde son bouton « Annuler ».
+    if (connue.statut === o.decision) return { ok: true };
     if (connue.statut !== "attente") return ko(409, "Cette photo a déjà été jugée ou remplacée.");
     return o.decision === "validee" ? publierPhotoProfil(admin, o, auteur, echec)
       : refuserPhotoProfil(admin, o, auteur, echec);
@@ -162,9 +165,33 @@ export async function deciderPhoto(admin: SupabaseClient, o: { editeur: string; 
 
   // 3. Une photo de séance ou du Club : la décision suffit, les deux portes la lisent.
   const genre: GenrePhoto | null = (seance.data ?? []).length ? "seance" : (club.data ?? []).length ? "club" : null;
-  if (!genre) return ko(404, "Cette photo a été retirée par son auteur.");
+  if (!genre) {
+    // Photo de profil publiée dont la réponse s'est perdue : la dire « retirée par son auteur »
+    // la laisserait en ligne, sans plus aucun bouton pour l'enlever.
+    const url = admin.storage.from(SEAU_AVATARS).getPublicUrl(o.cle).data.publicUrl;
+    const { data: enLigne, error: eE } = await admin.from("profiles").select("id").eq("id", auteur).eq("avatar_url", url).limit(1);
+    if (eE) return echec("profil illisible", eE);
+    if (!(enLigne ?? []).length) return ko(404, "Cette photo a été retirée par son auteur.");
+    return o.decision === "validee" ? { ok: true, enLigne: url } : deciderPhoto(admin, { ...o, cle: url });
+  }
   const { error } = await ecrire(o.cle, auteur, genre, o.decision);
   return error ? echec("décision", error) : { ok: true };
+}
+
+/**
+ * ANNULER une décision (clic de trop) : la photo redevient « à valider », donc cachée aux autres.
+ * ⚠️ La ligne passe EN ATTENTE, elle n'est pas effacée : sans ligne, une photo refusée, retirée de
+ * sa séance mais gardée par un message, se rouvrait au destinataire (`photoRetenue`).
+ * Une photo de profil publiée ne s'annule pas, elle se RETIRE (`deciderPhoto` sur son adresse).
+ */
+export async function annulerDecision(admin: SupabaseClient, o: { editeur: string; cle: string }): Promise<ResultatPhoto> {
+  if (!cheminValide(o.cle)) return ko(409, "Cette décision ne s'annule pas.");
+  const { data, error } = await admin.from("photos_controle").update({ statut: "attente", decide_at: null }).eq("cle", o.cle).select("cle");
+  if (error) {
+    await journaliserEchec(admin, { source: "moderation", userId: o.editeur, url: URL_ROUTE, message: `Décision NON annulée : ${causeStable(error)}` });
+    return ko(500, "Décision non annulée, réessaie (l'échec est au journal).");
+  }
+  return (data ?? []).length ? { ok: true } : ko(409, "Il n'y a plus rien à annuler ici. Recharge la page.");
 }
 
 /** Refuser une photo de profil déposée, y compris quand une validation s'était arrêtée en route. */
@@ -201,7 +228,7 @@ async function publierPhotoProfil(admin: SupabaseClient, o: { editeur: string; c
   const ancien = cheminAvatar((profil as { avatar_url?: unknown }).avatar_url);
   await retirerFichiers(admin, SEAU_PJ, [o.cle], o.editeur);
   await retirerFichiers(admin, SEAU_AVATARS, [ancien === chemin ? null : ancien], o.editeur);
-  return { ok: true };
+  return { ok: true, enLigne: url };
 }
 
 async function retirerFichiers(admin: SupabaseClient, seau: string, chemins: (string | null)[], userId: string): Promise<void> {
