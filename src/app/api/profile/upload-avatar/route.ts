@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sniffImage } from "@/lib/upload/sniff";
 import { sansMetadonnees } from "@/lib/images/sansMetadonnees";
+import { deposerPhotoProfil, prevenirPhotoAControler } from "@/lib/moderation/filePhotos";
+import { urlPiece } from "@/lib/messages/piecesJointes";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 export const runtime = "nodejs";
@@ -51,40 +53,20 @@ export async function POST(req: NextRequest) {
   if (!propre) {
     return NextResponse.json({ error: "Image illisible (JPEG, PNG, WebP, GIF uniquement).", code: "format" }, { status: 415 });
   }
-  const ext = contentType.split("/")[1].replace("jpeg", "jpg");
-  const path = `${user.id}/avatar.${ext}`;
 
-  // 4. Upload via le client admin (contourne la RLS)
-  const { error: upErr } = await createAdminClient().storage
-    .from("avatars")
-    .upload(path, Buffer.from(propre), {
-      contentType,
-      upsert: true,
-    });
-
-  // ⚠️ JAMAIS le texte du Storage ou de Postgres à l'écran (16/12/2026) : « Erreur upload : » suivi
-  // de l'anglais brut partait dans le toast. Le détail va dans error_logs.
-  if (upErr) {
-    await journaliserEchec(null, { source: "avatar", userId: user.id, url: "/api/profile/upload-avatar", message: `Photo de profil non envoyée : ${causeStable(upErr)}` });
-    return NextResponse.json({ error: "Photo non enregistrée. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+  // 4. ⚠️ EN ATTENTE, PAS EN LIGNE (02/01/2027, règle Apple 1.2) : la photo de profil se voit partout
+  //    (amis, classements, lien d'invitation) et le seau `avatars` est public. Elle part donc dans
+  //    l'espace PRIVÉ ; l'éditeur la met en ligne depuis /admin/photos. L'actuelle ne bouge pas.
+  const admin = createAdminClient();
+  const depot = await deposerPhotoProfil(admin, user.id, Buffer.from(propre), contentType);
+  // ⚠️ JAMAIS le texte du Storage ou de Postgres à l'écran (16/12/2026) : le détail va dans error_logs.
+  if (!depot.ok) {
+    await journaliserEchec(admin, { source: "avatar", userId: user.id, url: "/api/profile/upload-avatar", message: `Photo de profil non déposée, ${depot.quoi} : ${causeStable(depot.cause)}` });
+    return depot.absente
+      ? NextResponse.json({ error: "Envoi de fichiers indisponible pour le moment.", code: "indisponible" }, { status: 503 })
+      : NextResponse.json({ error: "Photo non enregistrée. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
   }
-
-  // 5. URL publique
-  const { data: { publicUrl } } = createAdminClient().storage
-    .from("avatars")
-    .getPublicUrl(path);
-
-  // 6. profiles.avatar_url
-  const { error: dbErr } = await createAdminClient()
-    .from("profiles")
-    .update({ avatar_url: publicUrl })
-    .eq("id", user.id);
-
-  if (dbErr) {
-    await journaliserEchec(null, { source: "avatar", userId: user.id, url: "/api/profile/upload-avatar", message: `Photo de profil non reliée au profil : ${causeStable(dbErr)}` });
-    return NextResponse.json({ error: "Photo non enregistrée. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
-  }
-
-  // URL avec cache-buster
-  return NextResponse.json({ url: `${publicUrl}?t=${Date.now()}` });
+  if (!depot.attendait) await prevenirPhotoAControler(admin, user.id, [depot.chemin]);
+  // Servie à son auteur seul (et à l'éditeur) par /api/messages/piece.
+  return NextResponse.json({ url: urlPiece(depot.chemin), attente: true });
 }

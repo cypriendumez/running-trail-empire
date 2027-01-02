@@ -6,6 +6,8 @@ import { aujourdhui, fuseauOuDefaut, repereDuJourCoureur } from "@/lib/time/fuse
 import { statsDuProfil, statsInconnues, avancementObjectifs, premierJourALire, type SeanceProfil } from "@/lib/profile/statsProfil";
 import { chargePourLaCarte, type SeanceCharge } from "@/lib/dashboard/charge";
 import { objectifEnCours } from "@/lib/coach/prochaineCourse";
+import { photoProfilEnCours } from "@/lib/moderation/photosControle";
+import { urlPiece } from "@/lib/messages/piecesJointes";
 import { ProfileSettings } from "@/components/profile/ProfileSettings";
 import { indexLeger } from "@/lib/shop/indexLeger";
 import { stripProfileSecrets } from "@/lib/profile/safe";
@@ -151,6 +153,7 @@ export default async function ProfilePage() {
   // Les objectifs « km par semaine / par mois » avancent avec les séances (ils restaient à 0 %).
   const objectifs = eSeances ? (goals ?? []) : avancementObjectifs(goals ?? [], seances, jour);
 
+  const photo = await photoProfilEnCours(supabase, user!.id);
   // Une panne est DITE au coureur (12/11/2026) : sa VMA ou ses zones retomberaient sans un mot.
   return (
     <>
@@ -163,6 +166,7 @@ export default async function ProfilePage() {
       stats={stats}
       fitness={{ estimatedVma, vmaSource, testVmaExclu, testDemandeExclu, testDemande, testPerime, aRemesurer, douleurActive, remesure: modeRemesureDe(...lectSante, { jour }), sansChrono: sansChronoDe(lectSante[0], lectSante[2]), fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
       userId={user!.id}
+      photoEnCours={photo ? { url: urlPiece(photo.chemin), statut: photo.statut } : null}
       sansObjectif={reglagesRes.error ? "illisible" : choixSansObjectif(reglagesRes.data?.data)}
       catalogue={indexLeger()}
       charge={{

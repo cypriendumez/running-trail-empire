@@ -148,7 +148,8 @@ const BASE = () => ({
     { id: "wa", user_id: A, title_custom: "Sortie de A", description: "Texte de A", appareil: "Garmin", lieu: "Lambersart" },
     { id: "wb", user_id: B, title_custom: "Sortie de B", description: "Texte de B", appareil: null, lieu: "Roubaix" },
   ] as Ligne[],
-  seance_photos: [{ id: "p1", workout_id: "wa", user_id: A }, { id: "p2", workout_id: "wa", user_id: A }, { id: "p3", workout_id: "wm", user_id: MOI }] as Ligne[],
+  seance_photos: [{ id: "p1", workout_id: "wa", user_id: A, chemin: "c1" }, { id: "p2", workout_id: "wa", user_id: A, chemin: "c2" }, { id: "p3", workout_id: "wm", user_id: MOI, chemin: "c3" }] as Ligne[],
+  photos_controle: [{ cle: "c1", statut: "validee" }, { cle: "c2", statut: "validee" }] as Ligne[],
   activity_tracks: [{ workout_id: "wm", points: trace(50.6) }, { workout_id: "wa", points: trace(50.7) }, { workout_id: "wb", points: trace(50.8) }] as Ligne[],
   notifications: [
     reglage(A, { detailsMasques: ["lieu", "carte"] }), reglage(B, { detailsMasques: ["titre"] }),
@@ -206,7 +207,8 @@ testAsync("enrichir : une VRAIE panne se dit (jamais « pas de carte » ni « pa
 // ── La galerie ───────────────────────────────────────────────────────────────
 testAsync("galerie : les séances masquées en sortent pour les autres ; panne = null ; table absente = vide", async () => {
   const base = {
-    seance_photos: [{ id: "g1", workout_id: "w1", user_id: A }, { id: "g2", workout_id: "w2", user_id: A }, { id: "g3", workout_id: "w9", user_id: B }],
+    seance_photos: [{ id: "g1", workout_id: "w1", user_id: A, chemin: "c1" }, { id: "g2", workout_id: "w2", user_id: A, chemin: "c2" }, { id: "g3", workout_id: "w9", user_id: B, chemin: "c3" }],
+    photos_controle: [{ cle: "c1", statut: "validee" }, { cle: "c2", statut: "validee" }, { cle: "c3", statut: "validee" }],
     activity_posts: [{ workout_id: "w2", user_id: A, visibility: "private" }],
   };
   assert.deepEqual(await galerieDe(fausseBase(base), MOI, A), [{ id: "g1", workoutId: "w1" }]);
@@ -234,15 +236,16 @@ test("une publication ne porte que les photos de son auteur (défaut : elles ét
 testAsync("une photo du Club s'ouvre pour qui voit la publication, et pour personne d'autre", async () => {
   const chemin = `${A}/${f(1)}`;
   const url = urlPiece(chemin);
+  const photos_controle = [{ cle: chemin, statut: "validee" }];
   const posts = (visibility: string) => [{ id: "p", user_id: A, visibility, created_at: "2026-12-07", photo_urls: [url] }];
-  assert.equal(await photoVueDansClub(fausseBase({ activity_posts: posts("public") }), MOI, chemin), true);
-  assert.equal(await photoVueDansClub(fausseBase({ activity_posts: posts("followers") }), MOI, chemin), false, "réservée aux abonnés");
-  assert.equal(await photoVueDansClub(fausseBase({ activity_posts: posts("followers"), follows: [{ follower_id: MOI, following_id: A, status: "accepted" }] }), MOI, chemin), true);
-  assert.equal(await photoVueDansClub(fausseBase({ activity_posts: posts("followers"), follows: [{ follower_id: MOI, following_id: A, status: "pending" }] }), MOI, chemin), false, "demande en attente");
-  assert.equal(await photoVueDansClub(fausseBase({ activity_posts: posts("private") }), MOI, chemin), false);
-  assert.equal(await photoVueDansClub(fausseBase({ activity_posts: posts("public"), blocages: [{ bloqueur: A, bloque: MOI }] }), MOI, chemin), false, "un blocage efface tout");
-  assert.equal(await photoVueDansClub(fausseBase({ activity_posts: [] }), MOI, chemin), false, "aucune publication ne la porte (photo d'un message)");
-  assert.equal(await photoVueDansClub(fausseBase({}, (t) => (t === "activity_posts" ? { message: "x" } : null)), MOI, chemin), null, "panne : on ne sait pas, on refuse");
+  assert.equal(await photoVueDansClub(fausseBase({ photos_controle, activity_posts: posts("public") }), MOI, chemin), true);
+  assert.equal(await photoVueDansClub(fausseBase({ photos_controle, activity_posts: posts("followers") }), MOI, chemin), false, "réservée aux abonnés");
+  assert.equal(await photoVueDansClub(fausseBase({ photos_controle, activity_posts: posts("followers"), follows: [{ follower_id: MOI, following_id: A, status: "accepted" }] }), MOI, chemin), true);
+  assert.equal(await photoVueDansClub(fausseBase({ photos_controle, activity_posts: posts("followers"), follows: [{ follower_id: MOI, following_id: A, status: "pending" }] }), MOI, chemin), false, "demande en attente");
+  assert.equal(await photoVueDansClub(fausseBase({ photos_controle, activity_posts: posts("private") }), MOI, chemin), false);
+  assert.equal(await photoVueDansClub(fausseBase({ photos_controle, activity_posts: posts("public"), blocages: [{ bloqueur: A, bloque: MOI }] }), MOI, chemin), false, "un blocage efface tout");
+  assert.equal(await photoVueDansClub(fausseBase({ photos_controle, activity_posts: [] }), MOI, chemin), false, "aucune publication ne la porte (photo d'un message)");
+  assert.equal(await photoVueDansClub(fausseBase({ photos_controle }, (t) => (t === "activity_posts" ? { message: "x" } : null)), MOI, chemin), null, "panne : on ne sait pas, on refuse");
   assert.equal(await photoVueDansClub(fausseBase({}), A, chemin), true, "son auteur");
 });
 

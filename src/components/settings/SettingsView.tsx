@@ -15,6 +15,8 @@ import {
   Mail, Lock, Volume2, VolumeX, Trash2, AlertTriangle, ChevronRight, BellRing, ExternalLink,
 } from "lucide-react";
 import { AVATAR_COLORS, colorOf } from "@/lib/avatarColors";
+import { AidePhotos } from "@/components/moderation/StatutPhoto";
+import { PHOTOS_CONTROLE_I18N } from "@/lib/moderation/photosControleI18n";
 import { languageOptions } from "@/i18n/config";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { motSuppression, suppressionConfirmee } from "@/lib/i18n/motSuppression";
@@ -110,7 +112,7 @@ const SX: Record<string, Record<string, string>> = {
   },
 };
 
-export function SettingsView({ profile, email, userId, settings, montreReliee, etatIA }: { profile: Profile; email: string; userId: string; settings: Record<string, unknown>; montreReliee: boolean; etatIA: EtatAccordIA }) {
+export function SettingsView({ profile, email, userId, settings, montreReliee, etatIA, photoEnCours = null }: { /** Ma photo de profil déposée, pas encore visible des autres. */ photoEnCours?: { url: string; statut: "attente" | "refusee" } | null; profile: Profile; email: string; userId: string; settings: Record<string, unknown>; montreReliee: boolean; etatIA: EtatAccordIA }) {
   const router = useRouter();
   const sb = createClient();
   const { t, lang, setLang } = useT();
@@ -180,7 +182,8 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
   // Ligues, communauté, compte privé, activités : tout est dans l'onglet « Confidentialité »
   // (ControlesConfidentialite, 29/11/2026).
   // ── Profil ──
-  const [avatar, setAvatar] = useState(s(profile.avatar_url));
+  const [avatar, setAvatar] = useState(photoEnCours?.url ?? s(profile.avatar_url));
+  const [statutPhoto, setStatutPhoto] = useState(photoEnCours?.statut);
   const [fullName, setFullName] = useState(s(profile.full_name));
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -245,7 +248,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
       const fd = new FormData(); fd.append("avatar", file);
       const r = await fetch("/api/profile/upload-avatar", { method: "POST", body: fd });
       const j = await r.json();
-      if (j.url) { setAvatar(j.url); toast.success(t("toast.photoOk")); router.refresh(); }
+      if (j.url) { setAvatar(j.url); setStatutPhoto("attente"); toast.success((PHOTOS_CONTROLE_I18N[lang] ?? PHOTOS_CONTROLE_I18N.fr).envoyee); router.refresh(); }
       else toast.error(messageApi(j, lang, lt("echec")));
     } catch { toast.error(lt("echec")); }
     finally { setUploadingAvatar(false); if (fileRef.current) fileRef.current.value = ""; }
@@ -410,6 +413,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
                       {uploadingAvatar ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />} {t("set.photo.change")}
                     </button>
                     <p className="mt-1.5 text-xs text-zinc-400">{t("set.photo.hint")}</p>
+                    <AidePhotos statuts={[statutPhoto]} className="mt-1.5" />
                   </div>
                 </div>
               </Card>

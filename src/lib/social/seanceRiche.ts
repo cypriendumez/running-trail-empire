@@ -14,9 +14,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { lireReglages, normaliserDetails, type DetailMasquable } from "@/lib/social/confidentialite";
 import { lieuDuDepart } from "@/lib/social/lieu";
+import { decisionsPhotos, statutPourAuteur } from "@/lib/moderation/photosControle";
 import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 
-export type PhotoSeance = { id: string };
+/** `statut` : dit à l'AUTEUR seul, quand sa photo n'est pas (encore) visible des autres. */
+export type PhotoSeance = { id: string; statut?: "attente" | "refusee" };
 export type PointTrace = { lat: number; lon: number };
 export type Enrichi = {
   titreAthlete: string | null;
@@ -72,7 +74,7 @@ export async function enrichirSeances(
   };
   const [extras, photos, traces, reglages] = await Promise.all([
     lireExtras(),
-    client.from("seance_photos").select("id, workout_id").in("workout_id", ids).order("created_at", { ascending: true }),
+    client.from("seance_photos").select("id, workout_id, chemin").in("workout_id", ids).order("created_at", { ascending: true }),
     opts.avecTrace ? client.from("activity_tracks").select("workout_id, points").in("workout_id", ids) : Promise.resolve({ data: [], error: null }),
     autres.length ? lireReglages(client, autres) : Promise.resolve(new Map<string, Record<string, unknown>>()),
   ]);
@@ -94,8 +96,20 @@ export async function enrichirSeances(
     e.lieu = typeof r.lieu === "string" ? r.lieu.trim().slice(0, 80) : null;
   }
   if (!photos.error) for (const e of out.values()) e.photosDispo = true;
-  for (const p of (photos.error ? [] : photos.data ?? []) as { id: string; workout_id: string }[]) {
-    out.get(String(p.workout_id))?.photos.push({ id: String(p.id) });
+  // Une photo n'est montrée aux AUTRES que validée par l'éditeur (02/01/2027, règle Apple 1.2).
+  // Décisions illisibles : l'auteur garde ses photos, les autres n'en voient aucune, et ça se dit.
+  const lues = (photos.error ? [] : photos.data ?? []) as { id: string; workout_id: string; chemin: string }[];
+  const decisions = await decisionsPhotos(client, lues.map((p) => String(p.chemin)));
+  if (decisions === null) {
+    for (const e of out.values()) e.panne = true;
+    await journaliserEchecUneFois(null, { source: "seance-riche", userId: lecteur, message: "lecture impossible : décisions sur les photos" });
+  }
+  for (const p of lues) {
+    const id = String(p.workout_id);
+    const sienne = auteurs.get(id) === lecteur;
+    const statut = decisions === null ? undefined : statutPourAuteur(decisions, String(p.chemin));
+    if (!sienne && (decisions === null || statut)) continue;
+    out.get(id)?.photos.push({ id: String(p.id), ...(statut ? { statut } : {}) });
   }
   for (const t of (traces.data ?? []) as { workout_id: string; points: unknown }[]) {
     const e = out.get(String(t.workout_id));
@@ -143,7 +157,7 @@ export async function completerLieux(
   }));
 }
 
-export type PhotoGalerie = { id: string; workoutId: string };
+export type PhotoGalerie = { id: string; workoutId: string; statut?: "attente" | "refusee" };
 
 /**
  * La galerie d'un athlète : les photos de ses séances, la plus récente d'abord. À n'appeler
@@ -152,7 +166,7 @@ export type PhotoGalerie = { id: string; workoutId: string };
  */
 export async function galerieDe(admin: SupabaseClient, lecteur: string, athlete: string, limite = 60): Promise<PhotoGalerie[] | null | "absente"> {
   const [photos, masquees] = await Promise.all([
-    admin.from("seance_photos").select("id, workout_id").eq("user_id", athlete).order("created_at", { ascending: false }).limit(limite),
+    admin.from("seance_photos").select("id, workout_id, chemin").eq("user_id", athlete).order("created_at", { ascending: false }).limit(limite * 5),
     lecteur === athlete
       ? Promise.resolve({ data: [], error: null })
       : admin.from("activity_posts").select("workout_id").eq("user_id", athlete).eq("visibility", "private"),
@@ -161,9 +175,15 @@ export async function galerieDe(admin: SupabaseClient, lecteur: string, athlete:
   if (estAbsente(photos.error)) return "absente";
   if (photos.error || masquees.error) return null;
   const caches = new Set(((masquees.data ?? []) as { workout_id: string | null }[]).map((m) => String(m.workout_id)));
-  return ((photos.data ?? []) as { id: string; workout_id: string }[])
-    .filter((p) => !caches.has(String(p.workout_id)))
-    .map((p) => ({ id: String(p.id), workoutId: String(p.workout_id) }));
+  const lues = ((photos.data ?? []) as { id: string; workout_id: string; chemin: string }[]).filter((p) => !caches.has(String(p.workout_id)));
+  // Pas validée = vue de son auteur seul. Lue au-delà de `limite` : des photos en attente ne
+  // vident pas la galerie des autres.
+  const decisions = await decisionsPhotos(admin, lues.map((p) => String(p.chemin)));
+  if (decisions === null) return null;
+  return lues.map((p) => ({ p, statut: statutPourAuteur(decisions, String(p.chemin)) }))
+    .filter(({ statut }) => lecteur === athlete || !statut)
+    .slice(0, limite)
+    .map(({ p, statut }) => ({ id: String(p.id), workoutId: String(p.workout_id), ...(statut ? { statut } : {}) }));
 }
 
 /** L'adresse, dans l'application, d'une photo de séance (servie après contrôle d'accès). */

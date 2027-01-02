@@ -199,7 +199,8 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     // Puis le 06/12/2026 : l'IA ne rédige que si le coureur l'a accepté. Puis le 18/12/2026 :
     // garantie légale de conformité détaillée et tribunal compétent (avant le premier client).
     // Puis le 22/12/2026 : article 12, contenus publiés et conduite (règle 1.2 d'Apple).
-    assert.match(lire("src/app/terms/page.tsx"), /date="22\/12\/2026"/);
+    // Puis 02/01/2027 : CGU §12, une photo est regardée par l'éditeur avant d'être montrée aux autres.
+    assert.match(lire("src/app/terms/page.tsx"), /date="02\/01\/2027"/);
     for (const l of ["fr", "en", "de", "es", "pt"] as const) {
       const sec = (n: number) => { const s = LEGAL[l].privacy.sections.find((x) => x.title.startsWith(`${n}. `)); return [...(s?.paras ?? []), ...(s?.list ?? [])].join("\n"); };
       assert.match(sec(5), /RevenueCat \(/, `${l} §5 : RevenueCat, qui gère les achats de l'appli, n'est pas nommé`);

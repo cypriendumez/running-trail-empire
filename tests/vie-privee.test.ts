@@ -191,8 +191,8 @@ test("photo : un fichier piégé de 10 Mo (un marqueur tous les 2 octets) se net
 test("photo : la photo de profil et les photos du Club et des messages sont nettoyées AVANT l'envoi, ou refusées", () => {
   const av = code("src/app/api/profile/upload-avatar/route.ts");
   assert.match(av, /const propre = sansMetadonnees\(buffer, contentType\);\s*if \(!propre\) \{\s*return NextResponse\.json\([\s\S]{0,160}status: 415/, "l'avatar ne passe plus par le nettoyage");
-  assert.match(av, /\.upload\(path, Buffer\.from\(propre\), \{/, "l'avatar envoie de nouveau les octets bruts (EXIF compris)");
-  assert.ok(!/\.upload\(path, buffer\b/.test(av), "l'avatar envoie de nouveau le fichier brut");
+  assert.match(av, /deposerPhotoProfil\(admin, user\.id, Buffer\.from\(propre\), contentType\)/, "l'avatar envoie de nouveau les octets bruts (EXIF compris)");
+  assert.ok(!/\.upload\(|deposerPhotoProfil\([^)]*\bbuffer\b/.test(av), "l'avatar envoie de nouveau le fichier brut");
   const up = code("src/app/api/upload/route.ts");
   assert.match(up, /const propre = sansMetadonnees\(buf, contentType\);\s*if \(!propre\) \{\s*return NextResponse\.json\([\s\S]{0,160}status: 415/, "/api/upload ne passe plus par le nettoyage");
   assert.match(up, /\.upload\(path, Buffer\.from\(propre\), \{ contentType, upsert: false \}\)/, "/api/upload envoie de nouveau les octets bruts");

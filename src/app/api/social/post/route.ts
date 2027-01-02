@@ -6,6 +6,8 @@ import { estLigneDeSeance } from "@/lib/social/seances";
 import { cleanBody, isPublishable, MAX_BODY, type Visibility } from "@/lib/social/feed";
 import { verdictGrossierete } from "@/lib/social/moderation";
 import { photosDePublication } from "@/lib/social/photosClub";
+import { cheminDeUrl } from "@/lib/messages/piecesJointes";
+import { prevenirPhotoAControler } from "@/lib/moderation/filePhotos";
 
 const VISIBILITIES: Visibility[] = ["public", "followers", "private"];
 /**
@@ -27,6 +29,12 @@ export async function POST(req: Request) {
     : "followers"; // défaut prudent : une trace GPS part du domicile
 
   const photoUrls = photosDePublication(raw.photoUrls, user.id);
+
+  // Une photo reste cachée aux autres jusqu'à la validation de l'éditeur : on le prévient.
+  const prevenir = async () => {
+    const chemins = visibility === "private" ? [] : photoUrls.map(cheminDeUrl).filter((c): c is string => !!c);
+    if (chemins.length) await prevenirPhotoAControler(createAdminClient(), user.id, chemins);
+  };
 
   if (!isPublishable(body, workoutId) && photoUrls.length === 0) {
     return NextResponse.json({ error: "Écris quelque chose, ajoute une photo ou choisis une séance" }, { status: 400 });
@@ -70,6 +78,7 @@ export async function POST(req: Request) {
       const { error: eU } = await admin.from("activity_posts")
         .update({ body, visibility, photo_urls: photoUrls }).eq("id", ligne.id).eq("user_id", user.id);
       if (eU) return NextResponse.json({ error: "Publication impossible" }, { status: 500 });
+      await prevenir();
       return NextResponse.json({ id: ligne.id });
     }
   }
@@ -87,6 +96,7 @@ export async function POST(req: Request) {
       { status: dejaPublie ? 409 : 500 },
     );
   }
+  await prevenir();
   return NextResponse.json({ id: data.id });
 }
 

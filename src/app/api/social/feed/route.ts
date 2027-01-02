@@ -8,6 +8,7 @@ import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { estUuid } from "@/lib/social/amisLiens";
 import { appliquerDetailsMasques, DETAILS_MASQUABLES, estComptePrive, etatDeStatut, lireReglages, normaliserDetails, peutVoirProfil } from "@/lib/social/confidentialite";
 import { bloquesPour } from "@/lib/social/blocages";
+import { avecPhotosValidees } from "@/lib/social/photosClub";
 import { athleteAccessible, athletesMasques, estMasque } from "@/lib/social/visibilite";
 
 /**
@@ -100,7 +101,7 @@ export async function GET(req: Request) {
   const auteursAutres = [...new Set(((rows ?? []) as { user_id: string }[]).map((r) => String(r.user_id)).filter((id) => id !== user.id))];
   const [bloques, reglages] = await Promise.all([bloquesPour(admin, user.id), lireReglages(admin, auteursAutres)]);
   if (bloques === null) return NextResponse.json({ error: "Fil indisponible" }, { status: 503 });
-  const posts = ((rows ?? []) as unknown as (Post & Record<string, unknown>)[])
+  const visibles = ((rows ?? []) as unknown as (Post & Record<string, unknown>)[])
     // Les lignes VIDES sont le social des séances partagées d'office (07/12/2026) : ce ne
     // sont pas des publications, et elles suivent le réglage courant ailleurs (onglet Amis).
     .filter((p) => !estLigneDeSeance(p) && canSee(p, user.id, followingIds) && !bloques.has(String(p.user_id)))
@@ -110,6 +111,10 @@ export async function GET(req: Request) {
       const masques = reglages === null ? DETAILS_MASQUABLES : normaliserDetails(reglages.get(String(p.user_id))?.detailsMasques);
       return { ...p, workout: appliquerDetailsMasques(w, masques) };
     });
+
+  // Les photos des autres : validées par l'éditeur, ou absentes (02/01/2027, règle Apple 1.2).
+  const posts = await avecPhotosValidees(admin, user.id, visibles);
+  if (posts === null) return NextResponse.json({ error: "Fil indisponible" }, { status: 503 });
 
   // Quelles publications ai-je déjà encouragées ? Une seule requête pour tout le
   // fil : interroger post par post aurait multiplié les allers-retours par 20.

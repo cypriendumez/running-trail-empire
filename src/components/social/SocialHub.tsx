@@ -28,6 +28,7 @@ import type { Lang } from "@/lib/i18n/translations";
 import { fmtNombre } from "@/lib/i18n/nombres";
 import { toast } from "sonner";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
+import { AidePhotos, EtiquettePhoto } from "@/components/moderation/StatutPhoto";
 import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
 type Author = { id: string; full_name?: string | null; avatar_url?: string | null };
@@ -36,7 +37,7 @@ export type Workout = {
   distance_km?: number | null; duration_seconds?: number | null; elevation_gain_m?: number | null;
 };
 export type Post = {
-  id: string; user_id: string; body?: string | null; created_at: string; photo_urls?: string[] | null;
+  id: string; user_id: string; body?: string | null; created_at: string; photo_urls?: string[] | null; photos_statut?: Record<string, "attente" | "refusee">;
   kudos_count: number; comments_count: number; kudoed: boolean; mine: boolean;
   author?: Author | null; workout?: Workout | null;
 };
@@ -214,15 +215,9 @@ export function Composer({ workouts, onPublished }: { workouts: Workout[]; onPub
           </button>
         </div>
       </div>
-      {/* ⚠️ Le bucket de stockage est PUBLIC (partagé avec les pièces jointes de la
-          messagerie). Restreindre la publication à ses abonnés ne rend donc PAS la
-          photo secrète : son URL reste atteignable par qui la possède. Le taire
-          laisserait croire à une confidentialité qui n'existe pas. */}
-      {photos.length > 0 && visibility !== "public" && (
-        <p className="mt-2 text-xs text-amber-700">
-          {t("club.photoWarn")}
-        </p>
-      )}
+      {/* L'espace de stockage est privé depuis le 01/10/2026 ; une photo n'est vue des autres
+          qu'après validation (02/01/2027) : on le dit avant de publier. */}
+      {photos.length > 0 && visibility !== "private" && <AidePhotos statuts={["attente"]} className="mt-2" />}
       {err && <p className="mt-2 text-xs text-red-600">{err}</p>}
     </div>
   );
@@ -280,12 +275,16 @@ export function PostCard({ post, onChange }: { post: Post; onChange: () => void 
       {!!post.photo_urls?.length && (
         <div className={`mb-3 grid gap-1 px-4 ${post.photo_urls.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
           {post.photo_urls.map((u) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={u} src={u} alt="" loading="lazy"
-              className={`w-full rounded-xl object-cover ${post.photo_urls!.length > 1 ? "h-40" : "max-h-96"}`} />
+            <div key={u} className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={u} alt="" loading="lazy"
+                className={`w-full rounded-xl object-cover ${post.photo_urls!.length > 1 ? "h-40" : "max-h-96"}`} />
+              {post.photos_statut?.[u] && <EtiquettePhoto statut={post.photos_statut[u]} />}
+            </div>
           ))}
         </div>
       )}
+      {post.photos_statut && <AidePhotos statuts={Object.values(post.photos_statut)} className="mb-3 px-4" />}
 
       {post.workout && (
         <div className="mx-4 mb-3 rounded-xl bg-gradient-to-br from-zinc-900 to-zinc-800 p-4 text-white">
